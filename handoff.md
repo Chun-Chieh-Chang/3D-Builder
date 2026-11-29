@@ -1,5 +1,13 @@
 # 交接與接續工作
 
+## 2026-11-29 — R1-9035／R1-16148 v4 驗收與歷史追溯限制
+
+- **兩份 v4 審閱稿已驗收為 release**：R1-9035 與 R1-16148 均完成可重現重建、匯出、重開與獨立 PDF／DXF／SVG／ZIP 結構檢查；重開前後 inspection 與兩頁 PNG SHA-256 一致。R1-9035 為 D5 clutter=0、品質 16/16；R1-16148 為 clutter=0、overlaps=0、outside=0、位置 21/21、圓角 24/24、斜面 7/7。
+- **R1-16148 正式模型**：`out/R1-16148/R1-16148-rev-ribs.3dbx` 為 35/35 特徵 ok、Kernel.check valid=true、1 solid、77 faces、freeEdges=0；77/77 面完成網格化，openEdges=0。魯爾肋 1° 拔模已實作，兩片圓錐面實測半角絕對值均為 1°。
+- **歷史追溯限制（已接受）**：使用者確認目前僅有 77-face 模型，未保留歷史 80-face `.3dbx`、16/16 斜面的 v4 `.3dbd`、當時 inspection report 或未入庫重建腳本。現存 68-face 舊來源與 83-face 中間件均無效；已排除 ADR 0265 合併路徑與 `sameSlantLine` 減少斜面 total 兩種解釋。依 2026-11-29 使用者決定，80→77 與 16→7 列為已接受限制並停止追溯；不得把歷史數字與本次 77 面／7/7 混為同一版本，除非日後補到當時產物，否則不重開。
+- **完整測試**：Vitest 全套 558 檔已分段驗證完成，553 檔通過、5 檔略過；6655 項通過、30 項略過、0 失敗。第一段完成 396 檔後達背景期限，剩餘 162 檔以 exit 0 接續完成；摘要保留於本機 `out/r1-progress/full-test-summary.json`。
+- **分支**：本輪未更動分支；`origin/main` 與 `fix/drawing-mobile-responsive` 的 HEAD 同為 `5aa01ad2`。完整驗收資料保留於本機 `out/r1-progress/final-acceptance.json`，提交狀態以 Git 紀錄為準。
+
 ## 2026-11-28 — v0.8.0 正式發佈、旋轉軸 3D 醒目顯示、專案資料夾預設位置、推送前門檻、verify:ui 批次回收與工程圖手機版
 
 - **本日完成與已推送提交**：
