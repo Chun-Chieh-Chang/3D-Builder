@@ -15,6 +15,38 @@
   - **DeepSeek Harness**：設定 `DEEPSEEK_API_KEY`（及確認帳戶餘額）後，以 `DSH_HOME=out/mcp-client-qa/deepseek-v080/.dsh` 搭配 `dsh-patch.yml` 重測。
   - **5 個桌面 GUI 客戶端（TRAE／Agnes Code／MiniMax Code／WorkBuddy AI／Eigent，及 Qoder GUI）**：逐一於客戶端加入對應 `out/mcp-client-qa/<name>/.mcp.json` 設定、開啟該工作區資料夾並貼上 `prompt.txt` 執行；完成後回報，由代理執行獨立的 `assembly_open` 重開確效。
 
+## 2026-11-30 — MCP 桌面 IDE 實測矩陣、跨電腦可攜性缺口與換機交接
+
+- **矩陣完成到可觀測邊界**：6 個桌面用戶端中，VS Code 原生 MCP、Cline、TRAE 共 3 個確認連線並探索到 39 個工具；Qoder Desktop、Claude Desktop 受阻，Cursor 未安裝。**所有桌面 IDE 的 `tools/call`、assembly workflow、drawing workflow 均未驗證**，不得把 `tools/list` 或工具卡片當成端到端通過。17 項追蹤任務為 13 完成、4 外部受阻、0 進行中、0 待處理；加權進度 76%，受阻項不計入完成權重。
+
+  | 用戶端 | 版本 | 實測狀態 | 已確認 | 阻塞／未驗證 |
+  | --- | --- | --- | --- | --- |
+  | Qoder Desktop | 0.5.21 | blocked | `.mcp.json` 識別為 validObject，enable 已儲存 | `sessionApplied=false`，新工作階段仍 0 工具；未呼叫 |
+  | Visual Studio Code 原生 MCP | 1.144.0 | connected | Running、initialize 成功、kernel ready 1103 ms、`tools/list` 39 個 | 隔離 profile 未登入模型且未核准 `tools/call` |
+  | Cline／VS Code | 4.1.26／1.144.0 | connected | Cline 自身 UI 為 Tools (39)、Resources (0)、Prompts (0)；extension host 日誌有 Server 與 tool list changed | 無 auth token、無 active session；未呼叫 |
+  | Claude Desktop | 6.28899.6 | blocked | 正常隔離啟動 20 秒，未讀取主要使用者設定 | 未登入，`mcp.log` 0 bytes；拒絕 debugging switch，未繞過 |
+  | TRAE | 3.6.20 | connected | 3d-builder 0.8.0 kernel ready、MCPServerManager Connected、39 個不重複工具 | 未登入；未呼叫 |
+  | Cursor | — | not_installed | 已檢查標準安裝路徑、卸載登錄資料與程序 | 未安裝、未測試，不推定 MCP 能力 |
+
+- **本機基線**：`apps/mcp` 21 個測試檔／118 項全過；live bridge 的真實幾何、組合件、批次復原、拒絕與斷線通過；Windows 0.8.0 sidecar 由 0.7.1 原地升級兩輪成功，埠 38923 每輪均釋放。即時進度頁於 375／390／768／1366×1080 皆 HTTP 200、無水平溢出，最小按鈕 94×44 px、最小字級 14 px、UTF-8、console 0 錯誤／0 警告；每 180 秒自動刷新。
+- **跨電腦可攜性結論**：目前**不能宣稱任何電腦都能用**。正式 Windows 安裝包已內建 Node、MCP 與 WASM，啟動器依自身位置尋找運行環境，免 clone、免系統 Node；但 `.mcp.json` 仍是依賴已建置倉庫的開發配置，AI 控制對話框複製的 MCP 片段仍含工作區占位符，且 Tauri 只發布 Windows x64 NSIS。可攜性驗收應以「乾淨 Windows 使用者環境、無專案、無系統 Node、PATH 清空、中文／空格路徑」實際安裝並完成 `initialize → tools/list → 唯讀 tools/call → 零件／組裝／工程圖 → 匯出 → 重開`，再逐項加入 macOS／Linux 與其他用戶端。
+- **換機操作清單**：
+  1. Clone／pull `main`，於新機 `npm ci`；提交與推送狀態以 Git 紀錄為準。不要從舊機複製整個工作目錄覆蓋新 clone。
+  2. 正式桌面版可安裝 Release v0.8.0 的 `3D-Builder_0.8.0_x64-setup.exe`，SHA-256 為 `d6cc0e19e3061591484faeda939fb921380e6a74cf173922a54a5eb9ca180c21`。使用桌面版「工具 → AI 控制」顯示的本機 `3d-builder-mcp.exe` 路徑，並把工作區改成新機真實路徑；目前占位符需手工替換。
+  3. Git 不含本機驗收產物；如需接續，手動複製 `out/mcp-progress/`、`out/R1-9035/`、`out/R1-16148/`、`out/r1-progress/`、`out/agent/`、`scratch/r1-review/`。原始實件與 PDF 另在 `D:\Self-developed_Apps\3DB實機確認`，新機路徑不同，須重新指定。
+  4. 新機重新登入各 MCP 用戶端並核准工具；不攜帶或讀取舊機憑證。首先補一個唯讀 `tools/call`，再跑同一組 assembly／drawing 驗收。
+  5. 新機先跑 `npm run prepush` 與乾淨機器 MCP 冒煙；舊機的「已連線」與本機測試結果不能代替新機驗證。
+- **安全與範圍**：未讀取主要使用者憑證配置、未修改主要使用者 profile、未繞過 Claude Desktop 的偵錯保護。本輪只記錄文件，提交與推送依使用者本次明確指示執行；`.mcp.json` 的既存格式 diff 與未追蹤 `.qoder/` 不納入。
+- **主要證據（本機、Git 不入庫）**：`out/mcp-progress/desktop-ide-matrix.json`、`out/mcp-progress/status.json`、`out/mcp-progress/journal.jsonl`、`out/mcp-progress/audit-final.json`、各用戶端 `*-verification.json` 與 Cline／TRAE 原始日誌。
+
+## 2026-11-29 — R1-9035／R1-16148 v4 驗收與歷史追溯限制
+
+- **兩份 v4 審閱稿已驗收為 release**：R1-9035 與 R1-16148 均完成可重現重建、匯出、重開與獨立 PDF／DXF／SVG／ZIP 結構檢查；重開前後 inspection 與兩頁 PNG SHA-256 一致。R1-9035 為 D5 clutter=0、品質 16/16；R1-16148 為 clutter=0、overlaps=0、outside=0、位置 21/21、圓角 24/24、斜面 7/7。
+- **R1-16148 正式模型**：`out/R1-16148/R1-16148-rev-ribs.3dbx` 為 35/35 特徵 ok、Kernel.check valid=true、1 solid、77 faces、freeEdges=0；77/77 面完成網格化，openEdges=0。魯爾肋 1° 拔模已實作，兩片圓錐面實測半角絕對值均為 1°。
+- **歷史追溯限制（已接受）**：使用者確認目前僅有 77-face 模型，未保留歷史 80-face `.3dbx`、16/16 斜面的 v4 `.3dbd`、當時 inspection report 或未入庫重建腳本。現存 68-face 舊來源與 83-face 中間件均無效；已排除 ADR 0265 合併路徑與 `sameSlantLine` 減少斜面 total 兩種解釋。依 2026-11-29 使用者決定，80→77 與 16→7 列為已接受限制並停止追溯；不得把歷史數字與本次 77 面／7/7 混為同一版本，除非日後補到當時產物，否則不重開。
+- **完整測試**：Vitest 全套 558 檔已分段驗證完成，553 檔通過、5 檔略過；6655 項通過、30 項略過、0 失敗。第一段完成 396 檔後達背景期限，剩餘 162 檔以 exit 0 接續完成；摘要保留於本機 `out/r1-progress/full-test-summary.json`。
+- **分支**：本輪未更動分支；`origin/main` 與 `fix/drawing-mobile-responsive` 的 HEAD 同為 `5aa01ad2`。完整驗收資料保留於本機 `out/r1-progress/final-acceptance.json`，提交狀態以 Git 紀錄為準。
+
 ## 2026-11-28 — v0.8.0 正式發佈、旋轉軸 3D 醒目顯示、專案資料夾預設位置、推送前門檻、verify:ui 批次回收與工程圖手機版
 
 - **本日完成與已推送提交**：

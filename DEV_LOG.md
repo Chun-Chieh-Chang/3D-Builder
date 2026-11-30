@@ -18,6 +18,26 @@
   2. 對照組以雙行程獨立 `assembly_open` 實測、二進位 PNG 標頭檢驗與真實體積／DOF／配合斷言驗證，零 Mock。
   3. 同步更新 `docs/design/ai-cad-control/assembly-mcp-plan.md` §7、`handoff.md` 與本紀錄，並遵守 `AGENTS.md §2.2` 不對 `out/` 路徑使用 Markdown 連結。
 
+## 2026-11-30 — MCP 桌面 IDE 多用戶端實測與換機可攜性盤點
+
+- **範圍與成果**：完成 Qoder Desktop、VS Code 原生 MCP、Cline、Claude Desktop、TRAE、Cursor 的桌面矩陣。3 個確認連線並探索到 39 個工具（VS Code 原生、Cline、TRAE），2 個外部受阻（Qoder Desktop、Claude Desktop），Cursor 未安裝。桌面 IDE 的 `tools/call`、assembly、drawing 全數保持未驗證；既有 CLI 的完整流程證據不冒充桌面 IDE 成果。
+- **關鍵診斷與矯正**：
+  - Cline 初次點到 Shadow DOM 中 0×0 的隱藏 `MCP` 文字；改為過濾可見元素後命中 144.5×34 的可見按鈕。只看到伺服器名稱不足以證明連線，隨後展開 Cline 自身卡片取得 Tools (39)，並與 extension host 的 `Server "3d-builder"`、`[McpHub] Tool list changed` 交叉核對。
+  - TRAE 舊解析器只認 `Discovered 39 tools`，實際日誌使用 `Got tools:`，造成假陰性；改解析實際清單並斷言恰 39 個、不重複。
+  - 所有隔離 GUI 工作階段均保留外部帳號／核准邊界：Qoder 設定未套用至 session；VS Code 原生與 Cline 未登入且無 active session；Claude Desktop 未登入且 MCP log 為空；TRAE 未登入。未嘗試繞過 Claude Desktop 的 debugging switch 保護。
+- **驗收證據**：`apps/mcp` 21 檔／118 項通過；live bridge 通過真實幾何、組合件、復原、拒絕與斷線；0.8.0 sidecar 原地升級兩輪且埠 38923 均釋放。進度頁在 375／390／768／1366×1080 實測 HTTP 200、無水平溢出、最小按鈕 94×44 px、最小字級 14 px、UTF-8、console 0 錯誤／0 警告，180 秒刷新；最終狀態為 13 完成／4 受阻／0 進行中／0 待處理。
+- **可攜性缺口（換機前必須正視）**：發布版雖已自包含 Node／MCP／WASM，且啟動器相對自身目錄解析，但開發用 `.mcp.json` 仍要求已建置倉庫；桌面「AI 控制」產生的配置仍含 `C:\path\to\your\cad-folder` 占位符；Tauri 目前只建置 Windows x64 NSIS。因此本輪只能證明本機與隔離 profile 的連線／探索，不能證明「任何電腦開箱即用」。下一步應建立乾淨 Windows VM 的完整 `tools/call`、assembly、drawing、匯出與重開門禁，再擴展其他平台。
+- **紅隊四問**：路徑與帳號邊界分層記錄，未把登入或核准失敗誤判為伺服器失敗；連線、工具探索、工具呼叫三層嚴格分開；Cline／TRAE 以各自 UI 或原始日誌為真值，不互相代替；沒有以 mock、工具清單或本機假設冒充端到端通過。
+- **安全與處置**：未讀取主要使用者憑證配置、未修改主要使用者 profile、未繞過偵錯保護。本輪證據位於 Git 不入庫的 `out/mcp-progress/`；文件提交與推送依使用者 2026-11-30 明確指示辦理，其他未提交變更不納入。
+
+## 2026-11-29 — R1-9035／R1-16148 v4 驗收與歷史追溯限制
+
+- **成果**：兩份 v4 均由既有模型／v3 重新產生，未以 v3 冒充 v4；PDF／DXF／SVG／ZIP 獨立檢查、存檔重開與兩頁渲染雜湊皆通過，品質均為 release。R1-16148 正式模型為 35/35 特徵 ok、77 faces、valid=true、freeEdges=0、77/77 網格、openEdges=0；圖面位置 21/21、圓角 24/24、斜面 7/7。
+- **真值與紅隊**：模型以 Kernel.check、網格完整性與 2D／驗收探針核對；圖面以 inspection、匯出重開與獨立輸出檢查核對。68-face 舊來源與 83-face 中間件雖存在但無效，未作為 v4 來源；沒有以歷史文件數字或代理指標冒充本次成果。
+- **已接受限制**：歷史 80 faces、16/16 斜面只存在於文件提交，當時模型、v4、報告與未入庫重建腳本均未保留。已排除 ADR 0265 合併路徑與 `sameSlantLine` 減少斜面 total 兩種解釋。使用者於 2026-11-29 確認僅有 77-face 模型，決定將 80→77、16→7 列為已接受限制並停止追溯；除非日後補到當時產物，不再重開。
+- **完整驗證**：Vitest 558 檔分段跑完，553 檔通過、5 檔略過；6655 項通過、30 項略過、0 失敗。第一段 396 檔完成後達背景期限，剩餘 162 檔接續 exit 0；本機證據為 `out/r1-progress/full-test-summary.json` 與 `out/r1-progress/final-acceptance.json`。
+- **處置**：未更動分支；`origin/main` 與目前分支 HEAD 同為 `5aa01ad2`。本節為工作樹文件紀錄，提交狀態以 Git 紀錄為準。
+
 ## 2026-11-28 — verify:ui Chrome 批次行程回收（待辦 #4，已推送 `156c3dad`）
 
 - **問題與根因**：完整 `verify:ui` 長期在同一 Chrome 行程內執行，Blink DOM IPC、GPU 行程與 WebGL 資源碎片逐批累積，後段平均耗時由約 9 秒升至 18～24 秒，使既有 30 秒等待門檻偶發逾時。依 AGENTS §3.3，本輪不放寬任何等待、呼叫或評估期限，改以瀏覽器行程隔離消除累積。
