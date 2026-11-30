@@ -1,5 +1,23 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-11-30 — 多客戶端 MCP 矩陣 v0.8.0 重驗與本機隔離工作區整備
+
+- **背景與假設**：本機原本 `apps/mcp/dist/server.mjs` 停留在 `0.7.1`，且 `out/mcp-client-qa/` 為舊機器路徑（`C:/Users/3kids/...`、`D:/Self-developed_Apps/...`），亦缺少 5 個桌面 GUI 客戶端目錄。本輪以 `npm run mcp:build` 編譯 `0.8.0` 伺服器後，統一以 `node` 指向 `apps/mcp/dist/server.mjs`（`THREEDB_LIVE=off`）重建本機隔離測試環境。
+- **DeepSeek Harness (`dsh 0.2.2-rc.5`) `--patch` 語法發現**：
+  - 依 `dsh-app-boot` 實作，`--patch` 傳入頂層 `- id: mcp-3d-builder` 時僅會查找既有節點而失敗（`patch: entry "mcp-3d-builder" not found`）；新增 MCP client plugin 必須包裹在 `- insert:` 陣列下（對應 `@deepseek-ai/dsh-mcp-client`）。
+  - 修正 `out/mcp-client-qa/deepseek-v080/dsh-patch.yml` 並將 `DSH_HOME` 隔離至 `out/mcp-client-qa/deepseek-v080/.dsh` 後，實測 stderr 成功印出 `3d-builder MCP 0.8.0: kernel ready in 880 ms`，確認 MCP 工具掛載成功，隨後因未設定 `DEEPSEEK_API_KEY` 終止於 `MISSING_CREDENTIAL`。
+- **其餘 CLI 與本機工具狀態**：
+  - **Claude Code（`2.1.328`）**：沙盒內回報 `Not logged in · Please run /login`；沙盒外於 180 秒後回報 `API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)`（0 token、0 工具呼叫）。
+  - **Qoder**：本機僅存在 GUI 執行檔（`0.5.14`–`0.5.21`），無 `qodercli`。
+  - **桌面 GUI 隔離工作區**：已建立 `out/mcp-client-qa/{trae,agnes,minimax,workbuddy,eigent}/`（各含黃金夾具、`prompt.txt` 與指向本機 `server.mjs` 的 `.mcp.json`；`trae` 另附 `.trae/mcp.json`）。
+- **確效驗證（MCP SDK `v0.8.0` 對照組）**：
+  - 於 `out/mcp-client-qa/sdk-v080/` 撰寫並執行 `verify.mjs`（`@modelcontextprotocol/sdk` stdio 雙行程對照）：確認伺服器回報 `0.8.0`，依幾何特徵選取定位板頂面／左側孔與定位銷桿身／肩面（無硬編碼名稱），`dry_run` 回傳有效 PNG（`16,997 B`），套用並儲存匯出 `jig.3dba`（819 B）／`jig.step`（118,721 B）／`jig.csv`（124 B）。
+  - 以全新伺服器行程執行 `assembly_open` 與 `assembly_inspect({ interference: true })`，結果與存檔前逐欄位一致：`valid: true`、兩配合皆 `ok`、DOF `0 / 1`、干涉 `405.3963520068054 mm³`（`unknown: []`、`failed: []`），結果寫入 `out/mcp-client-qa/sdk-v080/independent-verification.json`。
+- **紅隊四問與合規**：
+  1. 本輪未修改任何產品原始碼，僅建置既有 `0.8.0` 伺服器、建立隔離 QA 資料夾與更新交接文件。
+  2. 對照組以雙行程獨立 `assembly_open` 實測、二進位 PNG 標頭檢驗與真實體積／DOF／配合斷言驗證，零 Mock。
+  3. 同步更新 `docs/design/ai-cad-control/assembly-mcp-plan.md` §7、`handoff.md` 與本紀錄，並遵守 `AGENTS.md §2.2` 不對 `out/` 路徑使用 Markdown 連結。
+
 ## 2026-11-28 — verify:ui Chrome 批次行程回收（待辦 #4，已推送 `156c3dad`）
 
 - **問題與根因**：完整 `verify:ui` 長期在同一 Chrome 行程內執行，Blink DOM IPC、GPU 行程與 WebGL 資源碎片逐批累積，後段平均耗時由約 9 秒升至 18～24 秒，使既有 30 秒等待門檻偶發逾時。依 AGENTS §3.3，本輪不放寬任何等待、呼叫或評估期限，改以瀏覽器行程隔離消除累積。

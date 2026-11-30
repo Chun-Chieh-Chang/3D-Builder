@@ -107,3 +107,35 @@
 | **Agnes Code、KiroCrew、TRAE／TRAE SOLO、WorkBuddy AI、ChatGPT Classic、Eigent、MiniMax Code** | 桌面 GUI／Web | **待 GUI 互動驗收** | 依各客戶端支援的 MCP 方式加入 `3d-builder-mcp.exe`，用同一組合件案例實測。 |
 
 - **共通 UX 觀察**：在 Codex（無推理模式）與 OpenCode（`agnes-3.0-flash`）皆觀察到模型初次呼叫 `insertComponent` 時易將 `file` 誤放入 `component` 內而非頂層欄位；後續可視需求於 `assembly_apply_commands` 錯誤訊息補上明確範例提示。
+
+## 7. 2026-11-30 v0.8.0 本機重驗（`apps/mcp/dist/server.mjs`）
+
+於本機建置 `v0.8.0` MCP 伺服器（`npm run mcp:build` → `apps/mcp/dist/server.mjs` `0.8.0`）後，改以 `node` 啟動並以隔離工作區 `out/mcp-client-qa/<dir>/` 執行重驗（`THREEDB_LIVE=off`）：
+
+| 對象 | 版本／環境 | 狀態 | 實測證據與備註 |
+|---|---|---|---|
+| **MCP SDK 對照組** | `@modelcontextprotocol/sdk`（`out/mcp-client-qa/sdk-v080/`） | **已驗證通過** | 證實 `v0.8.0` 伺服器本身完整正常：`assembly_new` → `assembly_query_elements`（依幾何選取 4 面）→ `dry_run`（PNG `16,997 B`）→ 套用 → 存檔／匯出 `jig.3dba`（819 B）／`jig.step`（118,721 B）／`jig.csv`（124 B）→ 獨立新行程 `assembly_open` 重求解一致（`valid: true`、兩配合 `ok`、DOF `0 / 1`、干涉 `405.396352 mm³`，`unknown: []`、`failed: []`）。報告：`out/mcp-client-qa/sdk-v080/independent-verification.json`。 |
+| **Claude Code** | `2.1.328`（`out/mcp-client-qa/claude-v080/`） | **受阻（未登入／網路連線遭拒）** | 沙盒內回報 `Not logged in · Please run /login`；沙盒外於 180 秒後回報 `API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)`（0 token、0 次工具呼叫）。 |
+| **DeepSeek Harness** | `dsh 0.2.2-rc.5`（`out/mcp-client-qa/deepseek-v080/`） | **MCP 已掛載，模型端受阻（缺金鑰）** | 須使用 `- insert:` 列表格式的 `--patch`（`out/mcp-client-qa/deepseek-v080/dsh-patch.yml`）掛載 `@deepseek-ai/dsh-mcp-client`（純 `- id:` 會觸發 `patch: entry not found`）。搭配隔離 `DSH_HOME`（`out/mcp-client-qa/deepseek-v080/.dsh`）成功啟動並連上 `3d-builder MCP 0.8.0`（stderr `kernel ready in 880 ms`），隨後因未設定 `DEEPSEEK_API_KEY` 回傳 `MISSING_CREDENTIAL`。 |
+| **Qoder** | `0.5.14`–`0.5.21`（GUI） | **此機僅有 GUI** | 本機安裝於 `C:\Users\USER\AppData\Local\Programs\Qoder\Qoder.exe`，無 `qodercli`，待 GUI 介面登入與實測。 |
+| **TRAE／TRAE SOLO、Agnes Code、MiniMax Code、WorkBuddy AI、Eigent** | 桌面 GUI（`out/mcp-client-qa/<name>/`） | **隔離工作區已佈署就緒** | 已於本機 `out/mcp-client-qa/` 的 `trae`（`.mcp.json` + `.trae/mcp.json`）、`agnes`、`minimax`、`workbuddy`、`eigent`（各含 `.mcp.json`）置入黃金夾具與 `prompt.txt`，統一以 `node` 指向本機 `apps/mcp/dist/server.mjs`（`THREEDB_LIVE=off`），待使用者於各 GUI 開啟工作區實測。 |
+
+### DeepSeek Harness (`dsh`) `--patch` 掛載設定範例
+
+`dsh --profile headless --patch <path>` 新增 MCP 伺服器時需採 `- insert:` 列表（不可直接寫頂層 `- id:`）：
+
+```yaml
+- insert:
+    - id: mcp-3d-builder
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: 3d-builder
+        transport: stdio
+        command: node
+        args:
+          - C:/Users/USER/Downloads/3D-Builder/apps/mcp/dist/server.mjs
+          - --workspace
+          - C:/Users/USER/Downloads/3D-Builder/out/mcp-client-qa/deepseek-v080
+        env:
+          THREEDB_LIVE: "off"
+```

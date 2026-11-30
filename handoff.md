@@ -1,5 +1,20 @@
 # 交接與接續工作
 
+## 2026-11-30 — 多客戶端 MCP 矩陣 v0.8.0 重驗（本機）
+
+- **前提與假設**：本機以 `npm run mcp:build` 建置最新版 `apps/mcp/dist/server.mjs`（版本已同步至 `0.8.0`），並改以 `node` 直接啟動該腳本（不依賴另一台電腦路徑的 `3d-builder-mcp.exe`），環境變數 `THREEDB_LIVE=off`。
+- **本輪已完成**：
+  1. **MCP SDK v0.8.0 對照組驗收通過**（`out/mcp-client-qa/sdk-v080/`）：證實 `v0.8.0` 伺服器本身完整正常。依幾何自動選取 4 個配合面，`dry_run` 產出有效 PNG（`16,997 B`），套用、存檔並匯出 `jig.3dba`（819 B）／`jig.step`（118,721 B）／`jig.csv`（124 B），以全新伺服器行程 `assembly_open` 重求解完全一致：`valid: true`、兩配合皆 `ok`、DOF `0 / 1`、干涉 `405.396352 mm³`（`unknown: []`、`failed: []`）。證據存於 `out/mcp-client-qa/sdk-v080/independent-verification.json`。
+  2. **本機 CLI 客戶端重驗**：
+     - **Claude Code（`2.1.328`）**：受阻。沙盒內為 `Not logged in · Please run /login`；沙盒外於 180 秒後回傳 `API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)`（0 token、0 工具呼叫）。
+     - **DeepSeek Harness（`dsh 0.2.2-rc.5`）**：MCP 掛載實測通過、模型端缺金鑰受阻。確認 `dsh --patch` 需使用 `- insert:` 語法掛載 `@deepseek-ai/dsh-mcp-client`；搭配隔離 `DSH_HOME` 成功連上 `3d-builder MCP 0.8.0`（`kernel ready in 880 ms`），隨後因未設 `DEEPSEEK_API_KEY` 回傳 `MISSING_CREDENTIAL`。
+     - **Qoder**：本機僅安裝 GUI（`Qoder.exe` `0.5.14`–`0.5.21`），無 `qodercli`。
+  3. **本機隔離 GUI QA 工作區佈署完成**：於 `out/mcp-client-qa/` 建立 `trae`（含 `.mcp.json` 與 `.trae/mcp.json`）、`agnes`、`minimax`、`workbuddy`、`eigent`（及 `claude-v080`、`deepseek-v080`），均置入黃金夾具、本機路徑設定與 `prompt.txt`。
+- **下一步（待使用者操作與回覆）**：
+  - **Claude Code**：執行 `/login` 並確認本機防火牆／代理可連上 Anthropic API 後重測 `out/mcp-client-qa/claude-v080/`。
+  - **DeepSeek Harness**：設定 `DEEPSEEK_API_KEY`（及確認帳戶餘額）後，以 `DSH_HOME=out/mcp-client-qa/deepseek-v080/.dsh` 搭配 `dsh-patch.yml` 重測。
+  - **5 個桌面 GUI 客戶端（TRAE／Agnes Code／MiniMax Code／WorkBuddy AI／Eigent，及 Qoder GUI）**：逐一於客戶端加入對應 `out/mcp-client-qa/<name>/.mcp.json` 設定、開啟該工作區資料夾並貼上 `prompt.txt` 執行；完成後回報，由代理執行獨立的 `assembly_open` 重開確效。
+
 ## 2026-11-28 — v0.8.0 正式發佈、旋轉軸 3D 醒目顯示、專案資料夾預設位置、推送前門檻、verify:ui 批次回收與工程圖手機版
 
 - **本日完成與已推送提交**：
