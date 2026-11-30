@@ -1,5 +1,32 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-01 — v0.8.0 MCP sidecar 隔離環境端到端驗收（非真乾淨 VM）
+
+- **目的**：補上 2026-11-30 桌面矩陣留下的缺口——不只連線與 `tools/list`，而是在近似乾淨環境完成 `tools/call`、零件、組合件、工程圖、匯出與重開的端到端驗收。
+- **環境（隔離近似，`trueCleanVm: false`）**：
+  - 啟動器：`D:\Self-developed_Apps\3DB實機確認\MCP 乾淨驗收 0.8.0\安裝 中文 路徑\3d-builder-mcp.exe`（`npm run stage-mcp -w @3db/desktop` 產出的 v0.8.0 自包含 sidecar，含 `mcp\node.exe` 與 `mcp\dist\server.mjs`，置於倉庫外）。
+  - 工作區與 cwd：`…\工作區 空白\驗收-qoMM7l`（中文＋空格、倉庫外）；`PATH: ''`、`THREEDB_LIVE=off`、`THREEDB_LOCALE=zh-TW`；伺服器不依賴系統 Node（client 端 Node `v26.7.0` 僅用於測試腳本）。
+- **結果**：**5/5 步通過、18 個產物、0 失敗**（`out/mcp-clean-acceptance/report.json`）。
+  1. `initialize`／`tools/list`／唯讀呼叫：version `0.8.0`、39 個工具、live `listening:false`（`why: the live link is off (THREEDB_LIVE=off)`）、堆基準 `134217728 B`。
+  2. 零件：建模體積 `12000`、`.3dbx` 存檔、STEP／STL／3MF 匯出、重開一致。
+  3. 組合件：2 元件、1 結合、`interference: clear`、`.3dba` 存檔、STEP／BOM CSV 匯出、以新行程重開一致。
+  4. 工程圖：`drawing_plan`→`drawing_create`（`generalTolerance: ISO 2768-mK`）→自檢 3 尺寸→PDF／SVG／DXF 匯出→重開。
+  5. 產物完整性：18 個產物含 SHA-256；逐一實測簽章 STEP `ISO-10303-21`、STL binary、3MF `PK\x03\x04`、CSV UTF-8 BOM＋表頭、PDF `%PDF-1.4`、SVG `<svg xmlns=…`、DXF `SECTION/HEADER/$ACADVER`。
+- **伺服器日誌**：stderr 僅 `3d-builder MCP 0.8.0: kernel ready in 864 ms, workspace …`，無警告或錯誤。
+- **過程中的兩次紅燈與判定**：
+  - 首次執行斷言 `live.connected === false` 失敗；實際 live off 回應不含 `connected` 欄位。判定為**測試腳本問題**（依伺服器實際契約改為 `live.connected ?? false`），非產品缺陷，未改產品程式碼。
+  - 第二次在工程圖匯出被產品正確拒絕：`C5 (generalTolerance: generalTolerance is blank on page(s) 1)`。判定為**正確的輸出前檢查**，依契約補 `generalTolerance`，未放寬任何門檻。
+- **紅隊四問**：
+  1. 輸入破壞：以中文＋空格路徑、空 `PATH`、無系統 Node、倉庫外 cwd 執行；不以本機全域環境代勞。
+  2. 幾何相交／真值：零件體積、組合件元件數／結合數／干涉狀態、工程圖尺寸數取自伺服器回報並與產物簽章交叉核對;沒有以工具清單或卡片冒充流程通過。
+  3. 依賴鏈：啟動器→自帶 Node→`server.mjs`→kernel，全在倉庫外解析；stderr 無模組解析錯誤。
+  4. 零 Mock：全程真實 stdio MCP 雙行程、真實幾何與檔案輸出；PNG 證據存於單輪 `證據\` 目錄。
+- **限制（照實記錄，已寫入報告 `limitations`）**：
+  1. 無乾淨 Windows VM（Hyper-V 無 VM 磁碟與安裝媒體，建立需管理員權限）。
+  2. 官方安裝檔已下載並驗 SHA-256（`d6cc0e19…180c21`），但未執行——`currentUser` 安裝會改主使用者 profile。
+  3. 受測 sidecar 來自同一 v0.8.0 release staging 管線，非由簽署安裝檔解出。
+- **處置**：本輪未修改產品原始碼；證據為 Git 不入庫的 `out/mcp-clean-acceptance/{accept.mjs,report.json,SUMMARY.md}` 與外部單輪目錄。文件提交與推送依使用者本次明確指示執行。
+
 ## 2026-11-30 — 多客戶端 MCP 矩陣 v0.8.0 重驗與本機隔離工作區整備
 
 - **背景與假設**：本機原本 `apps/mcp/dist/server.mjs` 停留在 `0.7.1`，且 `out/mcp-client-qa/` 為舊機器路徑（`C:/Users/3kids/...`、`D:/Self-developed_Apps/...`），亦缺少 5 個桌面 GUI 客戶端目錄。本輪以 `npm run mcp:build` 編譯 `0.8.0` 伺服器後，統一以 `node` 指向 `apps/mcp/dist/server.mjs`（`THREEDB_LIVE=off`）重建本機隔離測試環境。

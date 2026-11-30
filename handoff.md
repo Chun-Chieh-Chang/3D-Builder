@@ -1,5 +1,24 @@
 # 交接與接續工作
 
+## 2026-12-01 — v0.8.0 MCP 隔離環境端到端驗收（真乾淨 VM 仍缺）
+
+- **結論**：以 v0.8.0 release staging 產出的自包含 sidecar，在**倉庫外**的中文＋空格安裝路徑與工作區、`PATH=''`、`THREEDB_LIVE=off`、無系統 Node 的條件下，`initialize → tools/list → 唯讀呼叫 → 零件／組合件／工程圖 → 匯出 → 重開` 全數通過：**5/5 步、18 個產物、0 失敗**，伺服器 stderr 僅一行 `3d-builder MCP 0.8.0: kernel ready in 864 ms`，無警告或錯誤。
+- **實測摘要**：
+  - `initialize`／`tools/list`：version `0.8.0`、39 個工具、live `listening:false`（`THREEDB_LIVE=off`）、堆基準 `134217728 B`。
+  - 零件：體積 `12000`，`.3dbx` 存檔、STEP／STL／3MF 匯出、重開通過。
+  - 組合件：2 元件、1 結合、干涉 `clear`，`.3dba` 存檔、STEP／BOM CSV 匯出、重開通過。
+  - 工程圖：3 尺寸、`.3dbd` 存檔、PDF／SVG／DXF 匯出、重開通過。
+  - 產物簽章逐一實測：STEP `ISO-10303-21`、STL binary、3MF `PK\x03\x04`、CSV UTF-8 BOM＋表頭、PDF `%PDF-1.4`、SVG `<svg xmlns=…`、DXF `SECTION/HEADER/$ACADVER`。
+- **仍存限制（不得略過）**：
+  1. 無乾淨 Windows VM：Hyper-V 已啟用但無 VM 磁碟與安裝媒體，建立需管理員權限。
+  2. 官方安裝檔已下載並驗 SHA-256（`d6cc0e19e3061591484faeda939fb921380e6a74cf173922a54a5eb9ca180c21`，`49,421,247 B`），但**未執行**——`currentUser` 安裝會改動主使用者設定檔。
+  3. 受測 sidecar 由同一 v0.8.0 release staging 管線產生，非由簽署安裝檔解出。
+- **因此本輪只證明「v0.8.0 自包含 sidecar 在無系統 Node、中文路徑、空 PATH 下端到端可用」**，仍**不能**宣稱「任何電腦開箱即用」；更換電腦時安裝檔本身能否啟動，需在第二台電腦（或 VM）安裝後重跑同一腳本補證。
+- **重跑方式**（`out/` 不入庫，換機需手動複製腳本或依下式重建）：
+  - `node out/mcp-clean-acceptance/accept.mjs '<安裝路徑>/3d-builder-mcp.exe' '<外部空白工作區>' 'out/mcp-clean-acceptance/report.json'`
+  - 結果與摘要：`out/mcp-clean-acceptance/report.json`、`out/mcp-clean-acceptance/SUMMARY.md`；單輪證據位於外部工作區 `D:\Self-developed_Apps\3DB實機確認\MCP 乾淨驗收 0.8.0\工作區 空白\驗收-qoMM7l\`（`證據\steps.jsonl`、`證據\server-stderr.log`、PNG 與各產物）。
+- **建議下一步**：在第二台實機執行官方安裝檔後，把同一腳本指向該機安裝路徑重跑；若需在開發機補證，須提供 VM 磁碟或 Windows ISO（否則需管理員權限建立 VM）。
+
 ## 2026-11-30 — 多客戶端 MCP 矩陣 v0.8.0 重驗（本機）
 
 - **前提與假設**：本機以 `npm run mcp:build` 建置最新版 `apps/mcp/dist/server.mjs`（版本已同步至 `0.8.0`），並改以 `node` 直接啟動該腳本（不依賴另一台電腦路徑的 `3d-builder-mcp.exe`），環境變數 `THREEDB_LIVE=off`。
