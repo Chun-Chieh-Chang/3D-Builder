@@ -1,5 +1,17 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-11-30 — MCP 桌面 IDE 多用戶端實測與換機可攜性盤點
+
+- **範圍與成果**：完成 Qoder Desktop、VS Code 原生 MCP、Cline、Claude Desktop、TRAE、Cursor 的桌面矩陣。3 個確認連線並探索到 39 個工具（VS Code 原生、Cline、TRAE），2 個外部受阻（Qoder Desktop、Claude Desktop），Cursor 未安裝。桌面 IDE 的 `tools/call`、assembly、drawing 全數保持未驗證；既有 CLI 的完整流程證據不冒充桌面 IDE 成果。
+- **關鍵診斷與矯正**：
+  - Cline 初次點到 Shadow DOM 中 0×0 的隱藏 `MCP` 文字；改為過濾可見元素後命中 144.5×34 的可見按鈕。只看到伺服器名稱不足以證明連線，隨後展開 Cline 自身卡片取得 Tools (39)，並與 extension host 的 `Server "3d-builder"`、`[McpHub] Tool list changed` 交叉核對。
+  - TRAE 舊解析器只認 `Discovered 39 tools`，實際日誌使用 `Got tools:`，造成假陰性；改解析實際清單並斷言恰 39 個、不重複。
+  - 所有隔離 GUI 工作階段均保留外部帳號／核准邊界：Qoder 設定未套用至 session；VS Code 原生與 Cline 未登入且無 active session；Claude Desktop 未登入且 MCP log 為空；TRAE 未登入。未嘗試繞過 Claude Desktop 的 debugging switch 保護。
+- **驗收證據**：`apps/mcp` 21 檔／118 項通過；live bridge 通過真實幾何、組合件、復原、拒絕與斷線；0.8.0 sidecar 原地升級兩輪且埠 38923 均釋放。進度頁在 375／390／768／1366×1080 實測 HTTP 200、無水平溢出、最小按鈕 94×44 px、最小字級 14 px、UTF-8、console 0 錯誤／0 警告，180 秒刷新；最終狀態為 13 完成／4 受阻／0 進行中／0 待處理。
+- **可攜性缺口（換機前必須正視）**：發布版雖已自包含 Node／MCP／WASM，且啟動器相對自身目錄解析，但開發用 `.mcp.json` 仍要求已建置倉庫；桌面「AI 控制」產生的配置仍含 `C:\path\to\your\cad-folder` 占位符；Tauri 目前只建置 Windows x64 NSIS。因此本輪只能證明本機與隔離 profile 的連線／探索，不能證明「任何電腦開箱即用」。下一步應建立乾淨 Windows VM 的完整 `tools/call`、assembly、drawing、匯出與重開門禁，再擴展其他平台。
+- **紅隊四問**：路徑與帳號邊界分層記錄，未把登入或核准失敗誤判為伺服器失敗；連線、工具探索、工具呼叫三層嚴格分開；Cline／TRAE 以各自 UI 或原始日誌為真值，不互相代替；沒有以 mock、工具清單或本機假設冒充端到端通過。
+- **安全與處置**：未讀取主要使用者憑證配置、未修改主要使用者 profile、未繞過偵錯保護。本輪證據位於 Git 不入庫的 `out/mcp-progress/`；文件提交與推送依使用者 2026-11-30 明確指示辦理，其他未提交變更不納入。
+
 ## 2026-11-29 — R1-9035／R1-16148 v4 驗收與歷史追溯限制
 
 - **成果**：兩份 v4 均由既有模型／v3 重新產生，未以 v3 冒充 v4；PDF／DXF／SVG／ZIP 獨立檢查、存檔重開與兩頁渲染雜湊皆通過，品質均為 release。R1-16148 正式模型為 35/35 特徵 ok、77 faces、valid=true、freeEdges=0、77/77 網格、openEdges=0；圖面位置 21/21、圓角 24/24、斜面 7/7。
