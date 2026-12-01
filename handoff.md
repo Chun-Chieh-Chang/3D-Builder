@@ -1,5 +1,11 @@
 # 交接與接續工作
 
+## 2026-12-01 — 發布 CI 首跑抓到 NSIS 升級殘留 payload 舊檔，installer hook 當輪修掉
+
+- **結論**：下一節「仍缺 1（CI 尚未派工）」與「仍缺 2（本機比對證明不了安裝結果）」已結案。派工兩輪：run 46653686379 紅在 payload 位元比對（升級殘留 0.7.1 的 content-hash 舊資產 2 檔，`{"ok":false,"files":1585,"missing":0,"extra":2,"differing":0}`），根因是 NSIS 原地升級不刪除新包中已不存在的舊檔；`65e71f18` 以 `installerHooks` 的 `NSIS_HOOK_PREINSTALL` 在鋪新檔前清 `$INSTDIR\mcp`，重派 run 46656656743 **success（7m35s，13/13 步全綠）**，比對 `{"ok":true,"files":1585,"missing":0,"extra":0,"differing":0}`，卸載檢查與 artifact 上傳均通過。G1／G5／G6 的 CI 證據隨 `windows-release-package` 產物保存 14 天。
+- **詳情**：DEV_LOG 同日「發布 CI 首跑抓到 NSIS 升級殘留」條目；AGENTS §4 2026-12-01（發布 CI 首跑抓到 NSIS 升級殘留）已萃取兩條教訓。
+- **下一節其餘仍缺不變**：第二台實機與非 Windows 平台（仍缺 3）與真實 AI 客戶端清單（仍缺 4）照舊。
+
 ## 2026-12-01 — MCP 安裝後驗收的 CI 化、payload 位元比對與 AI 控制佔位路徑修正
 
 - **結論**：上一節的隔離端到端驗收已從一次性手稿變成**入庫的常設關卡**（`scripts/verify-mcp-acceptance.mjs`），並在 Windows 發布流程加上「安裝後驗收／payload 位元比對／解除安裝檢查」三步；同時修掉驗收中暴露的產品缺陷——AI 控制貼出的 MCP 設定寫死佔位路徑，會在使用者機器上憑空生出垃圾資料夾。

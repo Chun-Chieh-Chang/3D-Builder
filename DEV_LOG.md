@@ -1,5 +1,13 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-01 — 發布 CI 首跑抓到 NSIS 升級殘留 payload 舊檔，installer hook 當輪修掉
+
+- **發現**：windows-release-package run 46653686379（0cbfd8bc 推送後派工）在新增的 payload 位元比對步驟紅燈：`{"ok":false,"files":1585,"missing":0,"extra":2,"differing":0}`——0.8.0 暫存 payload 全部逐位元組一致，安裝目錄多出 `dist/assets/render-wjEZ0_N5.js`、`dist/assets/script-DCMRuxvU.js`；在紅燈之前，端到端驗收（5 步）與升級重用安裝路徑已通過。
+- **根因（演繹＋命名證據）**：乾淨 ephemeral runner 上只有 0.7.1 與 0.8.0 兩個安裝器運行過，多出的檔案只能來自 0.7.1 安裝寫入；0.8.0 暫存 payload 同模組為 `render-CVVjncOZ.js`／`script-DQs57BB_.js`——同名模組、不同 content-hash。NSIS 原地升級不刪除新包中已不存在的舊檔，Vite 改名後舊資產殘留：真實使用者機器每次升級都會在 `mcp/dist/assets/` 永久累積陳舊檔。新關卡首跑抓到的是真實產品缺陷，不是環境問題；依 AGENTS §3.6 當輪處理（使用者裁定「當輪修掉：NSIS hook」）。
+- **修正（65e71f18）**：`tauri.conf.json` 的 NSIS 段登記 `installerHooks: "./installer.nsh"`；`NSIS_HOOK_PREINSTALL` 以 `RMDir /r "$INSTDIR\mcp"` 在鋪新檔前清掉 sidecar payload——`mcp/` 是安裝器完全持有的純 payload，清掉安全，新檔隨後原樣鋪回。本機無 7z 且 `resources/mcp` 為 gitignore 建置產物，0.7.1 payload 內容無法離線列出，取證走演繹；官方安裝器本機不得執行（2026-12-01 記錄），安裝行為的證據只能由 CI 乾淨 runner 提供。
+- **驗證（重派 run 46656656743，success，7m35s，13/13 步全綠）**：payload 比對 `{"ok":true,"files":1585,"missing":0,"extra":0,"differing":0}`；端到端驗收、升級驗證、卸載檢查、artifact 上傳全部通過。
+- **教訓**：新關卡的第一次紅燈是它買到的第一個真值，不得以「既有」跳過；「把執行環境一起送出去」的交付型態，升級衛生（舊版殘留）要由安裝器本身保證，驗收腳本只負責量出來。
+
 ## 2026-12-01 — R1-10226 實件驗證：ADR 0266 引線角度在實件上成立（無程式變更）
 
 - **背景**：ADR 0266 §4 當時記「實件沒有驗證——工程圖與 3D 檔不在這台電腦」；本輪依使用者指示在 `D:\Self-developed_Apps\3DB實機確認\R1-10226\` 找到全套檔案（`.3dbx` 227 面、`.3dbd` v40 兩頁、原圖 PDF），前提證偽，驗證得以進行。以 MCP headless 探針（`scratch/r110226/`，不入庫）執行已提交的 v45 程式；工作樹同時有另一階段的 19 檔在途變更，經核對不含工程圖碼，跑的就是已提交程式。
