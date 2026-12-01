@@ -45,6 +45,20 @@ async fn dwg_convert(direction: String, data: String) -> Result<String, String> 
 struct McpLauncherInfo {
     launcher_path: String,
     installed: bool,
+    default_workspace: String,
+}
+
+/// The folder the MCP server should open when the client configuration does not name one.
+fn workspace_folder(home: Option<&std::path::Path>) -> std::path::PathBuf {
+    match home {
+        Some(home) => home.join("Documents").join("3D-Builder"),
+        None => std::env::temp_dir().join("3D-Builder"),
+    }
+}
+
+fn default_workspace() -> String {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    workspace_folder(home.as_deref().map(std::path::Path::new)).to_string_lossy().into_owned()
 }
 
 #[tauri::command]
@@ -60,11 +74,13 @@ fn mcp_launcher_info() -> McpLauncherInfo {
             McpLauncherInfo {
                 launcher_path: launcher.to_string_lossy().into_owned(),
                 installed: launcher.is_file() && runtime.is_file() && server.is_file(),
+                default_workspace: default_workspace(),
             }
         }
         None => McpLauncherInfo {
             launcher_path: String::new(),
             installed: false,
+            default_workspace: default_workspace(),
         },
     }
 }
@@ -74,4 +90,22 @@ fn main() {
         .invoke_handler(tauri::generate_handler![mcp_launcher_info, dwg_convert])
         .run(tauri::generate_context!())
         .expect("the 3D-Builder window could not be started");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::workspace_folder;
+
+    #[test]
+    fn the_default_workspace_is_a_real_folder_under_the_home_directory() {
+        let home = std::path::Path::new("C:\\Users\\me");
+        assert_eq!(workspace_folder(Some(home)), std::path::PathBuf::from("C:\\Users\\me\\Documents\\3D-Builder"));
+    }
+
+    #[test]
+    fn without_a_home_directory_the_workspace_is_under_the_temporary_directory() {
+        let folder = workspace_folder(None);
+        assert!(folder.ends_with("3D-Builder"));
+        assert!(folder.starts_with(std::env::temp_dir()));
+    }
 }

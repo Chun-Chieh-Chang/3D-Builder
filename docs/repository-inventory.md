@@ -716,6 +716,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 ### 驗證操作
 
 - [Automated acceptance evidence](<automated-acceptance.md>)
+- [MCP 安裝後的端到端驗收](<mcp-clean-acceptance.md>)
 
 ## 資源盤點
 

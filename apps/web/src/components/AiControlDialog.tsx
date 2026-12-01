@@ -4,10 +4,12 @@ import { LIVE_SETUP_PORT } from '@3db/io';
 import { store, useStore } from '../state/store';
 import type { AiBridgeStatus } from '../state/aiBridge';
 import { discoverMcp, loopbackPermission, type McpDiscovery } from '../state/mcpDiscovery';
+import { buildMcpSnippet } from '../state/mcpSnippet';
 
 interface McpLauncherInfo {
   launcherPath: string;
   installed: boolean;
+  defaultWorkspace: string;
 }
 
 async function queryBundledMcp(): Promise<McpLauncherInfo | null> {
@@ -39,9 +41,11 @@ export function AiControlDialog() {
   const active = useStore((s) => s.active);
   const [code, setCode] = useState('');
   const [mcpInfo, setMcpInfo] = useState<McpLauncherInfo | null>(null);
+  const [workspace, setWorkspace] = useState('');
   const [copied, setCopied] = useState(false);
   const [discovery, setDiscovery] = useState<McpDiscovery | 'ask' | 'denied' | 'checking'>('ask');
   const probe = useRef<AbortController | null>(null);
+  const workspaceEdited = useRef(false);
   const webSetup = window.isSecureContext && !('__TAURI_INTERNALS__' in window);
   const linked = ai.state === 'on' || ai.state === 'connecting';
   const checkMcp = useCallback(() => {
@@ -90,25 +94,15 @@ export function AiControlDialog() {
   useEffect(() => {
     if (!open) return;
     setCopied(false);
-    void queryBundledMcp().then(setMcpInfo);
+    void queryBundledMcp().then((info) => {
+      setMcpInfo(info);
+      if (info && !workspaceEdited.current) setWorkspace(info.defaultWorkspace ?? '');
+    });
   }, [open]);
 
   if (!open) return null;
   const close = () => store.openDialog(null);
-  const mcpSnippet = mcpInfo?.installed
-    ? JSON.stringify(
-        {
-          mcpServers: {
-            '3d-builder': {
-              command: mcpInfo.launcherPath,
-              args: ['--workspace', 'C:\\path\\to\\your\\cad-folder'],
-            },
-          },
-        },
-        null,
-        2,
-      )
-    : null;
+  const mcpSnippet = mcpInfo?.installed ? buildMcpSnippet(mcpInfo.launcherPath, workspace) : null;
 
   const copyMcp = () => {
     if (!mcpSnippet) return;
@@ -146,7 +140,20 @@ export function AiControlDialog() {
           <section data-mcp-bundled style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border, #334155)' }}>
             <h4 style={{ margin: '0 0 4px', fontSize: 14 }}>{t('ai.mcpTitle')}</h4>
             <p className="hint" style={{ margin: '0 0 8px' }}>{t('ai.mcpHint')}</p>
-            <pre data-mcp-config style={{ margin: '0 0 8px', padding: 8, fontSize: 12, overflowX: 'auto', background: 'rgba(15,23,42,0.06)', borderRadius: 4, userSelect: 'all' }}>{mcpSnippet}</pre>
+            <label className="ai-mcp-workspace">{t('ai.mcpWorkspace')}
+              <input
+                data-mcp-workspace
+                autoComplete="off"
+                spellCheck={false}
+                value={workspace}
+                onChange={(e) => {
+                  workspaceEdited.current = true;
+                  setWorkspace(e.target.value);
+                }}
+              />
+            </label>
+            <p className="hint" style={{ margin: '0 0 8px' }}>{t('ai.mcpWorkspaceHint')}</p>
+            <pre data-mcp-config style={{ margin: '0 0 8px', padding: 8, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: 'rgba(15,23,42,0.06)', borderRadius: 4, userSelect: 'all' }}>{mcpSnippet}</pre>
             <button type="button" data-mcp-copy onClick={copyMcp}>{copied ? t('ai.mcpCopied') : t('ai.mcpCopy')}</button>
           </section>
         )}

@@ -18,6 +18,8 @@ export const evaluate = {
   'ai.mcpHint': '將以下設定貼入 Claude Desktop、Claude Code、Codex、Antigravity 或 OpenCode 的 MCP 設定檔，即可由 AI 執行 2D↔3D 與照片建模：',
   'ai.mcpCopy': '複製 MCP 設定',
   'ai.mcpCopied': '已複製',
+  'ai.mcpWorkspace': '工作資料夾',
+  'ai.mcpWorkspaceHint': 'MCP 伺服器讀寫零件與組合件檔案的資料夾；留空則使用伺服器啟動時的工作目錄。',
   'ai.setup.title': '安裝與設定本機 MCP',
   'ai.setup.ask': '按「偵測本機 MCP」檢查服務。若瀏覽器詢問是否允許本機連線，請允許此網站。',
   'ai.setup.checking': '正在偵測本機 MCP…',

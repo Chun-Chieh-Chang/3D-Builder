@@ -12,6 +12,26 @@
 - **觀察**：實件圖上 3.74°／1° 文字落在下法蘭輪廓內側，與 ADR §4 第二條同型；「引線排開微調」待辦仍在。
 - **文件**：ADR 0266 §4 前提更正並新增 §6；handoff 2026-11-26 待辦的實件驗證項結案。
 
+## 2026-12-01 — MCP 安裝後驗收的 CI 化、payload 位元比對與 AI 控制佔位路徑修正
+
+- **目的**：把上一節的隔離環境端到端驗收變成可重複、可在乾淨 Windows 上執行的常設關卡；同時修掉驗收過程中暴露的產品缺陷——AI 控制貼給使用者的 MCP 設定寫死了佔位路徑。
+- **新增（入庫）**：
+  - `scripts/verify-mcp-acceptance.mjs`：端到端驗收腳本，五步（唯讀呼叫／零件／組合件／工程圖／產物完整性），在倉庫外、以空 `PATH`、無系統 Node 的條件下啟動 sidecar，逐檔驗簽章。環境事實以 `MCP_ACCEPTANCE_MODE`／`MCP_ACCEPTANCE_NOTE`／`MCP_ACCEPTANCE_LIMITATIONS` 由呼叫端帶入，腳本不自行宣稱環境乾淨。
+  - `scripts/verify-installed-mcp-payload.mjs`：已安裝的 `mcp/` 與發布暫存目錄逐檔 SHA-256 比對，分別回報 missing／extra／differing；可匯出 JSON 報告。
+  - `docs/mcp-clean-acceptance.md`：驗收方式、驗收項目與「尚未證明」清單的唯一維護來源（已登錄 `scripts/check-repository.mjs` 的 `documentRole()`，並登錄於 `docs/README.md`；`docs/repository-inventory.md` 重新產生）。
+- **CI（`.github/workflows/windows-release-package.yml`）**：在既有的「安裝 → 驗證版本」之後新增三步——安裝後的端到端驗收、已安裝 payload 與暫存 payload 的位元比對、靜默解除安裝後確認 `3d-builder-mcp.exe`／`mcp/node.exe`／`mcp/dist/server.mjs` 已移除；報告隨 `windows-release-package` 產物保存 14 天。
+- **產品缺陷與修正（AI 控制）**：
+  - **現象**：AI 控制視窗貼給使用者的 MCP 設定固定寫著 `--workspace C:\path\to\your\cad-folder`；MCP 伺服器啟動時會 `mkdir` 該路徑，未修改設定的使用者機器上會憑空多出一個垃圾資料夾。
+  - **修正**：`apps/desktop/src-tauri/src/main.rs` 的 `mcp_launcher_info` 多回傳 `defaultWorkspace`（`USERPROFILE`／`HOME` 底下的 `Documents/3D-Builder`；找不到家目錄時退回暫存目錄），`apps/web/src/state/mcpSnippet.ts` 以純函式 `buildMcpSnippet()` 組出設定，`AiControlDialog` 新增可編輯的「工作資料夾」欄位並即時更新設定文字；使用者清空該欄位時不帶 `--workspace`，由伺服器用自己的工作目錄。
+  - **紅隊**：佔位字串 `path\to`、`your` 以測試鎖死；設定文字的參數來自使用者可見的欄位，不再有隱藏的寫死值。
+- **行動端審查（以 playwright 實測，非推測）**：AI 控制視窗於 375／390／768／1366×1080 四個視口量測——頁面 `scrollWidth == innerWidth`、彈窗 `scrollWidth == clientWidth`，**四個視口皆無水平溢出**；手機視口（≤768px）的新增欄位與四顆按鈕熱區皆為 **44px**、字級 **14px**；貼出的設定含真實路徑且無佔位字串。依量測結果補兩處（皆在本輪改動範圍內）：設定 `<pre>` 改 `pre-wrap`（375px 下長路徑原本被截斷）、彈窗標籤在手機視口升為 14px。
+- **測試**：新增 `apps/web/test/mcp-snippet.test.ts`（4 項）、`tests/phase5/installed-mcp-payload.test.ts`（5 項）、Rust 單元測試 2 項（`cargo test` 通過）。
+- **量測與限制（照實記錄）**：
+  - 端到端驗收腳本在本機隔離環境重跑仍為 **5/5 步、18 產物、0 失敗**（`out/mcp-acceptance/report.json`）。
+  - 發布暫存 payload 為 **1585 檔**；本機**沒有**安裝過桌面版，因此本機只能做「暫存對暫存」的自比（0 差異），**證明不了安裝結果**；真正的位元比對在 CI 的安裝後進行。
+  - CI 尚未派工執行，本節對 CI 的敘述是「已加入流程」，不是「已通過」。
+- **處置**：本輪產品原始碼有變更（Rust、web、i18n、CSS、CI 流程）；提交與推送依使用者本次指示另案處理。
+
 ## 2026-12-01 — v0.8.0 MCP sidecar 隔離環境端到端驗收（非真乾淨 VM）
 
 - **目的**：補上 2026-11-30 桌面矩陣留下的缺口——不只連線與 `tools/list`，而是在近似乾淨環境完成 `tools/call`、零件、組合件、工程圖、匯出與重開的端到端驗收。

@@ -232,6 +232,7 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
   .modal.wide .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   .modal.wide .modal-actions button { margin-left: 0; }
   .modal.wide :is(button, input, select, textarea) { min-width: 44px; min-height: 44px; box-sizing: border-box; max-width: 100%; font-size: 14px; }
+  .modal.parameters.ai-control-dialog :is(button, input, label) { min-width: 44px; min-height: 44px; box-sizing: border-box; max-width: 100%; font-size: 14px; }
   .estimate-filter, .tree-row.parameters { min-height: 44px; font-size: 14px; }
   .estimate-filter { flex-basis: 100%; }
   .equations .eq-table { table-layout: fixed; }
@@ -292,6 +293,8 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .ai-mcp-check button { padding: 6px 12px; }
 .ai-mcp-setup details { margin-block: 8px; }
 .ai-mcp-setup pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.ai-mcp-workspace { display: block; }
+.ai-mcp-workspace input { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: inherit; font: inherit; }
 
 /* PropertyManager */
 .property-manager { padding: 6px; }

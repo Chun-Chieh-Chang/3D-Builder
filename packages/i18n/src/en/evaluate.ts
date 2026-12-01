@@ -20,6 +20,8 @@ export const evaluate: Translation = {
   'ai.mcpHint': 'Paste this config into Claude Desktop, Claude Code, Codex, Antigravity, or OpenCode to run 2D↔3D and photo-to-CAD workflows:',
   'ai.mcpCopy': 'Copy MCP config',
   'ai.mcpCopied': 'Copied',
+  'ai.mcpWorkspace': 'Workspace folder',
+  'ai.mcpWorkspaceHint': 'The folder the MCP server reads and writes part and assembly files in; leave it blank to use the working directory the server starts in.',
   'ai.setup.title': 'Install and configure local MCP',
   'ai.setup.ask': 'Select Detect local MCP. If your browser asks to access this computer, allow it for this site.',
   'ai.setup.checking': 'Checking for local MCP…',

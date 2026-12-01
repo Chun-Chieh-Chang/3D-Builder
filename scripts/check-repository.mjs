@@ -20,7 +20,7 @@ export function documentRole(file) {
     'docs/repository-inventory.md': '衍生盤點', 'docs/cleanup-candidates.md': '清理紀錄',
     'docs/phase0-verification.md': '歷史驗證', 'docs/phase1-verification.md': '歷史驗證',
     'docs/blueprint.md': '範圍規格', 'docs/automated-acceptance.md': '驗證操作', 'docs/verification-coverage.md': '歷史驗證',
-    'docs/photo-to-cad.md': '平台操作',
+    'docs/photo-to-cad.md': '平台操作', 'docs/mcp-clean-acceptance.md': '驗證操作',
     'docs/implementation-sequence.md': '交付歷史', 'docs/sketch-constraint-expansion.md': '能力規格',
     'docs/fillet-picking-impact.md': '設計歷史', 'docs/ui-interaction-audit.md': '設計歷史', 'docs/handoff-history.md': '交接歷史',
     'docs/desktop-release-history.md': '版本履歷',

@@ -71,9 +71,40 @@ jobs:
           (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $installer.Name |
             Set-Content -LiteralPath out/windows-release/SHA256SUMS.txt -Encoding utf8
           $env:GITHUB_SHA | Set-Content -LiteralPath out/windows-release/SOURCE_COMMIT.txt -Encoding utf8
+      - name: Accept the installed MCP sidecar end to end
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $launcher = Join-Path $env:LOCALAPPDATA '3D-Builder/3d-builder-mcp.exe'
+          if (-not (Test-Path -LiteralPath $launcher)) { throw "Installed launcher missing: $launcher" }
+          $env:MCP_ACCEPTANCE_MODE = 'ci-clean-windows-runner'
+          $env:MCP_ACCEPTANCE_NOTE = 'Official installer installed silently on a clean ephemeral Windows runner; the sidecar runs outside the repository with an empty PATH and without a system Node.'
+          $env:MCP_ACCEPTANCE_LIMITATIONS = '["The runner is ephemeral: it proves the installer and the sidecar work on a clean Windows machine, not on the machine of the end user."]'
+          node scripts/verify-mcp-acceptance.mjs $launcher (Join-Path $env:RUNNER_TEMP 'mcp-acceptance') out/mcp-acceptance/report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compare the installed MCP payload with the staged one
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/verify-installed-mcp-payload.mjs (Join-Path $env:LOCALAPPDATA '3D-Builder') 'apps/desktop/src-tauri/resources/mcp' out/mcp-acceptance/payload.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Uninstall and check the installation is gone
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installDir = Join-Path $env:LOCALAPPDATA '3D-Builder'
+          $uninstaller = Get-ChildItem -LiteralPath $installDir -Filter '*uninstall*.exe' -File | Select-Object -First 1
+          if (-not $uninstaller) { throw "No uninstaller found in $installDir" }
+          $process = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Uninstaller exit code: $($process.ExitCode)" }
+          foreach ($left in @('3d-builder-mcp.exe', 'mcp/node.exe', 'mcp/dist/server.mjs')) {
+            if (Test-Path -LiteralPath (Join-Path $installDir $left)) { throw "The uninstall left $left behind" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release-package
-          path: out/windows-release/
+          path: |
+            out/windows-release/
+            out/mcp-acceptance/
           if-no-files-found: error
           retention-days: 14

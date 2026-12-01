@@ -1,5 +1,22 @@
 # 交接與接續工作
 
+## 2026-12-01 — MCP 安裝後驗收的 CI 化、payload 位元比對與 AI 控制佔位路徑修正
+
+- **結論**：上一節的隔離端到端驗收已從一次性手稿變成**入庫的常設關卡**（`scripts/verify-mcp-acceptance.mjs`），並在 Windows 發布流程加上「安裝後驗收／payload 位元比對／解除安裝檢查」三步；同時修掉驗收中暴露的產品缺陷——AI 控制貼出的 MCP 設定寫死佔位路徑，會在使用者機器上憑空生出垃圾資料夾。
+- **本輪完成**：
+  1. **端到端驗收腳本入庫**（`scripts/verify-mcp-acceptance.mjs`）：五步流程、逐檔簽章、在倉庫外以空 `PATH`、無系統 Node 啟動 sidecar；環境事實由呼叫端以環境變數帶入，腳本不自行宣稱環境乾淨。本機重跑：**5/5 步、18 產物、0 失敗**。
+  2. **payload 位元比對腳本**（`scripts/verify-installed-mcp-payload.mjs`）：已安裝的 `mcp/` 對發布暫存目錄逐檔 SHA-256，輸出 missing／extra／differing 與 JSON 報告。
+  3. **CI 三步**（`.github/workflows/windows-release-package.yml`，`workflow_dispatch`）：安裝後跑同一支驗收腳本、跑 payload 位元比對、靜默解除安裝後確認三個關鍵檔案已移除；報告隨產物保存 14 天。
+  4. **產品缺口修正**：`mcp_launcher_info` 多回傳 `defaultWorkspace`（`Documents/3D-Builder`）；`apps/web/src/state/mcpSnippet.ts` 的純函式 `buildMcpSnippet()` 取代寫死的 `C:\path\to\your\cad-folder`；AI 控制視窗新增可編輯的「工作資料夾」欄位（中英 `ai.mcpWorkspace`／`ai.mcpWorkspaceHint`），清空時不帶 `--workspace`。
+  5. **文件**：`docs/mcp-clean-acceptance.md`（新增，唯一維護來源，已登錄 `documentRole()` 與 `docs/README.md`，`docs/repository-inventory.md` 重新產生）。
+- **驗證**：`npm run prepush` 全過（typecheck、lint:rules／deps／i18n／repo）、`cargo check` 與 `cargo test`（2 項）通過、新增單元測試 9 項通過、完整 `npm test` 與完整 `npm run verify:ui` 通過。
+- **仍缺（不得略過）**：
+  1. **CI 尚未派工**：本輪只把流程加進 workflow，**尚未**實際跑過一輪安裝後驗收；乾淨 Windows 的證據要等派工結果。
+  2. **payload 位元比對本機證明不了安裝結果**：本機沒有安裝過桌面版（`LOCALAPPDATA/3D-Builder` 不存在），只能做「暫存對暫存」自比（1585 檔、0 差異）。
+  3. **第二台實機與非 Windows 平台仍未驗**（使用者已說明暫時沒有）。
+  4. **真實 AI 客戶端走完零件旅程**仍以 `docs/manual-verification.html` 人工清單為準。
+- **建議下一步**：派工 `windows-release-package.yml`（`previous_version` 與 `previous_sha256` 依工作流程的預設值），取回 `out/mcp-acceptance/report.json` 與 `payload.json` 作為 G1／G5／G6 的證據；之後再談第二台實機。
+
 ## 2026-12-01 — v0.8.0 MCP 隔離環境端到端驗收（真乾淨 VM 仍缺）
 
 - **結論**：以 v0.8.0 release staging 產出的自包含 sidecar，在**倉庫外**的中文＋空格安裝路徑與工作區、`PATH=''`、`THREEDB_LIVE=off`、無系統 Node 的條件下，`initialize → tools/list → 唯讀呼叫 → 零件／組合件／工程圖 → 匯出 → 重開` 全數通過：**5/5 步、18 個產物、0 失敗**，伺服器 stderr 僅一行 `3d-builder MCP 0.8.0: kernel ready in 864 ms`，無警告或錯誤。
