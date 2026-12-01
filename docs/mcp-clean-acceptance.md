@@ -58,6 +58,10 @@ CI：`workflow_dispatch` 觸發 `.github/workflows/windows-release-package.yml`�
 |---|---|---|
 | 2026-12-01 | 手動隔離驗收（sidecar 來自 v0.8.0 發布暫存流程，非從簽章安裝檔解出） | 5/5 步、18 件產物、0 失敗；server stderr 只有啟動一行 |
 | 2026-12-01 | 發布暫存 payload 檔數 | 1585 檔（`apps/desktop/src-tauri/resources/mcp`） |
+| 2026-12-01 | **乾淨 Windows CI 驗收**（release run `46656656743`，來源 commit `65e71f18`；官方安裝檔靜默安裝於 ephemeral runner，`PATH` 為空、無系統 Node、`locale=zh-TW`、live 關閉） | 5/5 步、18 件產物、0 失敗；伺服器 0.8.0、39 個工具、堆基準 134217728 B；零件體積 12000、組合件 2 元件 1 配對且干涉 clear、工程圖 3 尺寸 |
+| 2026-12-01 | **CI 的 payload 位元比對、升級與解除安裝檢查**（同 run） | payload 1585 檔、missing 0／extra 0／differing 0；0.7.1 → 0.8.0 原地升級、sidecar 重啟 2 輪埠位均釋放；靜默解除安裝後三個關鍵檔案已移除 |
+
+CI 首跑（run `46653686379`，來源 commit `0cbfd8bc`）曾在 payload 位元比對紅燈：原地升級殘留 0.7.1 的舊資產 2 檔（`{"ok":false,"files":1585,"missing":0,"extra":2,"differing":0}`），根因是 NSIS 升級不刪除新包中已不存在的舊檔；`65e71f18` 以 `NSIS_HOOK_PREINSTALL` 清掉 `$INSTDIR\mcp` 後重派即全綠。此處記錄是為了說明**新關卡第一次就抓到了真實產品缺陷**，而非僅記綠燈。
 
 手動層的限制：沒有可用的乾淨 Windows VM（Hyper-V 已啟用但無磁碟與安裝媒體，且需系統管理員權限）；官方安裝檔已下載並以 SHA-256 驗過，但沒有執行，因為它的 `currentUser` 安裝會改動主要使用者設定檔；受測 sidecar 由同一條 v0.8.0 暫存流程產生，不是從簽章安裝檔取出。
 

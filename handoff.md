@@ -1,5 +1,16 @@
 # 交接與接續工作
 
+## 2026-12-01 — 全量單元測試的 2 項失敗：辨識時間預算在並行負載下超支（實測定位，與本輪變更無關）
+
+- **結論**：完整 `npm test` 的實際結果是 **554 檔通過／1 檔失敗／5 略過（560）、6662 項通過／2 項失敗／30 略過（6694）、耗時 5387.05 秒**；失敗集中在 `tests/phase8/recognize-rolling-ball-fuzz-5.test.ts` 的 seed 42 與 seed 49，錯誤為 `BudgetError: 計算超過 120 秒仍未完成`（`packages/regen/src/budget.ts:45` 的**時間**預算，預算由 `reconstructImported` 逐次啟動）。四道量測顯示這是**並行負載造成的牆鐘時間超支**，與本輪變更集無關；先前交接稿把這輪寫成「完整 `npm test` 通過」，屬**不實記載，本節更正**。
+- **量測（同一棵樹，條件逐項對照）**：
+  1. **單獨跑**：`npx vitest run tests/phase8/recognize-rolling-ball-fuzz-5.test.ts` → **12/12 通過**；seed 42 = 72059 ms、seed 49 = 68385 ms，只用掉 120 秒預算的 60%／57%。
+  2. **靜態因果**：以靜態 `import` 與動態 `import()`／`require()` 追出該檔的傳遞閉包共 **202 檔**，與本輪 21 檔變更的交集**只有 `packages/i18n/src/en/evaluate.ts` 與 `packages/i18n/src/zh-TW/evaluate.ts` 兩個翻譯字典**（各多 2 個 UI 字串），不觸及 kernel／辨識／求解路徑。
+  3. **負載重現**（`npx vitest run tests/phase8/recognize-rolling-ball-fuzz*.test.ts --maxWorkers 4`，10 檔並行）：**6 項失敗**（seed 73／79／89／61／42／49），耗時 131～149 秒；其中 seed 42 = 140246 ms、seed 49 = 135829 ms，與全套件失敗的正是同兩個 seed。
+  4. **A/B（把交集內的那兩個字典還原成變更前版本）**：同一條命令 → **4 項失敗**（seed 61／73／42／49），seed 42 = 156565 ms、seed 49 = 137678 ms。**同一對 seed 以同樣的量級失敗**，而其餘失敗項（本次 89／79 對 A/B 的 73）隨排程浮動——失敗是負載造成的牆鐘超支，不是程式路徑造成。
+- **處置與待裁**：本輪變更集與該測試可達路徑的交集僅兩個翻譯字典，且 A/B 已用變更前內容重現同樣失敗，故不得記為本輪變更造成；依 AGENTS §3.6，此兩項**尚未取得使用者同意延後**，記於此待裁。可行選項為（a）使用者同意延後、（b）另案優化辨識速度或調整測試並行度。**本輪不放寬 120 秒預算、不改門檻、不略過測試**（AGENTS §3.3）。
+- **其他驗證**：完整 `npm run verify:ui` **282/282 通過、0 已知缺陷、0 do not**（`out/verify-ui-run.log`）。
+
 ## 2026-12-01 — 發布 CI 首跑抓到 NSIS 升級殘留 payload 舊檔，installer hook 當輪修掉
 
 - **結論**：下一節「仍缺 1（CI 尚未派工）」與「仍缺 2（本機比對證明不了安裝結果）」已結案。派工兩輪：run 46653686379 紅在 payload 位元比對（升級殘留 0.7.1 的 content-hash 舊資產 2 檔，`{"ok":false,"files":1585,"missing":0,"extra":2,"differing":0}`），根因是 NSIS 原地升級不刪除新包中已不存在的舊檔；`65e71f18` 以 `installerHooks` 的 `NSIS_HOOK_PREINSTALL` 在鋪新檔前清 `$INSTDIR\mcp`，重派 run 46656656743 **success（7m35s，13/13 步全綠）**，比對 `{"ok":true,"files":1585,"missing":0,"extra":0,"differing":0}`，卸載檢查與 artifact 上傳均通過。G1／G5／G6 的 CI 證據隨 `windows-release-package` 產物保存 14 天。
@@ -15,7 +26,7 @@
   3. **CI 三步**（`.github/workflows/windows-release-package.yml`，`workflow_dispatch`）：安裝後跑同一支驗收腳本、跑 payload 位元比對、靜默解除安裝後確認三個關鍵檔案已移除；報告隨產物保存 14 天。
   4. **產品缺口修正**：`mcp_launcher_info` 多回傳 `defaultWorkspace`（`Documents/3D-Builder`）；`apps/web/src/state/mcpSnippet.ts` 的純函式 `buildMcpSnippet()` 取代寫死的 `C:\path\to\your\cad-folder`；AI 控制視窗新增可編輯的「工作資料夾」欄位（中英 `ai.mcpWorkspace`／`ai.mcpWorkspaceHint`），清空時不帶 `--workspace`。
   5. **文件**：`docs/mcp-clean-acceptance.md`（新增，唯一維護來源，已登錄 `documentRole()` 與 `docs/README.md`，`docs/repository-inventory.md` 重新產生）。
-- **驗證**：`npm run prepush` 全過（typecheck、lint:rules／deps／i18n／repo）、`cargo check` 與 `cargo test`（2 項）通過、新增單元測試 9 項通過、完整 `npm test` 與完整 `npm run verify:ui` 通過。
+- **驗證**：`npm run prepush` 全過（typecheck、lint:rules／deps／i18n／repo）、`cargo check` 與 `cargo test`（2 項）通過、新增單元測試 9 項通過、完整 `npm run verify:ui`（282/282）通過；**完整 `npm test` 為 554 檔通過／1 檔失敗／5 略過、6662 項通過／2 項失敗／30 略過**，失敗為 `tests/phase8/recognize-rolling-ball-fuzz-5.test.ts` 的 seed 42／49 之時間預算超支（並行負載所致，定位與量見本節上方「全量單元測試的 2 項失敗」）。
 - **仍缺（不得略過）**：
   1. **CI 尚未派工**：本輪只把流程加進 workflow，**尚未**實際跑過一輪安裝後驗收；乾淨 Windows 的證據要等派工結果。
   2. **payload 位元比對本機證明不了安裝結果**：本機沒有安裝過桌面版（`LOCALAPPDATA/3D-Builder` 不存在），只能做「暫存對暫存」自比（1585 檔、0 差異）。

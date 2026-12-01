@@ -1,5 +1,16 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-01 — 全量單元測試的 2 項失敗：辨識時間預算在並行負載下超支（實測定位，非本輪變更）
+
+- **事實**：完整 `npm test` = **554 檔通過／1 檔失敗／5 略過（560）、6662 項通過／2 項失敗／30 略過（6694）、5387.05 秒**。失敗為 `tests/phase8/recognize-rolling-ball-fuzz-5.test.ts` 的 seed 42 與 seed 49，`BudgetError: 計算超過 120 秒仍未完成`（`packages/regen/src/budget.ts:45`；時間預算由 `reconstructImported` 逐次啟動，`packages/regen/src/recognize/reconstruct.ts:808`）。
+- **定位（四道量測，同一棵樹）**：
+  1. **單獨跑**該檔 → 12/12 通過；seed 42 = 72059 ms、seed 49 = 68385 ms（預算的 60%／57%），失敗只在負載下出現。
+  2. **靜態因果**：靜態＋動態 `import()`／`require()` 的傳遞閉包共 202 檔，與本輪 21 檔變更的交集只有 `packages/i18n/src/{en,zh-TW}/evaluate.ts` 兩個翻譯字典（各多 2 個 UI 字串），不觸及 kernel／辨識／求解路徑。
+  3. **負載重現**：10 個 rolling-ball fuzz 檔以 `--maxWorkers 4` 並行 → 6 項失敗（seed 73／79／89／61／42／49，耗時 131～149 秒），其中 seed 42 = 140246 ms、seed 49 = 135829 ms，與全套件失敗的同兩個 seed。
+  4. **A/B**：把交集內的那兩個字典還原成變更前版本，同一命令 → 4 項失敗（seed 61／73／42／49），seed 42 = 156565 ms、seed 49 = 137678 ms——同一對 seed 以同樣量級失敗，其餘失敗項隨排程浮動。
+- **結論與處置**：失敗是並行負載造成的牆鐘超支，與本輪變更集無關（A/B 已以變更前內容重現）。依 AGENTS §3.6 記為「非本輪造成、待使用者同意延後」，並於 handoff 同日條目一併記載待裁。**本輪不放寬 120 秒預算、不改門檻、不略過測試**（AGENTS §3.3）；真正的處置選項是使用者同意延後，或另案優化辨識速度／調整並行度。
+- **同時更正**：前一日交接稿把這輪寫成「完整 `npm test` 通過」，與實測不符，已在 handoff 更正。
+
 ## 2026-12-01 — 發布 CI 首跑抓到 NSIS 升級殘留 payload 舊檔，installer hook 當輪修掉
 
 - **發現**：windows-release-package run 46653686379（0cbfd8bc 推送後派工）在新增的 payload 位元比對步驟紅燈：`{"ok":false,"files":1585,"missing":0,"extra":2,"differing":0}`——0.8.0 暫存 payload 全部逐位元組一致，安裝目錄多出 `dist/assets/render-wjEZ0_N5.js`、`dist/assets/script-DCMRuxvU.js`；在紅燈之前，端到端驗收（5 步）與升級重用安裝路徑已通過。
