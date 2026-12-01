@@ -19,6 +19,30 @@
   - 結果與摘要：`out/mcp-clean-acceptance/report.json`、`out/mcp-clean-acceptance/SUMMARY.md`；單輪證據位於外部工作區 `D:\Self-developed_Apps\3DB實機確認\MCP 乾淨驗收 0.8.0\工作區 空白\驗收-qoMM7l\`（`證據\steps.jsonl`、`證據\server-stderr.log`、PNG 與各產物）。
 - **建議下一步**：在第二台實機執行官方安裝檔後，把同一腳本指向該機安裝路徑重跑；若需在開發機補證，須提供 VM 磁碟或 Windows ISO（否則需管理員權限建立 VM）。
 
+## 2026-12-01 — 多客戶端 MCP 矩陣 GUI 實測、干涉差異根因分析與菱形段外徑驗證（v0.8.0）
+
+- **前提與假設**：接續 11-30 之本機隔離矩陣（SDK 對照組已通過）。GUI 實測證據與各層數值均保留原值、不與對照組正規化；總表為 `out/mcp-client-qa/summary.json`（`overallStatus: "partial"`）。
+- **本輪已完成（GUI 客戶端實測結果）**：
+  - **Agnes Code（`1.1.9`）通過**：8 個 `assembly_*` 工具全數可用，交付 `jig.3dba`／`jig.step`／`jig.csv`，兩配合皆 `ok`、DOF `0 / 1`、干涉 `205.12 mm³`（`out/mcp-client-qa/agnes/result.json`）。
+  - **MiniMax Code 完成並交付**：GUI 文字未暴露精確值；獨立重開確效得配合皆 `ok`、DOF `0 / 1`、干涉 `clear`（銷針上下顛倒、浮於定位板上方）。
+  - **WorkBuddy AI（`5.11.7`）完成但帶差異**：首次嘗試受阻於自訂連接器信任前（無 `assembly_*` 工具），第二次 84 秒完成全流程；干涉 `699.0 mm³`（兩區域 `29.85` + `669.16`）。
+  - **受阻（未執行任何 CAD 工具）**：TRAE（用量上限）、Eigent（模型供應商 HTTP 401）、DeepSeek（缺 `DEEPSEEK_API_KEY`）、Claude Code（需 Claude Max/Ultra/Pro 訂閱或 API 金鑰；`--setting-sources=` 可繞過無效代理覆寫）。
+  - **獨立重開確效**（`reopen-verify.mjs`，全新 MCP 伺服器行程 `assembly_open` + `assembly_inspect`，未更動來源檔）：Agnes `205.1198203397724`、MiniMax `clear`、WorkBuddy `699.0043654229` mm³；夾具零件 SHA-256 與 fixture 一致。此層僅補充、不取代使用者自行驗收。
+- **根因分析（2026-12-01，記錄於各 `result.json` 之 `rootCauseAnalysis` 與 `summary.json`）**：
+  1. **不是伺服器求解器錯誤**——四個客戶端的配合都完全按規格求解且皆回報 `ok`。分歧來自 `prompt.txt` 僅寫「mate the pin shoulder face coincident with the top face of locating-plate」，未指定哪個肩面與 `align` 值，各客戶端選擇不同：
+     - MiniMax 選頭頂面 `revolve1:side:sketch1.l6`（法向 `[0,+1,0]`）+ `antiAligned` → 求解器將銷針翻轉 180° 浮於板上方（origin y=`33.99999999627469`）→ 干涉 `clear`（零接觸；`clear` 是浮空、不是更好，干涉狀態必須連同姿態解讀）。
+     - WorkBuddy 同面 + `aligned` → 直立但下壓 4 mm（origin y=`-4.000000000084044`），頭部埋入板材 → `699.0043654229 mm³`。精確分解：region 1 `29.84513020899648` = π(5²−4.5²)×2（0.5 mm 徑向間隙，即 GUI 自行解釋的部分）；region 2 `669.1592352137784` = π(8²−4.5²)×4 + π(5²−4.5²)×8（埋入之頭部為主導）。
+     - Agnes 與 SDK 對照組選肩面下側 `revolve1:side:sketch1.l4`（法向 `[0,−1,0]`）+ `antiAligned` → 正確入座（origin y≈0）。
+  2. `align` 語意依 [packages/assembly/src/equations.ts](packages/assembly/src/equations.ts)：`aligned` 要求兩面法向同向、`antiAligned` 反向、缺省依初始相對方位；concentric 只拘束軸線、coincident 只拘束共面，故 0.5 mm 徑向過盈不影響配合狀態。
+  3. **Agnes `205.12` vs 對照組 `405.396` 差異為孔半徑驅動，非旋轉自由度**：Agnes 選 ci3（r=4.5）、對照組 ci6（r=4.0），同一 r=5 銷桿。閉式分解在 `8e-9 mm³` 內重現兩值，並把 `200.276531667033 mm³` 差異歸因為：軸對稱桿身帶 `180.2488784997144`（90.0%）、倒角帶 `6.67588438887831`（3.3%）、菱形段 `13.351768777579082`（6.7%，僅與 r=4.0 孔干涉）。本輪已更正先前 minimax／workbuddy／summary 中「差異僅來自由旋轉角」之記載（各檔附 supersede 說明）。
+- **菱形段外徑驗證（2026-12-01，記錄於 `agnes/result.json` 之 `rootCauseAnalysis.profileVerification`）**：
+  - 由 `diamond-pin.3dbx` 剖面（`revolve2` 為 360° 旋轉切除，草圖矩形 x∈[4.5, 6.5]、y∈[6, 7]）與 kernel 面事實（`assembly_query_elements` 探針，`pin-profile-probe.mjs`／`pin-profile-probe.json`，15 個面）交叉確認：**菱形段 = 完整無削平之縮徑圓柱，外徑恰好 R_d = 4.5**（面 `l14` 面積 `28.274334` = 2π·4.5×1；端環 `l11`/`l13` 各 `14.922565` = π(5²−4.5²)）。
+  - x=±3 兩道削平（`cut1`/`cut2`，offset 平面貫穿切除、sketch y∈[20, 32]）僅作用於頂柱段（r=4，y 19..31），碰不到菱形段與桿身；各面面積與閉式解全數吻合（削平面 `58.206529` = 2√7×11、y=20 殘面 `3.626494` = 16·acos(3/4)−3√7、頂柱頂面 `43.012494`、頂柱圓柱面 `174.39167`）。
+  - 閉式對照：控制組（孔 r=4.0）菱形項 = π(4.5²−4²)×1 = `13.351768777756622`，與量測推導值 `13.351768777579082` 相差 `1.8e-10 mm³`；Agnes 之 r=4.5 孔為相切接觸 → 0，與量測吻合。
+  - **結論**：R_d = 4.5 落於先前推斷區間 (4.0, 4.5] 的上端；旋轉自由度對本組裝件干涉體積之貢獻**處處恰好為零**（桿身帶與倒角為迴轉體、菱形段為完整圓柱配圓孔）。
+- **仍待（外部帳號阻礙，需使用者操作）**：Claude Code 登入／API 金鑰後重測 `out/mcp-client-qa/claude-v080/`；DeepSeek 設定 `DEEPSEEK_API_KEY` 後重測 `out/mcp-client-qa/deepseek-v080/`；TRAE 用量恢復；Eigent 供應商 401 排除。
+- **文件處置**：本輪證據均在 `out/`（不入庫），倉庫端僅本節更新；提交與推送依使用者指示另案處理。
+
 ## 2026-11-30 — 多客戶端 MCP 矩陣 v0.8.0 重驗（本機）
 
 - **前提與假設**：本機以 `npm run mcp:build` 建置最新版 `apps/mcp/dist/server.mjs`（版本已同步至 `0.8.0`），並改以 `node` 直接啟動該腳本（不依賴另一台電腦路徑的 `3d-builder-mcp.exe`），環境變數 `THREEDB_LIVE=off`。
