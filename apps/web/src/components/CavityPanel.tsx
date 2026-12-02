@@ -1,6 +1,22 @@
+import { useEffect, useState } from 'react';
 import { t } from '@3db/i18n';
 import { CAVITY_COLORS } from '../state/analysis';
 import { store, useStore } from '../state/store';
+
+/** The elapsed timer and the complexity hint while a cavity run computes (imports without history can take minutes on free-form parts). */
+function ComputingLine({ startedAt, complex }: { startedAt: number; complex: boolean }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <p className="muted" data-field="computing">
+      {t('cavity.computing', { n: Math.max(0, Math.floor((now - startedAt) / 1000)) })}
+      {complex ? ` ${t('cavity.complexHint')}` : ''}
+    </p>
+  );
+}
 
 /**
  * Cavity distribution panel in the graphics area (ADR 0246):
@@ -10,7 +26,7 @@ export function CavityPanel() {
   const cavity = useStore((s) => s.cavityDistribution);
   const doc = useStore((s) => s.doc);
   if (!cavity) return null;
-  const { status, graphics, error } = cavity;
+  const { status, graphics, error, startedAt, complex } = cavity;
   const total = graphics.reduce((sum, g) => sum + g.volume, 0);
 
   return (
@@ -22,7 +38,7 @@ export function CavityPanel() {
           {t('draftAnalysis.done')}
         </button>
       </div>
-      {status === 'running' && <p className="muted">{t('physical.computing')}</p>}
+      {status === 'running' && <ComputingLine key={startedAt} startedAt={startedAt} complex={complex} />}
       {error && <p className="error" data-field="error">{error}</p>}
       {status === 'done' && graphics.length === 0 && (
         <p className="muted" data-field="none">{t('cavity.none')}</p>

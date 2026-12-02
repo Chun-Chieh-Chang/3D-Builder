@@ -47,6 +47,8 @@ export const evaluate: Translation = {
   'cavity.distribution': 'Cavity distribution',
   'cavity.none': 'No cavities could be displayed',
   'cavity.discovered': 'Cavity {n}',
+  'cavity.computing': 'Computing ({n} s elapsed)',
+  'cavity.complexHint': 'This part has many free-form surfaces; the computation may take several minutes.',
   'cavity.hint': 'Ctrl-click the end faces of all openings into one cavity before opening Mass Properties. All inner loops on the selected planar faces are capped.',
   'cavity.pick': 'Select planar end faces on the same solid with inner loops around the openings.',
   'cavity.open': 'The cavity still connects to the outside. Select every opening’s end face.',

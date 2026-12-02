@@ -45,6 +45,8 @@ export const evaluate = {
   'cavity.distribution': '空腔分布',
   'cavity.none': '找不到可顯示的空腔',
   'cavity.discovered': '空腔 {n}',
+  'cavity.computing': '計算中（已經過 {n} 秒）',
+  'cavity.complexHint': '此零件含多個自由曲面，計算可能需要數分鐘。',
   'cavity.hint': '先在視窗中按住 Ctrl 選取同一空腔的所有開口端面，再開啟物質特性。系統會封住每個所選平面上的內環。',
   'cavity.pick': '請選取同一實體上帶有開口內環的平面端面。',
   'cavity.open': '空腔仍與外部相通。請選取所有開口的端面。',

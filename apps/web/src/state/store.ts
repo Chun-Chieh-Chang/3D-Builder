@@ -214,7 +214,14 @@ export interface CavityDistributionState {
   status: 'running' | 'done' | 'error';
   graphics: CavityGraphic[];
   error: string | null;
+  startedAt: number;
+  complex: boolean;
 }
+
+/** Analytic surface type strings from the kernel's face info; anything else is free-form. */
+const ANALYTIC_SURFACES = new Set(['plane', 'cylinder', 'cone', 'sphere', 'torus']);
+/** Free-form faces above which the computing note mentions the possible long run: 0 ran under a second in the fuzz, 41 ran about 19 minutes (3D_R1-10134); the middle is unmeasured, so the note says "may". */
+const FREE_FORM_HINT_MINIMUM = 8;
 
 /** The limits of a thickness analysis from what was typed: undefined for an empty one, null when what is typed is not a number above 0 or the least is above the greatest. */
 export function thicknessLimits(least: string, greatest: string): { min?: number; max?: number } | null {
@@ -928,7 +935,9 @@ class AppStore {
     this.undercutSeq++;
     this.draftSeq++;
     this.thicknessSeq++;
-    this.set({ draft: null, undercut: null, thickness: null, flat: null, cavityDistribution: { status: 'running', graphics: [], error: null } });
+    const discovery = !this.state.doc.features.some((f) => f.type === 'combine' && f.op === 'subtract' && f.tools.length === 1);
+    const freeForm = this.state.result?.faceFingerprints.filter((f) => !ANALYTIC_SURFACES.has(f.type)).length ?? 0;
+    this.set({ draft: null, undercut: null, thickness: null, flat: null, cavityDistribution: { status: 'running', graphics: [], error: null, startedAt: Date.now(), complex: discovery && freeForm >= FREE_FORM_HINT_MINIMUM } });
     void this.runCavityDistribution();
   }
 
@@ -951,11 +960,11 @@ class AppStore {
     try {
       const graphics = await this.api.cavityGraphics(resultSeq);
       if (seq === this.cavitySeq && this.state.cavityDistribution) {
-        this.set({ cavityDistribution: { status: 'done', graphics, error: null } });
+        this.set({ cavityDistribution: { status: 'done', graphics, error: null, startedAt: c.startedAt, complex: c.complex } });
       }
     } catch (e) {
       if (seq === this.cavitySeq && this.state.cavityDistribution) {
-        this.set({ cavityDistribution: { status: 'error', graphics: [], error: e instanceof Error ? e.message : String(e) } });
+        this.set({ cavityDistribution: { status: 'error', graphics: [], error: e instanceof Error ? e.message : String(e), startedAt: c.startedAt, complex: c.complex } });
       }
     }
   }

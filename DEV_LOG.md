@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-02 — 空腔分布計算中的計時器與複雜度提示（ADR 0267 後續）
+
+- **內容**：計算中面板由靜態「計算中…」改為「計算中（已經過 N 秒）」每秒走動；當走幾何發現路徑（無除料歷史可重放）且本體自由曲面 ≥ 8 時，加「此零件含多個自由曲面，計算可能需要數分鐘。」門檻 8 的依據：0 個自由曲面 <1 秒（fuzz）、41 個約 19 分鐘（3D_R1-10134）；中間未量測，故措辭用「可能」。改動在 store（`CavityDistributionState` 加 `startedAt`／`complex`，從 `result.faceFingerprints` 統計非解析面）、CavityPanel（`ComputingLine`）與 i18n 兩鍵；kernel 與 worker 未動。
+- **e2e**：`tests/e2e/phase8-cavity-computing.js` 兩段。第一段攔截 `runCavityDistribution` 延遲 4 秒製造確定性計算窗口（簡單零件真實計算 <1 秒，抓不住），驗計時器格式、走動 ≥2 秒、分析零件無提示、完成後計時行消失；第二段僅在 `tests/fixtures/step/cavity-complex.step` 存在時（本機放置，不入庫）驗提示與停止關閉。`verify-ui.mjs` 兩處配套：404 也帶 CORS 標頭、注入 `window.__samplesFiles` 樣本清單，讓腳本先查清單再取檔——缺檔探測不留主控台錯誤（runner 會把帶主控台錯誤的 PASS 降級）。
+- **突變**：`complex:false` 紅在「提示未顯示」；凍結計時器紅在「計時不走動」。還原後全綠。
+- **驗證**：typecheck、lint:i18n、完整 `verify:ui` 283/283（exit 0）、prepush 四項 lint。
+
 ## 2026-12-02 — 2D 工程圖逐視圖外輪廓驗收 P3（重建流程寫入 MCP 指引）
 
 - **結案**：使用者 2026-12-02 裁定 P3 結案；客戶端重測保留為下一輪矩陣的檢查點。

@@ -89,8 +89,9 @@ function serveSamples() {
   const samples = createServer((req, res) => {
     const name = decodeURIComponent((req.url ?? '/').slice(1).split('?')[0]);
     const file = join(dir, name);
+    // the header on misses too: a script may probe for an optional fixture, and a bare 404 logs a CORS console error the runner would fail
     if (!name || name.includes('..') || !existsSync(file)) {
-      res.writeHead(404).end();
+      res.writeHead(404, { 'access-control-allow-origin': '*' }).end();
       return;
     }
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'access-control-allow-origin': '*' }).end(readFileSync(file));
@@ -321,6 +322,7 @@ async function main() {
       await send('Page.addScriptToEvaluateOnNewDocument', {
         source: `window.__shotN = 0; window.__shotDone = 0;
 window.__samplesOrigin = 'http://127.0.0.1:${SAMPLES_PORT}/';
+window.__samplesFiles = ${JSON.stringify(readdirSync(join(ROOT, 'tests', 'fixtures', 'step')))};
 window.__shot = async (label) => { const n = ++window.__shotN; window.__capture(JSON.stringify({ n, label })); for (let i = 0; i < 600 && window.__shotDone < n; i++) await new Promise((r) => setTimeout(r, 25)); };
 window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(JSON.stringify({ n, dpr })); for (let i = 0; i < 600 && window.__shotDone < n; i++) await new Promise((r) => setTimeout(r, 25)); };`,
       });
