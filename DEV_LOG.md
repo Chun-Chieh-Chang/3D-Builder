@@ -2,6 +2,7 @@
 
 ## 2026-12-02 — 2D 工程圖逐視圖外輪廓驗收 P3（重建流程寫入 MCP 指引）
 
+- **結案**：使用者 2026-12-02 裁定 P3 結案；客戶端重測保留為下一輪矩陣的檢查點。
 - **提交**：`af26fb64` 已推送 origin/main（推送前 typecheck 與四項 lint 通過）；同日稍早的 `84bc1a82`（R1-10226 角度引線結案，ADR 0266 §7）與 `5e108fe7` 亦已推送。
 
 - **前提更正**：handoff 寫「P3 接入 2D 工程圖重建流程」，但倉庫裡**沒有**這個流程的成文處——`INSTRUCTIONS`（MCP 連線時送給 AI 的指引）只有零件建模與「為零件出工程圖」，沒有「使用者給一張 2D 圖，要重建零件並驗收」；`part_verify_against_2d` 只有工具說明。本輪的做法：把流程第一次寫成文，放進 `INSTRUCTIONS`（`apps/mcp/src/reference.ts` 新增「Rebuilding a part from a 2D drawing」一節），不是「在既有文件補一段」。
