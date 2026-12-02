@@ -172,3 +172,13 @@
 3. **Agnes `205.12` vs 對照組 `405.396` 差異為孔半徑驅動，非旋轉自由度**：Agnes 選 ci3（r=4.5）、對照組 ci6（r=4.0），同一 r=5 銷桿。閉式分解在 `8e-9 mm³` 內重現兩值，並把 `200.276531667033 mm³` 差異歸因為：軸對稱桿身帶 `180.2488784997144`（90.0%）、倒角帶 `6.67588438887831`（3.3%）、菱形段 `13.351768777579082`（6.7%，僅與 r=4.0 孔干涉）。本輪已更正先前各檔「差異僅來自由旋轉角」之記載（附 supersede 說明）。
 4. **菱形段外徑驗證（記錄於 `agnes/result.json` 之 `rootCauseAnalysis.profileVerification`）**：由 `diamond-pin.3dbx` 剖面（`revolve2` 為 360° 旋轉切除，草圖矩形 x∈[4.5, 6.5]、y∈[6, 7]）與 kernel 面事實（`assembly_query_elements` 探針 `pin-profile-probe.mjs`，15 個面）交叉確認：**菱形段 = 完整無削平之縮徑圓柱，外徑恰好 R_d = 4.5**（面 `l14` 面積 `28.274334` = 2π·4.5×1）。x=±3 兩道削平（`cut1`/`cut2`，offset 平面貫穿切除、sketch y∈[20, 32]）僅作用於頂柱段（r=4，y 19..31），碰不到菱形段與桿身；各面面積與閉式解全數吻合。控制組（孔 r=4.0）菱形項 = π(4.5²−4²)×1 = `13.351768777756622`，與量測推導值 `13.351768777579082` 相差 `1.8e-10 mm³`；Agnes 之 r=4.5 孔為相切接觸 → 0。**結論**：R_d = 4.5 落於推斷區間 (4.0, 4.5] 的上端；旋轉自由度對本組裝件干涉體積之貢獻處處恰好為零。
 - **共通 UX 觀察（延續 §6）**：`prompt.txt` 僅寫「shoulder face」時，模型可能選到頭頂面 `l6` 而非承面 `l4`，且 `align` 值未指定時各客戶端取捨不同；後續可視需求於 `assembly_apply_commands` 回應與說明文件補充「承面選擇」（面法向背向材料的肩面下側）與 `align` 缺省語意的指引，並提醒干涉狀態須連同元件姿態解讀。
+
+## 8. 2026-12-02 重測（Claude Code、TRAE、Eigent；倉庫 HEAD 建置的伺服器）
+
+伺服器為 HEAD `c3681e84` 重新建置的 `apps/mcp/dist/server.mjs`（`THREEDB_LIVE=off`，各客戶端獨立工作區 `out/mcp-client-qa/<client>-1202/`）。原 `prompt.txt` 不在這台電腦，依 §7 紀錄重建同樣七步、同樣不指定肩面與 `align` 的提示；夾具為 `tests/golden/` 的兩個零件。總表 `out/mcp-client-qa/summary-1202.json`，獨立重開確效以全新 `CadSession` 執行 `assembly_open` + `assembly_inspect`。
+
+| 客戶端 | 版本 | 狀態 | 實測證據與備註 |
+|---|---|---|---|
+| **Claude Code** | `2.1.328`（`claude -p`，`--strict-mcp-config`，只允許 `mcp__3d-builder`） | **已驗證通過** | 49 秒、15 回合、12 次工具呼叫，`dry_run` → 套用 → 存檔／STEP／BOM → 重開全過；兩配合 `ok`、DOF `0 / 1`、干涉 `205.12 mm³`；獨立重開 `205.11982033600594 mm³`，與 11-30 Agnes 同面同值（孔 r=4.5、肩面 `l4` `antiAligned`）。並主動指出 Ø10 桿身對 Ø9 孔是尺寸不符。 |
+| **TRAE** | SOLO 視窗，Seed-2.1-Turbo | **流程完成，但未用指定夾具（不列為通過）** | 在自己的專案資料夾找不到零件，便用 MCP 自建簡化版 `locating-plate`／`diamond-pin` 覆蓋工作區夾具（SHA 與 `tests/golden` 不同），再跑完七步；重開確效 `valid`、兩配合 `ok`、干涉 `clear`。要可比較須把 TRAE 專案設為工作區資料夾後重跑；此 GUI 對自動操作只開放點擊，本輪未重跑。 |
+| **Eigent** | `1.0.9`（舊版無法儲存連接器，經使用者同意更新） | **受阻（未執行任何 CAD 工具）** | 自訂本機連接器 `3d-builder` 安裝後顯示已連線，但代理經 Connector Gateway 查不到該 app，`assembly_new` 回 Not found；先前的模型供應商 401 已不再出現。兩次 shell 請求（`ls -la`、`node --version && python --version`）依「只用 MCP」拒絕。 |
