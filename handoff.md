@@ -41,7 +41,7 @@
 - **R1-10134 基準探針**：原 STEP 與 Rev08 重建件的俯視精確 HLR 最大配對 Hausdorff 為 2.625754 mm；已確認 PNG 參考為 2.629934 mm，0.5 mm 容差帶外長度 40.203967 mm。此數值如實保留，未以放寬門檻宣稱通過。
 - **安全與資源**：所有輸入輸出路徑限制在 workspace；canonical path、device／inode 檢查阻擋 junction／hard-link 覆寫來源；PNG 最大 64 MiB、sidecar 最大 16 MiB，讀取本身有界；sidecar 最多 64 候選、100 萬候選點、64 組標定；比較最多每側 256 圈、每圈 250000 取樣點、1000 萬工作單位，所有配對與 mismatch 的適應性認證共用 1000 萬次評估預算。封閉輪廓必須實際含至少三個不同點，端點即使只差 1e-13 也會精確閉合；overlay／sidecar／report 均預檢為正規檔並先暫存再 rename，report 必須能命名原始 PNG 才能防止別名覆寫；confirm 前重新解析驗證整份 sidecar。驗收不能只看取樣點距離，必須以逐段 Lipschitz 上界認證整段都在容差帶內；同一目標線段的膠囊對兩端都在容差內時可直接認證，避免等號邊界被保守細分；認證預算耗盡時保守視為超差，零容差以共線區間覆蓋。PNG 邊界追蹤上限 25 萬點、RDP 簡化上限 25 萬次評估；HLR 前處理逐段限制 5 萬段與 1000 萬次配對，超過即明確拒絕。投影產生的接合體與變換體均在 `finally` 釋放。
 - **真實回歸**：定位板俯視只保留 120×80 外圈、六孔與倒角邊不混入；前端視圖不把 14–15 mm 的內部材料帶誤報為外圈。新增真實 OCCT 環件＋孔內島嶼測試，確認輸出外圈與島嶼兩圈；另以細線相連的兩個材料島嶼確認不會因共用連通分量而刪除較小圈。MCP 以帶孔實體與獨立 PNG 矩形完成 extract→calibrate→confirm→verify，Hausdorff < 1e-6 mm；平移 5 mm 必須拒絕。
-- **驗證**：輪廓專項 44 項通過；完整 `npm test` 558 檔通過、5 檔略過，6700 項通過、30 項略過（exit 0，4036 秒）；typecheck、MCP build、真實 stdio e2e 9/9、pre-push、`lint:repo` 與 `git diff --check` 全過。
+- **驗證**：輪廓專項 44 項通過；rebase 至 `origin/main` 的 `d63bdd45` 後，新基準聚焦回歸 5 檔、53 項通過，完整 `npm test` 560 檔通過、5 檔略過，6709 項通過、30 項略過（exit 0，5426.24 秒）；先前同意延後的 rolling-ball fuzz seed 42／49 budget 失敗本輪均未再現。typecheck、MCP build、真實 stdio e2e 9/9、pre-push、`lint:repo` 與 `git diff --check` 全過。
 - **仍待**：P3 將逐視圖輪廓驗收寫入 2D 工程圖重建流程；P4 擴充 JPEG／PDF 與 Web UI。本輪不自動開始 P3／P4。
 
 ## 2026-12-01 — v0.8.0 MCP 隔離環境端到端驗收（真乾淨 VM 仍缺）
