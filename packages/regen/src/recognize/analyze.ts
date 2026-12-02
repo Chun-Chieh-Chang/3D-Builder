@@ -415,30 +415,51 @@ function freeRounds(kernel: Kernel, shape: ShapeId, topo: Topology, odd: number[
   const maybe = new Set(odd.filter((i) => tangent(i).length >= 2));
   if (maybe.size === 0) return [];
   const gap = kernel.fileTolerance(shape).faces;
-  type Best = { pair: [number, number]; ball: NonNullable<ReturnType<Kernel['rollingBall']>> };
+  type Ball = NonNullable<ReturnType<Kernel['rollingBall']>>;
+  type Best = { pair: [number, number]; ball: Ball };
+  // each face and pair asked of the kernel once: the same pair is wanted again below
+  const asked = new Map<string, Ball | null>();
+  const ballOf = (i: number, pair: [number, number]): Ball | null => {
+    const key = `${i}:${pair[0]},${pair[1]}`;
+    if (!asked.has(key)) {
+      // asked with no limit, the limit is applied here, where the radius is known
+      const ball = kernel.rollingBall(shape, i, pair, Infinity);
+      asked.set(key, ball && ball.deviation <= Math.max(ROLLING_BALL_TOLERANCE, NOMINATE_BALL_RELATIVE * ball.radius, 2 * (gap[i] ?? 0)) ? ball : null);
+    }
+    return asked.get(key)!;
+  };
+  const pairsOf = (supports: number[]): [number, number][] => supports.flatMap((a, k) => supports.slice(k + 1).map((b): [number, number] => [a, b]));
   const bestOf = (i: number, supports: number[]): Best | null => {
     let best: Best | null = null;
-    for (let a = 0; a < supports.length; a++) {
-      for (let b = a + 1; b < supports.length; b++) {
-        const pair: [number, number] = [supports[a]!, supports[b]!];
-        // asked with no limit, the limit is applied here, where the radius is known
-        const ball = kernel.rollingBall(shape, i, pair, Infinity);
-        if (!ball || ball.deviation > Math.max(ROLLING_BALL_TOLERANCE, NOMINATE_BALL_RELATIVE * ball.radius, 2 * (gap[i] ?? 0))) continue;
-        if (!best || ball.deviation < best.ball.deviation) best = { pair, ball };
-      }
+    for (const pair of pairsOf(supports)) {
+      const ball = ballOf(i, pair);
+      if (ball && (!best || ball.deviation < best.ball.deviation)) best = { pair, ball };
     }
     return best;
   };
   // Every tangent neighbour may be a support, freeform ones too (ADR 0255): a spline wall rounded along two of its edges is tangent to both rounds, so it
-  // is among `maybe` itself, and taking `maybe` out of the supports left both rounds with none. A face found a round is no support, though: a round
-  // that took one is asked again without them.
-  const first = new Map<number, Best>();
-  for (const i of maybe) {
-    const b = bestOf(i, tangent(i));
-    if (b) first.set(i, b);
-  }
-  return [...first].flatMap(([i, b]): BlendCandidate[] => {
-    const best = b.pair.some((n) => first.has(n)) ? bestOf(i, tangent(i).filter((n) => !first.has(n))) : b;
+  // is among `maybe` itself, and taking `maybe` out of the supports left both rounds with none. A face found a round is no support, though: each round
+  // takes its best pair among the faces that are not rounds. (Before 2026-12-01 every pair of every face was asked first, and a round whose best pair
+  // took a round was asked again without them: the same answer, since a best pair that takes no round is also the best among those that do not.)
+  //
+  // Whether a face is a round wants only one pair that holds, so the likelier pairs are asked first: supports whose own sections are not arcs of one
+  // circle size before those whose are (such a support is usually the next piece of the same round, or another round). Asking every pair first was most
+  // of recognition's time: a round cut at its spline wall's joints (ADR 0265) is tangent to the next piece of itself, and a piece asked as a support of
+  // its neighbour takes 2–4.8 s a pair, the ball's centres nearly all past that piece's end (rolling-ball fuzz seed 42: 18 of 24 pairs, 43 of 44 s of
+  // recognition, 2026-12-01).
+  const arcs = new Map<number, boolean>();
+  const arcLike = (n: number): boolean => {
+    if (!arcs.has(n)) arcs.set(n, kernel.arcSections(shape, n) !== null);
+    return arcs.get(n)!;
+  };
+  const isRound = (i: number): boolean => {
+    const pairs = pairsOf(tangent(i));
+    const rank = (p: [number, number]) => p.filter(arcLike).length;
+    return pairs.sort((x, y) => rank(x) - rank(y)).some((pair) => ballOf(i, pair) !== null);
+  };
+  const rounds = new Set([...maybe].filter(isRound));
+  return [...rounds].flatMap((i): BlendCandidate[] => {
+    const best = bestOf(i, tangent(i).filter((n) => !rounds.has(n)));
     return best ? [{ face: i, type: 'fillet', supports: best.pair, radius: best.ball.radius, convex: best.ball.convex, tangent: tangent(i), free: true }] : [];
   });
 }

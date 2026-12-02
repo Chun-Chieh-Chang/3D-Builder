@@ -14,7 +14,7 @@ import { certifyOffset, type Seg2 } from './section-envelope';
 import { outerContoursFromLines } from './outline';
 import { approximateSection } from './section-approximation';
 import { chainCurve, deviation, exactify, setRoundDeadline, supportOf, type Support } from './exactRound';
-import { distancesToEdge, rollingBall, sharpCurve } from './roundRecognition';
+import { arcSections, distancesToEdge, rollingBall, sharpCurve } from './roundRecognition';
 import { surfaceDeviation, type Deviation } from './surfaceDeviation';
 import { coaxialRails, stripSurfaces } from './coaxialStrip';
 import { cavityShell } from './cavity';
@@ -5241,6 +5241,21 @@ export class Kernel {
       const out = f.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
       const axial = (out * dot3(c, n)) / Math.hypot(...c);
       return { lean: Math.sign(axial) * Math.atan(wall.k), deviation: wall.deviation };
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  /**
+   * C2: whether face `faceIndex`'s lines of one parameter are arcs of one circle size, the first thing `rollingBall` asks (and the cheap one: no support
+   * is projected onto): their radius, and the parameter they run along. Else null.
+   */
+  arcSections(target: ShapeId, faceIndex: number): { radius: number; across: 'u' | 'v' } | null {
+    const arena = new Arena();
+    try {
+      const x = ShapeIndex.of(this.oc, this.get(target), T.FACE, arena).keys[faceIndex];
+      if (!x) throw new KernelError(t('edit.faceOutOfRange', { index: faceIndex }));
+      return arcSections(this.oc, arena.own(this.oc.TopoDS.Face(x)));
     } finally {
       arena.dispose();
     }

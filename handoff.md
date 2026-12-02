@@ -1,7 +1,36 @@
 # 交接與接續工作
 
+## 2026-12-02 — 辨識時間預算的 2 項失敗結案：圓角支撐面不再逐對全試（seed 42／49 單跑 72→27 秒）
+
+- **結論**：上一節的 2 項 `BudgetError`（`recognize-rolling-ball-fuzz-5` seed 42／49）已修正，**未放寬 120 秒預算、未改門檻、未略過、未加 timeout、未改 vitest 並行度**（AGENTS §3.3）。根因不只是排程競爭：這兩個 seed **單跑就用掉預算的 57～60%**，並行負載再放大約 2 倍便越線；真正的熱點在辨識本身——`freeRounds`（`packages/regen/src/recognize/analyze.ts`）把每個圓角候選面與所有相切面兩兩配對全部丟給 `Kernel.rollingBall` 試算。
+- **Profiling（Linux VM 2 核、單跑 seed 42，包裝 `Kernel`／`Regenerator` 每個方法計時，並在 `reconstructImported`／`freeRounds` 逐次打點；探針不入庫）**：
+  - 辨識總長 63.6 秒：`recognize()` 43.6 秒，其中 `Kernel.rollingBall` 24 次共 39.8 秒；其餘為重建後比對 10 秒（`surfaceDeviation` 6.7、`surfaceArea` 3.5、`massProps` 3.2）與圓角重建 5.5 秒。
+  - 逐次紀錄：圓角在 spline 牆接縫處被切成 4 段（ADR 0265，面 2／4／6／7），每段都與底板（0）、spline 牆（12）及相鄰圓角段相切。正確配對（0, 12）每次 160～230 ms；**把相鄰圓角段當支撐面的 18 對每對 1.8～4.8 秒**，結果全是 null 或偏差 5.9～8.2 mm 的假球。原因：球心投影到相鄰圓角段幾乎都落在該曲面邊界（`distWithin` 回 null，每次約 6.5 ms；投影到平面／牆約 0.4 ms），一對要讀滿 175 個取樣點。
+  - 也試過「已知門檻時提早退出」的精確優化（取樣點由粗到細、雙側皆不可能通過即停）：只省 10%，因為這類配對幾乎所有點都「不計數」，只能讀到最後才確定——已捨棄，不入庫。
+- **修正（2 檔＋1 測試）**：
+  1. `analyze.ts` `freeRounds`：先判定哪些面是圓角——只需**一對**成立，配對依「支撐面本身的截線是否為等半徑圓弧」排序，不是的先問；再讓每個圓角只在**非圓角**的相切面中挑最佳配對；每個（面, 配對）只問 kernel 一次。**結果與舊流程相同**：舊流程是「全配對取最佳；若最佳含圓角，再於非圓角中重挑」——全配對的最佳若不含圓角，它也必是非圓角子集中的最佳（子集保持原順序，同偏差時取先者的規則不變），所以兩者都等於「非圓角子集中的最佳」；改的只是詢問的次數與順序。
+  2. `packages/kernel/src/kernel.ts`：新增 `Kernel.arcSections(target, face)`，包裝既有的 `roundRecognition.arcSections`（`rollingBall` 的第一步，不投影支撐面）。
+  3. 新增 `tests/phase8/recognize-rolling-ball-pairs.test.ts`：seed 42 只得 4 個球、沒有任何「圓角段當另一圓角支撐面」的詢問。**已在舊程式碼上重跑確認紅燈**（10 個球、24 次詢問），會抓到回歸；時間預算只在負載下才會顯示這個問題。
+- **等價證據**：
+  - VM 上 seed 42／49 修改前後，4 個圓角段的 radius 與 deviation **逐位相同**（如 seed 42 面 2：r = 1.1999999999997841、dev = 2.9536373347127665e-12），比對報告 volumeError／areaError／difference 逐位相同。
+  - Windows 並行 10 檔 100 個 seed 的結果分類（rebuilt／occt／freeform／differs／filletOnRebuild／notMade）與修改前同命令的紀錄 `out/fuzz-load-head.log` 相同；唯一差異是前次逾時的 6 個 seed（42／49／61／73／79／89）現在都是 exact rebuilt。
+- **同條件量測（i5-14400、Windows；修改前數值取自上一節，同一台、同一命令）**：
+
+  | 條件 | 修改前 | 修改後 |
+  |---|---|---|
+  | 單跑 `recognize-rolling-ball-fuzz-5` | seed 42 = 72059 ms、seed 49 = 68385 ms；全檔 295 s | **seed 42 = 27256 ms、seed 49 = 27734 ms；全檔 145.2 s；12/12** |
+  | 10 檔並行 `--maxWorkers 4` | **6 項失敗**；seed 42 = 140246 ms、seed 49 = 135829 ms；1507.5 s | **120/120 通過**；seed 42 = 29359 ms、seed 49 = 27466 ms；最慢 seed 12 = 44310 ms（預算 37%）；499.7 s |
+  | 完整 `npm test` | 554 檔通過／1 失敗／5 略過；6662／2／30；5387.05 s | **555 檔通過／0 失敗／5 略過（560）；6664 項通過／0 失敗／30 略過（6694）；3809.98 s**；全套件中 seed 42 = 35644 ms、seed 49 = 36014 ms（新守門測試檔在此輪啟動後才加入，另以 `run-checks.cmd` 在實機單獨跑：3 檔 13 項全過） |
+
+  - VM 2 核單跑（辨識本身，不含建模）：seed 42 63.6 → 24.8 s、seed 49 63.5 → 23.7 s。
+  - **排程與辨識本身的區分**：修改前並行／單跑約 1.95×，修改後約 1.08×；並行放大的是本來就重的辨識（每次投影都在搶 CPU），把多餘的 18 對拿掉後，負載下的增幅也一起消失。Windows 端的 CPU／記憶體曲線沒有記錄（檔案總管只能點擊、無法在實機開效能工具），熱點證據以 VM profiling 為準。
+- **腳本與紀錄**（`out/` 不入庫）：`out/budget-check/run-measure.cmd`（單跑 → 並行 → 完整 `npm test`，以檔案總管雙擊在實機執行）、`single.log`／`parallel.log`／`full.log`（含 JSON 報告）、`timeline.txt`；`out/budget-check/run-checks.cmd`（新測試＋`npm run prepush`）。進度頁 `out/budget-progress/index.html`。
+- **`budget.ts`**：120 秒數值未動；註解原寫「量測只需數秒」，對這類零件不準，依使用者 2026-12-02 裁定改寫為實測值（單跑 27 s、四檔並行 29～44 s；修改前 72 s／136～156 s），並註明越線時該找慢路徑而非放寬（AGENTS §3.3）。
+- **未動**：`scripts/test-durations.json`（由 CI 紀錄更新，新測試檔暫以平均時間排程）。
+
 ## 2026-12-01 — 全量單元測試的 2 項失敗：辨識時間預算在並行負載下超支（實測定位，與本輪變更無關）
 
+- **狀態（2026-12-02）**：已結案，見上一節「辨識時間預算的 2 項失敗結案」；本節保留當時的定位紀錄。
 - **結論**：完整 `npm test` 的實際結果是 **554 檔通過／1 檔失敗／5 略過（560）、6662 項通過／2 項失敗／30 略過（6694）、耗時 5387.05 秒**；失敗集中在 `tests/phase8/recognize-rolling-ball-fuzz-5.test.ts` 的 seed 42 與 seed 49，錯誤為 `BudgetError: 計算超過 120 秒仍未完成`（`packages/regen/src/budget.ts:45` 的**時間**預算，預算由 `reconstructImported` 逐次啟動）。四道量測顯示這是**並行負載造成的牆鐘時間超支**，與本輪變更集無關；先前交接稿把這輪寫成「完整 `npm test` 通過」，屬**不實記載，本節更正**。
 - **量測（同一棵樹，條件逐項對照）**：
   1. **單獨跑**：`npx vitest run tests/phase8/recognize-rolling-ball-fuzz-5.test.ts` → **12/12 通過**；seed 42 = 72059 ms、seed 49 = 68385 ms，只用掉 120 秒預算的 60%／57%。
