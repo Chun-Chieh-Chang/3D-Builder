@@ -2,6 +2,8 @@
 
 ## 2026-12-02 — 2D 工程圖逐視圖外輪廓驗收 P3（重建流程寫入 MCP 指引）
 
+- **提交**：`af26fb64` 已推送 origin/main（推送前 typecheck 與四項 lint 通過）；同日稍早的 `84bc1a82`（R1-10226 角度引線結案，ADR 0266 §7）與 `5e108fe7` 亦已推送。
+
 - **前提更正**：handoff 寫「P3 接入 2D 工程圖重建流程」，但倉庫裡**沒有**這個流程的成文處——`INSTRUCTIONS`（MCP 連線時送給 AI 的指引）只有零件建模與「為零件出工程圖」，沒有「使用者給一張 2D 圖，要重建零件並驗收」；`part_verify_against_2d` 只有工具說明。本輪的做法：把流程第一次寫成文，放進 `INSTRUCTIONS`（`apps/mcp/src/reference.ts` 新增「Rebuilding a part from a 2D drawing」一節），不是「在既有文件補一段」。
 - **內容**：兩種驗收並行、互不取代——標註值（`part_verify_against_2d`）與逐視圖外輪廓（`part_outline_reference` extract／calibrate／confirm → `part_verify_outline`）；圖片只驗收、不產生幾何；報告要讀欄位（`unmatchedReference`／`unmatchedActual`、`hausdorff`、容差帶外長度、mismatch clusters），不只看結論；平滑接續處會分成多圈、列為未匹配而不合併；驗收失敗只是報告、零件不變，**不得放寬容差讓視圖通過，也不得把沒跑的視圖說成已驗**；只讀 PNG（JPEG／PDF 屬 P4，文字明寫「尚未支援」）；猜的比例視為估計。`part_verify_against_2d` 的工具說明加一句指向輪廓驗收，避免只做標註值就當作形狀已驗。
 - **紅隊（§2.1 第 4 問：宣稱必須追到程式）**：新增 `apps/mcp/test/instructions-2d-flow.test.ts`（7 項），把該節每項宣稱綁到程式：只提到存在的三個工具、extract／calibrate／confirm 與 `reflection`、校正至少兩組點（schema `minItems: 2`）、可用視圖清單對 `part_verify_outline` 的 enum、預設容差 0.5 對 schema 的 default、報告欄位對 `outlineTools.ts` 原始碼、「JPEG／PDF 尚未支援」。**突變**：把預設容差改 0.3、工具名多一個 s、「尚未支援」改成「可用」、`reflection` 改名，四項各自讓對應測試轉紅，原檔還原後全綠。
