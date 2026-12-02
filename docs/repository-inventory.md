@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 96／7／46 |
-| ADR 文件 | 265 |
+| ADR 文件 | 266 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 235／230／282 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -615,6 +615,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0264: DWG conversion and editable detached 2D drawings](<adr/0264-dwg-editable-drawing-import-export.md>)
 - [ADR 0265：圓角跨過 C1 接縫——先在接縫切開再做圓角](<adr/0265-fillet-across-c1-joints.md>)
 - [ADR 0266：角度尺寸的引線畫法——小角度斜面不再被自動標註丟掉](<adr/0266-angle-dimension-leader.md>)
+- [ADR 0267 — Cavity discovery for imported bodies](<adr/0267-imported-cavity-discovery.md>)
 
 ### 歷史驗證
 

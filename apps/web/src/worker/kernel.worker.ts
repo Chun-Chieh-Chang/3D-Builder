@@ -859,16 +859,30 @@ const api: KernelApi = {
 
   async cavityGraphics(seq) {
     const part = partForVolumes;
-    if (!part || seq !== lastPartSeq) return [];
-    await solver.fresh();
-    if (part !== partForVolumes) return [];
-    const replay = new Regenerator(kernel, solver, blobs, part.sources);
-    const readings = subtractionVolumes(kernel, replay, part.doc, null, part.until);
-    for (const { id, volume, faces } of readings) {
-      const summary = { id, volume, faces };
-      for (const face of faces) part.cache.set(face, summary);
+    if (seq !== lastPartSeq) return [];
+    if (part) {
+      await solver.fresh();
+      if (part !== partForVolumes) return [];
+      const replay = new Regenerator(kernel, solver, blobs, part.sources);
+      const readings = subtractionVolumes(kernel, replay, part.doc, null, part.until);
+      for (const { id, volume, faces } of readings) {
+        const summary = { id, volume, faces };
+        for (const face of faces) part.cache.set(face, summary);
+      }
+      const graphics = readings.flatMap(({ id, volume, graphics }) => graphics ? [{ id, volume, ...graphics }] : []);
+      return Comlink.transfer(graphics, graphics.flatMap(({ mesh }) =>
+        [mesh.positions, mesh.normals, mesh.indices, mesh.faceRanges, mesh.edgePoints, mesh.edgeRanges].map((data) => data.buffer as ArrayBuffer)));
     }
-    const graphics = readings.flatMap(({ id, volume, graphics }) => graphics ? [{ id, volume, ...graphics }] : []);
+    await api.init();
+    const shape = lastResult?.body?.shape;
+    if (!shape) return [];
+    const graphics = kernel.cavitySystems(shape).map((system, i) => ({
+      id: `cavity-sys-${i}`,
+      name: t('cavity.discovered', { n: i + 1 }),
+      volume: system.volume,
+      anchor: system.anchor,
+      mesh: system.mesh,
+    }));
     return Comlink.transfer(graphics, graphics.flatMap(({ mesh }) =>
       [mesh.positions, mesh.normals, mesh.indices, mesh.faceRanges, mesh.edgePoints, mesh.edgeRanges].map((data) => data.buffer as ArrayBuffer)));
   },

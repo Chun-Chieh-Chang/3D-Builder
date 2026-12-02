@@ -10,6 +10,7 @@ import type { EntityFreedom, EntityStatus, SketchStatus, SolvedGeometry, SolveOp
 
 export interface CavityGraphic {
   id: string;
+  name?: string;
   volume: number;
   anchor: Vec3;
   mesh: MeshData;

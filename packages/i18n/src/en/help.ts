@@ -344,7 +344,7 @@ export const help: Translation = {
   'help.cavityDistribution.summary': 'Displays the internal cavity distribution and volume with a transparent shell, colored bodies, and leader callouts.',
 
   'help.cavityDistribution.body':
-    'Isolates internal closed cavities created by cuts and subtraction features, displaying individual and total volumes.\n\n- The window lists every identified cavity name, color swatch, individual volume, and total volume.\n- The 3D graphics view displays a transparent shell with colored cavity bodies and leader callouts anchored to their geometric centers.\n- If no closed cavities are found, the window displays a notice that no cavities could be shown.',
+    'Isolates internal closed cavities created by cuts and subtraction features, displaying individual and total volumes.\n\n- The window lists every identified cavity name, color swatch, individual volume, and total volume.\n- The 3D graphics view displays a transparent shell with colored cavity bodies and leader callouts anchored to their geometric centers.\n- For imported bodies without a feature history (STEP), cavities connected to the outer surface through openings are discovered from the geometry itself.\n- A void fully enclosed in material with no opening to the outer surface is not listed.\n- If no closed cavities are found, the window displays a notice that no cavities could be shown.',
 
   'help.cavityDistribution.keywords': 'cavity distribution internal volume subtraction cut mold',
 

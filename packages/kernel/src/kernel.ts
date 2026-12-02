@@ -17,7 +17,7 @@ import { chainCurve, deviation, exactify, setRoundDeadline, supportOf, type Supp
 import { arcSections, distancesToEdge, rollingBall, sharpCurve } from './roundRecognition';
 import { surfaceDeviation, type Deviation } from './surfaceDeviation';
 import { coaxialRails, stripSurfaces } from './coaxialStrip';
-import { cavityShell } from './cavity';
+import { cavityShell, discoverCavitySeals } from './cavity';
 import { Arena, loadOcct, ShapeIndex, type LoadOptions, type OC } from './occt';
 import {
   KernelError,
@@ -5675,6 +5675,40 @@ export class Kernel {
       } finally {
         this.release(cavity);
       }
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  /**
+   * The void systems of a body with no feature history to replay (ADR 0267): an imported part has no subtract features, so its cavities are discovered from geometry
+   * alone — openings, regions sealed behind them, exact volumes. Each system comes with an anchor on the void and a display mesh. A void enclosed in material with no
+   * opening anywhere has no mouth to seed from and is not discovered.
+   */
+  cavitySystems(id: ShapeId): { volume: number; anchor: Vec3; mesh: MeshData }[] {
+    const arena = new Arena();
+    try {
+      const source = this.get(id);
+      if (!this.valid(source)) throw new KernelError(t('cavity.invalid'));
+      const seals = discoverCavitySeals(this.oc, source, arena, (solid) => {
+        const seal = this.put(solid);
+        try {
+          const { volume, center } = this.massPropsExact(seal);
+          return { volume, center };
+        } finally {
+          this.release(seal);
+        }
+      });
+      return seals
+        .sort((a, b) => b.volume - a.volume)
+        .map((seal) => {
+          const sealId = this.put(seal.solid);
+          try {
+            return { volume: seal.volume, anchor: this.regions(sealId)[0]?.anchor ?? seal.center, mesh: this.mesh(sealId, { relative: 0.001, angular: 0.25 }) };
+          } finally {
+            this.release(sealId);
+          }
+        });
     } finally {
       arena.dispose();
     }

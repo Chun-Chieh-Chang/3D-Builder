@@ -994,9 +994,9 @@ export function ViewOptions({ assembly = false }: { assembly?: boolean }) {
     const viewer = store.viewer;
     if (!viewer) return;
     viewer.setHighlights(cavities.map(({ mesh }, i) => ({ mesh, color: CAVITY_COLORS[i % CAVITY_COLORS.length]! })));
-    viewer.setMarkers(cavities.map(({ id, anchor, volume }, i) => {
+    viewer.setMarkers(cavities.map(({ id, anchor, volume, name: graphicName }, i) => {
       const label = `${Math.round(volume * 100) / 100} mm³`;
-      const name = doc.features.find((f) => f.id === id)?.name ?? id;
+      const name = doc.features.find((f) => f.id === id)?.name ?? graphicName ?? id;
       return { key: id, at: anchor, label, title: `${name} · ${label}`, leader: { color: CAVITY_COLORS[i % CAVITY_COLORS.length]!, offset: CAVITY_LEADERS[i % CAVITY_LEADERS.length]! } };
     }));
     return () => { viewer.setHighlights([]); viewer.setMarkers([]); };

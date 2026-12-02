@@ -38,8 +38,8 @@ export function CavityPanel() {
               </tr>
             </thead>
             <tbody>
-              {graphics.map(({ id, volume }, i) => {
-                const name = doc.features.find((f) => f.id === id)?.name ?? id;
+              {graphics.map(({ id, volume, name: graphicName }, i) => {
+                const name = doc.features.find((f) => f.id === id)?.name ?? graphicName ?? id;
                 return (
                   <tr key={id} data-cavity={id}>
                     <td>

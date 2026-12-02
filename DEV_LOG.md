@@ -7734,3 +7734,15 @@ Schema 93 記錄來源本體、基準面或模型平面、帶符號的平面偏�
 - **檔案與資源防禦**：所有輸入輸出路徑經 `session.inside()`；image、sidecar、overlay、report 以 canonical real path 與既存檔的 device／inode 身分檢查別名碰撞，Windows junction 與 hard link 都不能覆寫來源圖，report 也不能寫回 sidecar 或原始 PNG，且 sidecar 未命名來源 PNG 時拒絕寫 report。PNG 最大 64 MiB、sidecar 最大 16 MiB，均以最多 `limit + 1` 位元組的有界讀取拒絕超限，避免 stat 後檔案成長競態。sidecar 另限制 64 個候選、100 萬個候選點與 64 組標定對應點，標定像素與解析後的 sidecar 都必須落在原圖範圍。overlay 重產前核對 PNG SHA-256 與尺寸；overlay 與 sidecar 先寫暫存檔再 rename，並預檢兩者目標不可為目錄，overlay 失敗時 sidecar 必須保持不變且暫存檔清乾淨。`shapeForView` 產生的接合體與選擇性變換體均在 `finally` 反向釋放，測試以 `liveShapes` 前後相等鎖住本專案資源責任。
 - **審查修正**：取樣改成逐段且保留原頂點，每段至少兩個小段並檢查中點，避免取樣間距大於邊長時把不同輪廓誤驗收；大陣列改以 reduce 計算邊界與統計值，避免 spread 溢位；候選萃取只追蹤面積最大的允許數量，不因 `maxCandidates=1` 而處理所有雜訊。greedy 配對改為確定性 Hungarian 最小成本指派，成本先避免不可接受配對再最小化 Hausdorff 總和，並對額外輪廓回報未匹配。最終對抗審查再修正三項：取樣點距離不足以證明整段都在容差帶內，故 acceptance 改由逐段 Lipschitz 上界認證（界超過容差即細分，預算耗盡保守視為超差），零容差改用共線區間覆蓋；report 與 sidecar／overlay 同樣拒絕非正規檔並以暫存檔 rename；confirm 前重新解析驗證整份 sidecar，拒絕帶有標定卻缺模型輪廓的候選。複查再補：同一目標線段對兩端都在容差內時，利用其膠囊為凸集合直接認證整段，避免正好等於容差的平行邊界被細分到預算耗盡；所有候選配對與 mismatch 認證共用 1000 萬次評估預算；PNG 邊界追蹤上限 25 萬點、RDP 簡化另有 25 萬次評估預算；HLR 前處理在攤平時逐段限制 5 萬段，並在超過 1000 萬次區段配對前明確拒絕。
 - **驗證**：輪廓專項 44 項通過、typecheck、MCP build 與真實 stdio e2e 9/9 通過（exit 0）；pre-push 的 typecheck／lint:rules／lint:deps／lint:i18n／lint:repo 全過。rebase 至 `origin/main` 的 `d63bdd45` 後，在新基準重跑聚焦回歸 5 檔、53 項與完整 `npm test`：560 檔通過、5 檔略過，6709 項通過、30 項略過（exit 0，5426.24 秒）；先前同意延後的 rolling-ball fuzz seed 42／49 budget 失敗本輪均未再現，未調整任何門檻或略過測試。`lint:repo` 與 `git diff --check` 亦通過。
+
+## 2026-12-02 — 匯入本體的空腔分布（ADR 0267）：3D_R1-10134 雙重落差收口
+
+- **範圍**：空腔分布原本只重放組合相減歷程，匯入 STEP（無特徵歷程、辨識又遇 41 個 B-spline 自由曲面面）時兩條路都失效。`Kernel.cavitySystems` 改為無歷程發現：外表面標記（頂點射線 × 6 軸向幾何階梯）→ 嘴（外面上內環，環可跨越判定）→ BFS 分區 → 自由邊界的刀口蓋（平面 → 鄰面曲面補片 → BRepFill_Filling 階梯）→ 封印變體（牆反轉優先、未知翻轉遮罩 ≤10）→ 縫合 4.5e-2 + MakeSolid → 遠角／體積界／材料包夾三道閘；同牆集合去重，體積由大到小，網格沿用既有空腔設定。worker 在無相減特徵時回退到此路；圖形帶生成名稱「空腔 {n}」。
+- **紅隊四問**：
+  1. **輸入破壞**：翻轉遮罩以 ≤10 硬限拒絕指數爆炸；蓋的閉合階梯逐級量面積，失敗以陷阱重拋（crash-no-swallow 掃描器規則）；非法參考在命令層拒絕，不默默改寫。
+  2. **幾何相交**：BFS 嘴環一律視為阻隔，材料包夾閘（4000 種子抽樣，批次分類）擋下「封印體與材料重疊」的假空腔；去重以牆集合精確相等，#19/#49 兩嘴同腔只留一件。
+  3. **依賴鏈**：kernel（cavity.ts/kernel.ts）→ worker 回退（partForVolumes 為空時走 lastResult.body.shape）→ protocol `name?` → CavityPanel 與 Viewport 兩處名稱鏈（`doc.features…?.name ?? name ?? id`）→ i18n `cavity.discovered`（en/zh-TW）→ help 內文與 help-links 映射同步。
+  4. **規格真值**：真實零件 3D_R1-10134 三系統 493.986／378.376／194.742 mm³ 與隔離探針逐位一致；測試用解析體積（πr²h）為真值，100 組 fuzz 相對誤差 < 1e-4；完全封閉空腔不列出的限制照實寫進 help 與測試。
+- **已知限制與成本**：無開口的封閉空腔找不到（無嘴可播種）；3D_R1-10134 一次發現約 19 分鐘（量到 1145 秒，199 牆腔體的填面與縫合為主），照實記錄於 ADR，不設預算門檻（§3.3）。
+- **驗證**：產品探針 `[systems] 3`、`liveShapes` 釋放後歸零；新測試 `tests/phase3/cavity-systems.test.ts` 6 項通過（穿透隧道、雙隧道分列排序、封閉限制、liveShapes 嚴格相等、Heap 防呆真值 > 0 且成長只印不斷言、fuzz 100 組 0 崩潰 35 秒）；突變（接受路徑短路）4 項轉紅後還原複跑 6/6 綠；typecheck、lint:rules／lint:i18n／lint:deps／lint:repo 全過。
+- **全套驗證**：完整 `npm test` 首輪在 `tests/phase6/section-offset-cost.test.ts` 出現 175 秒批次超時（單獨重跑 7/7 過、該案單獨 102.6 秒）；同條件整批重跑 exit 0（561 檔通過、5 略過，6715 項通過、30 項略過，exit 0），確認為批次資源爭用而非本次變更；完整 `verify:ui` 282/282 通過（exit 0）。`npm run prepush` 五項全過。
