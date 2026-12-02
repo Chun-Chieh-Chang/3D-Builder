@@ -1071,7 +1071,18 @@ export class DrawingSession {
           const hitsNow = this.arrowHitsView(this.build(doc, pageIndex), page(doc, pageIndex), d.id);
           // longer leaders last: at a large scale (or with large text) the part is wider on the sheet than the first four reach across (ADR 0261)
           // Always allow rotating to candidateAngles even when !hitsNow (requireHit=hitsNow prevents degrading a hitting arrow while letting chamfers/rounds uncross).
-          const angles = [dAngle, ...candidateAngles.filter((a) => Math.abs(a - dAngle) > 1e-3)];
+          let angles = [dAngle, ...candidateAngles.filter((a) => Math.abs(a - dAngle) > 1e-3)];
+          if (d.kind === 'angle') {
+            // an angle's leader stays on the side of its slant away from the view's middle, where settleAngles put it: turned the other way to clear
+            // a neighbour, its number lands on the part (ADR 0266 §4: a 3° block's turned to 135° past the "30" beside it; R1-10226's 3.74° and 1°)
+            const built = this.build(doc, pageIndex);
+            const view = built.placed.get(d.view);
+            const out = built.outcomes.get(d.id);
+            if (view && out && !('error' in out) && out.handle?.kind === 'round') {
+              const away = Math.atan2(out.handle.centre[1] - view.at[1], out.handle.centre[0] - view.at[0]);
+              angles = angles.filter((a) => Math.cos((a * Math.PI) / 180 - away) > 1e-9);
+            }
+          }
           const missedAngles = new Set<number>();
           outer: for (const leader of [8, 14, 22, 32, 46, 64]) {
             for (const angle of angles) {

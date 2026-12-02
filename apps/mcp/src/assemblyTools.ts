@@ -52,8 +52,15 @@ type AssemblyToolName = keyof typeof schemas;
 const descriptions: Record<AssemblyToolName, string> = {
   assembly_new: 'Start a separate headless assembly. Save uncommitted work before starting again.',
   assembly_open: 'Reopen and solve a workspace .3dba in the supported headless subset. Save uncommitted work first.',
-  assembly_query_elements: 'Discover planar and cylindrical references on a workspace .3dbx source or a component instance. Set exactly one of path or component.',
-  assembly_apply_commands: 'Solve an atomic batch of component and mate operations. Set dry_run with preview to inspect the result before committing.',
+  assembly_query_elements: 'Discover planar and cylindrical references on a workspace .3dbx source or a component instance. Set exactly one of path or component. A planar face\'s normal points out of the part\'s material (datum planes and sketches keep their own direction).',
+  assembly_apply_commands:
+    'Solve an atomic batch of component and mate operations. Set dry_run with preview to inspect the result before committing. ' +
+    // the 2026-11-30 client matrix (assembly-mcp-plan §7): told only "the shoulder face", clients picked the top of the head or align aligned, and
+    // the pin came out upside down above the plate or sunk 4 mm into it, every mate reported ok
+    'A part resting on another (a pin seated on a plate): mate coincident the two faces that touch, the one whose normal points toward the other part ' +
+    '(the underside of a pin\'s shoulder, normal down, onto the plate\'s top face, normal up), with align antiAligned. aligned, or the shoulder face ' +
+    'that faces away, also solves with every mate ok but sinks the part into the other or turns it over; read interference together with the poses ' +
+    '(clear can mean the part floats).',
   assembly_inspect: 'Report assembly poses and mate status, optionally check interference and render the committed assembly.',
   assembly_save: 'Write a new editable .3dba referencing workspace .3dbx files. Existing files are kept.',
   assembly_export: 'Write the committed, fully solved assembly as a delivery file: format step (.step/.stp, each source part once, each component at its solved pose, face colors kept) or bom_csv (.csv, the flat parts list the app writes). Existing files are kept.',

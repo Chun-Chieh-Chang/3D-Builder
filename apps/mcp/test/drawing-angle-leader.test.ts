@@ -88,6 +88,14 @@ describe.each([1, 3, 5, 8])('a slant of %i° on a block', (deg) => {
     const withArc = valueOf(set(doc, slant!.id, { leader: null }), slant!.id);
     expect(Math.abs(withLeader - withArc)).toBeLessThan(1e-9);
     expect(Math.abs(withLeader - deg)).toBeLessThan(1e-6);
+    // its number off the part: the leader points away from the view's middle, as settleAngles put it. Clearing the "30" beside it, the steering of
+    // leaders used to turn it to 135°, back across the block (ADR 0266 §4; all four blocks, 2026-12-02)
+    const built = drawingOf(s).build(doc);
+    const view = built.placed.get(slant!.view)!;
+    const out = built.outcomes.get(slant!.id)!;
+    if ('error' in out || out.handle?.kind !== 'round') throw new Error(JSON.stringify(out));
+    const away = Math.atan2(out.handle.centre[1] - view.at[1], out.handle.centre[0] - view.at[0]);
+    expect(Math.cos((slant!.angle! * Math.PI) / 180 - away), `leader at ${slant!.angle}°`).toBeGreaterThan(0);
     // the control: a corner whose lines meet on the view is written with its arc, as before
     const corner = angleOf(doc, CORNER);
     expect(corner).toBeTruthy();
