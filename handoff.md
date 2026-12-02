@@ -33,6 +33,16 @@
   3. **第二台實機與非 Windows 平台仍未驗**（使用者已說明暫時沒有）。
   4. **真實 AI 客戶端走完零件旅程**仍以 `docs/manual-verification.html` 人工清單為準。
 - **建議下一步**：派工 `windows-release-package.yml`（`previous_version` 與 `previous_sha256` 依工作流程的預設值），取回 `out/mcp-acceptance/report.json` 與 `payload.json` 作為 G1／G5／G6 的證據；之後再談第二台實機。
+## 2026-12-02 — 2D 工程圖逐視圖外輪廓驗收 P0–P2（MCP 工具已完成）
+
+- **範圍**：已完成精確 HLR 外輪廓 API、向量輪廓比對、PNG 參考 sidecar，以及 MCP `part_outline_reference`／`part_verify_outline`。圖片只作為驗收參考，不直接產生幾何；目前尚未接入 Web UI、JPEG／PDF 或 P3 的完整重建流程文件。
+- **使用流程**：先以 `part_outline_reference` 對 2D 工程圖截圖做 extract（可裁切）→ calibrate（至少兩組像素／模型對應點，必要時明確宣告鏡像）→ confirm；再用 `part_verify_outline` 對目前零件投影精確 HLR 外輪廓。回報包含一對一匹配、雙向 Chamfer／Hausdorff、容差帶外長度、未匹配輪廓與 mismatch clusters；驗收失敗只回報，不修改零件。
+- **幾何語意**：精確 HLR 可見邊圖包含孔、倒角邊與內部分割，不能只靠嵌套深度判斷。產品路徑改用 `BRepIntCurveSurface_Inter` 對候選邊界兩側取樣做真實材料分類，保留外圈與孔內島嶼，排除孔洞、倒角與內部切分。已知限制：平滑接續處仍可能分成多圈，報告會列出未匹配圈數，不冒充聯集後的單一輪廓。
+- **R1-10134 基準探針**：原 STEP 與 Rev08 重建件的俯視精確 HLR 最大配對 Hausdorff 為 2.625754 mm；已確認 PNG 參考為 2.629934 mm，0.5 mm 容差帶外長度 40.203967 mm。此數值如實保留，未以放寬門檻宣稱通過。
+- **安全與資源**：所有輸入輸出路徑限制在 workspace；canonical path、device／inode 檢查阻擋 junction／hard-link 覆寫來源；PNG 最大 64 MiB、sidecar 最大 16 MiB，讀取本身有界；sidecar 最多 64 候選、100 萬候選點、64 組標定；比較最多每側 256 圈、每圈 250000 取樣點、1000 萬工作單位，所有配對與 mismatch 的適應性認證共用 1000 萬次評估預算。封閉輪廓必須實際含至少三個不同點，端點即使只差 1e-13 也會精確閉合；overlay／sidecar／report 均預檢為正規檔並先暫存再 rename，report 必須能命名原始 PNG 才能防止別名覆寫；confirm 前重新解析驗證整份 sidecar。驗收不能只看取樣點距離，必須以逐段 Lipschitz 上界認證整段都在容差帶內；同一目標線段的膠囊對兩端都在容差內時可直接認證，避免等號邊界被保守細分；認證預算耗盡時保守視為超差，零容差以共線區間覆蓋。PNG 邊界追蹤上限 25 萬點、RDP 簡化上限 25 萬次評估；HLR 前處理逐段限制 5 萬段與 1000 萬次配對，超過即明確拒絕。投影產生的接合體與變換體均在 `finally` 釋放。
+- **真實回歸**：定位板俯視只保留 120×80 外圈、六孔與倒角邊不混入；前端視圖不把 14–15 mm 的內部材料帶誤報為外圈。新增真實 OCCT 環件＋孔內島嶼測試，確認輸出外圈與島嶼兩圈；另以細線相連的兩個材料島嶼確認不會因共用連通分量而刪除較小圈。MCP 以帶孔實體與獨立 PNG 矩形完成 extract→calibrate→confirm→verify，Hausdorff < 1e-6 mm；平移 5 mm 必須拒絕。
+- **驗證**：輪廓專項 44 項通過；完整 `npm test` 558 檔通過、5 檔略過，6700 項通過、30 項略過（exit 0，4036 秒）；typecheck、MCP build、真實 stdio e2e 9/9、pre-push、`lint:repo` 與 `git diff --check` 全過。
+- **仍待**：P3 將逐視圖輪廓驗收寫入 2D 工程圖重建流程；P4 擴充 JPEG／PDF 與 Web UI。本輪不自動開始 P3／P4。
 
 ## 2026-12-01 — v0.8.0 MCP 隔離環境端到端驗收（真乾淨 VM 仍缺）
 

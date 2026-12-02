@@ -17,7 +17,7 @@ export interface ViewPart {
  */
 export interface DrawingProjection extends ProjectedView { cutRegions?: SectionHatchRegion[] }
 
-export function projectDrawingView(kernel: Kernel, parts: readonly ViewPart[], axes: ViewAxes, cut?: SectionCut, mesh = false): DrawingProjection {
+export function projectDrawingView(kernel: Kernel, parts: readonly ViewPart[], axes: ViewAxes, cut?: SectionCut, mesh = false, outline = false): DrawingProjection {
   const made: ShapeId[] = [];
   try {
     const placed = parts.map((p) => {
@@ -29,7 +29,7 @@ export function projectDrawingView(kernel: Kernel, parts: readonly ViewPart[], a
     if (placed.length !== 1) made.push(whole);
     // Keep whole-assembly hidden-line removal: separately drawn component outlines would expose occluded edges.
     const project = (shape: ShapeId, withMesh: boolean): ProjectedView => {
-      const options = withMesh ? { mesh: true } : {};
+      const options = withMesh ? { mesh: true, outline } : { outline };
       if (cut?.path) return kernel.sectionViewPath(shape, { normal: cut.normal, path: cut.path, ...(cut.aligned ? { aligned: true } : {}) }, axes.up, options);
       if (cut?.local) return kernel.sectionViewLocal(shape, cut.local.outline, cut.local.depth, { origin: cut.origin, normal: cut.normal }, axes.up, options);
       return cut ? kernel.sectionView(shape, cut, axes.up, options) : kernel.projectView(shape, axes, options);

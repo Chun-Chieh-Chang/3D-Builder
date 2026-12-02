@@ -7674,3 +7674,27 @@ Schema 93 記錄來源本體、基準面或模型平面、帶符號的平面偏�
 - **修正**（`packages/kernel/src/exactRound.ts`）：垂足只在比「從較近端點以牛頓法找的最近點」更近時採用。`kernel.ts` 的 `exactRoundLog` 改記 OCCT 例外型別。
 - **驗證**：新測試 `recognize-rolling-ball-seed73.test.ts`（突變轉紅）；rolling-ball fuzz 1–100 前後各跑一次，逐種子比對只有 seed 73 由 `rebuiltOcct` 變 `rebuilt`，最差誤差 2.8e-8 → 6.7e-10；圓角／辨識子集 26 檔 249 項通過；typecheck 通過。window-rounds、drafted 等其他 fuzz 全套未在本機跑，交給 full-suite CI。
 - **CI**：full-suite run 45958560186（`073be7d7`）全綠（8 片、三平台 integrity、section-offset-cost），推送觸發的 run 45958542780 全綠；本機未跑的其他辨識 fuzz 均通過。
+
+## 2026-12-01 — 2D 工程圖逐視圖外輪廓驗收 P0／P1
+
+- **範圍**：`Kernel.projectView` 新增選擇性的 `outline`，從可見邊圖取出封閉外圈；`projectDrawingView` 將選項傳到一般視圖與剖面。新增向量輪廓比對（雙向 Chamfer、Hausdorff、容差帶外長度、mismatch clusters、封閉輪廓簡化），以及 MCP 側 PNG 截圖候選、裁切、二值化、像素／模型標定、sidecar 與候選 overlay。P2 的 MCP 工具、P3 的流程文件與 P4 的 JPEG／PDF／Web UI 尚未實作。
+- **紅隊四問**：
+  1. **輸入破壞**：join tolerance、取樣間距、比對容差、裁切、候選上限與標定座標均明確驗證；透明像素先以白底合成，退化模型對應點與非整數候選上限會拒絕。PNG 輸入限制 64 MiB、5000 萬像素，並以 IHDR 預期長度限制解壓輸出。
+  2. **幾何相交**：可見邊在建立圖之前先拆分交叉與共線重疊；孔、內部切分與被包含的迴路不會輸出。已知限制：精確 HLR 是可見邊圖的外圈，平滑接續處仍可能分成多圈，不冒充聯集後的單一輪廓。
+  3. **依賴鏈**：`ProjectedView.outline` → `projectDrawingView` → 向量比對／PNG sidecar；三種剖面方法都經 `projectView` 取得外輪廓。Web UI 尚未接線，因此目前不會改變既有繪圖呼叫的效能或輸出。
+  4. **規格真值**：以已知答案的矩形、L 形、交叉線、嵌套迴路、單位平移與局部凸起測試對照；另以 R1-10134 原 STEP 與 Rev08 重建件跑真實探針，未使用 mock 或放寬門檻。
+- **真實探針**（`scratch/outline-acceptance.out.md`）：俯視圖精確 HLR 原檔 2 圈、重建 1 圈，最大配對 Hausdorff 2.625754 mm；已確認 PNG 參考輪廓的最大 Hausdorff 2.629934 mm，0.5 mm 容差帶外長度 40.203967 mm、16 個 mismatch clusters。PNG 路線原檔 1 個候選、重建 3 個候選，只確認最大外輪廓，孔內島嶼維持未選取。
+- **審查修正**：簡化後少於三個不同點的候選會被丟棄，面積與周長改以簡化後輪廓計算；sidecar 解析會驗證來源、裁切、候選、標定、選取狀態，並重新推導 translation／residual／模型輪廓，拒絕不一致資料。
+- **驗證**：輪廓專項 24 項通過；`tests/phase5` 與 MCP outline 測試 948 項通過（1 略過）；全量 `npm test` 557 檔通過、5 檔略過，6680 項通過、30 項略過（exit 0）；完整 `verify:ui` 282/282 通過（exit 0）；`npm run prepush` 全過。
+
+## 2026-12-02 — 2D 工程圖逐視圖外輪廓驗收 P2（MCP 工具）
+
+- **範圍**：新增 `part_outline_reference`（extract／calibrate／confirm）與 `part_verify_outline`。後者以確認 PNG sidecar 的模型輪廓對照目前零件的精確 HLR 外輪廓，回報一對一匹配、雙向 Chamfer／Hausdorff、容差帶外長度與 mismatch clusters；驗收失敗是帶原因的報告，不代表零件被修改。P3 流程文件與 P4 JPEG／PDF／Web UI 尚未實作。
+- **紅隊四問**：
+  1. **輸入破壞**：MCP schema 拒絕未知欄位、非有限數值、負容差、非正取樣間距、非整數候選上限與不完整視圖軸；封閉輪廓必須實際含至少三個不同點，不能只靠點數冒充有效，且近似端點也要精確閉合；座標限制 ±1e100，單側最多 256 圈、每圈最多 250000 個取樣點，並在配置記憶體前以 1000 萬工作單位上限攔截比較。union schema 以 input mode 輸出，預設值不會誤列為必填，頂層 `type: 'object'` 經真實 stdio client 驗證可註冊。未確認、損壞或模型輪廓與標定不一致的 sidecar 均拒絕。
+  2. **幾何相交**：可見邊在建立圖之前先拆分交叉與共線重疊。純嵌套深度會把孔內島嶼誤刪，也會把定位板倒角邊誤當外圈；因此產品路徑以 `BRepIntCurveSurface_Inter` 對候選邊界內外取樣做真實材料分類，只保留「內側有材料、外側無材料」的封閉圈。材料分類啟用時評估所有連通分量內的封閉圈，再依面積由大至小移除「嵌套且外側仍有材料」的內部材料帶，避免細線相連的島嶼被誤刪，也避免前端視圖的 14–15 mm 材料帶被當成外圈。真實 OCCT 環件＋孔內島嶼測試鎖住兩圈輸出；HLR 平滑接續仍可能分成多圈，報告會列出未匹配圈數而不靜默丟棄。
+  3. **依賴鏈**：工具註冊／分派 → workspace 路徑檢查 → sidecar 解析與確認 → `shapeForView` → `projectDrawingView(outline=true)` → 向量比對 → 可選 JSON 報告。連線 App 顯示組合件或工程圖時拒絕驗證零件，避免驗錯物件。
+  4. **規格真值**：以 60×40×10 帶孔實體與獨立繪製的 160×120 PNG 矩形作已知答案，標定後精確 HLR 的 Hausdorff < 1e-6 mm、雙向外長度 0；平移 5 mm 必須拒絕。另以額外輪廓、未確認／竄改 sidecar、錯誤視圖軸與不同來源 PNG 作反向對照，未使用 mock 幾何或放寬門檻。
+- **檔案與資源防禦**：所有輸入輸出路徑經 `session.inside()`；image、sidecar、overlay、report 以 canonical real path 與既存檔的 device／inode 身分檢查別名碰撞，Windows junction 與 hard link 都不能覆寫來源圖，report 也不能寫回 sidecar 或原始 PNG，且 sidecar 未命名來源 PNG 時拒絕寫 report。PNG 最大 64 MiB、sidecar 最大 16 MiB，均以最多 `limit + 1` 位元組的有界讀取拒絕超限，避免 stat 後檔案成長競態。sidecar 另限制 64 個候選、100 萬個候選點與 64 組標定對應點，標定像素與解析後的 sidecar 都必須落在原圖範圍。overlay 重產前核對 PNG SHA-256 與尺寸；overlay 與 sidecar 先寫暫存檔再 rename，並預檢兩者目標不可為目錄，overlay 失敗時 sidecar 必須保持不變且暫存檔清乾淨。`shapeForView` 產生的接合體與選擇性變換體均在 `finally` 反向釋放，測試以 `liveShapes` 前後相等鎖住本專案資源責任。
+- **審查修正**：取樣改成逐段且保留原頂點，每段至少兩個小段並檢查中點，避免取樣間距大於邊長時把不同輪廓誤驗收；大陣列改以 reduce 計算邊界與統計值，避免 spread 溢位；候選萃取只追蹤面積最大的允許數量，不因 `maxCandidates=1` 而處理所有雜訊。greedy 配對改為確定性 Hungarian 最小成本指派，成本先避免不可接受配對再最小化 Hausdorff 總和，並對額外輪廓回報未匹配。最終對抗審查再修正三項：取樣點距離不足以證明整段都在容差帶內，故 acceptance 改由逐段 Lipschitz 上界認證（界超過容差即細分，預算耗盡保守視為超差），零容差改用共線區間覆蓋；report 與 sidecar／overlay 同樣拒絕非正規檔並以暫存檔 rename；confirm 前重新解析驗證整份 sidecar，拒絕帶有標定卻缺模型輪廓的候選。複查再補：同一目標線段對兩端都在容差內時，利用其膠囊為凸集合直接認證整段，避免正好等於容差的平行邊界被細分到預算耗盡；所有候選配對與 mismatch 認證共用 1000 萬次評估預算；PNG 邊界追蹤上限 25 萬點、RDP 簡化另有 25 萬次評估預算；HLR 前處理在攤平時逐段限制 5 萬段，並在超過 1000 萬次區段配對前明確拒絕。
+- **驗證**：輪廓專項 44 項通過、typecheck、MCP build 與真實 stdio e2e 9/9 通過（exit 0）；pre-push 的 typecheck／lint:rules／lint:deps／lint:i18n／lint:repo 全過。完整 `npm test` 以 2 小時上限重跑，558 檔通過、5 檔略過，6700 項通過、30 項略過（exit 0，4036 秒）；`lint:repo` 與 `git diff --check` 亦通過。

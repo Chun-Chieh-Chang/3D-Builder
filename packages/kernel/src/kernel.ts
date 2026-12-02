@@ -11,6 +11,7 @@ import { planSectionPath } from './sectionPath';
 import { loopPoints, sweepVolumeFloor } from './sweepFloor';
 import { chainBoundary, signedLoopArea, type Seg } from './section-loops';
 import { certifyOffset, type Seg2 } from './section-envelope';
+import { outerContoursFromLines } from './outline';
 import { approximateSection } from './section-approximation';
 import { chainCurve, deviation, exactify, setRoundDeadline, supportOf, type Support } from './exactRound';
 import { distancesToEdge, rollingBall, sharpCurve } from './roundRecognition';
@@ -5911,7 +5912,7 @@ export class Kernel {
    * (the seam of a tangent fillet) and the outlines of curved faces; hidden are the same behind the material. Each edge is cut into a polyline as finely as the
    * tolerance (mm, default 1e-3 of the size, at most 0.05) and the angular step (radians, default 0.1) ask.
    */
-  projectView(id: ShapeId, view: ViewDirection, options: { tolerance?: number; angular?: number; mesh?: boolean } = {}): ProjectedView {
+  projectView(id: ShapeId, view: ViewDirection, options: { tolerance?: number; angular?: number; mesh?: boolean; outline?: boolean } = {}): ProjectedView {
     const oc = this.oc;
     const arena = new Arena();
     const unit = (v: Vec3): Vec3 => {
@@ -5974,6 +5975,17 @@ export class Kernel {
         }
       }
       const seen: ProjectedView = { visible, hidden, box: min && max ? { min, max } : null, ...(tangent.length > 0 ? { tangent } : {}), ...(tangentHidden.length > 0 ? { tangentHidden } : {}) };
+      if (options.outline) {
+        const py: Vec3 = [-d[1] * rx[2] + d[2] * rx[1], -d[2] * rx[0] + d[0] * rx[2], -d[0] * rx[1] + d[1] * rx[0]];
+        const intersection = arena.own(new oc.BRepIntCurveSurface_Inter());
+        const isMaterial = (p: [number, number]): boolean => {
+          const origin = arena.own(new oc.gp_Pnt(p[0] * rx[0] + p[1] * py[0], p[0] * rx[1] + p[1] * py[1], p[0] * rx[2] + p[1] * py[2]));
+          intersection.Init(shape, arena.own(new oc.gp_Lin(origin, arena.own(new oc.gp_Dir(d[0], d[1], d[2])))), Math.max(1e-7, tolerance * 0.1));
+          return intersection.More();
+        };
+        const outline = outerContoursFromLines(visible, Math.max(1e-6, tolerance * 0.01), isMaterial);
+        if (outline.length > 0) seen.outline = outline;
+      }
       if (options.mesh) {
         // the faces, for shading (ADR 0146): the view's x and y as the lines have them (the projector's X is rx, its Y (−d) × rx), and z toward the viewer
         const zx: Vec3 = [-d[0], -d[1], -d[2]];
@@ -6119,7 +6131,7 @@ export class Kernel {
    * A section view of the shape (C16.3): the material on the viewer's side of the plane (`normal` points to the viewer) is taken away, and what is left is seen
    * from there as lines, with the outlines of the faces the cut made (to be hatched). The viewer looks along `-normal`; `up` is the sheet's up, square to it.
    */
-  sectionView(id: ShapeId, plane: { origin: Vec3; normal: Vec3 }, up: Vec3, options: { tolerance?: number; angular?: number; mesh?: boolean } = {}): ProjectedView {
+  sectionView(id: ShapeId, plane: { origin: Vec3; normal: Vec3 }, up: Vec3, options: { tolerance?: number; angular?: number; mesh?: boolean; outline?: boolean } = {}): ProjectedView {
     const oc = this.oc;
     const sourceFaceCount = this.topology(id).faces.length;
     const n0 = plane.normal;
@@ -6209,7 +6221,7 @@ export class Kernel {
    * against `normal` with `up` up, as `sectionView`; the outlines of the cut faces (those on the cutting planes) are given for hatching, and the lines where
    * the path changes way (a jog, the bend) are not drawn, as ISO 128-44 has it. An empty `cut` when the path misses the shape.
    */
-  sectionViewPath(id: ShapeId, cut: { normal: Vec3; path: Vec3[]; aligned?: boolean }, up: Vec3, options: { tolerance?: number; angular?: number; mesh?: boolean } = {}): ProjectedView {
+  sectionViewPath(id: ShapeId, cut: { normal: Vec3; path: Vec3[]; aligned?: boolean }, up: Vec3, options: { tolerance?: number; angular?: number; mesh?: boolean; outline?: boolean } = {}): ProjectedView {
     const oc = this.oc;
     const sourceFaceCount = this.topology(id).faces.length;
     const n0 = cut.normal;
@@ -6339,7 +6351,7 @@ export class Kernel {
    * cut made (on the depth plane) are given for hatching. The whole part uncut, with an empty `cut`, when the
    * outline misses the part; `badLocalSectionDepth` when the depth would reach past the material.
    */
-  sectionViewLocal(id: ShapeId, outline: Vec3[], depth: number, plane: { origin: Vec3; normal: Vec3 }, up: Vec3, options: { tolerance?: number; angular?: number; mesh?: boolean } = {}): ProjectedView {
+  sectionViewLocal(id: ShapeId, outline: Vec3[], depth: number, plane: { origin: Vec3; normal: Vec3 }, up: Vec3, options: { tolerance?: number; angular?: number; mesh?: boolean; outline?: boolean } = {}): ProjectedView {
     const oc = this.oc;
     const sourceFaceCount = this.topology(id).faces.length;
     const n0 = plane.normal;
