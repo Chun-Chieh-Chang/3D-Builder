@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-02 — 2D 工程圖逐視圖外輪廓驗收 P3（重建流程寫入 MCP 指引）
+
+- **前提更正**：handoff 寫「P3 接入 2D 工程圖重建流程」，但倉庫裡**沒有**這個流程的成文處——`INSTRUCTIONS`（MCP 連線時送給 AI 的指引）只有零件建模與「為零件出工程圖」，沒有「使用者給一張 2D 圖，要重建零件並驗收」；`part_verify_against_2d` 只有工具說明。本輪的做法：把流程第一次寫成文，放進 `INSTRUCTIONS`（`apps/mcp/src/reference.ts` 新增「Rebuilding a part from a 2D drawing」一節），不是「在既有文件補一段」。
+- **內容**：兩種驗收並行、互不取代——標註值（`part_verify_against_2d`）與逐視圖外輪廓（`part_outline_reference` extract／calibrate／confirm → `part_verify_outline`）；圖片只驗收、不產生幾何；報告要讀欄位（`unmatchedReference`／`unmatchedActual`、`hausdorff`、容差帶外長度、mismatch clusters），不只看結論；平滑接續處會分成多圈、列為未匹配而不合併；驗收失敗只是報告、零件不變，**不得放寬容差讓視圖通過，也不得把沒跑的視圖說成已驗**；只讀 PNG（JPEG／PDF 屬 P4，文字明寫「尚未支援」）；猜的比例視為估計。`part_verify_against_2d` 的工具說明加一句指向輪廓驗收，避免只做標註值就當作形狀已驗。
+- **紅隊（§2.1 第 4 問：宣稱必須追到程式）**：新增 `apps/mcp/test/instructions-2d-flow.test.ts`（7 項），把該節每項宣稱綁到程式：只提到存在的三個工具、extract／calibrate／confirm 與 `reflection`、校正至少兩組點（schema `minItems: 2`）、可用視圖清單對 `part_verify_outline` 的 enum、預設容差 0.5 對 schema 的 default、報告欄位對 `outlineTools.ts` 原始碼、「JPEG／PDF 尚未支援」。**突變**：把預設容差改 0.3、工具名多一個 s、「尚未支援」改成「可用」、`reflection` 改名，四項各自讓對應測試轉紅，原檔還原後全綠。
+- **驗證**：新測試 7 項過；`e2e`、`outline-tools`、`verify2d` 同跑 4 檔 36 項過；`npm run prepush`（typecheck、四項 lint）過。**未驗**：沒有讓真實 AI 客戶端依這段指引走完一次「從 2D 圖重建並逐視圖驗收」——這段文字能否讓客戶端做對，只有客戶端重測能裁定（比照 11-30 矩陣的做法）；P4（JPEG／PDF、Web UI）未動。
+
 ## 2026-12-02 — 待辦續作：網格複核、組合件配合指引、角度引線不再轉向零件內側
 
 - **網格與正交渲染複核**（R1-9035、R1-16148 正式模型）：`part_verify_against_2d` 的網格關卡 137/137、77/77 面三角化，開邊 0；前／上／右三向投影的寬高與實體盒逐值一致（46.732／47.082／24.13；55.4822／17.78／37.465）；渲染圖 `out/mesh-check/`。此項待辦結案。
