@@ -36,6 +36,19 @@ const closeDialog = async () => {
   [...dialog().querySelectorAll('button')].find((b) => b.classList.contains('primary') || /關閉|Close/.test(b.textContent)).click();
   await H.wait(200);
 };
+/** The names of the document's tabs in order, those under 更多 too (the bar keeps as many as fit beside the rest; 2026-12-03). */
+const allTabs = async () => {
+  const names = [...document.querySelectorAll('.tabs .menu > .tab:not(.more-tab)')].map((x) => x.textContent);
+  const more = document.querySelector('.tabs [data-menu="more"] > .tab');
+  if (more) {
+    more.click();
+    await H.wait(100);
+    names.push(...[...document.querySelectorAll('[data-more-tab]')].map((b) => b.textContent));
+    more.click();
+    await H.wait(80);
+  }
+  return names;
+};
 /** What is Chinese in the visible parts of the page: the ribbon, the tree, the panel, the dialog, the status bar. */
 const chinese = () => {
   const found = new Map();
@@ -66,20 +79,19 @@ M.run = async () => {
     const select = optionsRow('介面語言');
     await S.select(select, 'en');
     await H.wait(500);
-    const tabs = [...document.querySelectorAll('.tabs .tab')].map((x) => x.textContent);
+    const tabs = await allTabs();
     const title = dialog().querySelector('h3').textContent;
     await shot('1-english-options');
     // the name of the language itself stays in its own language
     const text = dialog().textContent.replace('繁體中文', '');
-    return { tabs, title, cjk: text.match(CJK), pass: tabs.join() === 'Features,Sheet Metal,Sketch,Tools,File,View' && !HAS_CJK.test(title) && !HAS_CJK.test(text) };
+    return { tabs, title, cjk: text.match(CJK), pass: tabs.join() === 'File,Modeling,Sketch,Surfaces,Sheet Metal,Evaluate,Manage,View' && !HAS_CJK.test(title) && !HAS_CJK.test(text) };
   });
   await step('2 English: every command of the ribbon and the dialogs of part editing: what is still Chinese is listed', async () => {
     await closeDialog();
     const left = new Map();
     const note = (where) => chinese().forEach((c) => left.set(c, where));
-    const tabs = [...document.querySelectorAll('.tabs .tab')];
-    for (const [i, tab] of tabs.entries()) {
-      tab.click();
+    for (const [i, name] of (await allTabs()).entries()) {
+      H.tab(name);
       await H.wait(120);
       note(`tab ${i}`);
     }
@@ -91,17 +103,17 @@ M.run = async () => {
       store.openDialog(null);
       await H.wait(150);
     }
-    // the features opened one by one from the ribbon: the panel, then cancelled
+    // the features opened one by one from the ribbon: the panel, then cancelled (the 建模 and 鈑金 menus, as 特徵 and 鈑金 were before the regrouping)
     const names = [];
-    for (const [i, tab] of [...document.querySelectorAll('.tabs .tab')].entries()) {
-      if (i > 1) continue;
-      tab.click();
+    const slow = [];
+    for (const [i, [id, name]] of [['modeling', 'Modeling'], ['sheet', 'Sheet Metal']].entries()) {
+      H.tab(name);
       await H.wait(120);
-      const count = document.querySelectorAll('.tools button').length;
+      const count = document.querySelectorAll(`[data-panel="${id}"] button`).length;
       for (let k = 0; k < count; k++) {
-        tab.click();
+        H.tab(name);
         await H.wait(80);
-        const b = document.querySelectorAll('.tools button')[k];
+        const b = document.querySelectorAll(`[data-panel="${id}"] button`)[k];
         if (!b || b.disabled) continue;
         b.click();
         await H.wait(450);
@@ -113,21 +125,27 @@ M.run = async () => {
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await H.wait(150);
         }
+        // A preview the cancelled command began still runs in the worker: the next one waits for it, so no step starts on a busy worker.
+        // 壓花 with its defaults on this block once kept the worker 27–43 s after cancel (fixed by ADR 0271); any such wait is reported.
+        const t0 = performance.now();
+        await H.waitFor(() => !store.getState().rebuilding, 120000, `the preview of ${b.dataset.help} to end`);
+        const ms = performance.now() - t0;
+        if (ms > 2000) slow.push(`${b.dataset.help} ${Math.round(ms / 1000)} s`);
       }
     }
     // The names the document itself carries (零件1, 草圖1, 伸長1, … were made when the part was begun in Chinese) and the name of the language are data, not text of the program.
     const NAMES = /(零件|伸長|草圖|圓角|導角|薄殼|拔模|實體|基準面|基準軸|參考點|座標系統|鏡射|複製排列|異型孔|掃出|疊層拉伸|肋材|繁體中文)\d*/g;
     const list = [...left.entries()].map(([c, w]) => `${c}  <- ${w}`).filter((c) => HAS_CJK.test(c.replace(NAMES, '')));
-    return { buttons: names.length, left: list, pass: names.length > 20 && list.length === 0 };
+    return { buttons: names.length, left: list, slow, pass: names.length > 20 && list.length === 0 };
   });
   await step('3 back to 繁體中文: the ribbon is Chinese again', async () => {
     store.openDialog('options');
     await H.wait(250);
     await S.select(optionsRow('Interface language') ?? optionsRow('Language'), 'zh-TW');
     await H.wait(400);
-    const tabs = [...document.querySelectorAll('.tabs .tab')].map((x) => x.textContent);
+    const tabs = await allTabs();
     await closeDialog();
-    return { tabs, pass: tabs.join() === '特徵,鈑金,草圖,工具,檔案,檢視' };
+    return { tabs, pass: tabs.join() === '檔案,建模,草圖,曲面,鈑金,檢查,管理,檢視' };
   });
   await step('4 自動存檔 unticked and ticked again, the seconds made 10 and back to 5 (the options take effect at once)', async () => {
     await openOptions();

@@ -54,7 +54,7 @@ const command = (label) => [...document.querySelectorAll('.command-bar .menu-pan
 const textOf = (id) => store.drawingStore.scene().dimensions.get(id).items.find((i) => i.kind === 'text').at;
 
 M.run = async () => {
-  await step('1 a drawing of the plate: the CommandManager has the tabs of a drawing (視圖配置, 註記, 檔案), not those of a part', async () => {
+  await step('1 a drawing of the plate: the CommandManager has the tabs of a drawing (檔案, 視圖配置, 註記, 表格), not those of a part', async () => {
     H.ready();
     await H.project({ '定位板.3dbx': `${H.GOLDEN}locating-plate.3dbx` });
     await H.open('定位板.3dbx');
@@ -64,7 +64,7 @@ M.run = async () => {
     await H.waitFor(() => drw() && page()?.views.length === 3 && [...drw().lines.values()].filter(Boolean).length === 3, 30000, 'the three views');
     await H.wait(200);
     const t = tabs();
-    return { pass: partTabs.includes('特徵') && JSON.stringify(t) === JSON.stringify(['視圖配置', '註記', '檔案']), partTabs, t };
+    return { pass: partTabs.includes('建模') && !t.includes('建模') && JSON.stringify(t) === JSON.stringify(['檔案', '視圖配置', '註記', '表格']), partTabs, t };
   });
   await step('2 註記 → 智慧型尺寸 turns the dimension tool on (the button shows it), pressing it again turns it off; 視圖配置 → 剖面 the same', async () => {
     tabButton('註記').click();

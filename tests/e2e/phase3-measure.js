@@ -107,7 +107,15 @@ measure.assembly = async () => {
   await H.wait(200);
   H.check(store.getState().measure.picks.length === 0, 'the same element again takes it off');
   // nothing else can run meanwhile; Esc turns it off
+  // 測量 is under 檢查 now; 零件表… is under 組合件: opened while measuring, it is there and greyed
+  H.tab('組合件');
+  await H.wait(150);
   H.check([...document.querySelectorAll('.tools button')].find((x) => x.textContent === '零件表…')?.disabled === true, 'the parts list is not offered while measuring');
+  // the first Esc folds up the menu only; measuring goes on. Sent from where a key press starts (the focused element), not to window itself:
+  // on window as the target, Chrome calls its listeners in the order they were added, so the capturing one of the menu would not be first.
+  (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await H.wait(150);
+  H.check(!document.querySelector('.command-bar .menu.open') && store.getState().measure !== null, 'the first Esc folds up the menu only');
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await H.wait(200);
   H.check(store.getState().measure === null, 'Esc turns it off');

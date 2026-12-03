@@ -40,7 +40,41 @@ H.settle = async () => {
 };
 
 // ---------------------------------------------------------------- command bar, tree, PropertyManager
-H.tab = (name) => [...document.querySelectorAll('.tabs .tab')].find((b) => b.textContent === name).click();
+// The tabs were regrouped on 2026-12-03 (docs/design/menu-redesign/plan.md): 特徵 became 建模 (its surfaces, analyses and settings went to 曲面,
+// 檢查 and 管理), 工具 became 檢查 and 管理, and 檔案 is the menu of the top bar. A script still names a command by the tab it used to be on, so
+// that tab is tried first and then every menu, until the command is there.
+H.LEGACY_TAB = { 特徵: '建模', 工具: '管理', Features: 'Modeling', Tools: 'Manage' };
+H.tabNames = () => [...document.querySelectorAll('.tabs .menu > .tab:not(.more-tab)')].map((b) => b.textContent);
+H.tab = (name) => {
+  const want = H.LEGACY_TAB[name] ?? name;
+  let t = [...document.querySelectorAll('.tabs .menu > .tab')].find((b) => b.textContent === want);
+  if (!t) {
+    // a tab that does not fit the bar is under 更多
+    const more = document.querySelector('.tabs [data-menu="more"] > .tab');
+    if (more) {
+      more.click();
+      t = [...document.querySelectorAll('[data-more-tab]')].find((b) => b.textContent === want);
+    }
+  }
+  if (!t) throw new Error(`no tab ${want} (have: ${H.tabNames().join(', ') || 'none'})`);
+  t.click();
+};
+H.hasCommand = (label) => [...document.querySelectorAll('.tools button')].some((x) => x.textContent === label);
+/** Opens the menu that has the command `label`: the tab named first (or the one it became), else each menu in turn. */
+H.findCommand = async (tab, label) => {
+  try {
+    H.tab(tab);
+    await H.wait(80);
+  } catch {
+    // the tab is not there (any more): the command is looked for in every menu
+  }
+  if (H.hasCommand(label)) return;
+  for (const name of H.tabNames()) {
+    H.tab(name);
+    await H.wait(60);
+    if (H.hasCommand(label)) return;
+  }
+};
 H.btn = (label) => {
   const b = [...document.querySelectorAll('.tools button')].find((x) => x.textContent === label);
   if (!b) throw new Error(`no button ${label}`);
@@ -48,8 +82,7 @@ H.btn = (label) => {
   b.click();
 };
 H.action = async (tab, label) => {
-  H.tab(tab);
-  await H.wait(80);
+  await H.findCommand(tab, label);
   H.btn(label);
   await H.settle();
 };
