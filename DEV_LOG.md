@@ -13,7 +13,7 @@
   4. 真值：拒絕以 `Kernel.knurl` 被呼叫即擲出來證明「未建刀具」；突變拿掉檢查 6/7 轉紅；e2e 兩項 store 修正各自突變轉紅。
 - **驗證**：`knurl-blank` 7/7、`knurl`／`knurl-fuzz`／說明等 7 檔 81 項；完整 `verify:ui` 287/287（含 `manual-c22`，自己的埠 9373／5433、dev server 5491）；`prepush` 通過；全量 `npm test` 6778 過、3 敗。
 - **本機全量的 3 項失敗不是本次造成**（§3.6 以乾淨提交重現）：`recognize-shared-blend-rebuild`（seed 88）、`recognize-multi-window-fuzz-1`（seed 18，1.68e-6 > 1e-6）、`-fuzz-2`（seed 78，3.98e-6）。在 `f7471b20` 與 `e3cfd76e` 本機同樣失敗、數值逐位相同；`e3cfd76e` 的 Nightly（Linux、Node 26）全量綠燈。本機為 Node 22。本次未處理，已回報。
-- **未改、交使用者**：正確的 Ø20 圓柱上預設（菱形 20）也要 93.0 s、+1392 MiB，超過 60 s 與 512 MiB 限制；菱形 12 為 24.5 s、8 為 11.7 s、斜紋 20 為 5.8 s。見 ADR 0271 §6。
+- **預設花紋數（使用者裁定，同日）**：正確的 Ø20 圓柱上舊預設（菱形每手 20 條）也要 93.0 s、+1392 MiB，超過 60 s 與 512 MiB 限制；菱形 12 為 24.5 s、8 為 11.7 s、斜紋 20 為 5.8 s。使用者選菱形 8 條：`store.newKnurl` 的 `count` 改為 `'8'`。`knurl-blank.test.ts` 新增「預設值在 Ø20 棒上 ok 且在 `REBUILD_LIMIT_MS` 內」，e2e 斷言對話框開出 `diamond,8`。上限 `KNURL_MAX_DIAMOND_GROOVES = 40` 未改（使用者只要求改預設）。見 ADR 0271 §6。
 
 ## 2026-12-03 — 沿投影曲線掃出（ADR 0269）
 

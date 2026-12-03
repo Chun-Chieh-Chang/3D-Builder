@@ -27,7 +27,7 @@ beforeAll(async () => {
 
 const rebuild = (doc: PartDoc) => new Regenerator(kernel, solver, new Map()).rebuild(doc);
 
-/** The feature 「壓花」 opens with (`store.newKnurl`: axis z, Ø20, 10 long, 20 grooves a hand, diamond, 30°, 90°), with `over` on top. */
+/** The feature 「壓花」 opens with (`store.newKnurl`: axis z, Ø20, 10 long, 8 grooves a hand, diamond, 30°, 90°), with `over` on top. */
 const knurl = (over: Record<string, unknown> = {}): Feature =>
   ({
     id: 'kn',
@@ -37,7 +37,7 @@ const knurl = (over: Record<string, unknown> = {}): Feature =>
     axis: { kind: 'datum', name: 'axis:z' },
     diameter: '20',
     length: '10',
-    count: '20',
+    count: '8',
     depth: '0.5',
     pattern: 'diamond',
     angle: '30',
@@ -50,6 +50,8 @@ const knurl = (over: Record<string, unknown> = {}): Feature =>
 
 const block = (x: number, y: number) => [sketch('s', front, rectangle('r', x, y, 30, 20)), extrude('e', 's', 'boss', { type: 'blind', depth: '10' })];
 const rod = (r: number, depth = '10') => [sketch('s', front, circle('c', 0, 0, r)), extrude('e', 's', 'boss', { type: 'blind', depth })];
+/** `REBUILD_LIMIT_MS` in apps/web/src/state/store.ts (private there): a rebuild longer than this is judged stuck and the worker replaced. */
+const REBUILD_LIMIT_MS = 60_000;
 const status = (doc: PartDoc) => rebuild(doc).features.find((f) => f.id === 'kn')!;
 const buried = (diameter: string, from: number, to: number) => t('feature.knurlBlankTooSmall', { diameter, from: from.toFixed(3), to: to.toFixed(3) });
 
@@ -91,7 +93,7 @@ describe('knurl: the blank must be the outside of the body where the knurl goes'
     expect(statuses(r)).toEqual(['s=ok', 'e=ok', 'kn=ok']);
     const before = kernel.massProps(plain.bodies[0]!.shape).volume;
     const after = kernel.massProps(r.bodies[0]!.shape).volume;
-    expect(after).toBeLessThan(before - 1); // 20 V grooves 0.5 deep and 10 long take out ~49 mm³
+    expect(after).toBeLessThan(before - 1); // 8 V grooves 0.5 deep and 10 long take out ~20 mm³
   });
 
   it('the line is the cutter reach (blank radius + KNURL_OVERSHOOT·depth = 10.125): a Ø20.24 rod is knurled, a Ø20.26 rod is refused', () => {
@@ -120,4 +122,19 @@ describe('knurl: the blank must be the outside of the body where the knurl goes'
     expect(kernel.liveShapes).toBe(live);
     regen.dispose();
   });
+});
+
+describe('knurl: the default opens within the product limits on a right blank (ADR 0271 §6)', () => {
+  // Diamond 20 a hand took 93.0 s and +1392 MiB on this rod, past REBUILD_LIMIT_MS (the worker is judged stuck and replaced) and the 512 MiB recycle.
+  // The default is 8 a hand since 2026-12-04 (the user's choice): 11.7 s and +254 MiB measured. Not asserted here: the heap (a fresh heap per case is
+  // needed, AGENTS §3.5); the time is held to the product limit itself, not to a tighter number.
+  it('the defaults on a Ø20 rod: diamond, 8 a hand, rebuilt ok inside REBUILD_LIMIT_MS', () => {
+    const f = knurl() as Feature & { pattern: string; count: string };
+    expect([f.pattern, f.count]).toEqual(['diamond', '8']);
+    const t0 = performance.now();
+    const r = rebuild(build(...rod(10), f));
+    const ms = performance.now() - t0;
+    expect(statuses(r)).toEqual(['s=ok', 'e=ok', 'kn=ok']);
+    expect(ms).toBeLessThan(REBUILD_LIMIT_MS);
+  }, 120_000);
 });

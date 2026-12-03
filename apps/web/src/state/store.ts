@@ -2296,7 +2296,7 @@ class AppStore {
         axis,
         diameter: '20',
         length: '10',
-        count: '20',
+        count: '8', // diamond 8 a hand: 11.7 s and +254 MiB on a Ø20 rod; 20 a hand took 93 s and +1392 MiB, past the 60 s and 512 MiB limits (ADR 0271 §6)
         depth: '0.5',
         pattern: 'diamond',
         angle: '30',

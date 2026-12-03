@@ -40,13 +40,15 @@ M.run = async () => {
   store.execute({ type: 'insertFeature', index: 1, feature: B.extrude('e', 's', 'boss', { type: 'blind', depth: '10' }) });
   await H.settle();
 
-  await step('壓花 on a block: one rebuild, refused at once with the reason', async () => {
+  await step('壓花 on a block: opens with diamond 8 a hand, one rebuild, refused at once with the reason', async () => {
     const r = await counting(() => store.newKnurl());
     const id = S.state().editing?.featureId;
     const f = S.state().result.features.find((x) => x.id === id);
     const said = f?.message ?? '';
     const shown = S.pmText().includes('Ø20.000 之外');
-    return { pass: r.runs === 1 && r.seconds < 10 && f?.status === 'error' && said.includes('Ø20.000 之外') && shown && !S.state().rebuilding, ...r, status: f?.status, said, shown };
+    const opened = store.history.doc.features.find((x) => x.id === id); // the default the dialog opened with (diamond 8 a hand since 2026-12-04, ADR 0271 §6)
+    const defaults = [opened?.pattern, opened?.count].join();
+    return { pass: r.runs === 1 && r.seconds < 10 && f?.status === 'error' && said.includes('Ø20.000 之外') && shown && !S.state().rebuilding && defaults === 'diamond,8', ...r, status: f?.status, said, shown, defaults };
   });
 
   await step('Cancel: one rebuild, back to the block', async () => {
