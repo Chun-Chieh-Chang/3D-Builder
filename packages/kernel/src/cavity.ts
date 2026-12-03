@@ -1,6 +1,7 @@
 import { t } from '@3db/i18n';
 import type { TopoDS_Shape } from 'libcascade/single/init';
 import { ShapeIndex, type Arena, type OC } from './occt';
+import { buildSolidMeshBvh, classifyPointMesh, type SolidMeshBvh } from './rays';
 import { KernelError, isTrap, type Vec3 } from './types';
 
 /** Close the inner loops of the selected end faces, then follow the wall on the other side of each loop. */
@@ -88,6 +89,181 @@ export function cavityShell(oc: OC, shape: TopoDS_Shape, openings: readonly numb
 export type DiscoveredCavity = { solid: TopoDS_Shape; volume: number; center: Vec3 };
 
 type SolidClassifier = InstanceType<OC['BRepClass3d_SolidClassifier']>;
+type Box6 = readonly [number, number, number, number, number, number];
+
+function shapeBox(oc: OC, shape: TopoDS_Shape, arena: Arena, optimal: boolean): { box: Box6; diag: number } {
+  const b = arena.own(new oc.Bnd_Box());
+  if (optimal) oc.BRepBndLib.AddOptimal(shape, b, false, false);
+  else oc.BRepBndLib.Add(shape, b, false);
+  const lo = arena.own(b.CornerMin());
+  const hi = arena.own(b.CornerMax());
+  const box: Box6 = [lo.X(), lo.Y(), lo.Z(), hi.X(), hi.Y(), hi.Z()];
+  return { box, diag: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) };
+}
+
+function buildShapeMeshBvh(oc: OC, shape: TopoDS_Shape, diag: number, fine = false): SolidMeshBvh | null {
+  let needsMesh = false;
+  let faceCount = 0;
+  {
+    const exp = new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+    try {
+      while (exp.More()) {
+        faceCount++;
+        const cur = exp.Current();
+        const f = oc.TopoDS.Face(cur);
+        const loc = new oc.TopLoc_Location();
+        let tri: ReturnType<typeof oc.BRep_Tool.Triangulation> | null = null;
+        try {
+          tri = oc.BRep_Tool.Triangulation(f, loc, 0);
+          if (!tri) {
+            needsMesh = true;
+            break;
+          }
+        } finally {
+          if (tri) tri.delete();
+          loc.delete();
+          f.delete();
+          cur.delete();
+        }
+        exp.Next();
+      }
+    } finally {
+      exp.delete();
+    }
+  }
+  if (faceCount === 0) return null;
+  if (needsMesh) {
+    const tol = fine ? Math.max(0.002, Math.min(0.002, diag * 5e-5)) : Math.max(0.002, Math.min(0.005, diag * 1e-4));
+    const angular = fine ? 0.1 : 0.25;
+    const mesh = new oc.BRepMesh_IncrementalMesh(shape, tol, false, angular, false);
+    mesh.delete();
+  }
+
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const triMargin: number[] = [];
+  const edgeCount = new Map<string, number>();
+  const vkey = (x: number, y: number, z: number): string =>
+    `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
+  let totalFaces = 0;
+  let meshedFaces = 0;
+  const exp = new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
+  try {
+    while (exp.More()) {
+      totalFaces++;
+      const cur = exp.Current();
+      const f = oc.TopoDS.Face(cur);
+      const surf = new oc.BRepAdaptor_Surface(f, true);
+      const loc = new oc.TopLoc_Location();
+      let tri: ReturnType<typeof oc.BRep_Tool.Triangulation> | null = null;
+      try {
+        tri = oc.BRep_Tool.Triangulation(f, loc, 0);
+        if (tri) {
+          meshedFaces++;
+          const isPlane = String(surf.GetType()) === 'GeomAbs_Plane';
+          const defl = typeof tri.Deflection === 'function' ? tri.Deflection() : 0.005;
+          const margin = isPlane ? 0.015 : Math.max(2.5 * Math.max(defl, 0.005), 0.015);
+          const trsf = loc.Transformation();
+          try {
+            const base = positions.length / 3;
+            const nNodes = tri.NbNodes();
+            const nodeKeys: string[] = new Array(nNodes);
+            for (let n = 1; n <= nNodes; n++) {
+              const rawPt = tri.Node(n);
+              const pt = rawPt.Transformed(trsf);
+              try {
+                const x = pt.X(), y = pt.Y(), z = pt.Z();
+                positions.push(x, y, z);
+                nodeKeys[n - 1] = vkey(x, y, z);
+              } finally {
+                pt.delete();
+                rawPt.delete();
+              }
+            }
+            const nTris = tri.NbTriangles();
+            for (let k = 1; k <= nTris; k++) {
+              const t = tri.Triangle(k);
+              let i1: number, i2: number, i3: number;
+              try {
+                const { theN1, theN2, theN3 } = t.Get();
+                i1 = theN1 - 1;
+                i2 = theN2 - 1;
+                i3 = theN3 - 1;
+              } finally {
+                t.delete();
+              }
+              indices.push(base + i1, base + i2, base + i3);
+              triMargin.push(margin);
+              const ks = [nodeKeys[i1]!, nodeKeys[i2]!, nodeKeys[i3]!];
+              for (let e = 0; e < 3; e++) {
+                const a = ks[e]!, b = ks[(e + 1) % 3]!;
+                if (a === b) continue;
+                const ek = a < b ? `${a}|${b}` : `${b}|${a}`;
+                edgeCount.set(ek, (edgeCount.get(ek) ?? 0) + 1);
+              }
+            }
+          } finally {
+            trsf.delete();
+          }
+        }
+      } finally {
+        if (tri) tri.delete();
+        loc.delete();
+        surf.delete();
+        f.delete();
+        cur.delete();
+      }
+      exp.Next();
+    }
+  } finally {
+    exp.delete();
+  }
+  if (totalFaces === 0 || meshedFaces !== totalFaces || triMargin.length === 0) return null;
+  for (const count of edgeCount.values()) {
+    if (count % 2 !== 0) return null;
+  }
+  return buildSolidMeshBvh(positions, indices, triMargin);
+}
+
+type FastClassifier = {
+  one: (p: Vec3) => 'in' | 'out' | 'on';
+  many: (pts: ReadonlyArray<Vec3>) => ('in' | 'out' | 'on')[];
+  fastOne: (p: Vec3) => 'in' | 'out' | 'uncertain';
+  exactOne: (p: Vec3) => 'in' | 'out' | 'on';
+};
+
+function makeFastClassifier(oc: OC, shape: TopoDS_Shape, arena: Arena, box: Box6, diag: number, fine = false): FastClassifier {
+  const solidBvh = buildShapeMeshBvh(oc, shape, diag, fine);
+  let occtClassifier: SolidClassifier | null = null;
+  const pad = 1e-4;
+  const [minX, minY, minZ, maxX, maxY, maxZ] = box;
+  const exactOne = (p: Vec3): 'in' | 'out' | 'on' => {
+    if (!occtClassifier) occtClassifier = arena.own(new oc.BRepClass3d_SolidClassifier(shape));
+    const q = new oc.gp_Pnt(p[0], p[1], p[2]);
+    try {
+      occtClassifier.Perform(q, 1e-7);
+    } finally {
+      q.delete();
+    }
+    const s = occtClassifier.State();
+    return s === oc.TopAbs_State.TopAbs_IN ? 'in' : s === oc.TopAbs_State.TopAbs_ON ? 'on' : 'out';
+  };
+  const fastOne = (p: Vec3): 'in' | 'out' | 'uncertain' => {
+    if (
+      p[0] < minX - pad || p[0] > maxX + pad ||
+      p[1] < minY - pad || p[1] > maxY + pad ||
+      p[2] < minZ - pad || p[2] > maxZ + pad
+    ) {
+      return 'out';
+    }
+    return solidBvh ? classifyPointMesh(solidBvh, p) : 'uncertain';
+  };
+  const one = (p: Vec3): 'in' | 'out' | 'on' => {
+    const fast = fastOne(p);
+    return fast !== 'uncertain' ? fast : exactOne(p);
+  };
+  return { one, many: (pts) => pts.map(one), fastOne, exactOne };
+}
 
 /**
  * History-free void discovery (ADR 0267): the cavities of an imported body that has no feature history to replay. The void systems are found from geometry alone: openings
@@ -104,20 +280,10 @@ export function discoverCavitySeals(
   integrate: (solid: TopoDS_Shape) => { volume: number; center: Vec3 },
 ): DiscoveredCavity[] {
   const builder = arena.own(new oc.BRep_Builder());
-  const materialClassifier = arena.own(new oc.BRepClass3d_SolidClassifier(shape));
-  const classifyMaterial = (points: ReadonlyArray<Vec3>): ('in' | 'out' | 'on')[] => classifyWith(materialClassifier, points);
-  function classifyWith(classifier: SolidClassifier, points: ReadonlyArray<Vec3>): ('in' | 'out' | 'on')[] {
-    return points.map((p) => {
-      const q = new oc.gp_Pnt(p[0], p[1], p[2]);
-      try {
-        classifier.Perform(q, 1e-7);
-      } finally {
-        q.delete();
-      }
-      const s = classifier.State();
-      return s === oc.TopAbs_State.TopAbs_IN ? 'in' : s === oc.TopAbs_State.TopAbs_ON ? 'on' : 'out';
-    });
-  }
+  const { box: shapeExtent, diag } = shapeBox(oc, shape, arena, true);
+  const [minX, minY, minZ, maxX, maxY, maxZ] = shapeExtent;
+  const material = makeFastClassifier(oc, shape, arena, shapeExtent, diag, true);
+  const classifyMaterial = material.many;
 
   const faces = ShapeIndex.of(oc, shape, 'TopAbs_FACE', arena);
   const edges = ShapeIndex.of(oc, shape, 'TopAbs_EDGE', arena);
@@ -141,19 +307,14 @@ export function discoverCavitySeals(
     // ~0.12 mm tube walls and ~1 mm membranes and marks void walls as exterior.
     const exteriorFaces = new Set<number>();
     {
-      const extentBox = arena.own(new oc.Bnd_Box());
-      oc.BRepBndLib.AddOptimal(shape, extentBox, false, false);
-      const el = arena.own(extentBox.CornerMin());
-      const eh = arena.own(extentBox.CornerMax());
-      const diag = Math.hypot(eh.X() - el.X(), eh.Y() - el.Y(), eh.Z() - el.Z());
       const reach = diag + 10;
       const scales: number[] = [];
       for (let s = 0.06; s < 1.0; s *= 1.3) scales.push(s);
       for (let s = 1.0; s < reach; s += 1.0) scales.push(s);
       scales.push(reach);
-      const axes: number[][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+      const axes: readonly Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
       const vertexKey = (p: number[]) => p.map((v) => v.toFixed(3)).join(',');
-      const rays: { vertex: string; dir: number[] }[] = [];
+      const rays: { origin: Vec3; dir: Vec3; firstState: 'in' | 'out' | 'on' }[] = [];
       const raysByVertex = new Map<string, number[]>();
       const raysByFace: number[][] = faces.keys.map(() => []);
       faces.keys.forEach((face, i) => {
@@ -163,10 +324,12 @@ export function discoverCavitySeals(
           const key = vertexKey([p.X(), p.Y(), p.Z()]);
           let idx = raysByVertex.get(key);
           if (!idx) {
+            const origin = key.split(',').map((v) => Number(v)) as Vec3;
+            const firstState = material.one(origin);
             idx = [];
             for (const dir of axes) {
               idx.push(rays.length);
-              rays.push({ vertex: key, dir });
+              rays.push({ origin, dir, firstState });
             }
             raysByVertex.set(key, idx);
           }
@@ -174,30 +337,44 @@ export function discoverCavitySeals(
           exp.Next();
         }
       });
-      const firstStates = classifyMaterial(rays.map((ray) => ray.vertex.split(',').map((v) => Number(v)) as Vec3));
-      const survivors = rays.map((_, r) => r).filter((r) => firstStates[r] === 'out');
-      const origin = (r: number): Vec3 => rays[r]!.vertex.split(',').map((v) => Number(v)) as Vec3;
-      const CHUNK = 8;
-      for (let start = 0; start < scales.length && survivors.length > 0; start += CHUNK) {
-        const chunk = scales.slice(start, start + CHUNK);
-        const pts: Vec3[] = [];
-        for (const r of survivors) {
-          const [x, y, z] = origin(r);
-          for (const s of chunk) pts.push([x + s * rays[r]!.dir[0]!, y + s * rays[r]!.dir[1]!, z + s * rays[r]!.dir[2]!]);
+      const boxPad = 1e-4;
+      const escaped = new Set<number>();
+      for (let r = 0; r < rays.length; r++) {
+        const ray = rays[r]!;
+        if (ray.firstState !== 'out') continue;
+        const [ox, oy, oz] = ray.origin;
+        const [dx, dy, dz] = ray.dir;
+        const exitDist =
+          dx === 1 ? (maxX + boxPad - ox) :
+          dx === -1 ? (ox - (minX - boxPad)) :
+          dy === 1 ? (maxY + boxPad - oy) :
+          dy === -1 ? (oy - (minY - boxPad)) :
+          dz === 1 ? (maxZ + boxPad - oz) :
+          (oz - (minZ - boxPad));
+        let hit = false;
+        const uncertainPts: Vec3[] = [];
+        for (const s of scales) {
+          if (s > exitDist) break;
+          const pt: Vec3 = [ox + s * dx, oy + s * dy, oz + s * dz];
+          const fast = material.fastOne(pt);
+          if (fast === 'in') {
+            hit = true;
+            break;
+          }
+          if (fast === 'uncertain') uncertainPts.push(pt);
         }
-        const states = classifyMaterial(pts);
-        for (let k = survivors.length - 1; k >= 0; k--) {
-          for (let j = 0; j < chunk.length; j++) {
-            if (states[k * chunk.length + j] !== 'out') {
-              survivors.splice(k, 1);
+        if (!hit) {
+          for (const pt of uncertainPts) {
+            if (material.exactOne(pt) !== 'out') {
+              hit = true;
               break;
             }
           }
         }
+        if (!hit) escaped.add(r);
       }
-      const escaped = new Set(survivors);
       faces.keys.forEach((_, i) => {
-        const faceAir = raysByFace[i]!.filter((r) => firstStates[r] === 'out');
+        const faceAir = raysByFace[i]!.filter((r) => rays[r]!.firstState === 'out');
         if (faceAir.length > 0 && faceAir.every((r) => escaped.has(r))) exteriorFaces.add(i);
       });
     }
@@ -391,16 +568,57 @@ export function discoverCavitySeals(
           edgeCrossable.set(edge, verdict);
           return verdict;
         }
-        const s05 = ringStats(classifyMaterial(dirs.map((d) => [m[0]! + 0.05 * d[0]!, m[1]! + 0.05 * d[1]!, m[2]! + 0.05 * d[2]!])));
-        verdict = s05.out.length >= 2 && s05.components === 1;
+        const pts: Vec3[] = dirs.map((d) => [m![0]! + 0.05 * d[0]!, m![1]! + 0.05 * d[1]!, m![2]! + 0.05 * d[2]!]);
+        const fastStates = pts.map((pt) => material.fastOne(pt));
+        const certOut: number[] = [];
+        const uncertain: number[] = [];
+        for (let i = 0; i < fastStates.length; i++) {
+          if (fastStates[i] === 'out') certOut.push(i);
+          else if (fastStates[i] === 'uncertain') uncertain.push(i);
+        }
+        if (certOut.length + uncertain.length < 2) {
+          verdict = false;
+        } else {
+          let canBridge = true;
+          if (certOut.length >= 2 && uncertain.length > 0) {
+            const allowed = [...certOut, ...uncertain];
+            const comp = new Map<number, number>();
+            for (const i of allowed) {
+              if (comp.has(i)) continue;
+              const stack = [i];
+              comp.set(i, i);
+              while (stack.length) {
+                const cur = stack.pop()!;
+                for (const j of allowed) {
+                  if (comp.has(j)) continue;
+                  if (dirs[cur]![0]! * dirs[j]![0]! + dirs[cur]![1]! * dirs[j]![1]! + dirs[cur]![2]! * dirs[j]![2]! >= 0.55) {
+                    comp.set(j, i);
+                    stack.push(j);
+                  }
+                }
+              }
+            }
+            const certComps = new Set(certOut.map((i) => comp.get(i)!));
+            if (certComps.size >= 2) canBridge = false;
+          }
+          if (!canBridge) {
+            verdict = false;
+          } else {
+            const states: ('in' | 'out' | 'on')[] = fastStates.map((s) => (s === 'uncertain' ? 'in' : s));
+            for (const i of uncertain) states[i] = material.exactOne(pts[i]!);
+            const s05 = ringStats(states);
+            verdict = s05.out.length >= 2 && s05.components === 1;
+          }
+        }
         edgeCrossable.set(edge, verdict);
       }
       return verdict;
     };
 
     type Lid = { face: TopoDS_Shape; flip: boolean | null };
-    type Region = { mouth: Mouth; walls: number[]; touchedEdges: Set<number>; lids: Lid[] };
+    type Region = { mouth: Mouth; walls: number[]; dedupKey: string; touchedEdges: Set<number>; lids: Lid[] };
     const regions: Region[] = [];
+    const seenRegionWalls = new Set<string>();
     for (const m of mouths) {
       const walls = new Set<number>();
       for (const edge of m.rims) for (const adjacent of neighbors[edge]!) if (adjacent !== m.face) walls.add(adjacent);
@@ -412,6 +630,7 @@ export function discoverCavitySeals(
             touchedEdges.add(edge);
             continue;
           }
+          if (neighbors[edge]!.every((adjacent) => walls.has(adjacent))) continue;
           if (!crossable(edge)) continue;
           for (const adjacent of neighbors[edge]!) {
             if (walls.has(adjacent)) continue;
@@ -424,7 +643,11 @@ export function discoverCavitySeals(
           }
         }
       }
-      const region: Region = { mouth: m, walls: [...walls], touchedEdges, lids: [] };
+      const wallList = [...walls];
+      const dedupKey = wallList.slice().sort((a, b) => a - b).join(',');
+      if (seenRegionWalls.has(dedupKey)) continue;
+      seenRegionWalls.add(dedupKey);
+      const region: Region = { mouth: m, walls: wallList, dedupKey, touchedEdges, lids: [] };
       regions.push(region);
       // free borders: the void's open boundary, where a wall borders a face outside the region
       const wallSet = new Set(region.walls);
@@ -582,21 +805,22 @@ export function discoverCavitySeals(
 
     // 3. seal each region into a solid and integrate. Caps are every opening whose rim the region
     //    touched; the wall flip and the flips of caps whose material side is unknown are enumerated.
-    const extentBox = arena.own(new oc.Bnd_Box());
-    oc.BRepBndLib.AddOptimal(shape, extentBox, false, false);
-    const el = arena.own(extentBox.CornerMin());
-    const eh = arena.own(extentBox.CornerMax());
-    const minX = el.X(), minY = el.Y(), minZ = el.Z();
-    const maxX = eh.X(), maxY = eh.Y(), maxZ = eh.Z();
     const mv = arena.own(new oc.GProp_GProps());
     oc.BRepGProp.VolumeProperties(shape, mv, false, false, false);
     const materialVolume = mv.Mass();
-    const seenWalls = new Set<string>();
+    const fastVolume = (solid: TopoDS_Shape): number => {
+      const vp = arena.own(new oc.GProp_GProps());
+      oc.BRepGProp.VolumeProperties(solid, vp, false, false, false);
+      return vp.Mass();
+    };
+    const farPts: Vec3[] = [
+      [maxX + 100, maxY + 100, maxZ + 100], [minX - 100, maxY + 100, maxZ + 100],
+      [maxX + 100, minY - 100, maxZ + 100], [maxX + 100, maxY + 100, minZ - 100],
+      [minX - 100, minY - 100, minZ - 100], [maxX + 100, minY - 100, minZ - 100],
+      [minX - 100, maxY + 100, minZ - 100], [minX - 100, minY - 100, maxZ + 100],
+    ];
     const results: DiscoveredCavity[] = [];
     for (const region of regions) {
-      // two openings into the same void seal to the same wall set: keep the first
-      const dedupKey = region.walls.slice().sort((a, b) => a - b).join(',');
-      if (seenWalls.has(dedupKey)) continue;
       const caps = mouths.filter((c) => c.rims.some((r) => region.touchedEdges.has(r)));
       const capFaces: Lid[] = [...caps.map((c) => ({ face: c.cap, flip: null })), ...region.lids];
       const unknown = capFaces.map((c, i) => (c.flip === null ? i : -1)).filter((i) => i >= 0);
@@ -645,7 +869,77 @@ export function discoverCavitySeals(
         if (status !== oc.BRepCheck_Status.BRepCheck_NoError) continue;
         shell.Closed(true);
         let solid = arena.own(arena.own(new oc.BRepBuilderAPI_MakeSolid(oc.TopoDS.Shell(shell.Oriented(shell.Orientation())))).Solid());
-        let classifier = arena.own(new oc.BRepClass3d_SolidClassifier(solid));
+        let approxVol = fastVolume(solid);
+        if (approxVol <= 0 && sewnUsed) {
+          // the sewn shell's orientation is baked; when it encloses the outside, flip the solid
+          solid = arena.own(arena.own(new oc.BRepBuilderAPI_MakeSolid(oc.TopoDS.Shell(shell.Reversed()))).Solid());
+          approxVol = fastVolume(solid);
+        }
+        if (!(approxVol > 0)) continue;
+        if (sewnUsed && !(approxVol < materialVolume * 1.05)) continue;
+        // material-inclusion gate: every point inside the sealed void must be outside the material; a
+        // lid on the wrong side swallows material and must refuse this seal.
+        const { box: sealBox, diag: sealDiag } = shapeBox(oc, solid, arena, false);
+        const sealClassifier = makeFastClassifier(oc, solid, arena, sealBox, sealDiag);
+        const [bx0, by0, bz0, bx1, by1, bz1] = sealBox;
+        let seed = 0x2545f491;
+        const rnd = () => {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        const airPts: Vec3[] = [];
+        const certMatPts: Vec3[] = [];
+        const uncMatPts: Vec3[] = [];
+        for (let k = 0; k < 4000; k++) {
+          const pt: Vec3 = [bx0 + rnd() * (bx1 - bx0), by0 + rnd() * (by1 - by0), bz0 + rnd() * (bz1 - bz0)];
+          const ms = material.fastOne(pt);
+          if (ms === 'out') airPts.push(pt);
+          else if (ms === 'in') certMatPts.push(pt);
+          else uncMatPts.push(pt);
+        }
+        let inCount = 0;
+        let hitsMaterial = false;
+        let certIdx = 0;
+        for (; certIdx < certMatPts.length; certIdx++) {
+          if (sealClassifier.one(certMatPts[certIdx]!) === 'in') {
+            inCount++;
+            hitsMaterial = true;
+            certIdx++;
+            break;
+          }
+        }
+        let uncIdx = 0;
+        if (!hitsMaterial) {
+          for (; uncIdx < uncMatPts.length; uncIdx++) {
+            const pt = uncMatPts[uncIdx]!;
+            if (material.exactOne(pt) === 'out') {
+              airPts.push(pt);
+              continue;
+            }
+            if (sealClassifier.one(pt) === 'in') {
+              inCount++;
+              hitsMaterial = true;
+              uncIdx++;
+              break;
+            }
+          }
+        }
+        if (hitsMaterial) {
+          for (; inCount < 8 && certIdx < certMatPts.length; certIdx++) {
+            if (sealClassifier.one(certMatPts[certIdx]!) === 'in') inCount++;
+          }
+          for (; inCount < 8 && uncIdx < uncMatPts.length; uncIdx++) {
+            if (sealClassifier.one(uncMatPts[uncIdx]!) === 'in') inCount++;
+          }
+          for (let i = 0; inCount < 8 && i < airPts.length; i++) {
+            if (sealClassifier.one(airPts[i]!) === 'in') inCount++;
+          }
+          if (inCount >= 8) continue;
+        }
+        // far-field gate: a closed solid must have every far corner outside, tested against OCCT's
+        // exact classifier (mesh parity cannot distinguish an inside-out solid). Sewn shells use the
+        // volume bound instead (slivers make far rays unreliable; identical sewn solids gave 7/8 and 8/8 'in').
+        if (!sewnUsed && farPts.some((pt) => sealClassifier.exactOne(pt) !== 'out')) continue;
         let props: { volume: number; center: Vec3 };
         try {
           props = integrate(solid.Oriented(solid.Orientation()));
@@ -654,9 +948,7 @@ export function discoverCavitySeals(
           continue;
         }
         if (props.volume <= 0 && sewnUsed) {
-          // the sewn shell's orientation is baked; when it encloses the outside, flip the solid
           solid = arena.own(arena.own(new oc.BRepBuilderAPI_MakeSolid(oc.TopoDS.Shell(shell.Reversed()))).Solid());
-          classifier = arena.own(new oc.BRepClass3d_SolidClassifier(solid));
           try {
             props = integrate(solid.Oriented(solid.Orientation()));
           } catch (e) {
@@ -665,39 +957,7 @@ export function discoverCavitySeals(
           }
         }
         if (!(props.volume > 0)) continue;
-        // far-field gate: a closed solid must have every far corner outside. A sewn shell is closed
-        // within the sewing tolerance and its slivers make the classifier's rays unreliable (identical
-        // sewn solids gave 7/8 and 8/8 'in'), so for those the volume bound is the structural gate and
-        // the material-inclusion gate below is the truth gate.
-        if (!sewnUsed) {
-          const farPts: Vec3[] = [
-            [maxX + 100, maxY + 100, maxZ + 100], [minX - 100, maxY + 100, maxZ + 100],
-            [maxX + 100, minY - 100, maxZ + 100], [maxX + 100, maxY + 100, minZ - 100],
-            [minX - 100, minY - 100, minZ - 100], [maxX + 100, minY - 100, minZ - 100],
-            [minX - 100, maxY + 100, minZ - 100], [minX - 100, minY - 100, maxZ + 100],
-          ];
-          if (classifyWith(classifier, farPts).some((s) => s !== 'out')) continue;
-        } else if (!(props.volume < materialVolume)) {
-          continue;
-        }
-        // material-inclusion gate: every point inside the sealed void must be outside the material; a
-        // lid on the wrong side swallows material and must refuse this seal. One batched classification
-        // per variant — never per point.
-        const box = arena.own(new oc.Bnd_Box());
-        oc.BRepBndLib.Add(solid, box, false);
-        const blo = arena.own(box.CornerMin());
-        const bhi = arena.own(box.CornerMax());
-        let seed = 0x2545f491;
-        const rnd = () => {
-          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-          return seed / 4294967296;
-        };
-        const candidates: Vec3[] = [];
-        for (let k = 0; k < 4000; k++) candidates.push([blo.X() + rnd() * (bhi.X() - blo.X()), blo.Y() + rnd() * (bhi.Y() - blo.Y()), blo.Z() + rnd() * (bhi.Z() - blo.Z())]);
-        const solidStates = classifyWith(classifier, candidates);
-        const inPts = candidates.filter((_, k) => solidStates[k] === 'in');
-        if (inPts.length >= 8 && classifyMaterial(inPts).some((s) => s !== 'out')) continue;
-        seenWalls.add(dedupKey);
+        if (sewnUsed && !(props.volume < materialVolume)) continue;
         results.push({ solid: solid.Oriented(solid.Orientation()), volume: props.volume, center: props.center });
         break;
       }

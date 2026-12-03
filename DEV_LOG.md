@@ -1,5 +1,24 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-03 — 空腔分布幾何發現效能優化（ADR 0267：634.8 s → 57.7 s，結果逐位一致）
+
+- **Profiling 更正**：實機全階段計時推翻原 ADR「填面與縫合佔主導」之假設——`3D_R1-10134` 總長 634.8 秒中，`BRepClass3d_SolidClassifier.Perform` 佔 **599.1 秒（94.4%，85,466 次）**，`Kernel.massPropsExact` 26.4 秒（4.2%，4 次），`BRepFill_Filling.Build` 僅 5.1 秒（0.8%，4 次），`Sewing.Perform` 0.12 秒（1 次）。
+- **實作（4 檔＋測試）**：
+  1. `packages/kernel/src/rays.ts`／`packages/kernel/src/index.ts`：新增認證水密網格 BVH 點包含查詢（`SolidMeshBvh`、`buildSolidMeshBvh`、`classifyPointMesh`）。採逐三角面安全包絡（平面 `0.015` mm；曲面依 `tri.Deflection()` 取 `max(2.5 * max(defl, 0.005), 0.015)` mm）與 `nodeMaxMargin` 分枝限界剪枝，搭配 3 條非掠邊斜射線奇偶一致性檢查；落入包絡、非水密（忽略退化零長邊後仍有奇數邊）、掠邊或射線歧義一律回傳 `'uncertain'`，交由 `BRepClass3d_SolidClassifier` 延遲精確接手。
+  2. `packages/kernel/src/cavity.ts`：單次計算 `shape` 包圍盒；`exteriorFaces` 以頂點去重並採兩段式 BVH 優先射線在 AABB 出界即停；`crossable` 以 `fastOne` 先篩 `< 2` 或不可連通分歧直接剪枝；依排序後牆集合鍵於填面前去重（保留 `region.walls` 原本的 BFS 走訪順序）；4000 點材料包夾閘先以材料 BVH 過濾純空氣點，僅對必要候選建置／查詢 seal 分類器；`farPts` 維持直接呼 OCCT 精確分類（網格奇偶無法辨識內外翻轉實體）；`massPropsExact` 延後至全閘通過後執行一次。
+  3. **失敗紀錄（已修正）**：首版為 `region.walls` 改存排序陣列，破壞 `freeEdges` 迴圈串接與 `BRepFill_Filling`／`Sewing` 的拓樸邊面順序，導致 `3D_R1-10134` 系統 #1 體積變為 `294.369 mm³`（應為 `378.376 mm³`）。恢復 `region.walls` 為 BFS 原序後即逐位還原；另確認未去重 `fastVolume` 僅作初篩且保留 `integrate` 後之 `sewnUsed` 反轉保險。
+- **紅隊四問**：
+  1. **輸入破壞**：網格水密性統計跳過退化零長邊（`3D_R1-10134` 實測 1 條退化邊、0 條非退化開邊）；空網格、非水密或含 16 個高達 `0.545` mm 偏移之自由曲面處，各自安全回退 OCCT，不靜默截斷安全包絡。
+  2. **幾何相交**：`farPts` 防內外翻轉閘強制走 OCCT `exactOne`；`classifyPointMesh` 在空腔盒內、表面邊界、端點／邊掠射與缺面開放網格均通過獨立斷言，不產生偽陽性。
+  3. **依賴鏈**：`rays.ts`（純數值 TypedArray，0 WASM handle）→ `index.ts` → `cavity.ts`（迴圈內即時 `delete()` 所有暫存 Embind 物件）→ `kernel.ts`（`Kernel.mesh` 自動重測 `finest` 不受影響）。
+  4. **規格真值**：對 `3D_R1-10134` 的 552 個 BVH 認證點逐一對照 `BRepClass3d_SolidClassifier`，**0 筆不一致**；曲面 OCCT 實體 300 隨機點實質觸發快速路徑（> 150 認證點）且 **0 筆不一致**。
+- **驗證**：
+  - `tests/phase3/cavity-systems.test.ts`：8/8 通過（8.67 秒；100 組 fuzz 35 秒 → 6.0 秒；`liveShapes` 嚴格相等；WASM Heap 防呆 0.000 MiB 成長）。
+  - `packages/kernel` 全套件：33 檔 307 項通過、3 項既有略過（0 失敗，175.98 秒）。
+  - `3D_R1-10134.STEP` 實件探針（全新匯入）：`[systems] 3 in 57721 ms`（57.7 秒，較同機基準 634.8 秒快 11.0×），`493.986 / 378.376 / 194.742 mm³`、錨點與三角片數（`1154 / 29944 / 676`）逐位一致，`liveShapes` `1 → 0`。
+  - `3D_R1-10134.STEP` 預先網格化模擬（先 `kernel.mesh` 後 `kernel.cavitySystems`）：`78935 ms`（78.9 秒），體積、錨點與三角片數逐位一致，`live=0`。
+  - `npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）五項全過。
+
 ## 2026-12-03 — STL 參考網格上的量測（ADR 0268）
 
 - **內容**：零件與組合件中，可在 STL 參考網格上量點到點距離、孔的中心與直徑、平面的法向與夾角。平面區域與圓由三角形求出（`packages/model/src/meshMeasure.ts`），量測走既有的 `measureTargets`，選取資料在獨立 Web Worker 計算（100 萬三角形在主執行緒 5.9 秒）。順帶修正鏡射零組件上「點選位置」落到另一側。
