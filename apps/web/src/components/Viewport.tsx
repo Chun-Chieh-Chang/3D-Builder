@@ -255,6 +255,8 @@ export function Viewport() {
         setMenu({ x: x - rect.left, y: y - rect.top, items, what: sketcher.getView().tool !== 'select' ? 'sketch-tool' : hit ? 'sketch-entity' : 'sketch-empty' });
       },
       onVertexHover: setHoverVertex,
+      // a reference mesh clicked while measuring (ADR 0268)
+      onReferenceMeshClick: (hit) => store.measurePickMesh(hit),
       onVertexClick: (vertex, additive) => {
         if (store.getState().measure) return store.measurePick('vertex', vertex, null);
         const ref = vertexRef(vertex);
@@ -346,7 +348,7 @@ export function Viewport() {
     const r = displayed.current;
     if (measure) {
       // what is measured is shown as picked (by the numbers the mesh has), nothing else
-      const of = (kind: 'face' | 'edge' | 'vertex') => measure.picks.filter((x) => x.kind === kind && !x.point).map((x) => x.index);
+      const of = (kind: 'face' | 'edge' | 'vertex') => measure.picks.filter((x) => x.kind === kind && !x.point && !x.mesh).map((x) => x.index);
       v.setSelectedFaces(of('face'));
       v.setSelectedEdges(of('edge'));
       v.setSelectedVertices(of('vertex'));

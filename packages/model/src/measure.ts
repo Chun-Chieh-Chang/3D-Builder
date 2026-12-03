@@ -1,3 +1,5 @@
+import type { MeshElementRef, MeshRegions } from './meshMeasure';
+import { meshElement } from './meshMeasure';
 import type { Pose, Vec3 } from './schema';
 
 /**
@@ -22,6 +24,11 @@ export interface MeasureTarget {
    * the part when the part is moved in an assembly. It is measured like a vertex.
    */
   point?: Vec3;
+  /**
+   * A plane or a circle of a reference mesh of the part instead of an element of its body (ADR 0268): the mesh's feature, and what of it (see `meshElement`).
+   * `kind` is `face` for a plane and `edge` for a circle; `index` is not used. A point of a mesh is a `point`, as any place.
+   */
+  mesh?: { feature: string; ref: MeshElementRef };
 }
 
 /** What one element is, in the frame it was measured in. A number that does not apply is null. */
@@ -41,6 +48,11 @@ export interface MeasureElement {
   direction: Vec3 | null;
   /** A circle, an arc, a cylinder or a sphere: where its middle is, the way its axis runs and how big it is (what measuring from centre to centre and the farthest distance need). */
   round: MeasureRound | null;
+  /**
+   * An element found on a reference mesh (ADR 0268): how many of the mesh's corners it was found from, and how far they are from it at most (mm): for a circle
+   * from the fitted circle, for a plane from the plane. A mesh has no circles or planes of its own; this says how well the corners make one.
+   */
+  fit?: { points: number; deviation: number };
 }
 
 /** The middle of a round element: for a circle or an arc its centre, for a sphere its centre, for a cylinder a point of its axis (and `axis` is the direction of the line). */
@@ -121,6 +133,36 @@ export function edgeElement(e: EdgeFacts): MeasureElement {
 
 export function vertexElement(v: VertexFacts): MeasureElement {
   return { kind: 'vertex', type: 'point', point: v.point, area: null, length: null, radius: null, direction: null, round: null };
+}
+
+/** What the kernel has to make of a mesh element for a distance to be measured from it: a circle, or the triangles of a flat region (xyz of three corners each). */
+export type MeshMeasureShape = { kind: 'circle'; centre: Vec3; axis: Vec3; radius: number } | { kind: 'triangles'; corners: number[] };
+
+/**
+ * A plane or a circle of a reference mesh as an element to measure (ADR 0268), in the mesh's own frame: the plane of a flat region (its middle, area and normal),
+ * or a circle found on an outline (a point of it, its length, radius, axis and centre), with how well the mesh's corners make it. Null when the mesh has no such one.
+ */
+export function meshMeasureElement(regions: MeshRegions, positions: ArrayLike<number>, indices: ArrayLike<number>, ref: MeshElementRef): { element: MeasureElement; shape: MeshMeasureShape } | null {
+  const found = meshElement(regions, ref);
+  if (!found) return null;
+  const { region, circle } = found;
+  if (circle) {
+    // a point of the circle (as the middle of an edge is for an edge of a body): the start square to the axis that the kernel's circle has too
+    const helper: Vec3 = Math.abs(circle.axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const c = [circle.axis[1] * helper[2] - circle.axis[2] * helper[1], circle.axis[2] * helper[0] - circle.axis[0] * helper[2], circle.axis[0] * helper[1] - circle.axis[1] * helper[0]];
+    const l = Math.hypot(c[0]!, c[1]!, c[2]!);
+    const point: Vec3 = [0, 1, 2].map((k) => circle.centre[k]! + (c[k]! / l) * circle.radius) as Vec3;
+    return {
+      element: { kind: 'edge', type: 'circle', point, area: null, length: 2 * Math.PI * circle.radius, radius: circle.radius, direction: circle.axis, round: { type: 'circle', centre: circle.centre, axis: circle.axis, radius: circle.radius }, fit: { points: circle.points, deviation: circle.deviation } },
+      shape: { kind: 'circle', centre: circle.centre, axis: circle.axis, radius: circle.radius },
+    };
+  }
+  const corners: number[] = [];
+  for (const t of region.triangles) for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) corners.push(positions[3 * indices[3 * t + k]! + j]!);
+  return {
+    element: { kind: 'face', type: 'plane', point: region.point, area: region.area, length: null, radius: null, direction: region.normal, round: null, fit: { points: region.corners, deviation: region.flatness } },
+    shape: { kind: 'triangles', corners },
+  };
 }
 
 /** Degrees between two directions, whichever way each of them points (so 0 to 90). */

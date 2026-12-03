@@ -59,6 +59,7 @@ import {
   type Ref,
   type SketchFeature,
   type Vec3,
+  type MeshElementRef,
   type DrawingDoc,
   applyDrawingCommand,
   baseName,
@@ -79,7 +80,8 @@ import { contourChoices, findProfiles, outlineContains, pickContourSelection, re
 import type { ModelItem } from '@3db/sketch/ops';
 import type { SolvedGeometry } from '@3db/sketch';
 import type { UnresolvedRef } from '../sketcher/sketch-references';
-import type { PickFilter, Snap, Viewer } from '@3db/render';
+import type { PickFilter, ReferenceMeshHit, ReferenceMeshMark, Snap, Viewer } from '@3db/render';
+import { meshMarkOf, meshRefOfHit } from '../meshPicking';
 import { captureVertexAnchor, resolveVertexAnchor } from './measureAnchors';
 import type { CavityGraphic, JobApi, KernelApi, PartExportOptions, PartIgesOptions, StlExportOptions, ProbeApi, RebuildPayload, SketchSolvePayload, SketchSolveRequest, SourceFileData } from '../worker/protocol';
 import { isWorkerCrash } from '../worker/crash';
@@ -156,6 +158,8 @@ export interface MeasurePick {
   point?: Vec3;
   /** A picked mesh vertex, followed by persistent name through rebuilds. */
   anchor?: { kind: 'vertex'; name: string };
+  /** A plane or a circle of a reference mesh of the part (ADR 0268): kind `face` or `edge`, `index` not used. */
+  mesh?: { feature: string; ref: MeshElementRef };
 }
 /** A measurement that was kept, to be seen with the others: what was picked, what it came to, and how far its labels were moved (pixels, by key). */
 export interface SavedMeasure {
@@ -1125,11 +1129,56 @@ class AppStore {
     if (!m) return;
     const found = snap.instance === null ? undefined : this.assembly?.leaves().find((l) => l.id === snap.instance);
     if (snap.instance !== null && !found) return;
-    const word = t(`measure.snap.${snap.kind}`);
-    const geometry = snap.instance === null ? this.state.result : found && !found.mirrored ? this.assembly?.buildOfLeaf(found) : null;
+    const word = snap.mesh ? t('measure.mesh.place', { what: t(`measure.snap.${snap.kind}`) }) : t(`measure.snap.${snap.kind}`);
+    // a place on a reference mesh is only a place: no element of the body is there to follow (ADR 0268)
+    const geometry = snap.mesh ? null : snap.instance === null ? this.state.result : found && !found.mirrored ? this.assembly?.buildOfLeaf(found) : null;
     const anchor = snap.kind === 'vertex' && geometry ? captureVertexAnchor(geometry.vertexNames, geometry.vertexPoints, snap.local) : null;
-    const pick: MeasurePick = { leaf: snap.instance, kind: 'vertex', index: -1, point: snap.local, ...(anchor ? { anchor: { kind: 'vertex' as const, name: anchor.name } } : {}), label: found ? `${this.assembly!.ownerLabel(found.top, found.path)}: ${word}` : word };
+    // a mirrored component is drawn from the mirrored part, so the place is in the mirror's frame; a pick is kept in the file's (measureTarget mirrors it)
+    const point: Vec3 = found?.mirrored ? [-snap.local[0], snap.local[1], snap.local[2]] : snap.local;
+    const pick: MeasurePick = { leaf: snap.instance, kind: 'vertex', index: -1, point, ...(anchor ? { anchor: { kind: 'vertex' as const, name: anchor.name } } : {}), label: found ? `${this.assembly!.ownerLabel(found.top, found.path)}: ${word}` : word };
     const picks = m.picks.length >= 2 ? [pick] : [...m.picks, pick];
+    this.measureSeq++;
+    this.set({ measure: { ...m, picks, report: null, error: null, offsets: {} } });
+    void this.runMeasure();
+  }
+
+  /** The reference meshes a pick can be on: the open part's, or those of the part a component of the assembly shows (mirrored with it). */
+  private referenceMeshOf(leaf: string | null, feature: string): { positions: Float32Array; indices: Uint32Array } | null {
+    if (leaf === null) return this.state.result?.meshes.find((m) => m.featureId === feature) ?? null;
+    const found = this.assembly?.leaves().find((l) => l.id === leaf);
+    return (found && this.assembly?.buildOfLeaf(found)?.referenceMeshes?.find((m) => m.featureId === feature)) ?? null;
+  }
+
+  /** How the picks on reference meshes are shown (ADR 0268): a flat region's triangles, a circle of an outline. */
+  measureMeshMarks(picks: readonly MeasurePick[]): ReferenceMeshMark[] {
+    return picks.flatMap((p) => {
+      const mesh = p.mesh && this.referenceMeshOf(p.leaf, p.mesh.feature);
+      const mark = mesh && meshMarkOf(mesh.positions, p.mesh!.ref);
+      return mark ? [{ key: p.mesh!.feature, instance: p.leaf, ...mark }] : [];
+    });
+  }
+
+  /** A reference mesh was clicked while measuring (ADR 0268): its corner is a place, else its circle or flat region is the element; picked like an element. */
+  measurePickMesh(hit: ReferenceMeshHit): void {
+    const m = this.state.measure;
+    if (!m) return;
+    const found = hit.instance === null ? undefined : this.assembly?.leaves().find((l) => l.id === hit.instance);
+    if (hit.instance !== null && !found) return;
+    const mesh = this.referenceMeshOf(hit.instance, hit.key);
+    if (!mesh) return;
+    const owner = found ? `${this.assembly!.ownerLabel(found.top, found.path)}: ` : '';
+    let pick: MeasurePick;
+    if (hit.corner) {
+      const point: Vec3 = found?.mirrored ? [-hit.corner[0], hit.corner[1], hit.corner[2]] : hit.corner;
+      pick = { leaf: hit.instance, kind: 'vertex', index: -1, point, label: owner + t('measure.mesh.place', { what: t('measure.snap.vertex') }) };
+    } else {
+      const ref = meshRefOfHit(mesh.positions, hit);
+      if (!ref) return;
+      pick = { leaf: hit.instance, kind: ref.kind === 'plane' ? 'face' : 'edge', index: -1, mesh: { feature: hit.key, ref }, label: owner + t(ref.kind === 'plane' ? 'measure.mesh.plane' : 'measure.mesh.circle') };
+    }
+    const sameRef = (a: MeshElementRef, b: MeshElementRef) => a.kind === b.kind && a.triangle === b.triangle && (a.kind !== 'circle' || (b.kind === 'circle' && a.loop === b.loop));
+    const same = (p: MeasurePick) => p.leaf === pick.leaf && !!p.mesh && !!pick.mesh && p.mesh.feature === pick.mesh.feature && sameRef(p.mesh.ref, pick.mesh.ref);
+    const picks = pick.mesh && m.picks.some(same) ? m.picks.filter((p) => !same(p)) : m.picks.length >= 2 ? [pick] : [...m.picks, pick];
     this.measureSeq++;
     this.set({ measure: { ...m, picks, report: null, error: null, offsets: {} } });
     void this.runMeasure();
@@ -1368,7 +1417,7 @@ class AppStore {
       const index = geometry.vertexNames.indexOf(p.anchor.name);
       return { part: leaf ? leaf.key : null, mirrored: false, pose: leaf?.pose ?? null, kind: 'vertex', index };
     }
-    const place = p.point ? { point: p.point } : {};
+    const place = p.point ? { point: p.point } : p.mesh ? { mesh: p.mesh } : {};
     if (p.leaf === null) return { part: null, mirrored: false, pose: null, kind: p.kind, index: p.index, ...place };
     const leaf = this.assembly?.leaves().find((l) => l.id === p.leaf);
     if (!leaf) return null;

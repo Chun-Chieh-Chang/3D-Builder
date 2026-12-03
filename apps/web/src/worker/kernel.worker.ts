@@ -3,7 +3,7 @@ import * as Comlink from 'comlink';
 import { setLocale as setWorkerLocale, t } from '@3db/i18n';
 import occtWasm from 'libcascade/single/wasm?url';
 import gcsWasm from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
-import { bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree } from '@3db/model';
+import { type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree } from '@3db/model';
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
 import { encodeShade, flatViewLines, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
@@ -78,11 +78,31 @@ interface BuiltPart {
   features: PartBuildPayload['features'];
   /** The color of each face of the part's body (C14.2), for the STEP of an assembly that uses it. */
   colors: (string | null)[];
+  /** The imported meshes the part file shows (D4.6): a component draws these (ADR 0268). */
+  shownMeshes: string[];
   properties: Record<string, string>;
   density: number | null;
   /** The hole features of the part (the shape has no thread, and a chamfer is a countersink to it): what a drawing writes of its holes. */
   holes: HoleFeatures;
 }
+/**
+ * The meshes a component of this part draws (ADR 0268): copies (they are sent away), and for a mirrored component x → −x with each triangle turned
+ * the other way round (so that it still faces out); triangle t stays triangle t, so what is picked on it names the same triangle of the file.
+ */
+function referenceMeshesOf(part: BuiltPart, mirrored: boolean): { featureId: string; positions: Float32Array; indices: Uint32Array }[] {
+  return part.result.meshes
+    .filter((m) => part.shownMeshes.includes(m.featureId))
+    .map((m) => {
+      const positions = m.mesh.positions.slice();
+      const indices = m.mesh.indices.slice();
+      if (mirrored) {
+        for (let i = 0; i < positions.length; i += 3) positions[i] = -positions[i]!;
+        for (let i = 0; i + 2 < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2]!, indices[i + 1]!];
+      }
+      return { featureId: m.featureId, positions, indices };
+    });
+}
+
 /** By content: an unchanged file is never rebuilt again, a changed one is a new entry (B9.4). */
 const parts = new Map<string, Promise<BuiltPart>>();
 
@@ -115,7 +135,7 @@ async function build(bytes: Uint8Array, sources?: SourceFileData[]): Promise<Bui
     const system = f.type === 'coordSys' ? result.systems.get(f.id) : undefined;
     return system ? [{ id: f.id, name: f.name, system }] : [];
   });
-  return { regen, result, problems: [...file.warnings, ...failed], planes, systems, features: partFeatures(file.doc, result), colors: faceColors(file.doc, result), properties: { ...file.doc.properties }, density: file.doc.material?.density ?? null, holes: holeFeatures(file.doc, provider) };
+  return { regen, result, problems: [...file.warnings, ...failed], planes, systems, features: partFeatures(file.doc, result), colors: faceColors(file.doc, result), shownMeshes: result.meshes.filter((m) => isShown(file.doc, m.featureId)).map((m) => m.featureId), properties: { ...file.doc.properties }, density: file.doc.material?.density ?? null, holes: holeFeatures(file.doc, provider) };
 }
 
 /**
@@ -501,10 +521,12 @@ const api: KernelApi = {
         const m = massOf(part.result);
         return m ? { ...m, density: part.density } : null;
       })(),
+      referenceMeshes: referenceMeshesOf(part, false),
       ms: performance.now() - t,
     };
     const arrays = mesh ? [mesh.positions, mesh.normals, mesh.indices, mesh.faceRanges, mesh.edgePoints, mesh.edgeRanges] : [];
-    return Comlink.transfer(payload, [...arrays, payload.vertexPoints].map((a) => a.buffer as ArrayBuffer));
+    const references = (payload.referenceMeshes ?? []).flatMap((m) => [m.positions, m.indices]);
+    return Comlink.transfer(payload, [...arrays, payload.vertexPoints, ...references].map((a) => a.buffer as ArrayBuffer));
   },
 
   async solveAssembly(doc: AssemblyDoc, trees: Record<Id, SourceTree>, options: AssemblySolveOptions = {}): Promise<AssemblyResult> {
@@ -583,9 +605,11 @@ const api: KernelApi = {
         referenceOnly: original!.result.bodies.every((b) => b.reference || b.surface),
         properties: {},
         mass: null,
+        referenceMeshes: referenceMeshesOf(original, true),
         ms: performance.now() - t0,
       };
-      return Comlink.transfer(payload, [mesh.positions, mesh.normals, mesh.indices, mesh.faceRanges, mesh.edgePoints, mesh.edgeRanges].map((a) => a.buffer as ArrayBuffer));
+      const references = (payload.referenceMeshes ?? []).flatMap((m) => [m.positions, m.indices]);
+      return Comlink.transfer(payload, [mesh.positions, mesh.normals, mesh.indices, mesh.faceRanges, mesh.edgePoints, mesh.edgeRanges, ...references].map((a) => a.buffer as ArrayBuffer));
     } finally {
       kernel.release(mirrored);
     }
@@ -597,9 +621,12 @@ const api: KernelApi = {
 
   async measure(targets, elementsOnly): Promise<MeasureReport> {
     await api.init();
-    const shapes = new Map<string, ShapeId | null>();
-    for (const key of new Set(targets.flatMap((x) => (x.part === null ? [] : [x.part])))) shapes.set(key, (await parts.get(key)?.catch(() => null))?.result.body?.shape ?? null);
-    return measureTargets(kernel, (x) => (x.part === null ? (lastResult?.body?.shape ?? null) : (shapes.get(x.part) ?? null)), targets, elementsOnly);
+    const results = new Map<string, RebuildResult | null>();
+    for (const key of new Set(targets.flatMap((x) => (x.part === null ? [] : [x.part])))) results.set(key, (await parts.get(key)?.catch(() => null))?.result ?? null);
+    const resultOf = (x: MeasureTarget) => (x.part === null ? lastResult : (results.get(x.part) ?? null));
+    // a reference mesh is found by its feature (ADR 0268): the open part's, or an assembly part's
+    const meshFor = (x: MeasureTarget) => resultOf(x)?.meshes.find((m) => m.featureId === x.mesh?.feature)?.mesh ?? null;
+    return measureTargets(kernel, (x) => resultOf(x)?.body?.shape ?? null, targets, elementsOnly, meshFor);
   },
 
   async drawingViews(requests): Promise<DrawingViewResult[]> {

@@ -312,9 +312,9 @@ export const help: Translation = {
   'help.measurePart.summary': 'Measures distances and angles between the points, edges and faces you pick; press again to end.',
 
   'help.measurePart.body':
-    'Measures distances and angles between the points, edges and faces picked on the part; press it again or "Done" to finish.\n\n- Click elements in the 3D window; picking another starts over, and picking an element again takes it off.\n- One element: a face gives its area, an edge its length, a circle its radius and diameter, a vertex its coordinates. Two elements: the shortest distance (0 when they touch), with ΔX, ΔY, ΔZ for two vertices; the angle is the acute one (0 to 90 degrees).\n- The units are mm and degrees.',
+    'Measures distances and angles between the points, edges and faces picked on the part; press it again or "Done" to finish.\n\n- Click elements in the 3D window; picking another starts over, and picking an element again takes it off.\n- One element: a face gives its area, an edge its length, a circle its radius and diameter, a vertex its coordinates. Two elements: the shortest distance (0 when they touch), with ΔX, ΔY, ΔZ for two vertices; the angle is the acute one (0 to 90 degrees).\n- The units are mm and degrees.\n- STL reference meshes can be measured too (a mesh has no faces or edges of its own: they are found from its triangles). In element mode, click a flat region for a mesh plane (normal, area), a hole\'s rim for a mesh circle (centre, diameter, axis), or near a corner of an outline for that point. In point mode the pointer snaps to the mesh\'s corners, circle centres, middles of straight outline runs, outline edges and points of its surface. The table says how many mesh points the plane or circle was found from and how far the farthest is from it: that is how finely the STL was made. A large mesh takes some seconds to prepare the first time; until then it offers nothing to pick.',
 
-  'help.measurePart.keywords': 'measure part distance angle area radius coordinates',
+  'help.measurePart.keywords': 'measure part distance angle area radius coordinates STL mesh hole centre normal',
 
   'help.measurePart.see': 'measure-assembly physical-part check-part',
   'help.draftAnalysis.summary': 'Analyses the draft angle of each face against the pull direction and colors the faces.',
@@ -892,9 +892,9 @@ export const help: Translation = {
   'help.measureAssembly.summary': 'Measures distances and angles between the elements you pick in the assembly.',
 
   'help.measureAssembly.body':
-    'Measures distances and angles between the elements picked in the assembly, in assembly coordinates.\n\n- Click elements in the 3D window (faces, edges, vertices, on different components if you like); after two are picked, picking another starts over, and picking an element again takes it off.\n- One element: a face gives its area, an edge its length, a circle its radius and diameter, a vertex its coordinates. Two elements: the shortest distance (0 when they touch), with ΔX, ΔY, ΔZ for two vertices; the angle is the acute one (0 to 90 degrees).\n- "Done" or Esc closes it.',
+    'Measures distances and angles between the elements picked in the assembly, in assembly coordinates.\n\n- Click elements in the 3D window (faces, edges, vertices, on different components if you like); after two are picked, picking another starts over, and picking an element again takes it off.\n- One element: a face gives its area, an edge its length, a circle its radius and diameter, a vertex its coordinates. Two elements: the shortest distance (0 when they touch), with ΔX, ΔY, ΔZ for two vertices; the angle is the acute one (0 to 90 degrees).\n- "Done" or Esc closes it.\n- The STL meshes a part file shows are drawn with its components (mirrored ones too) and can be measured: mesh planes, mesh circles and corners, in assembly coordinates.',
 
-  'help.measureAssembly.keywords': 'measure assembly distance angle area radius coordinates',
+  'help.measureAssembly.keywords': 'measure assembly distance angle area radius coordinates STL mesh',
 
   'help.measureAssembly.see': 'measure-part clearance interference',
   'help.clearance.summary': 'Checks that the smallest gap between components is large enough.',

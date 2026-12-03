@@ -204,6 +204,8 @@ export interface PartBuildPayload {
   properties: Record<string, string>;
   /** Its mass properties (E1.2): the bodies that count, for a density of one, and the density of its material in g/cm³ (null: none chosen). Null when it has no body. */
   mass: PartMass | null;
+  /** The STL references the part shows (ADR 0221), in its own frame (mirrored with it): drawn with each component and measured on it (ADR 0268). */
+  referenceMeshes?: { featureId: string; positions: Float32Array; indices: Uint32Array }[];
   ms: number;
 }
 

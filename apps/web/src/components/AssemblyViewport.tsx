@@ -139,6 +139,8 @@ export function AssemblyViewport() {
         setMenu({ x, y, id: key, feature });
       },
       onElementHover: setHoverElement,
+      // a reference mesh of a part is measured on its components too (ADR 0268)
+      onReferenceMeshClick: (hit) => store.measurePickMesh(hit),
       onElementClick: (el) => {
         // measuring takes any element of any instance, a derived one (pattern, mirror) too: what is measured is what is seen
         if (store.getState().measure) return void (el && store.measurePick(el.kind, el.index, el.key));
@@ -182,7 +184,7 @@ export function AssemblyViewport() {
 
   const parts = useMemo(() => {
     const m = new Map<string, ViewPart>();
-    for (const [key, build] of asm.builds) if (build.mesh) m.set(key, { mesh: build.mesh, vertices: build.vertexPoints });
+    for (const [key, build] of asm.builds) if (build.mesh) m.set(key, { mesh: build.mesh, vertices: build.vertexPoints, referenceMeshes: (build.referenceMeshes ?? []).map((r) => ({ key: r.featureId, positions: r.positions, indices: r.indices })) });
     return m;
   }, [asm.builds]);
 
@@ -213,7 +215,7 @@ export function AssemblyViewport() {
     v.setBoxSelectionEnabled(!asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !measure);
     const shown = refs.flatMap((r) => (r ? [shownElement(r)] : []));
     // while measuring, what is picked is what is shown as chosen
-    v.setSelectedElements(measure ? measure.picks.flatMap((p) => (p.leaf && !p.point ? [{ key: p.leaf, kind: p.kind, index: p.index }] : [])) : shown.flatMap((s) => (s.element ? [s.element] : [])));
+    v.setSelectedElements(measure ? measure.picks.flatMap((p) => (p.leaf && !p.point && !p.mesh ? [{ key: p.leaf, kind: p.kind, index: p.index }] : [])) : shown.flatMap((s) => (s.element ? [s.element] : [])));
     v.setPlanes(shown.flatMap((s) => (s.plane ? [s.plane] : [])));
     v.setDatums({ axes: [], points: measure ? [] : shown.flatMap((s) => (s.point ? [s.point] : [])), systems: [] });
     const pair = interference && interference.selected !== null ? interference.pairs[interference.selected] : undefined;

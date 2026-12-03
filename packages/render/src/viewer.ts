@@ -132,6 +132,8 @@ export interface Snap {
   world: [number, number, number];
   local: [number, number, number];
   instance: string | null;
+  /** Taken from a reference mesh (its key), not from the body (ADR 0268): the place is all there is, no element of the body is there. */
+  mesh?: string;
 }
 
 /**
@@ -155,6 +157,8 @@ export interface ViewInstance {
 export interface ViewPart {
   mesh: ViewMesh;
   vertices?: Float32Array;
+  /** The part's STL references (ADR 0221), shown with each of its components (ADR 0268). */
+  referenceMeshes?: readonly ReferenceMeshDisplay[];
 }
 
 /** An element of a placed part: a face, edge or vertex, by its index in the part's mesh. */
@@ -175,6 +179,7 @@ interface PartGeometry {
   segmentEdge: Int32Array;
   vertices: Float32Array;
   silIndex: SilhouetteIndex | null;
+  references: { key: string; geometry: THREE.BufferGeometry; positions: Float32Array; indices: Uint32Array }[];
 }
 
 /** What the components not looked at look like while some are (setComponentFocus): see-through, edges only, not drawn, or as they are. */
@@ -204,6 +209,8 @@ interface Instance {
   edges: THREE.LineSegments | null;
   /** Hovered and selected elements, drawn in the part's coordinates so they follow the component. */
   marks: THREE.Group;
+  /** The part's reference meshes, shown with it. */
+  references: THREE.Mesh[];
 }
 
 // Rays against the body go through a bounding-volume hierarchy (A5.3): a few hundred thousand triangles take ~10 ms to test one by one, ~0.1 ms this way.
@@ -573,6 +580,17 @@ export function extractSilhouettes(
 const bodyMaterial = (options: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color: COLORS.body, metalness: 0.15, roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options });
 
+/** A reference mesh as it is drawn: each triangle on its own (flat shading); triangle t of the file is triangle t of the geometry, so a hit names it. */
+function referenceMeshGeometry(positions: Float32Array, indices: Uint32Array): THREE.BufferGeometry {
+  const indexed = new THREE.BufferGeometry();
+  indexed.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  indexed.setIndex(new THREE.BufferAttribute(indices, 1));
+  const geometry = indexed.toNonIndexed();
+  indexed.dispose();
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function setMatrix(group: THREE.Object3D, matrix: ArrayLike<number>): void {
   group.matrix.fromArray(Array.from(matrix));
   group.updateMatrixWorld(true);
@@ -673,6 +691,8 @@ export interface ViewerEvents {
   /** Element of a component under the cursor changed (while elements are picked). */
   onElementHover?: (element: InstanceElement | null) => void;
   onElementClick?: (element: InstanceElement | null, additive: boolean) => void;
+  /** While reference meshes are picked (setReferenceMeshPicking): one was clicked, and it is in front of any body there (ADR 0268). */
+  onReferenceMeshClick?: (hit: ReferenceMeshHit, additive: boolean) => void;
   /**
    * A drag began on a component (left button: move it, right button: turn it); `point` is where it was
    * grabbed, in scene coordinates. Returning false refuses the drag (e.g. the component is fixed).
@@ -715,6 +735,38 @@ export interface ReferenceMeshDisplay {
   key: string;
   positions: Float32Array;
   indices: Uint32Array;
+}
+
+/**
+ * What can be picked on a reference mesh while measuring (ADR 0268), in the mesh's own frame (worked out by the page, see `meshPicks`): the places
+ * worth taking (xyz triples), the outlines of its flat regions as segments (two xyz each) and, for each segment, the circle it is part of (−1: none).
+ */
+export interface ReferenceMeshPicks {
+  corners: Float32Array;
+  centres: Float32Array;
+  middles: Float32Array;
+  outline: Float32Array;
+  outlineCircle: Int32Array;
+}
+
+/** A reference mesh clicked while measuring: which (its key, and the component it is shown in), and what of it: a corner, else a circle, else the triangle hit. */
+export interface ReferenceMeshHit {
+  key: string;
+  instance: string | null;
+  /** The triangle under the pointer (−1: none, a corner or a circle was taken by its outline). */
+  triangle: number;
+  /** The circle (its number in `ReferenceMeshPicks`), or −1. */
+  circle: number;
+  /** A corner of an outline (in the mesh's frame), or null. */
+  corner: [number, number, number] | null;
+}
+
+/** What of a reference mesh is shown as picked: some of its triangles (a flat region), or a circle of its outlines. */
+export interface ReferenceMeshMark {
+  key: string;
+  instance: string | null;
+  triangles?: ArrayLike<number>;
+  circle?: number;
 }
 
 export interface CosmeticThreadDisplay {
@@ -829,6 +881,12 @@ export class Viewer {
   private snapMarker: THREE.Points | null = null;
   /** The ends, middles and centres of the edges of a geometry, by the array of its positions (they only change when the geometry does). */
   private snapCache = new WeakMap<object, { lines: Map<number, V3[]>; ends: V3[]; middles: V3[]; centres: V3[] }>();
+  /** While measuring: what a reference mesh offers to pick (ADR 0268), worked out by the page once per mesh when first needed. */
+  private meshPicksOf: ((positions: Float32Array, indices: Uint32Array) => ReferenceMeshPicks | null) | null = null;
+  private meshPickCache = new WeakMap<Float32Array, { picks: ReferenceMeshPicks; corners: V3[]; centres: V3[]; middles: V3[]; outline: THREE.BufferGeometry }>();
+  private meshOutlineMaterial = new THREE.LineBasicMaterial();
+  private meshMarks: THREE.Object3D[] = [];
+  private meshMarkList: readonly ReferenceMeshMark[] = [];
   private measureLabels = new Map<string, { el: HTMLElement; world: THREE.Vector3; offset: [number, number] }>();
   private toolHandler: ((e: ToolPointerEvent) => void) | null = null;
   private boxEnabled = true;
@@ -1042,17 +1100,19 @@ export class Viewer {
       if (this.ghost?.part === key) this.setGhost(null);
       geo.body.dispose();
       geo.edges.dispose();
+      for (const r of geo.references) r.geometry.dispose();
       this.partGeometry.delete(key);
     }
-    for (const [key, { mesh, vertices }] of parts) {
+    for (const [key, { mesh, vertices, referenceMeshes }] of parts) {
       if (this.partGeometry.has(key)) continue;
+      const references = (referenceMeshes ?? []).map((m) => ({ key: m.key, geometry: referenceMeshGeometry(m.positions, m.indices), positions: m.positions, indices: m.indices }));
       const { segs, owner } = edgeSegments(mesh);
       const edges = new THREE.BufferGeometry();
       edges.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
       const triangleFace = new Int32Array(mesh.indices.length / 3);
       for (let r = 0; r < mesh.faceRanges.length; r += 3) triangleFace.fill(mesh.faceRanges[r + 2]!, mesh.faceRanges[r]! / 3, (mesh.faceRanges[r]! + mesh.faceRanges[r + 1]!) / 3);
       const bodyGeo = bodyGeometry(mesh);
-      this.partGeometry.set(key, { mesh, body: bodyGeo, edges, triangleFace, segmentEdge: Int32Array.from(owner), vertices: vertices ?? new Float32Array(0), silIndex: buildSilhouetteIndex(bodyGeo) });
+      this.partGeometry.set(key, { mesh, body: bodyGeo, edges, triangleFace, segmentEdge: Int32Array.from(owner), vertices: vertices ?? new Float32Array(0), silIndex: buildSilhouetteIndex(bodyGeo), references });
     }
     this.requestRender();
   }
@@ -1084,6 +1144,7 @@ export class Viewer {
     this.lastSilViewDir = null; // the silhouettes are kept while the camera stays; a component that moved, came, went or turned transparent changes them too
     this.paintInstances();
     if (this.planes.length > 0) this.paintPlanes(); // sized to the content
+    if (this.meshMarkList.length > 0) this.paintReferenceMeshMarks();
   }
 
   /** What the focus makes of a component: looked at, one of the others (as `others` says), or (null) nothing, with no focus. */
@@ -1118,6 +1179,15 @@ export class Viewer {
     m.emissive.set(mode === 'hiddenRemoved' ? 0xffffff : 0x000000);
     m.emissiveIntensity = mode === 'hiddenRemoved' ? 0.85 : 1;
     m.clippingPlanes = this.clip;
+    for (const r of inst.references) {
+      const rm = r.material as THREE.MeshStandardMaterial;
+      rm.wireframe = mode === 'wireframe' || mode === 'hiddenVisible' || mode === 'hiddenRemoved' || role === 'wireframe';
+      rm.transparent = m.transparent;
+      rm.opacity = m.opacity;
+      rm.depthWrite = m.depthWrite;
+      rm.clippingPlanes = this.clip;
+      rm.needsUpdate = true;
+    }
     // both sides: looking into the cut shows the walls from within
     if (m.side !== THREE.DoubleSide || cutBefore !== this.clip.length) {
       m.side = THREE.DoubleSide;
@@ -1136,7 +1206,16 @@ export class Viewer {
     if (edges) group.add(edges);
     const marks = new THREE.Group();
     group.add(marks);
-    return { part, owner: '', userTransparent: false, group, body, edges, marks };
+    const references = ghost
+      ? []
+      : geo.references.map((r) => {
+          const m = new THREE.Mesh(r.geometry, bodyMaterial({ color: COLORS.referenceMesh, metalness: 0.05, roughness: 0.8 }));
+          m.name = r.key;
+          m.userData.reference = { key: r.key, positions: r.positions, indices: r.indices };
+          group.add(m);
+          return m;
+        });
+    return { part, owner: '', userTransparent: false, group, body, edges, marks, references };
   }
 
   private removeInstance(key: string): void {
@@ -1144,6 +1223,7 @@ export class Viewer {
     if (!inst) return;
     this.scene.remove(inst.group);
     (inst.body.material as THREE.Material).dispose();
+    for (const r of inst.references) (r.material as THREE.Material).dispose();
     clearMarks(inst.marks);
     this.instances.delete(key);
     this.selectedInstances.delete(key);
@@ -1686,8 +1766,8 @@ export class Viewer {
   }
 
   /** The solids that places are taken from: the open part, or every component of an assembly, with where each is. */
-  private snapSolids(): { positions: ArrayLike<number>; owner: ArrayLike<number>; vertices: ArrayLike<number>; matrix: THREE.Matrix4; body: THREE.Mesh; edges: THREE.LineSegments | null; instance: string | null; key: object }[] {
-    const out = [];
+  private snapSolids(): { positions: ArrayLike<number>; owner: ArrayLike<number>; vertices: ArrayLike<number>; matrix: THREE.Matrix4; body: THREE.Mesh; edges: THREE.LineSegments | null; instance: string | null; key: object; mesh?: string }[] {
+    const out: { positions: ArrayLike<number>; owner: ArrayLike<number>; vertices: ArrayLike<number>; matrix: THREE.Matrix4; body: THREE.Mesh; edges: THREE.LineSegments | null; instance: string | null; key: object; mesh?: string }[] = [];
     if (this.body && this.edges) {
       const position = this.edges.geometry.getAttribute('position') as THREE.BufferAttribute;
       out.push({ positions: position.array, owner: this.segmentEdge, vertices: this.vertices, matrix: new THREE.Matrix4(), body: this.body, edges: this.edges, instance: null, key: position.array });
@@ -1699,7 +1779,176 @@ export class Viewer {
       const position = geo.edges.getAttribute('position') as THREE.BufferAttribute;
       out.push({ positions: position.array, owner: geo.segmentEdge, vertices: geo.vertices, matrix: inst.group.matrixWorld.clone(), body: inst.body, edges: inst.edges, instance: key, key: position.array });
     }
+    // while measuring, the reference meshes too (ADR 0268): their outlines are the edges, and what is worth taking is the page's
+    for (const target of this.referenceMeshTargets()) {
+      const data = this.meshPickData(target.positions, target.indices);
+      if (!data) continue;
+      if (!this.snapCache.has(data.picks.outline)) this.snapCache.set(data.picks.outline, { lines: new Map(), ends: data.corners, middles: data.middles, centres: data.centres });
+      const edges = new THREE.LineSegments(data.outline, this.meshOutlineMaterial);
+      edges.matrixAutoUpdate = false;
+      edges.matrix.copy(target.matrix);
+      edges.matrixWorld.copy(target.matrix);
+      out.push({ positions: data.picks.outline, owner: [], vertices: [], matrix: target.matrix, body: target.mesh, edges, instance: target.instance, key: data.picks.outline, mesh: target.key });
+    }
     return out;
+  }
+
+  /** While measuring, what reference meshes offer to pick (ADR 0268; `of` answers null while a mesh's picks are not ready); null: they are not picked. */
+  setReferenceMeshPicking(of: ((positions: Float32Array, indices: Uint32Array) => ReferenceMeshPicks | null) | null): void {
+    if (of === this.meshPicksOf) return;
+    this.meshPicksOf = of;
+    this.meshPickCache = new WeakMap();
+  }
+
+  /** The reference meshes on show (the open part's, and each shown component's), with where each is. */
+  private referenceMeshTargets(): { mesh: THREE.Mesh; key: string; instance: string | null; matrix: THREE.Matrix4; positions: Float32Array; indices: Uint32Array }[] {
+    const out: { mesh: THREE.Mesh; key: string; instance: string | null; matrix: THREE.Matrix4; positions: Float32Array; indices: Uint32Array }[] = [];
+    if (!this.meshPicksOf) return out;
+    const take = (m: THREE.Object3D, instance: string | null) => {
+      const r = m.userData.reference as { key: string; positions: Float32Array; indices: Uint32Array } | undefined;
+      if (!r || !(m as THREE.Mesh).isMesh || !m.visible) return;
+      m.updateMatrixWorld(true);
+      out.push({ mesh: m as THREE.Mesh, key: r.key, instance, matrix: m.matrixWorld.clone(), positions: r.positions, indices: r.indices });
+    };
+    if (this.referenceMeshes?.visible) for (const m of this.referenceMeshes.children) take(m, null);
+    for (const [key, inst] of this.instances) if (inst.group.visible) for (const m of inst.references) take(m, key);
+    return out;
+  }
+
+  private meshPickData(positions: Float32Array, indices: Uint32Array) {
+    if (!this.meshPicksOf) return null;
+    let d = this.meshPickCache.get(positions);
+    if (!d) {
+      const picks = this.meshPicksOf(positions, indices);
+      if (!picks) return null; // still being worked out: nothing to pick on this mesh yet, asked again next time
+      const triples = (a: Float32Array): V3[] => Array.from({ length: Math.floor(a.length / 3) }, (_, i) => [a[3 * i]!, a[3 * i + 1]!, a[3 * i + 2]!] as V3);
+      const outline = new THREE.BufferGeometry();
+      outline.setAttribute('position', new THREE.Float32BufferAttribute(picks.outline, 3));
+      d = { picks, corners: triples(picks.corners), centres: triples(picks.centres), middles: triples(picks.middles), outline };
+      this.meshPickCache.set(positions, d);
+    }
+    return d;
+  }
+
+  /**
+   * The element of a reference mesh under the pointer while measuring (ADR 0268): a corner of an outline (ten pixels), else a circle of an outline (six
+   * pixels), else the triangle hit, when the mesh is in front of every body there. Null: none, or a body is in front (the body's elements are picked as before).
+   */
+  referenceMeshAt(clientX: number, clientY: number): ReferenceMeshHit | null {
+    const targets = this.referenceMeshTargets();
+    if (targets.length === 0) return null;
+    this.syncCamera();
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const { w, h } = this.canvasSize();
+    const px = (p: THREE.Vector3): [number, number] => {
+      const q = p.clone().project(this.camera);
+      return [rect.left + ((q.x + 1) / 2) * w, rect.top + ((1 - q.y) / 2) * h];
+    };
+    const ray = this.rayAt(clientX, clientY);
+    const caster = new THREE.Raycaster(ray.origin, ray.direction);
+    const scale = (this.camera.right - this.camera.left) / this.camera.zoom;
+    const bodies = [...(this.body ? [this.body] : []), ...[...this.instances.values()].filter((i) => i.group.visible).map((i) => i.body)];
+    const meshHit = caster.intersectObjects(targets.map((x) => x.mesh), false).find((hit) => this.kept(hit.point));
+    const bodyHit = caster.intersectObjects(bodies, false).find((hit) => this.kept(hit.point));
+    const nearest = Math.min(meshHit?.distance ?? Infinity, bodyHit?.distance ?? Infinity);
+    const visible = (p: THREE.Vector3) => p.clone().sub(ray.origin).dot(ray.direction) <= nearest + 1e-3 * scale;
+    let corner: { d: number; target: (typeof targets)[number]; p: V3 } | null = null;
+    let circle: { d: number; target: (typeof targets)[number]; c: number } | null = null;
+    for (const target of targets) {
+      const data = this.meshPickData(target.positions, target.indices);
+      if (!data) continue;
+      for (const q of data.corners) {
+        const p = new THREE.Vector3(...q).applyMatrix4(target.matrix);
+        if (!this.kept(p) || !visible(p)) continue;
+        const [sx, sy] = px(p);
+        const d = Math.hypot(sx - clientX, sy - clientY);
+        if (d <= 10 && (!corner || d < corner.d)) corner = { d, target, p: q };
+      }
+      const o = data.picks.outline;
+      for (let k = 0; k < data.picks.outlineCircle.length; k++) {
+        const c = data.picks.outlineCircle[k]!;
+        if (c < 0) continue;
+        const a = new THREE.Vector3(o[6 * k]!, o[6 * k + 1]!, o[6 * k + 2]!).applyMatrix4(target.matrix);
+        const b = new THREE.Vector3(o[6 * k + 3]!, o[6 * k + 4]!, o[6 * k + 5]!).applyMatrix4(target.matrix);
+        const [ax, ay] = px(a);
+        const [bx, by] = px(b);
+        const dx = bx - ax;
+        const dy = by - ay;
+        const l2 = dx * dx + dy * dy;
+        const u = l2 > 0 ? Math.min(1, Math.max(0, ((clientX - ax) * dx + (clientY - ay) * dy) / l2)) : 0;
+        const d = Math.hypot(ax + u * dx - clientX, ay + u * dy - clientY);
+        if (d > 6 || (circle && d >= circle.d)) continue;
+        const p = a.clone().lerp(b, u); // the view is orthographic: along the segment on the screen is along it in space
+        if (!this.kept(p) || !visible(p)) continue;
+        circle = { d, target, c };
+      }
+    }
+    if (corner) return { key: corner.target.key, instance: corner.target.instance, triangle: -1, circle: -1, corner: corner.p };
+    if (circle) return { key: circle.target.key, instance: circle.target.instance, triangle: -1, circle: circle.c, corner: null };
+    if (meshHit && (!bodyHit || meshHit.distance <= bodyHit.distance + 1e-3 * scale)) {
+      const target = targets.find((x) => x.mesh === meshHit.object);
+      // a mesh whose picks are still being worked out offers nothing yet, its triangles included (what a click on one names is read from them)
+      if (target && this.meshPickData(target.positions, target.indices) && meshHit.faceIndex !== undefined && meshHit.faceIndex !== null) return { key: target.key, instance: target.instance, triangle: meshHit.faceIndex, circle: -1, corner: null };
+    }
+    return null;
+  }
+
+  /** Shows what of the reference meshes is picked (ADR 0268): a flat region's triangles, or a circle of an outline; drawn with the mesh, so they follow it. */
+  setReferenceMeshMarks(marks: readonly ReferenceMeshMark[]): void {
+    this.meshMarkList = marks;
+    this.paintReferenceMeshMarks();
+  }
+
+  /** The marks again, on the meshes as they are now (they are made again when the meshes or the components change). */
+  private paintReferenceMeshMarks(): void {
+    const marks = this.meshMarkList;
+    for (const o of this.meshMarks) {
+      o.removeFromParent();
+      const x = o as THREE.Mesh;
+      x.geometry?.dispose();
+      (x.material as THREE.Material | undefined)?.dispose();
+    }
+    this.meshMarks = [];
+    const targets = this.referenceMeshTargets();
+    for (const mark of marks) {
+      const target = targets.find((x) => x.key === mark.key && x.instance === mark.instance);
+      if (!target) continue;
+      if (mark.triangles && mark.triangles.length > 0) {
+        const pts: number[] = [];
+        for (let i = 0; i < mark.triangles.length; i++) {
+          const t = mark.triangles[i]!;
+          for (let k = 0; k < 3; k++) {
+            const v = target.indices[3 * t + k];
+            if (v === undefined) continue;
+            pts.push(target.positions[3 * v]!, target.positions[3 * v + 1]!, target.positions[3 * v + 2]!);
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        const o = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: COLORS.edgeSelected, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: this.clip }));
+        o.name = 'reference-mesh-mark';
+        o.renderOrder = 3;
+        o.raycast = () => {};
+        target.mesh.add(o);
+        this.meshMarks.push(o);
+      }
+      if (mark.circle !== undefined && mark.circle >= 0) {
+        const data = this.meshPickData(target.positions, target.indices);
+        if (!data) continue;
+        const pts: number[] = [];
+        const o = data.picks.outline;
+        for (let k = 0; k < data.picks.outlineCircle.length; k++) if (data.picks.outlineCircle[k] === mark.circle) for (let j = 0; j < 6; j++) pts.push(o[6 * k + j]!);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        const line = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: COLORS.edgeSelected, depthTest: false }));
+        line.name = 'reference-mesh-mark';
+        line.renderOrder = 6;
+        line.raycast = () => {};
+        target.mesh.add(line);
+        this.meshMarks.push(line);
+      }
+    }
+    this.requestRender();
   }
 
   private snapData(solid: { positions: ArrayLike<number>; owner: ArrayLike<number>; vertices: ArrayLike<number>; key: object }) {
@@ -1746,7 +1995,7 @@ export class Viewer {
     const visible = (p: THREE.Vector3) => !first || p.clone().sub(ray.origin).dot(ray.direction) <= first.distance + 1e-3 * scale;
     const make = (kind: Snap['kind'], world: THREE.Vector3, solid: (typeof solids)[number]): Snap => {
       const local = world.clone().applyMatrix4(solid.matrix.clone().invert());
-      return { kind, world: [world.x, world.y, world.z], local: [local.x, local.y, local.z], instance: solid.instance };
+      return { kind, world: [world.x, world.y, world.z], local: [local.x, local.y, local.z], instance: solid.instance, ...(solid.mesh ? { mesh: solid.mesh } : {}) };
     };
     // the places of the edges, by worth
     const near = (list: V3[], solid: (typeof solids)[number], kind: Snap['kind'], hiddenOk: boolean): Snap | null => {
@@ -2598,20 +2847,16 @@ export class Viewer {
       const group = new THREE.Group();
       group.name = 'reference-meshes';
       for (const m of meshes) {
-        const indexed = new THREE.BufferGeometry();
-        indexed.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-        indexed.setIndex(new THREE.BufferAttribute(m.indices, 1));
-        const geometry = indexed.toNonIndexed();
-        indexed.dispose();
-        geometry.computeVertexNormals();
-        const mesh = new THREE.Mesh(geometry, bodyMaterial({ color: COLORS.referenceMesh, metalness: 0.05, roughness: 0.8 }));
+        const mesh = new THREE.Mesh(referenceMeshGeometry(m.positions, m.indices), bodyMaterial({ color: COLORS.referenceMesh, metalness: 0.05, roughness: 0.8 }));
         mesh.name = m.key;
+        mesh.userData.reference = { key: m.key, positions: m.positions, indices: m.indices };
         group.add(mesh);
       }
       this.referenceMeshes = group;
       this.scene.add(group);
     }
     this.styleReferenceMeshes();
+    if (this.meshMarkList.length > 0) this.paintReferenceMeshMarks();
     this.requestRender();
   }
 
@@ -2916,6 +3161,10 @@ export class Viewer {
       return;
     }
     const additive = e.ctrlKey || e.shiftKey;
+    if (this.meshPicksOf && !this.pickInstances) {
+      const hit = this.referenceMeshAt(e.clientX, e.clientY);
+      if (hit) return void this.events.onReferenceMeshClick?.(hit, additive);
+    }
     if (this.pickElements) return void this.events.onElementClick?.(this.pickElement(e.clientX, e.clientY), additive);
     if (this.pickInstances) {
       const hit = this.componentHit(e.clientX, e.clientY);

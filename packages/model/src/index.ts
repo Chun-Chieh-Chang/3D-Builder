@@ -34,6 +34,7 @@ export * from './drawingAnnotations';
 export * from './tolerance';
 export * from './picture';
 export * from './stl';
+export * from './meshMeasure';
 export * from './threadStandards';
 
 export * from './gears';

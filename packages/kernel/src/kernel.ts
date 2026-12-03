@@ -313,6 +313,12 @@ function composeOrigins(raw: FaceOrigin[][], cut: FilletCut): FaceOrigin[][] {
 const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
+const normalize = (a: Vec3): Vec3 => {
+  const l = norm(a);
+  return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0];
+};
 
 /** Area-weighted vertex normals. Vertices are per face, so smoothing never crosses a face boundary. */
 function smoothNormals(positions: number[], indices: number[], faceRanges: number[]): Float32Array {
@@ -407,6 +413,56 @@ export class Kernel {
       const made = arena.own(new this.oc.BRepBuilderAPI_MakeVertex(this.pnt(arena, p)));
       const vertex = arena.own(made.Vertex());
       return this.put(vertex.Oriented(vertex.Orientation())); // a handle of its own: the arena lets go of the ones above
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  /** A circle as a shape (an edge), so that the exact distance can be measured from a circle found on a reference mesh (ADR 0268); the caller releases it. */
+  makeCircleEdge(centre: Vec3, axis: Vec3, radius: number): ShapeId {
+    if (!(radius > 0) || !Number.isFinite(radius)) throw new KernelError(t('measure.noElement'));
+    const arena = new Arena();
+    try {
+      const oc = this.oc;
+      // any direction square to the axis, for the circle's start
+      const helper: Vec3 = Math.abs(axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const x = normalize(cross(axis, helper));
+      const circ = arena.own(new oc.gp_Circ(arena.own(new oc.gp_Ax2(this.pnt(arena, centre), this.dir(arena, axis), this.dir(arena, x))), radius));
+      const edge = arena.own(arena.own(new oc.BRepBuilderAPI_MakeEdge(circ)).Edge());
+      return this.put(edge.Oriented(edge.Orientation()));
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  /**
+   * Triangles as a shape (a compound of flat faces, xyz of three corners each), so that the exact distance can be measured from a flat region of a reference
+   * mesh (ADR 0268); a triangle with no area is left out. The caller releases it.
+   */
+  makeTriangles(corners: ArrayLike<number>): ShapeId {
+    const arena = new Arena();
+    try {
+      const oc = this.oc;
+      const compound = arena.own(new oc.TopoDS_Compound());
+      const builder = arena.own(new oc.TopoDS_Builder());
+      builder.MakeCompound(compound);
+      let added = 0;
+      for (let i = 0; i + 8 < corners.length; i += 9) {
+        const [a, b, c] = [0, 3, 6].map((k): Vec3 => [corners[i + k]!, corners[i + k + 1]!, corners[i + k + 2]!]);
+        if (!(norm(cross(sub(b!, a!), sub(c!, a!))) > 0)) continue;
+        const poly = arena.own(new oc.BRepBuilderAPI_MakePolygon());
+        poly.Add(this.pnt(arena, a!));
+        poly.Add(this.pnt(arena, b!));
+        poly.Add(this.pnt(arena, c!));
+        poly.Close();
+        if (!poly.IsDone()) continue;
+        const made = arena.own(new oc.BRepBuilderAPI_MakeFace(arena.own(poly.Wire()), true));
+        if (!made.IsDone()) continue;
+        builder.Add(compound, arena.own(made.Face()));
+        added++;
+      }
+      if (added === 0) throw new KernelError(t('measure.noElement'));
+      return this.put(compound.Oriented(compound.Orientation()));
     } finally {
       arena.dispose();
     }

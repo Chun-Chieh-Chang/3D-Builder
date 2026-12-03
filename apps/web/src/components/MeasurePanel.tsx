@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { DENOMINATORS, MM_PER_INCH, formatAngle, lengthText, viewMeasure, type MeasureDrawing, type MeasureElement, type MeasureFrame, type MeasureOptions, type RoundMode, type Vec3 } from '@3db/model';
 import { store, useStore } from '../state/store';
 import { placeMeasureFrame } from '../state/measureFrames';
+import { referenceMeshPicks } from '../meshPicking';
 
 /** mm (or degrees) to ten thousandths, without trailing zeros; "+ 0" turns −0 into 0. */
 const num = (v: number) => String(Math.round(v * 1e4) / 1e4 + 0);
@@ -84,11 +85,26 @@ export function MeasurePanel() {
     const v = store.viewer;
     if (!v || !places) return;
     v.setSnapPicking(true, {
-      hover: (snap) => v.setSnapMarker(snap ? { at: snap.world, text: t(`measure.snap.${snap.kind}`) } : null),
+      hover: (snap) => v.setSnapMarker(snap ? { at: snap.world, text: snap.mesh ? t('measure.mesh.place', { what: t(`measure.snap.${snap.kind}`) }) : t(`measure.snap.${snap.kind}`) } : null),
       pick: (snap) => store.measurePickPlace(snap),
     });
     return () => v.setSnapPicking(false);
   }, [places]);
+  // reference meshes are picked too while measuring (ADR 0268): what each offers is worked out the first time it is needed
+  useEffect(() => {
+    const v = store.viewer;
+    if (!v || !measuring) return;
+    v.setReferenceMeshPicking(referenceMeshPicks);
+    return () => v.setReferenceMeshPicking(null);
+  }, [measuring]);
+  // and what is picked on one is shown on it
+  const picked = measure?.picks;
+  useEffect(() => {
+    const v = store.viewer;
+    if (!v) return;
+    v.setReferenceMeshMarks(picked ? store.measureMeshMarks(picked) : []);
+    return () => v.setReferenceMeshMarks([]);
+  }, [picked]);
   if (!measure) return null;
   const { picks, error } = measure;
   const w = writer(options);
@@ -268,6 +284,25 @@ export function MeasurePanel() {
               <td>{t('measure.point')}</td>
               <td data-field="point">{w.point(e.point)}</td>
             </tr>
+            {e.round && (
+              <tr>
+                <td>{t('measure.centre')}</td>
+                <td data-field="centre">{w.point(e.round.centre)}</td>
+              </tr>
+            )}
+            {e.direction && (e.type === 'plane' || e.type === 'circle') && (
+              <tr>
+                <td>{t(e.type === 'plane' ? 'measure.normal' : 'measure.axis')}</td>
+                <td data-field={e.type === 'plane' ? 'normal' : 'axis'}>{e.direction.map((x) => num(x)).join('  ')}</td>
+              </tr>
+            )}
+            {e.fit && (
+              <tr>
+                <td colSpan={2} className="hint" data-field="fit">
+                  {t(e.type === 'circle' ? 'measure.fit.circle' : 'measure.fit.plane', { points: e.fit.points, deviation: num(e.fit.deviation) })}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       ))}
