@@ -177,8 +177,10 @@ export function dimensionWords(d: Dimension, value: number, facts?: ElementFacts
 /** What the user wrote around it or in its place (v8): a prefix and a suffix outside any parentheses, or a text of their own in which `<DIM>` stands for what it would have said. */
 function finish(d: Dimension, said: string): string {
   const own = (s: string | undefined) => (s ?? '').replace(/[\u0001-\u0003]/g, '');
-  if (d.text) return own(d.text).split('<DIM>').join(said);
-  return `${own(d.prefix)}${said}${own(d.suffix)}`;
+  // a side-on diameter's count goes before the user's own 「Ø」: 「2×Ø6」
+  const count = d.kind === 'linear' && d.count ? `${d.count}×` : '';
+  if (d.text) return own(d.text).split('<DIM>').join(`${count}${said}`);
+  return `${count}${own(d.prefix)}${said}${own(d.suffix)}`;
 }
 
 /** The tolerance after a dimension's number, with a space before it: limits that are not 「±」 as two stacked deviations. */

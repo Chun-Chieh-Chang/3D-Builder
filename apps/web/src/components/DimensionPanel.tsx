@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import { formatNumber, overlappingDimensions, toView } from '@3db/drawing';
-import { DRAWING_TEXT_WIDTH, MM_PER_INCH, axesOf, baseDimStyle, normalizedViewAxes, rightOf, sheetUp, page, resolveDimStyle, validDrawingTextWidth } from '@3db/model';
+import { DRAWING_TEXT_WIDTH, MM_PER_INCH, axesOf, baseDimStyle, isSideDiameter, normalizedViewAxes, rightOf, sheetUp, page, resolveDimStyle, validDrawingTextWidth } from '@3db/model';
 import type { DimStyle, Dimension, DimensionOrientation, DimensionTolerance, DrawingSketchCircle, ViewFeature } from '@3db/model';
 import { ColorRow, DimStyleFields } from './DimStyleFields';
 import { useEffect, useState } from 'react';
@@ -403,6 +403,12 @@ export function DimensionPanel() {
                       <NumberBox field="dimOffset" value={current.offset} onCommit={(v) => d.setDimension(current.id, { offset: v })} />
                     </label>
                   )}
+                  {isSideDiameter(current) && (
+                    <label className="pm-row">
+                      <span>{t('drawingUi.dimCount')}</span>
+                      <NumberBox field="dimCount" value={current.count ?? 1} onCommit={(v) => Number.isInteger(v) && v >= 1 && d.setDimension(current.id, { count: v >= 2 ? v : null })} />
+                    </label>
+                  )}
                 </>
               ) : current.kind === 'angle' ? (
                 <>
@@ -424,6 +430,10 @@ export function DimensionPanel() {
                   <label className="pm-row checkbox">
                     <input type="checkbox" data-field="dimSupplementary" checked={!!current.supplementary} onChange={(e) => d.setDimension(current.id, { supplementary: e.target.checked })} />
                     <span>{t('drawingUi.dimSupplementary')}</span>
+                  </label>
+                  <label className="pm-row">
+                    <span>{t('drawingUi.dimCount')}</span>
+                    <NumberBox field="dimCount" value={current.count ?? 1} onCommit={(v) => Number.isInteger(v) && v >= 1 && d.setDimension(current.id, { count: v >= 2 ? v : null })} />
                   </label>
                 </>
               ) : current.kind === 'ordinate' ? (

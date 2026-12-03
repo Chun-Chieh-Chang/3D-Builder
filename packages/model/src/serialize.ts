@@ -497,6 +497,8 @@ const drawingMigrations: Record<number, (doc: Json) => Json> = {
   44: (doc) => doc,
   // v46: selectable sheet template (`sheet.template`: `'standard' | 'industrial'`) and industrial title block fields. Absent defaults to `'standard'`.
   45: (doc) => doc,
+  // v47: a side-on diameter may stand for several equal ones (`count`): optional; the version keeps older programs from writing it as one.
+  46: (doc) => doc,
 };
 
 export function parseDrawing(text: string): DrawingDoc {

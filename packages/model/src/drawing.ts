@@ -14,7 +14,7 @@ import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, va
  * opened (exact hidden-line removal), so a drawing can never disagree with the model it shows.
  */
 
-export const DRAWING_SCHEMA_VERSION = 46;
+export const DRAWING_SCHEMA_VERSION = 47;
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 export const SHEET_SIZES: readonly SheetSize[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
@@ -675,7 +675,12 @@ export interface LinearDimension extends DimensionCommon {
    * the view, `offset` from its box. An aligned dimension has no such place: its line is not square to the view.
    */
   insideAt?: number;
+  /** How many equal diameters it stands for (v47, 「2×Ø6」): only on a diameter seen from the side, one cylinder measured between its two outlines. */
+  count?: number;
 }
+
+/** A linear dimension that is a cylinder's diameter seen from the side: one face, one outline to the other. */
+export const isSideDiameter = (d: LinearDimension): boolean => d.aSide !== undefined && d.bSide !== undefined && d.aSide !== d.bSide && sameDrawingRef(d.a, d.b);
 
 /** The diameter (Ø) of a cylinder or a circle seen as a circle in the view; `angle` is the direction of its leader on the sheet (degrees counter-clockwise from the x axis) and `count` how many equal ones it stands for (「4×Ø9」). */
 export interface DiameterDimension extends DimensionCommon {
@@ -1493,7 +1498,12 @@ function checkDimension(d: Dimension, views: readonly DrawingView[]): void {
     }
     // one face measured to itself is a distance only between its two outlines
     if (sameDrawingRef(d.a, d.b) && !(d.aSide !== undefined && d.bSide !== undefined && d.aSide !== d.bSide)) throw new CommandError(t('drawing.dimSameElement'));
+    if (d.count !== undefined) {
+      if (!isSideDiameter(d)) throw new CommandError(t('drawing.notForKind', { field: 'count', kind: d.kind }));
+      if (!(Number.isInteger(d.count) && d.count >= 2)) throw new CommandError(t('drawing.dimBadCount'));
+    }
   } else if (d.kind === 'angle') {
+    if (d.count !== undefined && !(Number.isInteger(d.count) && d.count >= 2)) throw new CommandError(t('drawing.dimBadCount'));
     if (!isRefValue(d.a) || !isRefValue(d.b) || d.a.kind === 'vertex' || d.b.kind === 'vertex' || d.a.kind === 'sketch' || d.b.kind === 'sketch' || d.a.point || d.b.point) throw new CommandError(t('drawing.dimBadRef'));
     if (!Number.isFinite(d.arc) || !(d.arc > 0)) throw new CommandError(t('drawing.dimBadArc'));
     if ((d.leader === undefined) !== (d.angle === undefined)) throw new CommandError(t('drawing.dimLeaderPair'));
@@ -1847,7 +1857,8 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       if (chamferAngle !== undefined && targetKind !== 'chamfer') throw new CommandError(t('drawing.notForKind', { field: 'chamferAngle', kind: targetKind }));
       if (chamferFormat !== undefined && targetKind !== 'chamfer') throw new CommandError(t('drawing.notForKind', { field: 'chamferFormat', kind: targetKind }));
       for (const k of Object.keys(rest)) if (!belongs[targetKind].includes(k)) throw new CommandError(t('drawing.notForKind', { field: k, kind: targetKind }));
-      if (count !== undefined && (targetKind === 'linear' || targetKind === 'angle')) throw new CommandError(t('drawing.notForKind', { field: 'count', kind: targetKind }));
+      // a linear dimension takes a count only as a side-on diameter, which checkDimension sees on the result; an ordinate never does
+      if (count !== undefined && count !== null && targetKind === 'ordinate') throw new CommandError(t('drawing.notForKind', { field: 'count', kind: targetKind }));
       const next = { ...(JSON.parse(JSON.stringify(d)) as Dimension), ...rest } as Dimension & { reference?: boolean; count?: number; tolerance?: DimensionTolerance; callout?: boolean; supplementary?: boolean; size?: number; chamferAngle?: number; chamferFormat?: 'c' | 'distanceAngle' };
       if (kind !== undefined) {
         next.kind = kind;

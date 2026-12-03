@@ -520,6 +520,51 @@ const slantAngleKey = (f: Extract<ViewFeature, { type: 'slant' }>): string | nul
   return deg > 0 && deg <= 5 ? `a:${deg.toFixed(1)}` : null;
 };
 
+type Slant = Extract<ViewFeature, { type: 'slant' }>;
+
+/** A slant's tilt against the view's x axis, 0 to 90 degrees: the same for mirrored faces. */
+const tiltOf = (f: Slant): number => (Math.atan2(Math.abs(f.dir[1]), Math.abs(f.dir[0])) * 180) / Math.PI;
+
+/** The slanted faces of one view as one counts them: the pieces of one plane on one line are one, and so is a cone seen on both sides. */
+function slantGroups(features: readonly ViewFeature[]): { first: Slant; names: Set<string>; area: number }[] {
+  const groups: { first: Slant; names: Set<string>; area: number }[] = [];
+  for (const f of features) {
+    if (f.type !== 'slant') continue;
+    const g = groups.find((x) => x.names.has(f.ref.name) || sameSlantLine(x.first, f));
+    if (!g) groups.push({ first: f, names: new Set([f.ref.name]), area: f.area });
+    else if (!g.names.has(f.ref.name)) {
+      g.names.add(f.ref.name);
+      g.area += f.area;
+    }
+  }
+  return groups;
+}
+
+/** Equal slants: the same tilt and the same size (a cone's axial and radial extent, a plane's area over all its pieces). */
+function equalSlants(a: { first: Slant; area: number }, b: { first: Slant; area: number }): boolean {
+  const near = (x: number, y: number) => Math.abs(x - y) <= 1e-4 * Math.max(1, Math.abs(x));
+  if (Math.abs(tiltOf(a.first) - tiltOf(b.first)) > 0.05 || !a.first.cone !== !b.first.cone) return false;
+  return a.first.cone ? near(a.first.cone.axial, b.first.cone!.axial) && near(a.first.cone.radial, b.first.cone!.radial) : near(a.area, b.area);
+}
+
+/** The faces a counted chamfer or angle on `name` stands for: those of the view equal to it, when there are exactly `count` of them; otherwise none. */
+function countedSlants(features: readonly ViewFeature[], name: string, count: number): string[] {
+  const groups = slantGroups(features);
+  const own = groups.find((g) => g.names.has(name));
+  if (!own) return [];
+  const equal = groups.filter((g) => equalSlants(own, g));
+  return equal.length === count ? equal.flatMap((g) => [...g.names]) : [];
+}
+
+/** The cylinders a counted side-on diameter on `name` stands for: the view's surfaces of the same radius, when there are exactly `count`; otherwise none. */
+function countedAxes(features: readonly ViewFeature[], name: string, count: number): string[] {
+  const axes = features.filter((f): f is Extract<ViewFeature, { type: 'axis' }> => f.type === 'axis' && !f.cone);
+  const own = axes.find((f) => f.ref.name === name);
+  if (!own) return [];
+  const equal = axes.filter((f) => Math.abs(f.radius - own.radius) <= 1e-4);
+  return new Set(equal.map((f) => f.surface ?? f.ref.name)).size === count ? equal.map((f) => f.ref.name) : [];
+}
+
 /** How far a drawing's dimensions determine the part its views see (ADR 0256): the self-check the agent reports, and what the planner closes. */
 export function dimensionCoverage(views: readonly ViewToDimension[], dimensions: readonly DimensionLike[], callouts = true): CoverageReport {
   const { nodes, mappers } = graphOf(views);
@@ -530,6 +575,11 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
     const r = readDimension(d, views, mappers);
     for (let k = 1; k < r.ties.length; k++) u.join(r.ties[0]!, r.ties[k]!);
     for (const s of r.sizes) sized.add(s);
+  }
+  // 「2×Ø6」 seen from the side sizes the other equal cylinder of that view too
+  for (const d of controlling) {
+    if (d.kind !== 'linear' || !d.count || d.a.name !== d.b.name) continue;
+    for (const s of countedAxes(views.find((v) => v.viewId === d.view)?.features ?? [], d.a.name, d.count)) sized.add(s);
   }
   const ways: CoverageReport['ways'] = [];
   const byWay = new Map<string, Node[]>();
@@ -579,12 +629,21 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
     const key = f?.type === 'slant' ? slantAngleKey(f) : null;
     if (key) slantKeysGiven.add(`${d.view}|${key}`);
   }
+  // a counted chamfer, or a counted angle past the draft range, gives exactly that many equal slants of its view
+  const countedGiven = new Set<string>();
+  for (const d of controlling) {
+    if ((d.kind !== 'chamfer' && d.kind !== 'angle') || (d.count ?? 1) <= 1) continue;
+    const features = views.find((v) => v.viewId === d.view)?.features ?? [];
+    const names = d.kind === 'chamfer' ? [d.ref.name] : [d.a.name, d.b.name];
+    const name = names.find((n) => features.some((x) => x.type === 'slant' && x.ref.name === n));
+    if (name) for (const s of countedSlants(features, name, d.count!)) countedGiven.add(s);
+  }
   const slants = new Map<string, boolean>();
   for (const v of views)
     for (const f of v.features) {
       if (f.type !== 'slant' || !isAutoChamferCone(f)) continue;
       const key = slantAngleKey(f);
-      const ok = sized.has(f.ref.name) || (key !== null && slantKeysGiven.has(`${v.viewId}|${key}`));
+      const ok = sized.has(f.ref.name) || countedGiven.has(f.ref.name) || (key !== null && slantKeysGiven.has(`${v.viewId}|${key}`));
       slants.set(f.ref.name, (slants.get(f.ref.name) ?? false) || ok);
     }
   // a piece of a plane whose other piece is sized is sized too

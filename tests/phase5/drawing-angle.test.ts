@@ -29,7 +29,8 @@ describe('the angle dimension in the document', () => {
     // a one-sided limit needs no size, so an angle takes one (only a fit has none to come from)
     expect(page(insert(angle('dim1', { tolerance: { type: 'max' } }))).dimensions).toHaveLength(1);
     expect(page(insert(angle('dim1', { tolerance: { type: 'min' } }))).dimensions).toHaveLength(1);
-    expect(() => applyDrawingCommand(d, { type: 'setDimension', dimensionId: 'dim1', patch: { count: 3 } })).toThrow(/不屬於/);
+    // a counted angle (ADR 0272)
+    expect(page(applyDrawingCommand(d, { type: 'setDimension', dimensionId: 'dim1', patch: { count: 3 } })).dimensions[0]).toMatchObject({ count: 3 });
     expect(() => applyDrawingCommand(d, { type: 'setDimension', dimensionId: 'dim1', patch: { offset: 3 } })).toThrow(/不屬於/);
     expect(() => applyDrawingCommand(d, { type: 'setDimension', dimensionId: 'dim1', patch: { arc: -4 } })).toThrow(/弧半徑/);
   });
