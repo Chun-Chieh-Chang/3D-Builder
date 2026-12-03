@@ -8,7 +8,10 @@ import { escapeStepText, stepBytesAsAscii } from './stepText';
 const LEGACY_ENCODING: Record<Locale, string> = { 'zh-TW': 'big5', en: 'windows-1252' };
 import { inheritBodySurface, sameSurface } from './sameSurface';
 import { planSectionPath } from './sectionPath';
-import { loopPoints, sweepVolumeFloor } from './sweepFloor';
+import { chainEnds, loopPoints, sweepCurveVolumeFloor, sweepVolumeFloor } from './sweepFloor';
+
+/** Points taken along each edge of a curve a sweep follows (ADR 0269): to join the edges, and for the length and turning of the floor. */
+const SWEEP_CURVE_SAMPLES = 200;
 import { chainBoundary, signedLoopArea, type Seg } from './section-loops';
 import { certifyOffset, type Seg2 } from './section-envelope';
 import { outerContoursFromLines } from './outline';
@@ -1541,10 +1544,90 @@ export class Kernel {
   }
 
   /**
+   * The profile swept along a curve feature's edges (a projected curve, ADR 0269): they are joined end to end, by where their ends are, into one open
+   * run. More than one run (a projection on both sides of a cylinder) or a closed run is refused with what was found, not guessed between. One end must
+   * be on the profile's plane and the curve must leave that plane there; the profile follows the curve as along a sketch path (corrected Frenet). A
+   * solid folded over itself is refused by the same floor as a sketch path's, from the curve's own length and turning. `edgeNames` name the curve's
+   * edges in the order of its topology.
+   */
+  sweepAlongCurve(frame: Frame, regions: Region[], curve: { shape: ShapeId; edgeNames: string[] }): OpResult {
+    if (regions.length === 0) throw new KernelError(t('feature.sweepNoProfile'));
+    const oc = this.oc;
+    const arena = new Arena();
+    const edges = ShapeIndex.of(oc, this.get(curve.shape), T.EDGE, arena);
+    try {
+      if (edges.size === 0) throw new KernelError(t('feature.sweepNoPath'));
+      const pnt = arena.own(new oc.gp_Pnt());
+      // each edge as points along it, first to last as the edge runs (its orientation taken into account)
+      const polylines = edges.keys.map((e) => {
+        const edge = arena.own(oc.TopoDS.Edge(e));
+        const ad = arena.own(new oc.BRepAdaptor_Curve(edge));
+        const [u0, u1] = [ad.FirstParameter(), ad.LastParameter()];
+        const pts: Vec3[] = [];
+        for (let i = 0; i <= SWEEP_CURVE_SAMPLES; i++) {
+          ad.D0(u0 + ((u1 - u0) * i) / SWEEP_CURVE_SAMPLES, pnt);
+          pts.push([pnt.X(), pnt.Y(), pnt.Z()]);
+        }
+        return e.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED ? pts.reverse() : pts;
+      });
+      const all = polylines.flat();
+      const lo = [0, 1, 2].map((k) => Math.min(...all.map((p) => p[k]!)));
+      const hi = [0, 1, 2].map((k) => Math.max(...all.map((p) => p[k]!)));
+      const scale = Math.max(1, Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!));
+      // ends closer than the larger of the edges' tolerances and a millionth of the curve's size are one point
+      const tol = Math.max(1e-6 * scale, ...edges.keys.map((e) => oc.BRep_Tool.Tolerance(arena.own(oc.TopoDS.Edge(e)))));
+      const chain = chainEnds(
+        polylines.map((p) => [p[0]!, p[p.length - 1]!] as [Vec3, Vec3]),
+        tol,
+      );
+      if (chain.runs > 1) throw new KernelError(t('feature.sweepCurveRuns', { n: String(chain.runs) }));
+      if (chain.closed) throw new KernelError(t('feature.sweepPathClosed'));
+      // the run, first to last, as one line of points
+      const along = (k: number) => (chain.order[k]!.flip ? [...polylines[chain.order[k]!.edge]!].reverse() : polylines[chain.order[k]!.edge]!);
+      let points: Vec3[] = chain.order.flatMap((_, k) => (k === 0 ? along(k) : along(k).slice(1)));
+      const away = (p: Vec3) => Math.abs(dot(sub(p, frame.origin), frame.normal));
+      let reversed = false;
+      if (away(points[0]!) > tol) {
+        if (away(points[points.length - 1]!) > tol) throw new KernelError(t('feature.sweepPathOffPlane', { a: away(points[0]!).toFixed(3), b: away(points[points.length - 1]!).toFixed(3) }));
+        reversed = true;
+        points = points.reverse();
+      }
+      const len = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
+      const lead = sub(points[1]!, points[0]!);
+      if (Math.abs(dot(lead, frame.normal)) < 1e-3 * len(lead)) throw new KernelError(t('feature.sweepPathAlongPlane'));
+
+      // the spine: the edges joined in the order of the run, each named for the curve's edge it is
+      const mw = arena.own(new oc.BRepBuilderAPI_MakeWire());
+      const pathSources = new Map<TopoDS_Shape, string>();
+      for (const { edge } of chain.order) {
+        mw.Add(arena.own(oc.TopoDS.Edge(edges.keys[edge]!)));
+        if (!mw.IsDone()) throw new KernelError(t('feature.sweepCurveGap'));
+        pathSources.set(arena.own(mw.Edge()), curve.edgeNames[edge] ?? `curve:${edge}`);
+      }
+      const wire = arena.own(mw.Wire());
+      const spine = reversed ? arena.own(oc.TopoDS.Wire(arena.own(wire.Reversed()))) : wire;
+      const parts = regions.map((region) => this.sweepRegion(frame, region, spine, pathSources, arena, undefined, true));
+      const whole = this.sweptCompound(parts, arena);
+      if (!this.valid(whole.shape)) throw new KernelError(t('feature.sweepInvalid'));
+      const id = this.put(whole.shape.Oriented(whole.shape.Orientation()));
+      const volume = this.massProps(id).volume;
+      const { floor } = sweepCurveVolumeFloor(frame, regions, points);
+      if (!(volume > 1e-9) || volume < floor) {
+        this.release(id);
+        throw new KernelError(t('feature.sweepOverlap', { volume: volume.toFixed(1), floor: floor.toFixed(1) }));
+      }
+      return { shape: id, faceOrigins: whole.origins };
+    } finally {
+      edges.dispose();
+      arena.dispose();
+    }
+  }
+
+  /**
    * One region swept along `spine`: its outline, less its holes (each swept in the same way). The shape is the arena's. Along a sketch path the profile
    * follows the path (corrected Frenet); given a `binormal` (a helix's axis) it keeps its angle to it, a screw motion.
    */
-  private sweepRegion(frame: Frame, region: Region, spine: TopoDS_Wire, pathSources: Map<TopoDS_Shape, string>, arena: Arena, binormal?: Vec3): { shape: TopoDS_Shape; origins: FaceOrigin[][] } {
+  private sweepRegion(frame: Frame, region: Region, spine: TopoDS_Wire, pathSources: Map<TopoDS_Shape, string>, arena: Arena, binormal?: Vec3, tight = false): { shape: TopoDS_Shape; origins: FaceOrigin[][] } {
     const oc = this.oc;
     const one = (loop: Segment[], hole: boolean) => {
       const sources = new Map<TopoDS_Shape, string>();
@@ -1553,7 +1636,10 @@ export class Kernel {
       if (binormal) {
         mk.SetMode(this.dir(arena, binormal));
         mk.SetTolerance(1e-6, 1e-6, 1e-4); // as a thread's: the default 1e-4 mm leaves the volume 1.5e-5 off
-      } else mk.SetMode(false); // corrected Frenet
+      } else {
+        mk.SetMode(false); // corrected Frenet
+        if (tight) mk.SetTolerance(1e-6, 1e-6, 1e-4);
+      }
       mk.Add(wire, false, false);
       try {
         mk.Build(arena.own(new oc.Message_ProgressRange()));

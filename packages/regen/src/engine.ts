@@ -605,6 +605,8 @@ export class Regenerator {
   private systems = new Map<Id, CoordSystem>();
   /** The helix curve features of the document being rebuilt (C8.3): a sweep's path may name one instead of a sketch (ADR 0169). */
   private helixIds = new Set<Id>();
+  /** The projected curves of the document being rebuilt: a sweep may follow one (ADR 0269). */
+  private projectedCurveIds = new Set<Id>();
   /** Patterns (C6), for the rebuild in progress: the first seed's bodies before it, the delta of each pattern, why a pattern has none, and how each feature ended. */
   private snapshots = new Map<Id, Snapshot>();
   private deltas = new Map<Id, Delta>();
@@ -699,6 +701,7 @@ export class Regenerator {
     this.cosmeticThreads = [];
     this.meshes = [];
     this.helixIds = new Set(doc.features.filter((f) => f.type === 'helix').map((f) => f.id));
+    this.projectedCurveIds = new Set(doc.features.filter((f) => f.type === 'projectedCurve').map((f) => f.id));
 
     // Every expression becomes the number it stands for before anything is built: the solver and the kernel
     // only ever see numbers. A feature whose expression cannot be evaluated reports why instead of building.
@@ -1778,6 +1781,13 @@ export class Regenerator {
       const curve = set.list.find((b) => b.id === f.path && b.helix);
       if (!curve?.helix) throw new FeatureError(t('feature.sweepPathHelixGone'));
       const tool = this.kernel.sweepAlongHelix(s.frame, s.profiles.regions, { shape: curve.shape, edgeNames: curve.names.edges, path: curve.helix });
+      return this.apply(f.id, f.op, tool, { featureId: f.id, sketchId: f.sketch }, set.list, f.merge !== false);
+    }
+    // along a projected curve (ADR 0269): its edges, joined into one run by the kernel; a failed or suppressed curve left no body
+    if (this.projectedCurveIds.has(f.path)) {
+      const curve = set.list.find((b) => b.id === f.path && b.curve);
+      if (!curve) throw new FeatureError(t('feature.sweepPathCurveGone'));
+      const tool = this.kernel.sweepAlongCurve(s.frame, s.profiles.regions, { shape: curve.shape, edgeNames: curve.names.edges });
       return this.apply(f.id, f.op, tool, { featureId: f.id, sketchId: f.sketch }, set.list, f.merge !== false);
     }
     const p = sketches.get(f.path);

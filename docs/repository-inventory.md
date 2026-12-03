@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 96／7／46 |
-| ADR 文件 | 267 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 237／232／285 |
+| ADR 文件 | 268 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 238／233／286 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -618,6 +618,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0266：角度尺寸的引線畫法——小角度斜面不再被自動標註丟掉](<adr/0266-angle-dimension-leader.md>)
 - [ADR 0267 — Cavity discovery for imported bodies](<adr/0267-imported-cavity-discovery.md>)
 - [ADR 0268：在 STL 參考網格上量測——網格平面、網格圓與點](<adr/0268-mesh-point-measure.md>)
+- [ADR 0269：沿投影曲線掃出](<adr/0269-sweep-along-projected-curve.md>)
 
 ### 歷史驗證
 

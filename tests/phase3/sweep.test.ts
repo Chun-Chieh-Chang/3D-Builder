@@ -195,6 +195,27 @@ describe('the sweep (C4.4)', () => {
     expect(message).toContain('自己疊在一起');
   });
 
+  it('a profile not square to the path keeps its angle θ and holds cos θ of a square one (a slanted prism): made at any angle the path still crosses the plane', () => {
+    // a line of 30 from the origin in direction (1, k) on the front plane; a circle of radius 1 on the right plane, whose normal is +X: cos θ = 1/√(1 + k²)
+    for (const k of [0, 1, 3, 10]) {
+      const n = Math.hypot(1, k);
+      const path = parts(point('a', 0, 0), point('b', 30 / n, (30 * k) / n), line('l', 'a', 'b'));
+      const r = rebuild(make(circle('c', 0, 0, 1), path));
+      expect(failures(r), `k ${k}`).toEqual([]);
+      const expected = (Math.PI * 30) / n;
+      expect(Math.abs(volume(r) - expected) / expected, `k ${k}`).toBeLessThan(1e-9);
+    }
+  });
+
+  it('a tilted profile does not hide a fold: the path that turns back 158°, turned 60° (cos θ = 0.5), is still refused', () => {
+    const c = Math.cos(Math.PI / 3);
+    const s = Math.sin(Math.PI / 3);
+    const turn = (x: number, y: number): [number, number] => [x * c - y * s, x * s + y * c];
+    const fold = parts(point('a', 0, 0), point('b', ...turn(20, 0)), point('c', ...turn(10, 4)), line('l1', 'a', 'b'), line('l2', 'b', 'c'));
+    const r = rebuild(make(rectangle('r', -2, -3, 4, 6), fold));
+    expect(failures(r).find((x) => x.startsWith('sw1=')) ?? '').toContain('自己疊在一起');
+  });
+
   it('keeps the tight bends that do not overlap: a 2 × 2 profile round a quarter arc of R5 (centred, and 1.5 off the path), where the area times the path is the volume', () => {
     const tight = parts(point('a', 0, 0), point('b', 10, 0), point('c', 10, 5), point('d', 15, 5), point('e', 15, 15), line('l1', 'a', 'b'), arc('r1', 'c', 'b', 'd'), line('l2', 'd', 'e'));
     const length = 10 + (Math.PI / 2) * 5 + 10;

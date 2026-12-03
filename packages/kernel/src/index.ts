@@ -10,3 +10,4 @@ export { nurbsArea, nurbsAt, nurbsEval, nurbsReversed, type Nurbs2 } from './nur
 export * from './section-envelope';
 export * from './outline';
 export { escapeStepText, stepBytesAsAscii } from './stepText';
+export { chainEnds, sweepCurveVolumeFloor } from './sweepFloor';
