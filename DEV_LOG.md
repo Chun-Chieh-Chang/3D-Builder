@@ -1,5 +1,17 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-03 — 版本規則：一個來源、一個升版指令、畫面標示離發行版多遠
+
+- **問題**：版本號手寫在四處（`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`、MCP 的 `VERSION`），沒有檢查會擋下不一致；舊 SOP 只列前三處。畫面的版本讀 `tauri.conf.json`，所以 Pages（每次推送 `main` 都重新部署）在 `v0.8.0` 之後 34 個提交仍顯示「v0.8.0」；2026-11-14 從未提交變更建置的驗收包也顯示「0.4.0」。
+- **使用者裁定**：只在發行時升版、以指令完成；非發行建置顯示「版本＋距離＋提交」。
+- **內容**：
+  - `scripts/version.mjs`：`check` 四處一致且各只出現一次；`bump <patch|minor|major>` 只在乾淨工作樹執行，寫四處、提交、打附註標籤，不推送；不合法的版本或升版種類拒絕，不修正。`lint:repo` 一併檢查，所以推送前與 CI 都會擋下。
+  - `apps/web/dev/appVersion.ts`：建置時由 `git describe` 算出標示——發行標籤上為 `0.8.0`；其餘為 `0.8.0+34.9b80d3b6`，有未提交變更加 `.dirty`，找不到本版標籤只寫提交，沒有 git 寫 `+unknown`。`CommandBar` 改顯示這個標示。
+  - CI 的 Pages 建置與 Windows 安裝包以 `fetch-depth: 0` 取出標籤。
+  - 規則寫在 `docs/versioning.md`；版本履歷的升版 SOP 改為指向指令，並補上第四處。
+- **驗證**：`tests/phase5/versioning.test.ts` 9 項；把 MCP 版本改成 0.7.9，`lint:repo` 點名該檔並失敗（已還原）；正式建置顯示 `0.8.0+34.9b80d3b6.dirty`；`manual-action-icons` 3/3；相關測試 4 檔 25 項。
+- **另外發現（既有，非本次造成）**：`verify:ui` 指定 `VERIFY_UI_DEBUG_PORT=9343` 時，收尾報「Chrome debug port 9343 did not become free」並以 exit 1 結束（測試本身 3/3 通過）；在乾淨的 `9b80d3b6` 同樣重現。預設埠正常。
+
 ## 2026-12-03 — 空腔分布幾何發現效能優化（ADR 0267：634.8 s → 57.7 s，結果逐位一致）
 
 - **Profiling 更正**：實機全階段計時推翻原 ADR「填面與縫合佔主導」之假設——`3D_R1-10134` 總長 634.8 秒中，`BRepClass3d_SolidClassifier.Perform` 佔 **599.1 秒（94.4%，85,466 次）**，`Kernel.massPropsExact` 26.4 秒（4.2%，4 次），`BRepFill_Filling.Build` 僅 5.1 秒（0.8%，4 次），`Sewing.Perform` 0.12 秒（1 次）。

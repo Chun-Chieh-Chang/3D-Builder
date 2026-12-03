@@ -333,6 +333,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 ### 工作規則
 
 - [3D-Builder Agent 自我演化與系統防禦規則庫 (AGENTS.md)](<../AGENTS.md>)
+- [版本規則](<versioning.md>)
 
 ### 平台操作
 

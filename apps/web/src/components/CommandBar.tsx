@@ -87,7 +87,7 @@ export function CommandBar() {
     <header className="command-bar" ref={bar}>
       <div className="brand">
         3D-Builder
-        <span className="brand-version" data-app-version>v{__APP_VERSION__}</span>
+        <span className="brand-version" data-app-version>v{__APP_BUILD__}</span>
       </div>
       <nav className="tabs" role="menubar">
         {tabs.map((m) => {

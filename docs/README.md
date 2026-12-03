@@ -14,6 +14,7 @@
 | 手工清單／說明連結 | [驗證手冊](manual-verification.html)、[help-links.json](help-links.json) | 使用既有同步測試，不複製help內文 |
 | 外部應用程式驗收方式 | [自動驗收](automated-acceptance.md) | 證據與未驗目標分開 |
 | 安裝後的 MCP 端到端驗收方式與未證部分 | [MCP 安裝後驗收](mcp-clean-acceptance.md) | 重跑或換環境時更新證據與限制 |
+| 版本號的意義、升版指令、畫面上的版本標示 | [版本規則](versioning.md) | 規則改變時 |
 | 桌面版各版本內容、建置與升版SOP | [桌面版版本履歷](desktop-release-history.md) | 每次升版或重建安裝檔時補上 |
 | S3 使用者端實測的原接手指令 | [S3 封存紀錄](archive/handoff-s3-prompt.md) | 2026-11-18 已驗收 |
 | part-3 重建探針的原接手指令 | [part-3 封存紀錄](archive/handoff-part3-prompt.md) | 精確自動辨識擱置，現況見 [handoff](../handoff.md) |

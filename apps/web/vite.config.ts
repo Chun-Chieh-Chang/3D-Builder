@@ -4,6 +4,7 @@ import desktopConfig from '../desktop/src-tauri/tauri.conf.json' with { type: 'j
 import { autoClose, graceFromEnv } from './dev/autoClose.ts';
 import { shutdown } from './dev/shutdown.ts';
 import { disassemblyBundle } from './dev/disassemblyBundle.ts';
+import { gitFacts, versionLabel } from './dev/appVersion.ts';
 
 // `npm run dev:auto` runs this with `--mode autoclose`: the dev server stops by itself 30 seconds (or `DEV_AUTO_CLOSE_SECONDS`) after the last page connected to it is gone.
 export default defineConfig(({ mode }) => ({
@@ -12,6 +13,8 @@ export default defineConfig(({ mode }) => ({
   base: process.env.PAGES_BASE || '/',
   define: {
     __APP_VERSION__: JSON.stringify(desktopConfig.version),
+    // what is shown: the version, and how far this build is from its release (docs/versioning.md)
+    __APP_BUILD__: JSON.stringify(versionLabel(desktopConfig.version, gitFacts(import.meta.dirname))),
   },
   // `shutdown()` (ADR 0135) serves the 「關閉伺服器」 button in every dev mode: it is `apply: 'serve'`, so a production build never carries it.
   plugins: [react(), shutdown(), disassemblyBundle(), ...(mode === 'autoclose' ? [autoClose({ graceSeconds: graceFromEnv(process.env.DEV_AUTO_CLOSE_SECONDS) })] : [])],

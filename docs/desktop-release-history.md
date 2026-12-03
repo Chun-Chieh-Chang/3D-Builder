@@ -3,6 +3,7 @@
 > 用途：記錄每個桌面版版本**包含到哪個提交、何時建置、改了什麼**，供之後升版與重建時參考。
 > 桌面版是 Tauri 2 把網頁版包成視窗（[ADR 0052](adr/0052-desktop-shell.md)），所以「桌面版的內容」就是建置當下 `main` 的網頁版。
 > 安裝檔與 exe 在 `apps/desktop/src-tauri/target/`，被 git 忽略，**不在版本庫裡**；本檔是它們唯一的履歷。
+> 何時升哪一位、用哪個指令升版、畫面上的版本怎麼標示：見[版本規則](versioning.md)（2026-12-03 起）。
 
 ## 一覽
 
@@ -235,10 +236,12 @@
 
 1. **何時升版**：建置來源提交與上一次建置不同（內容有變）就升版；只有重新打包同一個提交才可沿用版號。
    - 修補（修缺陷、小改）升第三碼，例如 0.2.3 → 0.2.4；新增功能群或檔案格式（Schema）不相容時升第二碼。
-2. **改版號（三處，缺一不可）**：
-   - `apps/desktop/src-tauri/tauri.conf.json` 的 `"version"`
+2. **改版號**：在乾淨的工作樹執行 `node scripts/version.mjs bump <patch|minor|major>`（2026-12-03 起，見[版本規則](versioning.md)）。它一次改四處並提交、打標籤，不推送：
+   - `apps/desktop/src-tauri/tauri.conf.json` 的 `"version"`（唯一來源）
    - `apps/desktop/src-tauri/Cargo.toml` 的 `version`
-   - `apps/desktop/src-tauri/Cargo.lock` 中 `name = "desktop"` 那一項的 `version`（同檔其他 `0.2.x` 是無關的套件，例如 `num-conv`，不要改）
+   - `apps/desktop/src-tauri/Cargo.lock` 中 `name = "desktop"` 那一項的 `version`（同檔其他 `0.2.x` 是無關的套件，例如 `num-conv`，不會被改）
+   - `apps/mcp/src/main.ts` 的 `VERSION`（舊 SOP 只列前三處；0.8.0 時已一併同步）
+   - 四處不一致時，`npm run lint:repo`（推送前與 CI）會擋下。
 3. **建置**：`npm run build -w @3db/desktop`（會先 `npm run build -w @3db/web`）。
    Rust 編譯約 1–2 分鐘；在背景或獨立行程執行，避免指令逾時中斷。
 4. **驗收**：
@@ -247,4 +250,4 @@
    - 啟動 10 秒仍存活、視窗標題 `3D-Builder`，然後關閉。
    - 交付前的 `main` 已通過完整 `npm run verify:ui`。
 5. **舊版安裝檔**：`target/release/bundle/nsis/` 只保留目前版本；刪除舊版前先取得使用者同意（全域規則 §8）。
-6. **更新本檔**：在「一覽」與對應版本段落補上建置時間、來源提交、檔案大小與修訂說明；版號變更的提交訊息用 `chore(desktop): bump the desktop app to X.Y.Z`。
+6. **更新本檔**：在「一覽」與對應版本段落補上建置時間、來源提交、檔案大小與修訂說明；版號變更的提交訊息 `chore(desktop): bump the desktop app to X.Y.Z` 由升版指令寫入。

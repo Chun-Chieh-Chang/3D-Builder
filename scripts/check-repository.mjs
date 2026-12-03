@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uiJobs } from './ui-jobs.mjs';
+import { versionProblems } from './version.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const INVENTORY = 'docs/repository-inventory.md';
 const slash = value => value.split(sep).join('/');
@@ -23,7 +24,7 @@ export function documentRole(file) {
     'docs/photo-to-cad.md': '平台操作', 'docs/mcp-clean-acceptance.md': '驗證操作',
     'docs/implementation-sequence.md': '交付歷史', 'docs/sketch-constraint-expansion.md': '能力規格',
     'docs/fillet-picking-impact.md': '設計歷史', 'docs/ui-interaction-audit.md': '設計歷史', 'docs/handoff-history.md': '交接歷史',
-    'docs/desktop-release-history.md': '版本履歷',
+    'docs/desktop-release-history.md': '版本履歷', 'docs/versioning.md': '工作規則',
   };
   if (named[file]) return named[file];
   if (/^docs\/adr\/[^/]+\.md$/.test(file)) return '架構決策';
@@ -145,7 +146,7 @@ function main() {
     if (!process.argv[at + 1]) throw new Error('--json requires an output path');
     const dest = resolve(ROOT, process.argv[at + 1]); mkdirSync(dirname(dest), { recursive: true }); writeFileSync(dest, JSON.stringify(facts, null, 2) + '\n');
   }
-  const problems = [...facts.problems];
+  const problems = [...facts.problems, ...versionProblems()];
   if (!existsSync(join(ROOT, INVENTORY)) || read(ROOT, INVENTORY) !== output) problems.push(`Stale ${INVENTORY}; run npm run docs:sync`);
   if (problems.length) { console.error(problems.join('\n')); process.exitCode = 1; }
   else console.log(`Repository OK: ${facts.documents.length} documents, ${facts.workspaces.length} workspaces, ${facts.ui.calls} browser calls; local paths use exact case.`);

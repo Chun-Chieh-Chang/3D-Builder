@@ -21,6 +21,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        # the tags: a package built at its release tag shows the bare version, any other shows how far it is (docs/versioning.md)
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
