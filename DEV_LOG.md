@@ -10,7 +10,7 @@
   - CI 的 Pages 建置與 Windows 安裝包以 `fetch-depth: 0` 取出標籤。
   - 規則寫在 `docs/versioning.md`；版本履歷的升版 SOP 改為指向指令，並補上第四處。
 - **驗證**：`tests/phase5/versioning.test.ts` 9 項；把 MCP 版本改成 0.7.9，`lint:repo` 點名該檔並失敗（已還原）；正式建置顯示 `0.8.0+34.9b80d3b6.dirty`；`manual-action-icons` 3/3；相關測試 4 檔 25 項。
-- **另外發現（既有，非本次造成）**：`verify:ui` 指定 `VERIFY_UI_DEBUG_PORT=9343` 時，收尾報「Chrome debug port 9343 did not become free」並以 exit 1 結束（測試本身 3/3 通過）；在乾淨的 `9b80d3b6` 同樣重現。預設埠正常。
+- **更正與修正（同日）**：`verify:ui` 指定 `VERIFY_UI_DEBUG_PORT=9343` 時收尾報「Chrome debug port 9343 did not become free」，我一度依「乾淨的 `9b80d3b6` 同樣重現」判為既有缺陷。實際上投影線掃出工作階段的完整 `verify:ui` 自 19:32 起就占用 9343：我的 Chrome 綁不到埠，harness 連上的是對方的 Chrome，腳本在對方的瀏覽器裡跑，收尾時埠當然不會釋放；「乾淨基準重現」也是同一個碰撞。真正的缺陷是 harness 開跑前不檢查埠。現已加上 `assertPortsFree`：除錯埠或範例埠已有人監聽就立即拒絕並說明（`tests/phase5/verify-ui-args.test.ts` 含真實監聽者案例）；實測佔用 9353 時 exit 1 且未啟動 Chrome；9343 空出後同一指令 3/3、exit 0，收尾正常。已通知該工作階段 19:34–19:39 的結果可能受干擾。
 
 ## 2026-12-03 — 空腔分布幾何發現效能優化（ADR 0267：634.8 s → 57.7 s，結果逐位一致）
 

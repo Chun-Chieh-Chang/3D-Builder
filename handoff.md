@@ -28,7 +28,7 @@
 | --- | --- |
 | **輪廓驗收 P3／P4** | P0–P2 已交付（`ad497df8`）。P3 **已結案**（12-02，`af26fb64`，已推送；使用者同日裁定結案）：重建流程首次成文，寫進 MCP `INSTRUCTIONS`，並有 7 項測試把宣稱綁到程式；結案時**尚未經真實 AI 客戶端重測**，這一項保留為下一輪客戶端矩陣的檢查點，不再算 P3 待辦。P4 支援 JPEG／PDF 與 Web UI：**待使用者決定才開始**。 |
 | **STL 網格量測（ADR 0268）** | 12-03 完成：零件與組合件中可在參考網格上量點距、孔心與直徑、平面法向與夾角；完整 `verify:ui` 285/285。限制見 ADR 0268 §4（曲面網格逐小面量測、外框轉角圓弧不認成圓）。 |
-| **版本規則** | 12-03 完成：見 [版本規則](docs/versioning.md)。下次發行用 `node scripts/version.mjs bump <patch|minor|major>`，再照版本履歷的 SOP 建置。待決：`verify:ui` 指定非預設 Chrome 除錯埠時收尾報埠未釋放（既有，乾淨 `9b80d3b6` 可重現）。 |
+| **版本規則** | 12-03 完成：見 [版本規則](docs/versioning.md)。下次發行用 `node scripts/version.mjs bump <patch|minor|major>`，再照版本履歷的 SOP 建置。`verify:ui` 開跑前檢查埠是否已被佔用（同日修正，見 DEV_LOG）。 |
 | **#9 R1-9035／R1-16148 v4** | 12-03 使用者採用 11-27 版的 `fix` 稿，限制見最上方 12-03 節（仍為 `draft`、非 11-29 版）。 |
 | **多客戶端 MCP 矩陣** | 通過：Codex、OpenCode、Kiro、SDK 對照組、Agnes、Claude Code。待補：TRAE 以工作區為專案重跑；Eigent 待其 Connector Gateway 支援本機 MCP；DeepSeek 缺 `DEEPSEEK_API_KEY`；MiniMax／WorkBuddy 姿態錯誤源於提示未指定肩面：12-02 已在 `assembly_apply_commands`／`assembly_query_elements` 說明補上承面、`align` 與「面法向朝材料外」指引，待下一輪客戶端重測驗證效果。 |
 | **MCP 安裝後驗收** | CI 已通過；第二台實機與非 Windows 平台仍缺（使用者暫無機器）。 |

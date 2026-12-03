@@ -130,6 +130,19 @@ function probePort(port) {
   });
 }
 
+/**
+ * Refuses to start on a port something already listens on. Chrome cannot bind a debug port another browser holds, and the harness would then drive that
+ * browser: another session's verify:ui run (2026-12-03, two runs on 9343 at once; the second one's script ran in the first one's Chrome). `ports` maps a
+ * name to a port.
+ */
+export async function assertPortsFree(ports, { probe = probePort } = {}) {
+  const busy = [];
+  for (const [name, port] of Object.entries(ports)) if (await probe(port)) busy.push(`${name} ${port}`);
+  if (busy.length) {
+    throw new Error(`verify:ui: already in use: ${busy.join(', ')}. Another verify:ui run (or program) has it; wait for it, or pick free ports with VERIFY_UI_DEBUG_PORT / VERIFY_UI_SAMPLES_PORT`);
+  }
+}
+
 export async function waitForPortFree(port, { attempts = 50, delayMs = 100, probe = probePort, sleep = delay } = {}) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (!await probe(port)) return;

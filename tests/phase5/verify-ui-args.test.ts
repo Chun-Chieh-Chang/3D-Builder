@@ -193,6 +193,28 @@ describe('verify-ui browser teardown', () => {
     })).rejects.toThrow(/did not become free/);
   });
 
+  it('refuses to start on a port something already listens on, and names it', async () => {
+    const taken = new Set([9343]);
+    const probe = async (port: number) => taken.has(port);
+    await expect(verifyUiRuntime.assertPortsFree({ debug: 9333, samples: 5393 }, { probe })).resolves.toBeUndefined();
+    await expect(verifyUiRuntime.assertPortsFree({ debug: 9343, samples: 5393 }, { probe })).rejects.toThrow(/already in use: debug 9343\./);
+    taken.add(5403);
+    await expect(verifyUiRuntime.assertPortsFree({ debug: 9343, samples: 5403 }, { probe })).rejects.toThrow(/debug 9343, samples 5403/);
+  });
+
+  it('finds a real listener with the default probe', async () => {
+    const { createServer } = await import('node:net');
+    const server = createServer();
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as { port: number }).port;
+    try {
+      await expect(verifyUiRuntime.assertPortsFree({ debug: port })).rejects.toThrow(new RegExp(`debug ${port}`));
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+    await expect(verifyUiRuntime.assertPortsFree({ debug: port })).resolves.toBeUndefined();
+  });
+
   it('retries a locked profile and fails explicitly when it stays locked', async () => {
     expect(verifyUiRuntime.removeDirectoryWithRetry).toBeTypeOf('function');
     let attempts = 0;

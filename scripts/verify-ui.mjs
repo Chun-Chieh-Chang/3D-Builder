@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  assertPortsFree,
   closeSocket,
   devServerArgs,
   killChild,
@@ -116,6 +117,7 @@ async function ensureServer() {
 }
 
 async function main() {
+  await assertPortsFree({ 'Chrome debug port (VERIFY_UI_DEBUG_PORT)': DEBUG_PORT, 'samples port (VERIFY_UI_SAMPLES_PORT)': SAMPLES_PORT });
   await ensureServer();
   const samples = serveSamples();
   let profile = null;
