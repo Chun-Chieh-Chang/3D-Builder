@@ -403,6 +403,7 @@ export const features = {
   'feature.knurlTooFine': '這個壓花要由 {pieces} 段組成，超過上限 {max} 段：減少花紋數、加大螺旋角或改用直紋',
   'feature.knurlFailed': '壓花失敗：{why}',
   'feature.knurlInvalid': '壓花的結果不是有效的實體',
+  'feature.knurlBlankTooSmall': '壓花範圍（沿軸 {from}～{to} mm）內，本體在胚料外徑 Ø{diameter} 之外還有材料：花紋會埋在材料裡，而不是削在表面上。請把軸設成要壓花的圓柱面（選取後按「套用目前所選」），並把胚料外徑設成那個圓柱的直徑。',
   'feature.knurlRemovedNothing': '壓花沒有削到任何材料：胚料在選定的軸上不是 Ø{diameter}（先做出該直徑的圓柱，或改選正確的軸與外徑）',
   'feature.cosmeticThread': '裝飾螺紋線',
   'feature.cosmeticThreadNeedsBody': '裝飾螺紋線需要有本體',

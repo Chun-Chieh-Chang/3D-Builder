@@ -97,7 +97,7 @@ import {
   modelRefOf,
 } from '@3db/model';
 import { bentPath, BendProblem, findOutlines, findProfiles, reversePath, ribbonOf, selectContours, ThinProblem, thinRegions, type ProfileResult, type SketchSolver, type SketchStatus, type SolvedSketch } from '@3db/sketch';
-import { KernelCrash, KernelError, SURFACE_TOLERANCE, isTrap, rethrowTrap, type Frame, type KnurlSpec, type Region, type Segment, type SweepSpec, type ThreadSpec, type FaceOrigin, type ImportDiagnostics, type Kernel, type OpResult, type ShapeId, type Topology } from '@3db/kernel';
+import { KernelCrash, KernelError, KNURL_OVERSHOOT, SURFACE_TOLERANCE, isTrap, rethrowTrap, type Frame, type KnurlSpec, type Region, type Segment, type SweepSpec, type ThreadSpec, type FaceOrigin, type ImportDiagnostics, type Kernel, type OpResult, type ShapeId, type Topology } from '@3db/kernel';
 import { nameElements, nameFromFaces, resolveRef, type Candidate, type ElementNames } from '@3db/naming';
 import { Bodies, type BodyState, type BodyView } from './bodies';
 import { followReferences, NO_NAMES, NO_TOPOLOGY, ReferenceProblem, type DatumScope } from './references';
@@ -2117,6 +2117,7 @@ export class Regenerator {
       included: f.included ? evalAngle(f.included) : Math.PI / 2,
       ...(f.phase ? { phase: evalAngle(f.phase) } : {}),
     };
+    this.refuseBuriedKnurl(set.list, O, Z, radius, base.depth, from, to);
     const angle = f.angle ? evalAngle(f.angle) : Math.PI / 6;
     // One tool holds one hand of grooves: a tool holding both would have its solids crossing one another, and OCCT leaves
     // the faces inside the crossing in the result instead of resolving them. A diamond is therefore the two hands cut in
@@ -2148,6 +2149,47 @@ export class Regenerator {
       // the grooves cut nothing away: the blank is not the size the feature asks for, which is worth saying in its own words
       if (e instanceof FeatureError && e.message === t('feature.cutRemovedNothing')) throw new FeatureError(t('feature.knurlRemovedNothing', { diameter: (radius * 2).toFixed(3) }));
       throw e;
+    }
+  }
+
+  /**
+   * The blank of a knurl must be the outside of the body where the knurl goes (ADR 0271). Each cutter reaches `KNURL_OVERSHOOT` of the depth past the
+   * blank so that it breaks the surface; material beyond that reach, between `from` and `to`, means the cutters lie inside the material and the
+   * "grooves" would be closed tunnels — on a block with no cylinder, 「壓花」's defaults spent 62.8 s (corner on the axis) and 228 s (centred: 4 bodies,
+   * heap 128 → 3056 MiB) making exactly that, and called it ok. Refused here, before the tool is built (AGENTS.md §2.1 Q2), by the common of each solid
+   * with the tube from the reach outwards over that stretch: a revolved rectangle, so analytic, and one boolean whatever the pattern. A value the kernel
+   * would refuse anyway (a depth past the radius, a stretch of no length) is left for its own message.
+   */
+  private refuseBuriedKnurl(list: readonly BodyState[], O: Vec3, Z: Vec3, radius: number, depth: number, from: number, to: number): void {
+    const reach = radius + KNURL_OVERSHOOT * depth;
+    if (!(Number.isFinite(radius) && radius > 0 && Number.isFinite(depth) && depth > 0 && depth < radius && Number.isFinite(from) && Number.isFinite(to) && to > from)) return;
+    const solids = list.filter((b) => !b.surface);
+    // how far from the axis anything can be: the corners of each solid's box
+    let far = 0;
+    for (const b of solids) {
+      const { min, max } = this.kernel.bounds(b.shape);
+      for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+        const d = sub([x, y, z], O);
+        far = Math.max(far, Math.hypot(...sub(d, scale(Z, dot(d, Z)))));
+      }
+    }
+    if (!(far > reach)) return;
+    let X: Vec3 = Math.abs(Z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    X = sub(X, scale(Z, dot(X, Z)));
+    X = scale(X, 1 / Math.hypot(...X));
+    const frame: Frame = { origin: O, xDir: X, yDir: Z, normal: cross(X, Z) };
+    const outer = far + 1;
+    const corners: [number, number][] = [[reach, from], [outer, from], [outer, to], [reach, to]];
+    const tube = this.kernel.revolve(frame, [{ outer: corners.map((a, i): Segment => ({ kind: 'line', a, b: corners[(i + 1) % 4]!, source: `t${i}` })), holes: [] }], { origin: O, dir: Z }, 2 * Math.PI).shape;
+    try {
+      for (const b of solids) {
+        const common = this.kernel.common(b.shape, tube);
+        if (common.shape === null) continue;
+        this.kernel.release(common.shape);
+        throw new FeatureError(t('feature.knurlBlankTooSmall', { diameter: (radius * 2).toFixed(3), from: from.toFixed(3), to: to.toFixed(3) }));
+      }
+    } finally {
+      this.kernel.release(tube);
     }
   }
 

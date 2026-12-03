@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 96／7／46 |
-| ADR 文件 | 268 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 238／233／286 |
+| ADR 文件 | 269 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 239／234／287 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -619,6 +619,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0267 — Cavity discovery for imported bodies](<adr/0267-imported-cavity-discovery.md>)
 - [ADR 0268：在 STL 參考網格上量測——網格平面、網格圓與點](<adr/0268-mesh-point-measure.md>)
 - [ADR 0269：沿投影曲線掃出](<adr/0269-sweep-along-projected-curve.md>)
+- [ADR 0271：壓花的胚料必須是本體的外表面；預覽不重複計算](<adr/0271-knurl-buried-blank.md>)
 
 ### 歷史驗證
 

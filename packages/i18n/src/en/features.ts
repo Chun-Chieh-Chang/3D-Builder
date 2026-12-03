@@ -406,6 +406,8 @@ export const features: Translation = {
   'feature.knurlTooFine': 'This knurl would be made of {pieces} pieces, past the limit of {max}: use fewer grooves, a steeper angle or a straight pattern',
   'feature.knurlFailed': 'The knurl failed: {why}',
   'feature.knurlInvalid': 'The result of the knurl is not a valid solid',
+  'feature.knurlBlankTooSmall':
+    'There is material outside the blank Ø{diameter} where the knurl goes ({from} to {to} mm along the axis), so the grooves would be buried in it instead of cut into a surface. Make the axis the cylindrical face to knurl (select it, then Use Current Selection) and the blank diameter the diameter of that face.',
   'feature.knurlRemovedNothing': 'The knurl cut nothing away: the blank on the axis you picked is not Ø{diameter} (build a cylinder of that diameter first, or pick the right axis and diameter)',
   'feature.cosmeticThread': 'Cosmetic Thread',
   'feature.cosmeticThreadNeedsBody': 'A cosmetic thread needs a body',

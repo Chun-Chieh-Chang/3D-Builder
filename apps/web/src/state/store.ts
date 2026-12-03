@@ -626,6 +626,10 @@ class AppStore {
   private seq = 0;
   private inFlight = false;
   private pending = false;
+  /** What the rebuild in flight computes: the document and how far (see `requestRebuild`). */
+  private asked: { doc: PartDoc; until: number | undefined } | null = null;
+  /** The document the worker was last replaced for because its heap had grown (see `recycleIfHeapHigh`). */
+  private recycledFor: PartDoc | null = null;
   private sketchSeq = 0;
   /** What the cursor can snap to on the model while a sketch is edited (D5.3b, C1 2026-10-14): edges in its plane, the others projected onto it, pierce points; empty outside a sketch. */
   private modelSnap: ModelItem[] = [];
@@ -1952,7 +1956,7 @@ class AppStore {
   private openNew(feature: Feature, label: string): void {
     if (!this.startNew(feature, label)) return;
     this.set({ editing: { featureId: feature.id, kind: 'feature' }, selected: feature.id, selectedFace: null, selectedElements: [] });
-    this.requestRebuild();
+    this.requestRebuild(true);
   }
 
   /** 「伸長填料/基材」 or 「伸長除料」 from the selected sketch (C4.1, C4.2). */
@@ -1980,7 +1984,7 @@ class AppStore {
         features.forEach((feature, i) => this.history.execute({ type: 'insertFeature', feature, index: index + i }));
         this.history.markSessionBase();
         this.set({ editing: { featureId: hole.id, kind: 'feature' }, selected: hole.id, selectedFace: null, selectedElements: [], canUndo: this.history.canUndo, canRedo: this.history.canRedo });
-        this.requestRebuild();
+        this.requestRebuild(true);
       } catch (e) { this.history.rollback(); throw e; }
     } catch (e) { if(this.state.documentSerial===before.documentSerial)this.notify(e instanceof Error ? e.message : String(e), 'error'); }
   }
@@ -2965,7 +2969,7 @@ class AppStore {
       this.history.markSessionBase();
       this.leaveSession();
       this.set({ editing: { kind: 'feature', featureId: id }, selected: id, selectedFace: null, selectedElements: [] });
-      this.requestRebuild();
+      this.requestRebuild(true);
       return;
     }
     const pending = findFeature(this.history.doc, e.featureId);
@@ -2997,7 +3001,7 @@ class AppStore {
     this.sketcher = null;
     this.modelSnap = [];
     this.set({ editing: null, sketchSolve: null, dimensionEdit: null, contourPick: null, contourHover: null, dofMotion: null, fixPreview: null, sectionPlanePick: false, referenceProblems: {}, canUndo: this.history.canUndo, canRedo: this.history.canRedo });
-    this.requestRebuild();
+    this.requestRebuild(true);
   }
 
   /**
@@ -3601,6 +3605,10 @@ class AppStore {
       return;
     }
     if (!shouldRestartHeap(result.heapBytes, result.heapBase)) return;
+    // A document that grows a fresh worker's heap past the limit by itself would be computed, recycled and computed again for as long as it is open
+    // (ADR 0271: a knurl preview did, 60 s and ~800 MiB a round, with the dialog open). Once is enough: the next edit recycles again.
+    if (this.recycledFor === this.history.doc) return;
+    this.recycledFor = this.history.doc;
     const mb = Math.round(((result.heapBytes ?? 0) - (result.heapBase ?? 0)) / 1048576);
     this.restartWorker();
     this.notify(t('worker.heapRecycled', { mb: String(mb) }), 'info');
@@ -3633,7 +3641,14 @@ class AppStore {
     this.requestRebuild();
   }
 
-  private requestRebuild(): void {
+  /**
+   * `unlessAsked`: for a caller whose change has already asked for this rebuild (a command's document change does, through `onDocChanged`). When the
+   * rebuild in flight is of this very document up to the same feature, or one is already queued, nothing more is asked: asking again would queue the
+   * same computation and throw the first answer away (ADR 0271: 「壓花」 opened on a block computed its 60 s preview twice in a row). A caller that wants
+   * the same document computed again on purpose (「重新計算」, a new language) does not pass it.
+   */
+  private requestRebuild(unlessAsked = false): void {
+    if (unlessAsked && this.inFlight && (this.pending || (this.asked?.doc === this.history.doc && this.asked.until === this.until()))) return;
     if (this.inFlight) {
       // A rebuild that has run this long is probably stuck, and the document has changed since: do not wait for it.
       if (this.state.bootMs !== null && performance.now() - this.startedAt > REBUILD_SUSPECT_MS) {
@@ -3703,6 +3718,7 @@ class AppStore {
     try {
       const until = this.until();
       const doc = this.history.doc;
+      this.asked = { doc, until };
       const sources = await this.masterFiles(doc);
       const result = await this.withinLimit(this.api.rebuild({ seq, doc, ...(sources ? { sources } : {}), ...(until === undefined ? {} : { until }) }));
       if (worker !== this.workerGeneration) return; // the worker was replaced meanwhile: this is not an answer to use
