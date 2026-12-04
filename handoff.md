@@ -1,5 +1,39 @@
 # 交接與接續工作
 
+## 接手指引（2026-12-04 換 agent）
+
+**交接時的狀態**
+- main 與 origin/main 同步，工作樹乾淨，最新 CI 三平台通過。
+- 沒有開發伺服器或 `verify:ui` 在跑：交接時檢查過的埠（5391、5392、5393、5423、5433、5481、5482、5488、5491、9333、9343、9363、9373）皆未佔用。
+
+**開工前**
+1. `git pull`，讀 `AGENTS.md`（硬規則）、本檔、`DEV_LOG.md` 最上面幾節。
+2. 平行或長時間的工作開自己的 worktree：`git worktree add .claude/worktrees/<名稱> -b <分支>`，在 worktree 內 `npm ci`。不在專案外另開資料夾。
+3. `verify:ui` 用自己的埠：`VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT`。開跑後不改原始碼。
+4. 推送前 `npm run prepush`，推送後確認 CI。
+5. 使用者規則：
+   - 以繁體中文回覆。
+   - 任務完成即提交推送，並確認推送無異常。
+   - 介面用圖示＋文字，不用純圖示。
+   - 失敗不得標為「既有」略過（AGENTS §3.6）。
+   - 不放寬門檻（§3.3）。
+
+**留在磁碟上的東西**
+- `.claude/worktrees/vui-main`：`940f7380`，detached，已 `npm ci`。給下面第 1 項複驗用；用完以 `git worktree remove --force` 刪除。刪除後若留下 `node_modules/@3db/*` junction，先確認目標在 worktree 內，再以不加 `/s` 的 `rmdir` 刪連結。
+- `.claude/worktrees/vui-logs/full-main-1.log`：中止前的日誌。
+- `.claude/worktrees/knurl-preview-slow-b9a7d0`：分支 `claude/knurl-preview-slow-b9a7d0`，已合併、乾淨，可刪。
+- `.claude/worktrees/*-npmci.log`：可刪。
+
+**待辦依優先序**
+
+| 序 | 工作 | 狀態 | 要先問使用者嗎 |
+| --- | --- | --- | --- |
+| 1 | `verify:ui` 整輪 3 項逾時 | 已同意延後、原因未明；先在 `vui-main` 跑完整一輪，再失敗就在 `829b0f0d`（選單改版前）與 `d219ff3e`（ADR 0272 前）各比對一次 | 不必，延後已同意；查完回報 |
+| 2 | `manual-feature-editor` `drag` | 已延後；再出現時在逾時訊息加實際體積、深度、畫布與頂列尺寸再跑（見 DEV_LOG 12-03 選單條） | 不必 |
+| 3 | 壓花長度限制 | 使用者 12-04 叫停；數據見待接續表的壓花列 | **要**，未經同意不續做 |
+| 4 | R1-8032 Rev.08 重畫稿 | 使用者裁定先停；下一步見 12-04 R1-8032 節 | **要** |
+| 5 | 待接續表其餘項目 | 多數需使用者提供資料或裁決（受控 3D、實物照片、第二台實機） | 依各列 |
+
 ## 2026-12-04 — 各工作階段總結
 
 | 工作階段 | 結果 | 未完 |
