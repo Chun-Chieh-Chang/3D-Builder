@@ -1,5 +1,15 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-04 — `verify:ui` 整輪 3 項逾時複驗通過（291/291）與 worktree 清理
+
+- **背景**：接手時待辦序 1 為複驗 12-03 `13457279` 整輪出現的 3 項逾時（`phase3-step-import.js`、`phase4-mates.js`、`phase3-worker-crash.js`；原 12-04 早前複驗跑至 11/291 中止）。
+- **環境與過程**：在既有乾淨 worktree `.claude/worktrees/vui-main`（`940f7380`）以獨立埠 `5482`／`9373`／`5433` 執行完整一輪 `verify:ui`，期間未更動任何原始碼。同步於 `out/verify-ui-progress/` 建立 SVG 實時進度儀表板（每 3 分鐘自動重整、背景腳本每分鐘落盤 `state.json`、`data.js` 與相容 `--checkpoint` 的 `resume-checkpoint.jsonl`）。
+- **實測結果**：**`291/291 PASS`**（`0` 失敗、`0` 已知缺陷、`7` 次 browser recycle、總耗時 `4352s`、單項平均 `10.5s`、`exit 0`）。
+  - 3 項待查逾時皆通過：`phase3-step-import.js`（`6.5s`）、`phase3-worker-crash.js`（`21s`）、`phase4-mates.js`（`8.9s`）。
+  - 序 2 關聯腳本 `manual-feature-editor.js`（6/6，含 `drag`）全數通過（`30.7s`）。
+- **根因判定（AGENTS §3.6）**：因在 `940f7380` 完整一輪並未再現失敗，依交接指引免於 `829b0f0d`／`d219ff3e` 展開比對；但 12-03 `13457279` 當次整輪逾時與 `drag` 偶發失敗之根因**仍未捕獲**，不得標為既有缺陷，後續若整輪再出現將立即展開診斷與比對。
+- **磁碟清理**：依序檢查 `node_modules/@3db/*` 各 junction 目標均落在 worktree 內後，以不加 `/s` 的 `rmdir` 移除連結並清理 `.claude/worktrees/vui-main`、`.claude/worktrees/knurl-preview-slow-b9a7d0`（含已合併分支 `claude/knurl-preview-slow-b9a7d0`）及 `*-npmci.log`；主資料夾 `node_modules/@3db` 16 個連結確認完好。本機成果與斷點紀錄保留於 `out/verify-ui-progress/` 與 `.claude/worktrees/vui-logs/full-main-2.json`。
+
 ## 2026-12-04 — 選單推送與 `drag` 延後、3 項逾時複驗中止、壓花長度限制中止
 
 - **選單改版（ADR 0270）**：`2769bb6f` 推送 main，CI 三平台與部署通過。推送前在 `829b0f0d` 上 `prepush` 通過、選單單元 12/12、受影響 9 支腳本 19/19。`manual-feature-editor` `drag` 那 2 次失敗查證後仍未重現，經使用者授權延後（見 12-03 選單條）。

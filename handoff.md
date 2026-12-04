@@ -19,16 +19,15 @@
    - 不放寬門檻（§3.3）。
 
 **留在磁碟上的東西**
-- `.claude/worktrees/vui-main`：`940f7380`，detached，已 `npm ci`。給下面第 1 項複驗用；用完以 `git worktree remove --force` 刪除。刪除後若留下 `node_modules/@3db/*` junction，先確認目標在 worktree 內，再以不加 `/s` 的 `rmdir` 刪連結。
-- `.claude/worktrees/vui-logs/full-main-1.log`：中止前的日誌。
-- `.claude/worktrees/knurl-preview-slow-b9a7d0`：分支 `claude/knurl-preview-slow-b9a7d0`，已合併、乾淨，可刪。
-- `.claude/worktrees/*-npmci.log`：可刪。
+- `.claude/worktrees/vui-main`、`.claude/worktrees/knurl-preview-slow-b9a7d0`（含分支 `claude/knurl-preview-slow-b9a7d0`）及 `.claude/worktrees/*-npmci.log` 皆已移除，主資料夾 `node_modules/@3db` 16 個連結完好。
+- `.claude/worktrees/vui-logs/full-main-1.log`（先前中止日誌）與 `full-main-2.json`（12-04 完整複驗 `291/291` JSON 結果）。
+- `out/verify-ui-progress/`：本機 SVG 即時進度儀表板（`index.html`、`updater.mjs`、`milestones.json`、`state.json`、`data.js`、`resume-checkpoint.jsonl`）。
 
 **待辦依優先序**
 
 | 序 | 工作 | 狀態 | 要先問使用者嗎 |
 | --- | --- | --- | --- |
-| 1 | `verify:ui` 整輪 3 項逾時 | 已同意延後、原因未明；先在 `vui-main` 跑完整一輪，再失敗就在 `829b0f0d`（選單改版前）與 `d219ff3e`（ADR 0272 前）各比對一次 | 不必，延後已同意；查完回報 |
+| 1 | `verify:ui` 整輪 3 項逾時 | 12-04 乾淨 worktree（`940f7380`）完整一輪複驗 `291/291` 全過未再現（3 項皆 `PASS`），免執行 `829b0f0d`／`d219ff3e` 比對；12-03 當次根因仍未捕獲，不標為既有（§3.6），再出現時即展開比對 | 已複驗結案，待使用者指示下一項 |
 | 2 | `manual-feature-editor` `drag` | 已延後；再出現時在逾時訊息加實際體積、深度、畫布與頂列尺寸再跑（見 DEV_LOG 12-03 選單條） | 不必 |
 | 3 | 壓花長度限制 | 使用者 12-04 叫停；數據見待接續表的壓花列 | **要**，未經同意不續做 |
 | 4 | R1-8032 Rev.08 重畫稿 | 使用者裁定先停；下一步見 12-04 R1-8032 節 | **要** |
@@ -42,7 +41,7 @@
 | 壓花預覽（ADR 0271） | `e3bd9f33`（埋在本體內的胚料先拒絕、預覽只算一次）、`829b0f0d`（預設菱形 8 條）、`d219ff3e`（菱形上限 10 條）皆已推送，CI 通過 | 長壓花的長度限制：使用者 12-04 要求停下，見下方「待接續」表的壓花列 |
 | 沿投影曲線掃出（ADR 0269） | `f7471b20` 已推送 | 已知限制見待接續表 |
 | 合併標註計入覆蓋（ADR 0272）、R1-8032 重畫稿 | `13457279`、`940f7380` 已推送；重畫稿為草稿 | 見下兩節 |
-| `verify:ui` 3 項逾時複驗 | 乾淨 worktree 完整一輪跑到 11/291 時依使用者要求停止 | 見下方「待查」 |
+| `verify:ui` 3 項逾時複驗 | 乾淨 worktree（`940f7380`）完整一輪 `291/291` 全過（3 項與 `drag` 均通過）；`vui-main` 與 `knurl-preview-slow-b9a7d0` 已清理 | 見下方「待查」（12-03 當次根因未捕獲） |
 
 ## 2026-12-04 — R1-8032 Rev.08 依使用者十項裁決重畫（草稿，使用者裁定先停）
 
@@ -72,6 +71,7 @@
 - **未查**：原因不明。沒有再跑整輪，也沒有在不含本變更的 `d219ff3e` 上比對，**不得**記為既有失敗（AGENTS §3.6）。
 - **下一步**：再跑完整 `npm run verify:ui`；再失敗就在 `d219ff3e` 的乾淨 worktree 比對（排除 ADR 0272）。**另需在 `829b0f0d` 比對**（12-04 補充）：`d219ff3e` 已含選單改版 `2769bb6f`，而 `phase3-step-import`、`phase4-mates` 都從「檔案」選單開始，正是改版換掉的入口；只在 `d219ff3e` 比對排除不了選單。
 - **12-04 複驗中止**：在乾淨 worktree `.claude/worktrees/vui-main`（`940f7380`，已 `npm ci`）以埠 5482／9373／5433 跑完整一輪，跑完 11/291 項（全過、尚未到這 3 支）時使用者要求停止；沒有結論。worktree 保留可直接接續；中止前的日誌 `.claude/worktrees/vui-logs/full-main-1.log`。
+- **12-04 完整複驗結果**：同於乾淨 worktree `.claude/worktrees/vui-main`（`940f7380`）以埠 5482／9373／5433 重跑完整一輪，**`291/291 PASS`**（0 失敗、0 已知缺陷、7 次 browser recycle、總耗時 `4352s`、平均 `10.5s`、`exit 0`）。3 項待查逾時全數通過：`phase3-step-import.js`（`6.5s`）、`phase3-worker-crash.js`（`21s`）、`phase4-mates.js`（`8.9s`），`manual-feature-editor.js`（6/6，含 `drag`）亦通過（`30.7s`）。因未再現故免執行 `829b0f0d`／`d219ff3e` 比對，12-03 `13457279` 當次根因仍未捕獲，不標為既有缺陷（AGENTS §3.6）；已安全清理 `vui-main`，完整結果留存於 `.claude/worktrees/vui-logs/full-main-2.json`。
 - **紀錄**：本機 `out/counted-callouts/verify-ui-2.log`（整輪）、`verify-ui-3.log`（單獨）。12-04 在主資料夾已找不到這兩個檔。
 - **另注**：`13457279` 於 12-04 08:50 推送，早於上述複驗完成，且不是由執行複驗的工作階段推送。
 
