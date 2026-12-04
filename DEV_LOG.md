@@ -1,5 +1,13 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-04 — 選單推送與 `drag` 延後、3 項逾時複驗中止、壓花長度限制中止
+
+- **選單改版（ADR 0270）**：`2769bb6f` 推送 main，CI 三平台與部署通過。推送前在 `829b0f0d` 上 `prepush` 通過、選單單元 12/12、受影響 9 支腳本 19/19。`manual-feature-editor` `drag` 那 2 次失敗查證後仍未重現，經使用者授權延後（見 12-03 選單條）。
+- **worktree 清理的注意點**：`git worktree remove --force` 後資料夾仍留下 16 個 `node_modules/@3db/*` junction（目標已隨 worktree 刪除）。先確認每個 junction 的目標都在 worktree 內，再以不加 `/s` 的 `rmdir` 逐一刪除連結本身（AGENTS §4 10-30 第 1 條）；主資料夾 `node_modules/@3db` 16 個連結完好。
+- **3 項整輪逾時的複驗（handoff「待查」）**：比對點要改在 `829b0f0d`。原定的 `d219ff3e` 已含選單改版 `2769bb6f`，比對不出選單是否為原因；而 `phase3-step-import`、`phase4-mates` 都經過「檔案」選單，正是改版換掉的入口。乾淨 worktree `vui-main`（`940f7380`）上的完整一輪跑到 11/291 項（全過）時使用者要求停止，沒有結論。worktree 與日誌保留。
+- **dev server 的取用**：`preview_start` 讀的是主資料夾的 `.claude/launch.json`，在 worktree 改設定無效，結果會從主資料夾啟動。要服務 worktree，就在主資料夾暫時加一筆 `npm --prefix <worktree> run dev -w @3db/web -- --port <埠> --strictPort`，用完以 `git checkout` 還原。
+- **壓花長度限制（ADR 0271 後續）**：使用者要求停下，未改程式。候選公式 n³·L／(πD·tanθ) ≤ 276，小直徑時低估記憶體（Ø6×13、6 條 +533 MiB，超過 512 MiB 回收門檻），不能採用。量測與未量的組合見 handoff 待接續表的壓花列。原本的量測筆記不在版本庫，以該列為準。
+
 ## 2026-12-04 — R1-8032 重畫稿：5 個尺寸量錯位置（出圖腳本，未改產品）
 
 - **現象**：第一版草稿的數值檢查大多通過，但對照表查出 5 筆量在錯的幾何：缺口軸向長度量成橫向寬度、長開窗寬度量成底部選配槽、`(.012)`、`(.0393)`、狹軌高的兩個參照點互不相關。
