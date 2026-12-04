@@ -368,7 +368,7 @@ export const features = {
   'pm.thread.hint': '可選用標準規格庫自動產生 60° 牙型，或以草圖自訂特殊幾何；支援兩端漸縮收尾。',
   'pm.thread.useSelected': '套用目前所選',
   'feature.knurlNeedsBody': '壓花特徵需要有本體可以壓花',
-  'feature.knurlDiamondTooFine': '鑽石紋是雙向各削一次，第二次除料要與第一次留下的每一條溝槽相交，所以花紋數越多越慢（約與花紋數平方成正比）。一圈 {count} 條超過上限 {max} 條：請減少花紋數，或改用直紋／斜紋。',
+  'feature.knurlDiamondTooFine': '鑽石紋是雙向各削一次，第二次除料要與第一次留下的每一條溝槽相交，所以花紋數越多越慢（比花紋數的平方還快），超過每手 {max} 條就會超過一分鐘的重建限制。一圈 {count} 條超過上限 {max} 條：請減少花紋數，或改用直紋／斜紋。',
   'pm.knurl.axis': '壓花軸',
   'pm.knurl.useSelected': '套用目前所選',
   'pm.knurl.diameter': '胚料外徑',

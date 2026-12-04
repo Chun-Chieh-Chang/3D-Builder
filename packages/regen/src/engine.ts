@@ -414,11 +414,13 @@ class FeatureError extends Error {
 }
 
 /**
- * The most grooves a hand of a diamond knurl may have (ADR 0124). A diamond is two cuts and its cost grows about as the square of the groove count — the
- * second hand's flanks intersect every groove of the first — so a dozen a hand is seconds and forty is minutes. This is the point past which the
- * rebuild is refused with the reason rather than left to run for hours.
+ * The most grooves a hand of a diamond knurl may have (ADR 0124, set to the product limits in ADR 0271 §7). A diamond is two cuts and its cost grows
+ * faster than the square of the groove count — the second hand's flanks intersect every groove of the first. Measured on a Ø20×10 rod at 30°, each in
+ * a fresh heap: 10 a hand 21.9 s and +423 MiB; 12 a hand 24.5–32 s and +533 MiB (past the 512 MiB heap recycle); 14 a hand 74 s (past the 60 s
+ * REBUILD_LIMIT_MS, where the worker is judged stuck). Past this the rebuild is refused with the reason. Not a guarantee for every size: a longer
+ * knurl costs more at the same count (8 a hand, 30 long: 42 s, +533 MiB), and there the page's own limits still apply.
  */
-const KNURL_MAX_DIAMOND_GROOVES = 40;
+const KNURL_MAX_DIAMOND_GROOVES = 10;
 
 const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -2082,7 +2084,7 @@ export class Regenerator {
    * `diameter`, so the body must already be that size there — a knurl that cuts nothing says so rather than doing nothing.
    *
    * A diamond is cut once per hand (see below). That makes it cost about the square of the groove count, because the second hand's flanks have to
-   * intersect every groove the first one left: a dozen grooves a hand is a few seconds, forty is minutes. Past `KNURL_MAX_DIAMOND_GROOVES` the
+   * intersect every groove the first one left: 10 grooves a hand is about 20 s, 14 is over a minute. Past `KNURL_MAX_DIAMOND_GROOVES` the
    * rebuild is refused with the reason, rather than left to run for hours (AGENTS.md §2.1: refuse up front, do not hand a catastrophic operation
    * to the solver).
    */

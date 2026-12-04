@@ -371,7 +371,7 @@ export const features: Translation = {
   'pm.thread.useSelected': 'Use Current Selection',
   'feature.knurlNeedsBody': 'A knurl needs a body to knurl',
   'feature.knurlDiamondTooFine':
-    'A diamond is cut once per hand, and the second hand has to intersect every groove the first one left, so the cost grows about as the square of the groove count. {count} grooves a hand is past the limit of {max}: use fewer grooves, or a straight or helical knurl.',
+    'A diamond is cut once per hand, and the second hand has to intersect every groove the first one left, so the cost grows faster than the square of the groove count, and past {max} a hand the rebuild runs over the one-minute limit. {count} grooves a hand is past that limit: use fewer grooves, or a straight or helical knurl.',
   'pm.knurl.axis': 'Knurl axis',
   'pm.knurl.useSelected': 'Use Current Selection',
   'pm.knurl.diameter': 'Blank diameter',

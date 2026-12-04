@@ -124,7 +124,7 @@ describe('knurl: the blank must be the outside of the body where the knurl goes'
   });
 });
 
-describe('knurl: the default opens within the product limits on a right blank (ADR 0271 §6)', () => {
+describe('knurl: the default and the diamond cap sit inside the product limits (ADR 0271 §6–§7)', () => {
   // Diamond 20 a hand took 93.0 s and +1392 MiB on this rod, past REBUILD_LIMIT_MS (the worker is judged stuck and replaced) and the 512 MiB recycle.
   // The default is 8 a hand since 2026-12-04 (the user's choice): 11.7 s and +254 MiB measured. Not asserted here: the heap (a fresh heap per case is
   // needed, AGENTS §3.5); the time is held to the product limit itself, not to a tighter number.
@@ -137,4 +137,17 @@ describe('knurl: the default opens within the product limits on a right blank (A
     expect(statuses(r)).toEqual(['s=ok', 'e=ok', 'kn=ok']);
     expect(ms).toBeLessThan(REBUILD_LIMIT_MS);
   }, 120_000);
+
+  // The diamond cap is 10 a hand (ADR 0271 §7): on a Ø20×10 rod 10 a hand took 21.9 s and +423 MiB, 12 took +533 MiB (past the 512 MiB recycle) and
+  // 14 took 74 s (past REBUILD_LIMIT_MS). The cap is checked before anything is built, so these run on the block: 10 gets past it to the buried-blank
+  // refusal, 11 is refused by the cap itself — both without `Kernel.knurl` being reached.
+  it('a diamond of 10 a hand gets past the groove cap, 11 a hand is refused by it before the tool is built', () => {
+    const ten = unreachableKnurl(() => status(build(...block(-15, -10), knurl({ count: '10' }))));
+    expect(ten.message).toBe(buried('20.000', 0, 10));
+    const eleven = unreachableKnurl(() => status(build(...block(-15, -10), knurl({ count: '11' }))));
+    expect(eleven.status).toBe('error');
+    expect(eleven.message).toBe(t('feature.knurlDiamondTooFine', { count: '11', max: '10' }));
+    // the cap is for a diamond only: 11 helical grooves a hand get past it
+    expect(unreachableKnurl(() => status(build(...block(-15, -10), knurl({ count: '11', pattern: 'helical' })))).message).toBe(buried('20.000', 0, 10));
+  });
 });

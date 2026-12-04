@@ -14,7 +14,7 @@
    `axis: Id | Ref`（圓柱／錐面、直線邊、基準軸或草圖中心線）、`diameter: Expr`（胚料外徑）、`length: Expr`、`count: Expr`（圓周上的溝數）、`depth: Expr`（溝深）、`pattern: 'straight' | 'helical' | 'diamond'`、`angle?: Expr`（螺旋角，僅 helical／diamond）、`included?: Expr`（V 溝夾角，預設 90°）、`hand?: 'right' | 'left'`、`phase?: Expr`、`reverse?: boolean`。
 3. **核心 `Kernel.knurl(spec): OpResult` 一次只做「一隻手」**（`pattern: 'straight' | 'helical'`）。**菱形（diamond）＝兩隻手依序各切一次**，因為單一工具同時容納兩隻手時，兩手的實體互相交錯，OCCT 無法解析（見下方量測證據）。
    - 數學依據：`body \ (A ∪ B) = (body \ A) \ B`，兩次依序切除與一次聯集後切除結果完全相同，但前者是 OCCT 能正確處理的形態。
-4. **菱形成本護欄**：`RegenEngine` 對 `pattern === 'diamond'` 且 `count > KNURL_MAX_DIAMOND_GROOVES (= 40)` 直接拒絕（`feature.knurlDiamondTooFine`）。理由：第二隻手的每個牙側都要與第一隻手的每一道溝相交，成本約隨溝數平方成長（實測 6→5.7 s、12→22.5 s、18→53.4 s、24→103.3 s）。此為**前置攔截**，不將災難性布林運算丟給 OCCT（AGENTS.md §2.1 第 2 問）。
+4. **菱形成本護欄**：`RegenEngine` 對 `pattern === 'diamond'` 且 `count > KNURL_MAX_DIAMOND_GROOVES (= 40)` 直接拒絕（`feature.knurlDiamondTooFine`）。理由：第二隻手的每個牙側都要與第一隻手的每一道溝相交，成本約隨溝數平方成長（實測 6→5.7 s、12→22.5 s、18→53.4 s、24→103.3 s）。此為**前置攔截**，不將災難性布林運算丟給 OCCT（AGENTS.md §2.1 第 2 問）。**2026-12-04 更新**：上限改為 10，以配合 60 s 重建限制與 512 MiB Heap 回收門檻，量測見 ADR 0271 §7。
 5. **幾何自相交前置攔截（AGENTS.md §2.1 第 2 問）**：以胚料圓周節距與 V 的幾何寬度比較，
    `spacing = pattern === 'straight' ? 2πr/count : (2πr/count)·tan(angle)`，
    `half = (depth + KNURL_OVERSHOOT·depth)·tan(included/2)`；
