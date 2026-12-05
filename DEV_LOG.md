@@ -20,6 +20,10 @@
   3. **依賴鏈**：`model/drawing.ts` → `serialize.ts` → `drawing/{layout,scene,overlap}.ts` → `apps/web` & `apps/mcp` 全鏈路打通並通過 `typecheck` 與 `lint:deps`。
   4. **真值**：`tests/phase5/drawing-defects-batch1.test.ts` 重現 `11×R0.127`（3.5 mm）在 `x=22` 壓線（舊 `0.62` 估算僅 19.53 mm 漏判，新 `textWidthMm` > 23 mm 檢出）、剖面線／詳圖圓環壓字、獨立棚線交叉、多層跨頁 `v1 → loc1 → crop1 → det1`；`apps/mcp/test/drawing-cross-page.test.ts` 以真實 `CadSession` + `DrawingSession` 驗證 `drawing_apply` 跨頁搬移、`build(doc, 1)`、`picture` 與多頁 PDF 匯出。
 - **驗證**：`tests/phase5/drawing-defects-batch1.test.ts`、`overlap.test.ts`、`drawing-arrange.test.ts`、`drawing-dimension-content.test.ts`、`auto-drawing-plan.test.ts`、`drawing-pages-multisheet.test.ts`、`drawing-template-industrial.test.ts` 共 7 檔 54 項通過；`apps/mcp/test/drawing-cross-page.test.ts`、`drawing-clearance.test.ts`、`drawing-quality-gate.test.ts` 共 3 檔 7 項通過；`npm run prepush` 通過。
+- **CI #457 補強（`Ra 1.6` 壓線修正）**：
+  - **現象**：`ffac602f` 推送後 GitHub Actions Run #457 三平台於 `npm test -- apps/mcp/test --maxWorkers 1` 失敗 1 項（24/25 檔、149/150 通過）：`apps/mcp/test/drawing.test.ts:121` 在 `drawing_text_size({ all: 5 })` 後回報 `Ra 1.6` clutter 1 處。
+  - **根因 (RCA)**：D1 將 `overlap.ts` 改為真實 Helvetica 寬度 `textWidthMm`（`5 mm` 下 `"Ra 1.6"` 寬度由 `18.6 mm` 增為 `20.515 mm`），而 `surfaceFinishBox` 仍使用 `charWidth` (`0.62`)，且 `DrawingSession.tidy()` 只重排尺寸、轉動引線、推開視圖與移動視圖標題，放大字高後未避讓碰撞到線段的 `surfaceFinishes`。
+  - **矯正與預防 (CAPA)**：`packages/drawing/src/surfaceFinish.ts` 改用 `textWidthMm` 移除 `charWidth`；`apps/mcp/src/drawingSession.ts` 新增 `placeFinishes`（保留表面錨點 `at`，先調引線長度再調 `textOffset` 與小幅轉角，以 `clutterInfo` 評分並維持圖框邊界）並串入 `tidy()`。
 
 ## 2026-12-04 — `verify:ui` 整輪 3 項逾時複驗通過（291/291）與 worktree 清理
 

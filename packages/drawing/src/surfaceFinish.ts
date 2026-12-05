@@ -3,6 +3,7 @@ import { DIM_TEXT, formatNumber } from './dimension';
 import { circlePolyline } from './geometry';
 import { toSheet, type PlacedView } from './layout';
 import type { SceneItem } from './scene';
+import { textWidthMm } from './sheet';
 
 /**
  * The symbol of a surface texture requirement (C16.5, ISO 1302): the V of 60° whose point touches the surface it marks, the bar that the values are written
@@ -23,9 +24,6 @@ const TOP = LEG * Math.cos(Math.PI / 6);
 const BAR = 1.7 * DIM_TEXT;
 /** The gap between the bar and what is written over and under it (mm on the sheet). */
 const TEXT_GAP = 0.7;
-
-/** How wide a text is (mm), estimated from its height: a Chinese character is as wide as the font is tall, any other about 0.62 of it. */
-const charWidth = (text: string, height: number) => [...text].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e80 ? 1.4 : 0.62) * height, 0);
 
 /** What is written over the bar for a roughness: 「Ra 1.6」 (the value is in micrometres, so no unit is written). */
 export const raText = (ra: number): string => `Ra ${formatNumber(ra, 3)}`;
@@ -103,6 +101,6 @@ export function surfaceFinishBox(f: SurfaceFinish): { w: number; h: number } {
   const under = f.note ?? '';
   const scale = f.triangles ? (f.triangleSizePercent ?? 100) / 100 : 1;
   const baseW = f.triangles ? 2 * f.triangles * HALF * scale : HALF + BAR;
-  const w = Math.max(baseW, charWidth(over, DIM_TEXT), charWidth(under, DIM_TEXT));
+  const w = Math.max(baseW, textWidthMm(over, DIM_TEXT), textWidthMm(under, DIM_TEXT));
   return { w, h: (f.leader ?? 0) + TOP * scale + TEXT_GAP + DIM_TEXT * (1 + (under !== '' ? 1 : 0)) };
 }

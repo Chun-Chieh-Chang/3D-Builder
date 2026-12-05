@@ -733,8 +733,8 @@ export class DrawingSession {
     doc = this.placeCaptions(this.steerLeaders(this.spreadViews(this.steerLeaders(this.spreadViews(doc, pageIndex), false, pageIndex), pageIndex), true, pageIndex), pageIndex);
     const afterFailed = [...this.build(doc, pageIndex).outcomes].filter(([id, o]) => 'error' in o && !intersections.has(id)).map(([id]) => id);
     if (afterFailed.length) doc = onPage(doc, pageIndex, (s) => applyDrawingCommand(s, { type: 'deleteDimensions', dimensionIds: afterFailed }));
-    // and last, whatever the clutter steps did: the views are as far apart as the dimensions between them need (measured, not guessed), then any dirty caption is cleared
-    return this.placeCaptions(this.clearViews(doc, pageIndex, room === 'keep'), pageIndex, true);
+    // and last, whatever the clutter steps did: the views are as far apart as the dimensions between them need (measured, not guessed), then any dirty finish or caption is cleared
+    return this.placeCaptions(this.placeFinishes(this.clearViews(doc, pageIndex, room === 'keep'), pageIndex), pageIndex, true);
   }
 
   /**
@@ -799,6 +799,65 @@ export class DrawingSession {
         if (!pick || (clears && !pick.clears) || (clears === pick.clears && c < pick.c)) pick = { offset, c, clears };
       }
       if (pick && (pick.c < score || pick.clears)) attempt(pick.offset, true);
+    }
+    return doc;
+  }
+
+  /** Relocates any surface finish whose text hits a nearby line or label (e.g. after scaling up text size), keeping its anchor on the surface. */
+  private placeFinishes(doc: DrawingDoc, pageIndex = 0): DrawingDoc {
+    const finishes = page(doc, pageIndex).surfaceFinishes;
+    if (finishes.length === 0) return doc;
+    let b = this.build(doc, pageIndex);
+    let bestScore = this.clutterInfo(doc, pageIndex, b).score;
+    if (bestScore === 0) return doc;
+    const dirtyFinishes = (d: DrawingDoc, built: Built) => {
+      const single = drawingPageForOutput(d, pageIndex);
+      const items = built.scene.items.slice(sheetItems(single).length);
+      const dirtyTexts = new Set(clutterOf(items, CLEARANCE, viewsOfDimensions(single)).texts);
+      return new Set(items.filter((i) => i.kind === 'text' && i.owner !== undefined && dirtyTexts.has(i.text)).map((i) => i.owner!));
+    };
+    let dirty = dirtyFinishes(doc, b);
+    type FinishPatch = Extract<DrawingCommand, { type: 'setSurfaceFinish' }>['patch'];
+    const tryPatches = (id: Id, patches: readonly FinishPatch[]): boolean => {
+      let pick: { doc: DrawingDoc; built: Built; score: number } | null = null;
+      for (const patch of patches) {
+        let trial: DrawingDoc;
+        try {
+          trial = onPage(doc, pageIndex, (s) => applyDrawingCommand(s, { type: 'setSurfaceFinish', finishId: id, patch }));
+        } catch {
+          continue;
+        }
+        const bt = this.build(trial, pageIndex);
+        const s = this.clutterInfo(trial, pageIndex, bt).score;
+        if (!pick || s < pick.score) pick = { doc: trial, built: bt, score: s };
+        if (s === 0) break;
+      }
+      if (!pick || pick.score >= bestScore) return false;
+      doc = pick.doc;
+      b = pick.built;
+      bestScore = pick.score;
+      dirty = dirtyFinishes(doc, b);
+      return true;
+    };
+    for (const f of finishes) {
+      if (bestScore === 0) break;
+      if (!dirty.has(f.id)) continue;
+      // Pass 1: adjust leader length only (cleanest ISO placement)
+      tryPatches(f.id, [0, 4, 8, 12, 16, 22, 30].map((l) => ({ leader: l === 0 ? null : l, textOffset: null })));
+      if (bestScore === 0 || !dirty.has(f.id)) continue;
+      // Pass 2: adjust textOffset and small angle turns if leader length alone cannot clear
+      const origAngle = f.angle ?? 90;
+      const pass2: FinishPatch[] = [];
+      for (const l of [f.leader ?? 0, 8, 14, 22]) {
+        for (const [ox, oy] of [[0, 0], [0, 4], [0, 8], [-8, 0], [-16, 0], [8, 0], [16, 0], [0, -4]] as const) {
+          pass2.push({ leader: l === 0 ? null : l, textOffset: ox === 0 && oy === 0 ? null : [ox, oy] });
+        }
+      }
+      for (const dAngle of [45, -45, 180]) {
+        const angle = ((origAngle + dAngle) % 360 + 360) % 360;
+        for (const l of [4, 12, 20]) pass2.push({ angle, leader: l, textOffset: null });
+      }
+      tryPatches(f.id, pass2);
     }
     return doc;
   }
