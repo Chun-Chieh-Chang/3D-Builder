@@ -1,5 +1,21 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 組合件「就地編輯零件」設計定案（Q2，ADR 0274）
+
+- **範圍**：依使用者 12-05 裁決，Q2 的**設計規格稿**完成並定案（[ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md)），**尚未實作**。四項裁決：範圍兩者都寫、分兩階段實作；納入外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）；共用零件照樣編輯但提示引用數；MCP 留待下一階段。
+- **現況盤查**（只讀普查，未改程式）：
+  1. 「開啟零件 → 編輯 → 儲存 → 返回組合件」今天已做得到一半（`apps/web/src/state/store.ts:4361` `openComponentPart`、`:4442` `returnToAssembly`），回來時整份從磁碟重讀 `.3dba`（`store.ts:4447`）。
+  2. 四個缺陷：組合件未儲存變更與 undo 堆消失（開零件時 `store.ts:4246` 直接關閉組合件）、所有零件重建（Worker 以內容雜湊快取，`apps/web/src/worker/kernel.worker.ts:106`）、離開期間看不到組合件、組合件沒有連結狀態。
+  3. 配合以零件的 persistent name 綁定元素（`packages/regen/src/assembly.ts:188`），改零件可能讓配合報 `missing`（`:196`），目前沒有介面把這件事集中呈現。
+  4. 藍圖本來就有這項：[`docs/blueprint.md`](docs/blueprint.md) C15.17（P2）與 B4.4（P2）；[ADR 0236](docs/adr/0236-mating-part-entry.md) 曾明列「組合件中關聯編輯」為範圍外。
+- **設計要點**：
+  1. **階段一**（不動「一次開一份文件」）：回程改用**記憶體中的組合件文件**重新開啟（`showAssembly` 已接受 `doc` 與 `handle`，`store.ts:4463`）而不是從磁碟重讀；只重讀剛被編輯的那個零件檔，其餘沿用既有 `PartBuildPayload`；回程後集中列出**失效配合**（報告，不阻擋組合件建構）。
+  2. **階段二**（真正就地）：`store` 增加「正在編輯的零件槽」，`active` 不新增第三種 DocumentKind（仍是 `'assembly'`，編輯中的零件是附屬狀態）；畫面仍是組合件。**undo 分層不跨邊界**——零件的 undo 只撤銷零件變更、組合件的 undo 只撤銷組合件變更；取捨代價寫在 ADR §4.2（無法用一次 Ctrl+Z 撤掉「改零件＋調配合」的整組操作）。
+  3. **外部參考**（Assembly Schema v7 → v8）：`FileRef.link = { state: 'linked' | 'locked' | 'detached'; lastKnownHash?; lastSeenAt? }`。鎖住＝回到組合件時不重讀該檔、沿用已載入的建構結果（Worker 的內容雜湊快取讓「凍結」**不需要內嵌位元組**）；斷開＝不再引用該檔，需走既有的 `relinkFile` 重新指定。`lastKnownHash` 只用來偵測外部改動，不是用來重建幾何——[ADR 0011](docs/adr/0011-assembly-skeleton.md) #5 刻意不存雜湊的理由在此說明。
+  4. **共用零件**：以正規化後的絕對路徑比對，掃描專案資料夾內所有 `.3dba` 的 `files[].path` 取得引用數，提示「此零件也被 N 處引用」，不阻擋編輯。
+- **誠實的限制**（ADR §5.4、§4.2）：斷開的組合件**不能獨立分享**（不內嵌零件位元組的必然代價，交付時須一併附上零件檔）；不提供跨文件的單一 undo。
+- **下一步**：實作階段一前確認介面細節與 Schema 欄位命名；MCP 支援的前置條件（headless 支援範圍限制）已寫在 ADR §8。
+
 ## 2026-12-05 — 壓花「長壓花計算較久」溫和提示（Q4，ADR 0271 §8）
 
 - **範圍**：依使用者 12-05 Q4 裁定，針對較長或密集的螺旋／鑽石壓花新增不擋操作的溫和提示，不重推硬性公式、不變動 Schema 與核心特徵拒絕規則。
