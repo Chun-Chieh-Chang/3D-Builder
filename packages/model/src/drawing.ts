@@ -14,7 +14,7 @@ import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, va
  * opened (exact hidden-line removal), so a drawing can never disagree with the model it shows.
  */
 
-export const DRAWING_SCHEMA_VERSION = 47;
+export const DRAWING_SCHEMA_VERSION = 48;
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 export const SHEET_SIZES: readonly SheetSize[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
@@ -172,10 +172,12 @@ export interface DimStyle {
   line?: number;
   /** Stroke and text color as `#RRGGBB`. Absent: `#000000`. */
   color?: string;
+  /** Keep trailing decimal zeros (e.g. `11.760` instead of `11.76`). Absent: `false`. */
+  trailingZeros?: boolean;
 }
 
 /** ISO 129-1 and 128-20 as this program has always drawn them: 3.5 mm text, 3 mm filled arrows, 0.25 mm thin lines. */
-export const DIM_STYLE_DEFAULT: Required<DimStyle> = { text: 3.5, arrow: 3, arrowStyle: 'filled', line: 0.25, color: '#000000' };
+export const DIM_STYLE_DEFAULT: Required<DimStyle> = { text: 3.5, arrow: 3, arrowStyle: 'filled', line: 0.25, color: '#000000', trailingZeros: false };
 
 /** What each size of a dimension style may be (mm): ISO 3098's text heights run 1.8 to 20, ISO 128-20's line widths 0.13 to 2. */
 export const DIM_STYLE_LIMITS = { text: [1, 20], arrow: [0.5, 20], line: [0.13, 2] } as const;
@@ -197,7 +199,7 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 function checkDimStyle(s: unknown): void {
   if (typeof s !== 'object' || s === null || Array.isArray(s)) throw new CommandError(t('drawing.badDimStyle'));
-  for (const k of Object.keys(s)) if (!['text', 'arrow', 'arrowStyle', 'line', 'color'].includes(k)) throw new CommandError(t('drawing.badDimStyle'));
+  for (const k of Object.keys(s)) if (!['text', 'arrow', 'arrowStyle', 'line', 'color', 'trailingZeros'].includes(k)) throw new CommandError(t('drawing.badDimStyle'));
   const st = s as DimStyle;
   for (const k of ['text', 'arrow', 'line'] as const) {
     const v = st[k];
@@ -207,6 +209,7 @@ function checkDimStyle(s: unknown): void {
   }
   if (st.arrowStyle !== undefined && !ARROW_STYLES.includes(st.arrowStyle)) throw new CommandError(t('drawing.badArrowStyle', { style: String(st.arrowStyle) }));
   if (st.color !== undefined && (typeof st.color !== 'string' || !HEX_COLOR.test(st.color))) throw new CommandError(t('drawing.badDimStyle'));
+  if (st.trailingZeros !== undefined && typeof st.trailingZeros !== 'boolean') throw new CommandError(t('drawing.badDimStyle'));
 }
 
 /** All 12 cells of the title block in row order (top to bottom, left to right). */
@@ -635,6 +638,8 @@ interface DimensionCommon {
   tolerance?: DimensionTolerance;
   /** How the text is written (v8). Decimals of the number (0 to 4; absent: three for a size, two for an angle). */
   precision?: number;
+  /** Keep trailing decimal zeros for this dimension (`true`/`false`); absent inherits `sheet.dimStyle.trailingZeros` (v48). */
+  trailingZeros?: boolean;
   /** Written before and after what the dimension says (「最大」, 「2×」, 「(兩處)」), outside the parentheses of a reference dimension. */
   prefix?: string;
   suffix?: string;
@@ -1205,6 +1210,7 @@ export type DimensionPatch = {
   /** An angle dimension: the radius of its arc (mm), and the other angle of the two lines. */
   arc?: number;
   precision?: number | null;
+  trailingZeros?: boolean | null;
   prefix?: string | null;
   suffix?: string | null;
   text?: string | null;
@@ -1550,6 +1556,7 @@ function checkDimension(d: Dimension, views: readonly DrawingView[]): void {
   if (threadLeader !== undefined && (d.kind !== 'diameter' || typeof threadLeader !== 'boolean' || (threadLeader && !d.callout))) throw new CommandError(t('drawing.badThreadLeader'));
   if (threadLeader && d.text !== undefined) throw new CommandError(t('drawing.badThreadLeader'));
   if (d.precision !== undefined && !(Number.isInteger(d.precision) && d.precision >= 0 && d.precision <= 4)) throw new CommandError(t('drawing.dimBadPrecision'));
+  if (d.trailingZeros !== undefined && typeof d.trailingZeros !== 'boolean') throw new CommandError(t('drawing.badDimStyle'));
   for (const k of ['prefix', 'suffix', 'text'] as const) if (d[k] !== undefined && (typeof d[k] !== 'string' || d[k]!.length > 80)) throw new CommandError(t('drawing.dimBadText'));
   if (d.slide !== undefined && (!Number.isFinite(d.slide) || (d.kind !== 'linear' && d.kind !== 'angle'))) throw new CommandError(t('drawing.dimBadSlide'));
   if (d.textOffset !== undefined && !validDimensionTextOffset(d.kind, d.textOffset)) throw new CommandError(t('drawing.badPosition'));
@@ -1838,7 +1845,7 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
     case 'setDimension': {
       const d = pg.dimensions.find((x) => x.id === cmd.dimensionId);
       if (!d) throw new CommandError(t('drawing.noDimension', { id: cmd.dimensionId }));
-      const { reference, tolerance, count, callout, calloutStyle, wrapWidth, supplementary, precision, prefix, suffix, text, slide, textOffset, leader, style, kind, size, chamferAngle, chamferFormat, insideAt, ...rest } = cmd.patch;
+      const { reference, tolerance, count, callout, calloutStyle, wrapWidth, supplementary, precision, trailingZeros, prefix, suffix, text, slide, textOffset, leader, style, kind, size, chamferAngle, chamferFormat, insideAt, ...rest } = cmd.patch;
       if (kind !== undefined) {
         if (d.kind !== 'diameter' && d.kind !== 'radius') throw new CommandError(t('drawing.notForKind', { field: 'kind', kind: d.kind }));
         if (kind !== 'diameter' && kind !== 'radius') throw new CommandError(t('drawing.notForKind', { field: 'kind', kind }));
@@ -1898,6 +1905,11 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       for (const [k, v] of [['precision', precision], ['prefix', prefix], ['suffix', suffix], ['text', text], ['leader', leader]] as const) {
         if (v === null || v === '') delete loose[k];
         else if (v !== undefined) loose[k] = v;
+      }
+      if (trailingZeros === null) delete next.trailingZeros;
+      else if (trailingZeros !== undefined) {
+        if (typeof trailingZeros !== 'boolean') throw new CommandError(t('drawing.badDimStyle'));
+        next.trailingZeros = trailingZeros;
       }
       // an angle dimension with a leader (v45): the leader and its direction come and go together; given a leader alone, it points up and to the right
       if (next.kind === 'angle') {

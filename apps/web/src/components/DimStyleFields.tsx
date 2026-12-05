@@ -71,6 +71,10 @@ export function DimStyleFields({ scope, value, base, onChange }: { scope: 'sheet
         <span>{t('drawingUi.dimStyleLine')}</span>
         <NumberBox field="dimStyleLine" value={shown.line} onCommit={(v) => set({ line: v })} />
       </label>
+      <label className="pm-row checkbox">
+        <input type="checkbox" data-field="dimStyleTrailingZeros" checked={shown.trailingZeros} onChange={(e) => set({ trailingZeros: e.target.checked })} />
+        <span>{t('drawingUi.dimTrailingZeros')}</span>
+      </label>
       <div className="pm-row end">
         <button className="pm-button" data-action={`dimStyleReset-${scope}`} disabled={Object.keys(value).length === 0} onClick={() => onChange(null)}>
           {t('drawingUi.dimStyleReset')}

@@ -491,6 +491,18 @@ export function DimensionPanel() {
                 </select>
               </label>
               <label className="pm-row">
+                <span>{t('drawingUi.dimTrailingZeros')}</span>
+                <select
+                  data-field="dimTrailingZeros"
+                  value={current.trailingZeros === undefined ? '' : current.trailingZeros ? 'true' : 'false'}
+                  onChange={(e) => d.setDimension(current.id, { trailingZeros: e.target.value === '' ? null : e.target.value === 'true' })}
+                >
+                  <option value="">{t('drawingUi.dimTrailingZerosAuto')}</option>
+                  <option value="true">{t('drawingUi.dimTrailingZerosKeep')}</option>
+                  <option value="false">{t('drawingUi.dimTrailingZerosTrim')}</option>
+                </select>
+              </label>
+              <label className="pm-row">
                 <span>{t('drawingUi.dimPrefix')}</span>
                 <TextField field="dimPrefix" value={current.prefix ?? ''} onCommit={(v) => d.setDimension(current.id, { prefix: v })} />
                 {current.kind === 'linear' && <button type="button" data-action="dimDiameterPrefix" title={t('drawingUi.dimDiameterPrefix')} aria-label={t('drawingUi.dimDiameterPrefix')} onClick={() => d.setDimension(current.id, { prefix: current.prefix?.includes('Ø') ? current.prefix : `Ø${current.prefix ?? ''}` })}>Ø</button>}
@@ -651,6 +663,8 @@ function BatchDimensions({ dims, perUnit }: { dims: readonly Dimension[]; perUni
   const set = (patch: Parameters<typeof d.setDimensions>[1]) => d.setDimensions(ids, patch);
   const reference = common(dims.map((x) => !!x.reference));
   const precision = common(dims.map((x) => x.precision));
+  const trailingZeros = common(dims.map((x) => x.trailingZeros));
+  const trailingMixed = trailingZeros === undefined && dims.some((x) => x.trailingZeros !== undefined);
   const tolerance = common(dims.map((x) => x.tolerance ?? null));
   const kind = tolerance === undefined ? 'mixed' : toleranceKind(tolerance ?? undefined);
   const hasAngle = dims.some((x) => x.kind === 'angle');
@@ -705,6 +719,19 @@ function BatchDimensions({ dims, perUnit }: { dims: readonly Dimension[]; perUni
               {n}
             </option>
           ))}
+        </select>
+      </label>
+      <label className="pm-row">
+        <span>{t('drawingUi.dimTrailingZeros')}</span>
+        <select
+          data-field="batchTrailingZeros"
+          value={trailingMixed ? 'mixed' : trailingZeros === undefined ? '' : trailingZeros ? 'true' : 'false'}
+          onChange={(e) => e.target.value !== 'mixed' && set({ trailingZeros: e.target.value === '' ? null : e.target.value === 'true' })}
+        >
+          {trailingMixed && <option value="mixed">{t('drawingUi.mixed')}</option>}
+          <option value="">{t('drawingUi.dimTrailingZerosAuto')}</option>
+          <option value="true">{t('drawingUi.dimTrailingZerosKeep')}</option>
+          <option value="false">{t('drawingUi.dimTrailingZerosTrim')}</option>
         </select>
       </label>
       <label className="pm-row">

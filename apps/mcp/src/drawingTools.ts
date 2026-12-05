@@ -39,6 +39,7 @@ const schemas = {
     tolerance: z.string().nullable().optional().describe('「±0.05」, 「+0.1/-0.05」, 「+0.02/0」, a class 「H7」 「g6」, 「max」 or 「min」; null takes the tolerance away.'),
     reference: z.boolean().optional().describe('A reference dimension, written in parentheses.'),
     precision: z.number().int().min(0).max(4).optional().describe('Decimals of the number.'),
+    trailingZeros: z.boolean().nullable().optional().describe('Keep trailing decimal zeros (e.g. 11.760). Pass null to follow the sheet setting.'),
     picture,
   }),
   drawing_annotate: z.strictObject({
@@ -168,7 +169,7 @@ export async function callDrawingTool(session: CadSession, name: string, raw: un
       return { content: [{ type: 'text', text: JSON.stringify(d.inspect(), null, 1) }] };
     case 'drawing_tolerance': {
       const a = parse('drawing_tolerance');
-      const id = d.setTolerance(a.dimension, a.tolerance, { ...(a.reference !== undefined ? { reference: a.reference } : {}), ...(a.precision !== undefined ? { precision: a.precision } : {}) });
+      const id = d.setTolerance(a.dimension, a.tolerance, { ...(a.reference !== undefined ? { reference: a.reference } : {}), ...(a.precision !== undefined ? { precision: a.precision } : {}), ...(a.trailingZeros !== undefined ? { trailingZeros: a.trailingZeros } : {}) });
       await d.save();
       return answer(d, { changed: id }, a.picture ?? true);
     }

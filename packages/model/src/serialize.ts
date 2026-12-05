@@ -499,6 +499,8 @@ const drawingMigrations: Record<number, (doc: Json) => Json> = {
   45: (doc) => doc,
   // v47: a side-on diameter may stand for several equal ones (`count`): optional; the version keeps older programs from writing it as one.
   46: (doc) => doc,
+  // v48: `trailingZeros` option on `DimStyle` and `Dimension`: optional, defaults to `false`.
+  47: (doc) => doc,
 };
 
 export function parseDrawing(text: string): DrawingDoc {
@@ -535,8 +537,11 @@ export function parseDrawing(text: string): DrawingDoc {
     p.title ??= {};
     p.views ??= [];
     p.dimensions ??= [];
+    const sheetStyle = (p.sheet as Json).dimStyle as Json | undefined;
+    if (sheetStyle?.trailingZeros !== undefined && typeof sheetStyle.trailingZeros !== 'boolean') throw new FormatError(t('drawing.badDimStyle'));
     for (const dim of p.dimensions as Json[]) {
       if (dim?.textOffset !== undefined && !validDimensionTextOffset(dim.kind, dim.textOffset)) throw new FormatError(t('drawing.badPosition'));
+      if (dim?.trailingZeros !== undefined && typeof dim.trailingZeros !== 'boolean') throw new FormatError(t('drawing.badDimStyle'));
     }
     p.tables ??= [];
     p.surfaceFinishes ??= [];

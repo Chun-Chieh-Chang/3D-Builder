@@ -81,6 +81,7 @@ import {
   sheetItems,
   sheetMetrics,
   slideAxis,
+  STACK_MIN_HEIGHT,
   stampPreliminary,
   toDxf,
   toPdf,
@@ -1586,7 +1587,7 @@ export class DrawingSession {
     const clutterTexts: string[] = [];
     const clutterCrossings: string[] = [];
     let clutterCount = 0;
-    const heights: { text: string; h: number; caption: boolean }[] = [];
+    const heights: { text: string; h: number; caption: boolean; stacked: boolean }[] = [];
     const missingSet = new Set<string>();
     const allDims: DimensionLike[] = [];
 
@@ -1610,7 +1611,7 @@ export class DrawingSession {
       if (cl.crossings) clutterCrossings.push(...cl.crossings);
       overlaps += overlappingDimensions(slice, ids);
       for (const w of toPdf(built.scene, { ...(f ? { font: f } : {}) }).warnings) missingSet.add(w);
-      for (const i of slice) if (i.kind === 'text' && i.text.trim()) heights.push({ text: i.text, h: Math.round(i.height * 100) / 100, caption: i.owner?.startsWith('caption:') === true });
+      for (const i of slice) if (i.kind === 'text' && i.text.trim()) heights.push({ text: i.text, h: Math.round(i.height * 100) / 100, caption: i.owner?.startsWith('caption:') === true, stacked: i.stackedTolerance === true });
 
       const m = this.layout(doc, pi, built);
       const needClearance = minViewClearance(resolveDimStyle(baseDimStyle(pg.sheet)).text);
@@ -1691,7 +1692,10 @@ export class DrawingSession {
       pass: pageLayouts.every((p) => p.pass) && dominantFillOk && multiPage.pass && mainView.pass,
     };
     const coverage = dimensionCoverage(this.dimensionViews(doc, true), allDims);
-    const odd = heights.filter((x) => { const [lo, hi] = x.caption ? TEXT_RANGE.caption : TEXT_RANGE.text; return x.h < lo - 1e-9 || x.h > hi + 1e-9; });
+    const odd = heights.filter((x) => {
+      const [lo, hi] = x.caption ? TEXT_RANGE.caption : x.stacked ? TEXT_RANGE.stacked : TEXT_RANGE.text;
+      return x.h < lo - 1e-9 || x.h > hi + 1e-9;
+    });
     const textOutOfRange = odd.slice(0, 12).map((x) => `${x.text} (${x.h} mm)`);
     const outsideRounded = Math.round(outside * 10) / 10;
     const attachmentRefs = coverage.complete ? [] : findControlledAttachmentRefs(doc);
@@ -1918,13 +1922,14 @@ export class DrawingSession {
     throw new AgentError(`${hits.length} dimensions write ${JSON.stringify(which)} (${hits.map((h) => h.dimension.id).join(', ')}): give the id`);
   }
 
-  setTolerance(which: string, tolerance: string | null | undefined, extra: { reference?: boolean; precision?: number } = {}): Id {
+  setTolerance(which: string, tolerance: string | null | undefined, extra: { reference?: boolean; precision?: number; trailingZeros?: boolean | null } = {}): Id {
     const { dimension: d, pageIndex } = this.locateDimension(which);
     const patch: Extract<DrawingCommand, { type: 'setDimension' }>['patch'] = {};
     if (tolerance !== undefined) patch.tolerance = tolerance === null ? null : parseTolerance(tolerance);
     if (extra.reference !== undefined) patch.reference = extra.reference;
     if (extra.precision !== undefined) patch.precision = extra.precision;
-    if (Object.keys(patch).length === 0) throw new AgentError('give a tolerance, precision or reference status');
+    if (extra.trailingZeros !== undefined) patch.trailingZeros = extra.trailingZeros;
+    if (Object.keys(patch).length === 0) throw new AgentError('give a tolerance, precision, trailingZeros or reference status');
     this.apply([{ type: 'setDimension', dimensionId: d.id, patch }], pageIndex);
     // a longer text (「Ø10 H7 (+0.015/0)」) may now cross what it did not: swing the leaders again (only where they are, never what they measure)
     this.doc = this.steerLeaders(this.doc!, true, pageIndex);
@@ -2453,8 +2458,8 @@ export function emptyRectangles(items: readonly SceneItem[], area: { x: number; 
 /** Which view each dimension is drawn on, by its id. */
 const viewsOfDimensions = (doc: DrawingDoc) => new Map(page(doc).dimensions.map((d) => [d.id, d.view]));
 
-/** Text heights that read well on a drawing (mm, ISO 3098): 2.5 to 5 for numbers, notes and symbols, 3.5 to 7 for the views' captions. */
-export const TEXT_RANGE = { text: [2.5, 5], caption: [3.5, 7] } as const;
+/** Text heights that read well on a drawing (mm, ISO 3098): 2.5 to 5 for numbers, notes and symbols, 3.5 to 7 for captions, 1.8 to 5 for stacked tolerances. */
+export const TEXT_RANGE = { text: [2.5, 5], caption: [3.5, 7], stacked: [STACK_MIN_HEIGHT, 5] } as const;
 
 /** How clear of other lines and texts a text must stay (mm on the sheet): a box 0.6 mm larger than the text is checked, so that nothing touches it either. */
 const CLEARANCE = -0.6;

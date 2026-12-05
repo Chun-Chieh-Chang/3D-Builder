@@ -1,5 +1,26 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 工程圖程式缺陷第 3 批（D5 疊字公差 1.8 mm 下限與 P6 閘門＋D6 保留尾端零選項 v48）
+
+- **範圍**：完成 R1-8032 重畫過程中曝光之 6 項工程圖程式缺陷第 3 批（D5 依使用者裁定方案 A＋D6 工程圖結構升版 v47 → v48）。
+- **根因與實作**：
+  1. **D5（疊字公差 1.8 mm 下限與 P6 閘門對齊）**：
+     - `packages/drawing/src/scene.ts`：`SceneText` 新增可選欄位 `stackedTolerance?: boolean`。
+     - `packages/drawing/src/dimension.ts`：匯出 `STACK_MIN_HEIGHT = 1.8`；`dimensionTextItems` 計算 `small = Math.max(STACK_MIN_HEIGHT, height * STACK_SCALE)`，且當字高保底放大時以 `upperY = Math.max(height * STACK_UPPER, lowerY + small + Math.max(0.25, small * 0.15))` 確保上下偏差永不重疊，兩筆疊字皆標記 `stackedTolerance: true`。
+     - `packages/drawing/src/dxf.ts`：`DIMTFAC`（群組 146）改為 `Math.max(STACK_SCALE, STACK_MIN_HEIGHT / dimText)`。
+     - `apps/mcp/src/drawingSession.ts`：`TEXT_RANGE` 擴充 `stacked: [STACK_MIN_HEIGHT, 5]`，`checks()` 依 `i.stackedTolerance === true` 套用 `[1.8, 5]` 檢查，一般字體仍嚴守 `[2.5, 5]`、視圖標題 `[3.5, 7]`。
+  2. **D6（`trailingZeros?: boolean` 選項與 Schema v48）**：
+     - `packages/model/src/drawing.ts` & `serialize.ts`：`DRAWING_SCHEMA_VERSION` 升至 `48`（`drawingMigrations[47]` 兼容舊檔）；`DimStyle` 與 `DimensionCommon`/`DimensionPatch` 新增 `trailingZeros?: boolean`（`DIM_STYLE_DEFAULT.trailingZeros = false`），命令與序列化邊界皆嚴格檢驗布林型別（`null` 表示清除單筆覆寫以跟隨圖紙）。
+     - `packages/drawing/src/dimension.ts` & `dxf.ts`：`formatNumber`／`lengthNumber` 新增 `trailingZeros = false`（避開 `-0.000`）；`dimensionWords`／`base`／`toleranceAfter`／`deviationTexts`／`toleranceText`／`ordinate` 於啟用時補齊標稱小數位與對稱/不對稱公差非零偏差（不截斷更細的 4 位公差，零偏差維持 `+0`/`-0`）；DXF `DIMZIN`（群組 78）於圖紙啟用時輸出 `0`（否則維持 `8`）。
+     - `apps/mcp/src/drawingTools.ts` & `drawingSession.ts`：`drawing_tolerance`／`setTolerance` 新增可選 `trailingZeros` 參數。
+     - `apps/web/src/components/DimStyleFields.tsx`、`DimensionPanel.tsx` & `packages/i18n/src/{zh-TW,en}/drawing.ts`：於圖紙樣式面板與單筆/批次尺寸面板新增具文字標籤的保留尾端零控制項。
+- **紅隊四問**：
+  1. **輸入破壞**：`trailingZeros` 傳入非布林（如 `'yes'`、`1`）於 `setSheet`、`setDimension` 與 `parseDrawing` 皆顯式拋錯；非疊字註記字高 `2.0 mm` 於 P6 閘門仍必失敗。
+  2. **幾何與排版不變**：`3.0 mm` 與 `2.5 mm` 尺寸字高下上下偏差維持 `>= 0.25 mm` 淨距不互壓；`3.5 mm` 與 `5.0 mm` 維持比例 `0.52 × height`。
+  3. **依賴鏈與檔案同步**：`model/drawing.ts` → `model/serialize.ts` → `drawing/{scene,dimension,dxf}.ts` → `apps/mcp` → `apps/web` & `packages/i18n` → `docs/repository-inventory.md`（`npm run docs:sync`）全鏈路同步。
+  4. **真值**：`tests/phase5/drawing-defects-batch3.test.ts` 與 `apps/mcp/test/drawing-stacked-trailing.test.ts` 實測 1.8 mm 疊字輸出、DXF `DIMTFAC`/`DIMZIN`、v47 升級、雙向保留/清除覆寫、P6 通過/失敗雙組與 SVG/PDF 匯出。
+- **驗證**：`tests/phase5/` 10 支工程圖回歸套件與 `apps/mcp/test/` 工程圖測試全數通過；`npm run prepush` 通過。
+
 ## 2026-12-05 — 工程圖程式缺陷第 2 批（D4 剖面中正視投影圓之直徑／半徑標註）
 
 - **範圍**：R1-8032 重畫過程中曝光之第 2 批程式缺陷（D4：剖面或局部放大圖中與切面交會而生的正視投影圓／圓弧無法標註直徑或半徑）。

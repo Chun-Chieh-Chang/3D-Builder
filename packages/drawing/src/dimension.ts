@@ -49,10 +49,13 @@ const PARALLEL = 1 - 1e-6;
 /** How square two directions have to be to count as across one another. */
 const PERPENDICULAR = 1e-6;
 
-/** A number as written on a drawing: up to `places` decimals (three for a size, four for a deviation), none that are zero. */
-export function formatNumber(v: number, places = 3): string {
+/** A number as written on a drawing: up to `places` decimals (three for a size, four for a deviation), optionally keeping trailing zeros. */
+export function formatNumber(v: number, places = 3, trailingZeros = false): string {
   const k = 10 ** places;
-  const s = (Math.round(v * k) / k + 0).toFixed(places).replace(/\.?0+$/, '');
+  const rounded = Math.round(v * k) / k + 0;
+  const clean = Object.is(rounded, -0) ? 0 : rounded;
+  if (trailingZeros) return clean.toFixed(places);
+  const s = clean.toFixed(places).replace(/\.?0+$/, '');
   return s === '-0' || s === '' ? '0' : s;
 }
 
@@ -60,8 +63,8 @@ export function formatNumber(v: number, places = 3): string {
  * A length (mm) as it is written in the unit: the decimals as they are in millimetres, except that inches take one more for a note (a depth, a counterbore: 12.5 mm is 0.492 in
  * where 0.49 would be 0.25 mm too coarse). A size takes as many as it is told (three).
  */
-export function lengthNumber(mm: number, places: number, unit: LengthUnit = 'mm'): string {
-  return formatNumber(inUnit(mm, unit), unit === 'in' && places === 2 ? 3 : places);
+export function lengthNumber(mm: number, places: number, unit: LengthUnit = 'mm', trailingZeros = false): string {
+  return formatNumber(inUnit(mm, unit), unit === 'in' && places === 2 ? 3 : places, trailingZeros);
 }
 
 const signed = (v: number, unit: LengthUnit = 'mm') => (v === 0 ? '0' : `${v > 0 ? '+' : '-'}${lengthNumber(Math.abs(v), 4, unit)}`);
@@ -75,9 +78,9 @@ const symmetric = (tol: { upper: number; lower: number }) => tol.upper === -tol.
  * over 「-0.01」). An angle's deviation is in degrees and has its sign of degrees, except a zero (「+4°」 over 「-0」). The decimals of the dimension's number do not
  * apply: rounding a deviation to them could take it away (one decimal makes -0.01 nothing).
  */
-export function deviationTexts(upper: number, lower: number, unit: LengthUnit = 'mm', angle = false): [string, string] {
+export function deviationTexts(upper: number, lower: number, unit: LengthUnit = 'mm', angle = false, minPlaces = 0): [string, string] {
   const digits = [upper, lower].map((v) => (angle ? formatNumber(Math.abs(v), 4) : lengthNumber(Math.abs(v), 4, unit)));
-  const places = Math.max(0, ...digits.filter((s) => s !== '0').map((s) => s.split('.')[1]?.length ?? 0));
+  const places = Math.max(minPlaces, ...digits.filter((s) => s !== '0').map((s) => s.split('.')[1]?.length ?? 0));
   return [upper, lower].map((v, i) => {
     const s = digits[i]!;
     if (s === '0') return i === 0 ? '+0' : '-0';
@@ -90,8 +93,13 @@ export function deviationTexts(upper: number, lower: number, unit: LengthUnit = 
  * 「H7 (+0.012/0)」 (the class alone when the table does not reach this size), or the word of a one-sided limit 「MAX」/「MIN」 (「10 MAX」: 10 is the largest the
  * part may be).
  */
-export function toleranceText(tol: DimensionTolerance, nominal: number, unit: LengthUnit = 'mm'): string {
-  if (tol.type === 'bilateral') return symmetric(tol) ? `±${lengthNumber(tol.upper, 4, unit)}` : deviationTexts(tol.upper, tol.lower, unit).join('/');
+export function toleranceText(tol: DimensionTolerance, nominal: number, unit: LengthUnit = 'mm', minPlaces = 0): string {
+  if (tol.type === 'bilateral') {
+    if (!symmetric(tol)) return deviationTexts(tol.upper, tol.lower, unit, false, minPlaces).join('/');
+    const nat = lengthNumber(tol.upper, 4, unit);
+    const places = Math.max(minPlaces, nat.split('.')[1]?.length ?? 0);
+    return `±${lengthNumber(tol.upper, Math.min(4, places), unit, minPlaces > 0)}`;
+  }
   if (tol.type === 'max') return t('drawing.tolMax');
   if (tol.type === 'min') return t('drawing.tolMin');
   const d = fitDeviations(nominal, tol.fit);
@@ -149,8 +157,8 @@ export function cosmeticThreadText(ct: ThreadCallout, unit: LengthUnit = 'mm', s
  * What is written on the dimension: the count and the Ø or R, the number, the tolerance, and for a hole callout what the model says of the hole (`facts` is the
  * element it points at); in parentheses for a reference dimension.
  */
-export function dimensionText(d: Dimension, value: number, facts?: ElementFacts, unit: LengthUnit = 'mm'): string {
-  return dimensionWords(d, value, facts, unit).text;
+export function dimensionText(d: Dimension, value: number, facts?: ElementFacts, unit: LengthUnit = 'mm', trailingZeros = false): string {
+  return dimensionWords(d, value, facts, unit, trailingZeros).text;
 }
 
 /** A part of what a dimension says: text, or two deviations written one over the other after it. */
@@ -161,8 +169,8 @@ const STACK = /\u0001([^\u0002]*)\u0002([^\u0003]*)\u0003/g;
 const stacked = ([upper, lower]: [string, string]) => `\u0001${upper}\u0002${lower}\u0003`;
 
 /** What a dimension says as one line (`text`, the deviations as 「+0.1/-0.05」) and as the parts it is drawn with (`parts`, the deviations stacked). */
-export function dimensionWords(d: Dimension, value: number, facts?: ElementFacts, unit: LengthUnit = 'mm'): { text: string; parts: DimensionTextPart[] } {
-  const said = finish(d, base(d, value, facts, unit));
+export function dimensionWords(d: Dimension, value: number, facts?: ElementFacts, unit: LengthUnit = 'mm', trailingZeros = false): { text: string; parts: DimensionTextPart[] } {
+  const said = finish(d, base(d, value, facts, unit, trailingZeros));
   const parts: DimensionTextPart[] = [];
   let last = 0;
   for (const m of said.matchAll(STACK)) {
@@ -184,27 +192,31 @@ function finish(d: Dimension, said: string): string {
 }
 
 /** The tolerance after a dimension's number, with a space before it: limits that are not 「±」 as two stacked deviations. */
-function toleranceAfter(tol: DimensionTolerance | undefined, nominal: number, unit: LengthUnit): string {
+function toleranceAfter(tol: DimensionTolerance | undefined, nominal: number, unit: LengthUnit, minPlaces = 0): string {
   if (!tol) return '';
-  return ` ${tol.type === 'bilateral' && !symmetric(tol) ? stacked(deviationTexts(tol.upper, tol.lower, unit)) : toleranceText(tol, nominal, unit)}`;
+  return ` ${tol.type === 'bilateral' && !symmetric(tol) ? stacked(deviationTexts(tol.upper, tol.lower, unit, false, minPlaces)) : toleranceText(tol, nominal, unit, minPlaces)}`;
 }
 
-function base(d: Dimension, value: number, facts: ElementFacts | undefined, unit: LengthUnit): string {
+function base(d: Dimension, value: number, facts: ElementFacts | undefined, unit: LengthUnit, trailingZeros = false): string {
   if (d.kind === 'angle') {
     // a one-sided limit is a word, so no degree sign follows it (「45° MAX」, not 「45° MAX°」); stacked deviations carry their own
     const count = d.count ? `${d.count}×` : '';
     const tol = d.tolerance;
-    const tolerance = !tol ? '' : tol.type === 'bilateral' && !symmetric(tol) ? ` ${stacked(deviationTexts(tol.upper, tol.lower, 'mm', true))}` : ` ${toleranceText(tol, value)}${tol.type === 'max' || tol.type === 'min' ? '' : '°'}`;
-    const angle = `${count}${formatNumber(value, d.precision ?? 2)}°${tolerance}`;
+    const places = d.precision ?? 2;
+    const minTolPlaces = trailingZeros ? places : 0;
+    const tolerance = !tol ? '' : tol.type === 'bilateral' && !symmetric(tol)
+      ? ` ${stacked(deviationTexts(tol.upper, tol.lower, 'mm', true, minTolPlaces))}`
+      : ` ${toleranceText(tol, value, 'mm', minTolPlaces)}${tol.type === 'max' || tol.type === 'min' ? '' : '°'}`;
+    const angle = `${count}${formatNumber(value, places, trailingZeros)}°${tolerance}`;
     return d.reference ? `(${angle})` : angle;
   }
   if (d.kind === 'chamfer') {
     const count = d.count ? `${d.count}×` : '';
-    const tol = toleranceAfter(d.tolerance, d.size, unit);
     const places = d.precision !== undefined ? d.precision : (unit === 'in' ? 3 : 2);
-    const sizeStr = d.precision !== undefined ? formatNumber(inUnit(d.size, unit), places) : lengthNumber(d.size, places, unit);
+    const tol = toleranceAfter(d.tolerance, d.size, unit, trailingZeros ? places : 0);
+    const sizeStr = d.precision !== undefined ? formatNumber(inUnit(d.size, unit), places, trailingZeros) : lengthNumber(d.size, places, unit, trailingZeros);
     const angle = d.chamferAngle ?? 45;
-    const body = d.chamferFormat === 'distanceAngle' ? `${sizeStr} × ${formatNumber(angle, d.precision ?? 2)}°` : `C${sizeStr}`;
+    const body = d.chamferFormat === 'distanceAngle' ? `${sizeStr} × ${formatNumber(angle, d.precision ?? 2, trailingZeros)}°` : `C${sizeStr}`;
     const text = `${count}${body}${tol}`;
     return d.reference ? `(${text})` : text;
   }
@@ -216,10 +228,11 @@ function base(d: Dimension, value: number, facts: ElementFacts | undefined, unit
     : null;
   if (threaded) return d.reference ? `(${count}${threaded})` : `${count}${threaded}`;
   const prefix = d.kind === 'diameter' ? (facts?.type === 'sphere' ? 'SØ' : 'Ø') : d.kind === 'radius' ? (facts?.type === 'sphere' ? 'SR' : 'R') : '';
-  const tol = toleranceAfter(d.tolerance, value, unit);
+  const places = d.precision ?? 3;
+  const tol = toleranceAfter(d.tolerance, value, unit, trailingZeros ? places : 0);
   const note = d.kind === 'diameter' && d.callout && facts?.hole ? ` ${holeNote(facts.hole, unit, style)}` : '';
   // the decimals the user asked for are the decimals written, in either unit
-  const number = d.precision !== undefined ? formatNumber(inUnit(value, unit), d.precision) : lengthNumber(value, 3, unit);
+  const number = d.precision !== undefined ? formatNumber(inUnit(value, unit), d.precision, trailingZeros) : lengthNumber(value, 3, unit, trailingZeros);
   const text = `${count}${prefix}${number}${tol}${note}`;
   return d.reference ? `(${text})` : text;
 }
@@ -243,6 +256,7 @@ const setWidth = (text: string, height: number) =>
  * over the number's capitals, set three tenths of the height after the number.
  */
 export const STACK_SCALE = 0.52;
+export const STACK_MIN_HEIGHT = 1.8;
 export const STACK_LOWER = -0.1;
 export const STACK_UPPER = 1.1 - STACK_SCALE;
 export const STACK_GAP = 0.3;
@@ -259,7 +273,9 @@ export function dimensionTextItems(parts: readonly DimensionTextPart[], at: P, h
     const text = parts.join('');
     return { items: [{ kind: 'text', at, text, height, anchor, ...turned }], width: textWidth(text, height) };
   }
-  const small = height * STACK_SCALE;
+  const small = Math.max(STACK_MIN_HEIGHT, height * STACK_SCALE);
+  const lowerY = height * STACK_LOWER;
+  const upperY = Math.max(height * STACK_UPPER, lowerY + small + Math.max(0.25, small * 0.15));
   type Piece = { text: string; w: number } | { upper: string; lower: string; w: number };
   const pieces: Piece[] = [];
   const gaps: number[] = [];
@@ -287,8 +303,8 @@ export function dimensionTextItems(parts: readonly DimensionTextPart[], at: P, h
       const before = pieces[i + 1] && !('text' in pieces[i + 1]!);
       items.push({ kind: 'text', at: place(before ? x + p.w : x, 0), text: p.text, height, anchor: before ? 'right' : 'left', ...turned });
     } else {
-      items.push({ kind: 'text', at: place(x, height * STACK_UPPER), text: p.upper, height: small, anchor: 'left', ...turned });
-      items.push({ kind: 'text', at: place(x, height * STACK_LOWER), text: p.lower, height: small, anchor: 'left', ...turned });
+      items.push({ kind: 'text', at: place(x, upperY), text: p.upper, height: small, anchor: 'left', stackedTolerance: true, ...turned });
+      items.push({ kind: 'text', at: place(x, lowerY), text: p.lower, height: small, anchor: 'left', stackedTolerance: true, ...turned });
     }
     x += p.w;
   });
@@ -575,7 +591,7 @@ function ordinate(d: Extract<Dimension, { kind: 'ordinate' }>, els: readonly Ele
     const witness = e.type === 'plane' && viewLines ? outerWitness(attached, viewLines.visible, k, outward) : attached;
     const s = toSheet(placed, witness[0], witness[1]);
     const value = Math.abs(p[k] - origin);
-    const words = i === 0 ? { text: '0', parts: ['0'] } : dimensionWords(d, value, undefined, unit);
+    const words = i === 0 ? { text: '0', parts: ['0'] } : dimensionWords(d, value, undefined, unit, d.trailingZeros ?? st.trailingZeros);
     return { s, value, ...words, bound: isBound(els[i]!) };
   });
   // the texts along the row, in the order of their elements, at least a text's height and a gap apart
@@ -667,7 +683,7 @@ function angle(d: Extract<Dimension, { kind: 'angle' }>, ea: ElementFacts, eb: E
   if (d.supplementary) r2 = [-r2[0], -r2[1]];
   const sweep = Math.atan2(r1[0] * r2[1] - r1[1] * r2[0], r1[0] * r2[0] + r1[1] * r2[1]); // signed, -π..π
   const value = (Math.abs(sweep) * 180) / Math.PI;
-  const { text, parts } = dimensionWords(d, value);
+  const { text, parts } = dimensionWords(d, value, undefined, 'mm', d.trailingZeros ?? st.trailingZeros);
   if (d.leader !== undefined && d.angle !== undefined) {
     // with a leader (v45, ADR 0266): from the middle of the first element, as a chamfer's, the same value the arc would write
     const tip = toSheet(placed, la.c[0], la.c[1]);
@@ -773,7 +789,7 @@ function linear(d: Extract<Dimension, { kind: 'linear' }>, ea: ElementFacts, eb:
     for (const e of [ea, eb]) if (isBound(e) && !squareTo(e, axes, along)) return { error: t('drawing.dimNotAcross') };
   }
   const value = d.orientation === 'horizontal' ? Math.abs(B[0] - A[0]) : d.orientation === 'vertical' ? Math.abs(B[1] - A[1]) : Math.hypot(B[0] - A[0], B[1] - A[1]);
-  const { text, parts } = dimensionWords(d, value, undefined, unit);
+  const { text, parts } = dimensionWords(d, value, undefined, unit, d.trailingZeros ?? st.trailingZeros);
   // The line of a linear dimension is either on the view (ADR 0227: a place of the view, in the view's own millimetres) or outside it (`offset` from its box).
   const inside = d.insideAt !== undefined && d.orientation !== 'aligned';
   // the view's coordinate the feature is placed by (`across`: x for a horizontal dimension) and the one its extension line runs along (`along`)
@@ -916,7 +932,7 @@ function circle(d: Extract<Dimension, { kind: 'diameter' | 'radius' }>, e: Eleme
     const centre = toSheet(placed, at[0], at[1]);
     const near = add(centre, n, side * e.radius * placed.scale);
     const outer = add(near, u, d.leader ?? LEADER);
-    const { text, parts } = dimensionWords(d, 2 * e.radius, e, unit);
+    const { text, parts } = dimensionWords(d, 2 * e.radius, e, unit, d.trailingZeros ?? st.trailingZeros);
     const dir = u[0] >= 0 ? 1 : -1;
     const label = roundLabel(parts, [outer[0] + dir, outer[1] + 1], DIM_TEXT, dir > 0 ? 'left' : 'right', d.wrapWidth ?? DRAWING_TEXT_WIDTH.default);
     const shelf: P = [outer[0] + dir * (label.width + 2), outer[1]];
@@ -927,7 +943,7 @@ function circle(d: Extract<Dimension, { kind: 'diameter' | 'radius' }>, e: Eleme
   const at = circleCentre(e, axes, u);
   if (!at) return { error: t('drawing.dimNotTrueShape') };
   const value = d.kind === 'diameter' ? 2 * e.radius : e.radius;
-  const { text, parts } = dimensionWords(d, value, e, unit);
+  const { text, parts } = dimensionWords(d, value, e, unit, d.trailingZeros ?? st.trailingZeros);
   const centre = toSheet(placed, at[0], at[1]);
   const r = e.radius * placed.scale;
   const near = add(centre, u, r);
@@ -1006,7 +1022,7 @@ function chamfer(d: Extract<Dimension, { kind: 'chamfer' }>, e: ElementFacts, ax
   const outer = add(centre, u, leader);
   const value = size;
   const effective = { ...d, size, chamferAngle: measuredAngle, ...((d.coneSide !== undefined || d.straightEdge) && Math.abs(measuredAngle - 45) > 1e-6 ? { chamferFormat: 'distanceAngle' as const } : {}) };
-  const { text, parts } = dimensionWords(effective, value, e, unit);
+  const { text, parts } = dimensionWords(effective, value, e, unit, d.trailingZeros ?? st.trailingZeros);
   const dir = u[0] >= 0 ? 1 : -1;
   const textAt: P = [outer[0] + dir * 1, outer[1] + 1];
   const label = dimensionTextItems(parts, textAt, DIM_TEXT, dir > 0 ? 'left' : 'right');

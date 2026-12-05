@@ -90,6 +90,7 @@ export interface SceneText {
   byLayer?: boolean;
   viewCaption?: Id;
   detailLabel?: Id;
+  stackedTolerance?: boolean;
   kind: 'text';
   /** As a polyline's `owner`. */
   owner?: string;
