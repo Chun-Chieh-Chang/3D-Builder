@@ -64,5 +64,8 @@
 
 ## 6. 後續
 
-- 釘選、排序、還原預設（偏好存在 UI 設定，不寫模型）。
+- **釘選、排序、還原預設（已於 2026-12-05 實作）**：
+  - 純瀏覽器 UI 偏好模組 `apps/web/src/menu/custom.ts`（儲存鍵 `localStorage['3db.menuPrefs']`），依文件種類（`part` / `assembly` / `drawing`）獨立儲存釘選到頂列快速按鈕的指令清單（上限 `MAX_PINNED = 8`，排除既有預設 `quick` 按鈕）與分頁順序（`檔案` 永遠固定首位）。不寫入模型 `.3dbx` / `.3dbd` 格式、不變更 Schema、不變動 `actions.ts`。
+  - 設定介面 `apps/web/src/components/MenuCustomizeDialog.tsx` 提供「上移／下移／取消釘選／搜尋釘選／還原此文件預設／還原全部預設」，所有按鈕皆採「圖示＋可見文字」；入口置於「檔案」下拉選單頁尾（`[data-menu-customize]`）與 `Ctrl+K` 搜尋視窗頁尾（`[data-menu-customize-search]`），維持 1280 px 頂列 8 個中文頁籤不增寬、不收進「更多」。
+  - `tests/phase8/menu-layout.test.ts` 的 222 個指令不變條件維持不變；`tests/phase8/menu-custom.test.ts`（6 項含紅隊邊界與 100 組三類文件 Fuzz）與 `tests/e2e/manual-menu-layout.js`（5/5）全數驗證通過。
 - 工具列常駐形式若日後要做，配置資料層可直接沿用。

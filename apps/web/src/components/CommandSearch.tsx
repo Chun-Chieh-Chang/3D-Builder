@@ -12,7 +12,7 @@ import { ActionIcon } from './ActionIcon';
  * used now is listed too, greyed, with its usage tooltip (what it needs) and 「目前無法使用」; Enter or a click runs the one chosen. Esc closes the
  * search only, never a command going on in the model.
  */
-export function CommandSearch({ menu, onClose }: { menu: DocMenu; onClose: () => void }) {
+export function CommandSearch({ menu, onClose, onCustomize }: { menu: DocMenu; onClose: () => void; onCustomize?: () => void }) {
   const state = useStore((s) => s);
   const [text, setText] = useState('');
   const [at, setAt] = useState(0);
@@ -92,6 +92,14 @@ export function CommandSearch({ menu, onClose }: { menu: DocMenu; onClose: () =>
             );
           })}
         </ul>
+        {onCustomize && (
+          <div className="command-search-footer">
+            <button type="button" className="tool menu-customize-trigger" data-menu-customize-search onClick={onCustomize}>
+              <span aria-hidden="true">⚙</span>
+              <span>{t('menu.customize')}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 // await __menuLayout.narrow();
 // await __menuLayout.sketchTab();
 // await __menuLayout.documents();
+// await __menuLayout.customize();
 //
 // The regrouped CommandManager (docs/design/menu-redesign/plan.md, 2026-12-03), as a person uses it in the app's page: the tabs of each kind of document
 // with 檔案 as the top bar's menu; the commands under headings; Ctrl+K finds a command by its name or where it is, shows the ones that cannot be used now
@@ -209,4 +210,79 @@ M.documents = async () => {
   must(assembly.join() === '檔案,組合件,檢查,管理,檢視', `assembly tabs: ${assembly}`);
   must(document.querySelector('.tabs .tab.active')?.textContent === '組合件', 'an assembly opens on 組合件');
   return { pass: true, drawing, assembly };
+};
+
+M.customize = async () => {
+  localStorage.removeItem('3db.menuPrefs');
+  await part(true);
+  // Open from 檔案 footer
+  H.tab('檔案');
+  await H.wait(120);
+  const trigger = document.querySelector('[data-menu-customize]');
+  must(trigger && trigger.textContent.includes('自訂選單'), 'customize entry in File menu footer');
+  trigger.click();
+  await H.wait(150);
+  const dlg = document.querySelector('.menu-customize');
+  must(dlg && fits(dlg), 'customize dialog opens inside viewport');
+
+  // Filter and pin fillet & measure-part
+  const filter = dlg.querySelector('[data-customize-filter]');
+  const setFilter = async (val) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(filter, val);
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    await H.wait(80);
+  };
+  await setFilter('圓角');
+  const pinFillet = dlg.querySelector('[data-pin-add="fillet"]');
+  must(pinFillet, 'filter finds fillet');
+  pinFillet.click();
+  await H.wait(80);
+  await setFilter('');
+  const pinMeasure = dlg.querySelector('[data-pin-add="measure-part"]');
+  must(pinMeasure, 'measure-part available to pin');
+  pinMeasure.click();
+  await H.wait(80);
+
+  // Move measure-part up before fillet
+  dlg.querySelector('[data-pin-up="measure-part"]').click();
+  await H.wait(80);
+  const pinnedButtons = () => [...document.querySelectorAll('.quick-actions [data-pinned]')];
+  must(pinnedButtons().map((b) => b.dataset.pinned).join() === 'measure-part,fillet', 'quick bar reflects reordered pins');
+  must(pinnedButtons().every((b) => b.querySelector('.action-icon') && b.querySelector('.tool-label')?.textContent.trim()), 'pinned quick buttons show icon + text');
+
+  // Reorder tab: move 檢視 up once
+  dlg.querySelector('[data-tab-up="view"]').click();
+  await H.wait(80);
+  const stored = JSON.parse(localStorage.getItem('3db.menuPrefs') ?? '{}');
+  must(stored.part?.pinned?.join() === 'measure-part,fillet' && Array.isArray(stored.part?.tabOrder), 'menuPrefs saved in localStorage');
+
+  // Close and verify pinned button works, and tab order updated
+  dlg.querySelector('[data-customize-close]').click();
+  await H.wait(120);
+  must(!document.querySelector('.menu-customize'), 'Done closes customize dialog');
+  const reorderedTabs = await allTabs();
+  must(reorderedTabs.join() === '檔案,建模,草圖,曲面,鈑金,檢查,檢視,管理', `tabs reflect custom order: ${reorderedTabs}`);
+  document.querySelector('.quick-actions [data-pinned="fillet"]').click();
+  await H.waitFor(() => state().editing?.kind === 'feature' && state().doc.features.some((f) => f.id === state().editing?.featureId && f.type === 'fillet') && document.querySelector('.property-manager'), 4000, 'pinned fillet opens tool');
+  store.cancelEdit();
+  await H.waitFor(() => !state().editing, 4000, 'fillet cancelled');
+
+  // Re-open via CommandSearch footer and reset all defaults
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  await H.wait(150);
+  const fromSearch = document.querySelector('[data-menu-customize-search]');
+  must(fromSearch, 'CommandSearch offers Customize entry');
+  fromSearch.click();
+  await H.wait(120);
+  const dlg2 = document.querySelector('.menu-customize');
+  must(dlg2, 'customize dialog reopens from search');
+  dlg2.querySelector('[data-customize-reset-all]').click();
+  await H.wait(100);
+  dlg2.querySelector('[data-customize-close]').click();
+  await H.wait(120);
+  must(localStorage.getItem('3db.menuPrefs') === null, 'reset-all clears localStorage key');
+  must(pinnedButtons().length === 0, 'pinned buttons cleared on reset');
+  const restoredTabs = await allTabs();
+  must(restoredTabs.join() === '檔案,建模,草圖,曲面,鈑金,檢查,管理,檢視', `default tabs restored: ${restoredTabs}`);
+  return { pass: true };
 };

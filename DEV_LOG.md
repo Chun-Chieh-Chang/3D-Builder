@@ -1,5 +1,28 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 選單自訂（ADR 0270 §6：釘選／排序／還原預設）
+
+- **範圍**：依使用者授權承接 12-05 待辦序 1，完成純瀏覽器 UI 偏好設定的選單自訂功能（不改模型格式、Schema、工作區既有 `actions.ts` 與 `tests/phase8/menu-layout.test.ts` 之 222 指令集合不變條件）。
+- **設計與實作**：
+  1. **純資料模型與響應式偏好存取（`apps/web/src/menu/custom.ts`）**：
+     - 儲存鍵 `MENU_PREFS_KEY = '3db.menuPrefs'`，依文件種類（`part` / `assembly` / `drawing`）獨立維護 `pinned`（上限 `MAX_PINNED = 8`，僅允許 `pinnableIds` 中屬於該文件、非預設 `quick` 且未重複的指令 ID）與 `tabOrder`（僅保留屬於該文件的頁籤 ID，並自動補齊新增頁籤；`檔案` 選單固定首位不參與重排）。
+     - 提供 `parseMenuPrefs`、`normalizeDocPrefs`、`applyMenuPrefs`、嚴格檢查並顯式拋錯的變更函式（`moveTab`、`pinCommand`、`unpinCommand`、`movePinned`）、`resetDocMenuPrefs`、`resetAllMenuPrefs`，以及 `loadMenuPrefs`／`saveMenuPrefs`／`subscribeMenuPrefs`。
+  2. **UI 入口與設定對話框（`MenuCustomizeDialog.tsx`、`CommandBar.tsx`、`CommandSearch.tsx`、`app.css`、`packages/i18n`）**：
+     - 為維持 1280 px 頂列 8 個中文頁籤全數展開不折入「更多」，自訂入口置於「檔案」下拉選單頁尾（`[data-menu-customize]`）與 `Ctrl+K` 指令搜尋頁尾（`[data-menu-customize-search]`），頂列寬度零增加。
+     - `MenuCustomizeDialog` 顯示「已釘選快速按鈕（含上移／下移／取消釘選）」、「頁籤順序（上移／下移）」、「可釘選指令目錄（即時搜尋過濾、釘選／取消釘選與上限提示）」及固定頁尾（「還原此文件預設」、「還原全部預設」、「完成」）；全部按鈕均具圖示＋可見文字，並於捕捉階段攔截 `Escape` 僅關閉對話框。
+     - 行動端 `@media (max-width: 900px)` 將快速列轉為換行排版，並使對話框／快速按鈕／自訂入口按鈕達 `min-height: 44px` 與 `font-size: 14px`。
+     - 同步中英文 20 組 `menu.customize*` 字典鍵與 `docs/repository-inventory.md`（292 項瀏覽器測試呼叫）。
+- **紅隊四問**：
+  1. **輸入破壞**：`parseMenuPrefs` 遇到非法 JSON、非物件、`__proto__`／未知指令 ID／預設 `quick` 按鈕／未知文件類型皆安全淨化忽略；操作層 `pinCommand`、`unpinCommand`、`movePinned`、`moveTab` 對不存在指令／預設快速指令／重複釘選／超額（> 8）／不存在分頁或 `file` 分頁／無效移動方向或邊界均顯式拋錯，不用 `Math.round` 或靜默吞掉錯誤。
+  2. **排版與邊界**：900 px 以下頂列快速按鈕換行不溢出；1280 px 中文頂列維持 8 分頁無 `更多`。100 組隨機種子 Fuzz 涵蓋三類文件之釘選／取消釘選／排序／還原與持久化往返，驗證總數不超上限且 `applyMenuPrefs` 輸出頁籤數與可取得指令集合與預設一致。
+  3. **依賴鏈**：`menu/custom.ts` → `CommandBar.tsx` & `CommandSearch.tsx` & `MenuCustomizeDialog.tsx` → `app.css` → `i18n/{zh-TW,en}/app.ts` → `docs/adr/0270` 全鏈路打通。
+  4. **真值與除錯紀錄（失敗嘗試修正）**：`tests/e2e/manual-menu-layout.js` 之 `M.customize` 前兩版驗收「點擊已釘選圓角開啟工具」分別誤檢不存在的 `state().tool?.kind` 與 `store.editedFeature()`（private）／`.pm-wrap`（`FloatingFeatureEditor` 預設掛載於 `.property-manager`），修正為檢查公開狀態 `state().editing?.kind === 'feature' && state().doc.features.some(...) && document.querySelector('.property-manager')` 後 5/5 通過；行動端實測亦發現入口按鈕（29 px）與小字標籤（12–13 px）未達 44 px／14 px，隨即於 `app.css` 補齊並覆測通過。
+- **驗證**：
+  - 單元測試：`tests/phase8/menu-layout.test.ts`、`menu-custom.test.ts`、`context-menus.test.ts`（3 檔 42 項通過）。
+  - 瀏覽器 E2E：`verify:ui -- --only "manual-menu-layout"` 5/5 通過（`part`、`narrow`、`sketchTab`、`documents`、`customize`，0 Console 錯誤）。
+  - 行動端實測（Chrome headless CDP `375×812`、`390×844`、`768×1024`）：頂列與對話框 `scrollWidth === innerWidth`（無水平溢出）、頁尾可見、所有互動按鈕高度 `>= 44px`、字體 `>= 14px`、均含圖示＋文字、0 Console 錯誤。
+  - 推送前門禁：`npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）通過。
+
 ## 2026-12-05 — 工程圖程式缺陷第 3 批（D5 疊字公差 1.8 mm 下限與 P6 閘門＋D6 保留尾端零選項 v48）
 
 - **範圍**：完成 R1-8032 重畫過程中曝光之 6 項工程圖程式缺陷第 3 批（D5 依使用者裁定方案 A＋D6 工程圖結構升版 v47 → v48）。

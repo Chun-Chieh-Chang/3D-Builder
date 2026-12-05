@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { getLocale, t, type PlainKey } from '@3db/i18n';
 import { ACTIONS, type UiAction } from '../actions';
 import { actionTooltip, currentTopicId } from '../help/context';
 import { closeHelp, openHelp, setPicking, useHelp } from '../help/state';
+import { applyMenuPrefs, menuPrefs, subscribeMenuPrefs } from '../menu/custom';
 import { MENUS, type DocKind, type MenuGroup, type MenuTab } from '../menu/layout';
 import { effective, matchesShortcut, overrides } from '../shortcuts';
 import { store, useDocumentTitle, useSketcherView, useStore } from '../state/store';
 import { ActionIcon } from './ActionIcon';
 import { CommandSearch } from './CommandSearch';
+import { MenuCustomizeDialog } from './MenuCustomizeDialog';
 import { ShutdownButton } from './ShutdownButton';
 
 /** The 檔案 menu of the top bar has this id among the menus; it is never folded into 更多. */
@@ -38,12 +40,16 @@ export function searchKeyFree(): boolean {
 export function CommandBar() {
   const state = useStore((s) => s);
   const kind: DocKind = state.active === 'drawing' ? 'drawing' : state.active === 'assembly' ? 'assembly' : 'part';
-  const menu = MENUS[kind];
+  const [prefs, setPrefs] = useState(() => menuPrefs());
+  useEffect(() => subscribeMenuPrefs(() => setPrefs(menuPrefs())), []);
+  const menu = useMemo(() => applyMenuPrefs(kind, prefs), [kind, prefs]);
+  const defaultQuickCount = MENUS[kind].quick.length;
   const [tab, setTab] = useState(menu.home);
   const [open, setOpen] = useState<string | null>(null);
   /** The button whose drop-down of kinds is open, if any. */
   const [dropped, setDropped] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
   /** How many tabs fit beside the rest of the bar; the others are under 更多. */
   const [fit, setFit] = useState(menu.tabs.length);
   const bar = useRef<HTMLElement>(null);
@@ -114,7 +120,7 @@ export function CommandBar() {
     for (const part of header.children) watch.observe(part);
     for (const name of names.children) watch.observe(name);
     return () => watch.disconnect();
-  }, [tabs, getLocale()]);
+  }, [tabs, menu.quick, getLocale()]);
 
   // an open menu stays inside the window: one that would run past its right edge is moved left, never cut off
   useLayoutEffect(() => {
@@ -236,6 +242,23 @@ export function CommandBar() {
           </section>
         );
       })}
+      {id === FILE && (
+        <div className="menu-panel-footer">
+          <button
+            type="button"
+            role="menuitem"
+            className="tool with-icon menu-customize-trigger"
+            data-menu-customize
+            onClick={() => {
+              close();
+              setCustomizing(true);
+            }}
+          >
+            <span aria-hidden="true">⚙</span>
+            <span className="tool-label">{t('menu.customize')}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -351,8 +374,16 @@ export function CommandBar() {
         <span className="tool-label">{t('menu.search')}</span>
       </button>
       <div className="quick-actions">
-        {quick.map((a) => (
-          <button key={a.id} className="tool with-icon" data-help={a.id} disabled={!a.enabled(state)} onClick={a.run} title={actionTooltip(a)}>
+        {quick.map((a, idx) => (
+          <button
+            key={a.id}
+            className={a.active?.() ? 'tool with-icon active' : 'tool with-icon'}
+            data-help={a.id}
+            {...(idx >= defaultQuickCount ? { 'data-pinned': a.id } : {})}
+            disabled={!a.enabled(state)}
+            onClick={a.run}
+            title={actionTooltip(a)}
+          >
             <ActionIcon id={a.id} /><span className="tool-label">{a.label}</span>
           </button>
         ))}
@@ -369,7 +400,17 @@ export function CommandBar() {
       <div className="doc-title" title={state.dirty ? t('doc.unsaved') : undefined}>
         {title}
       </div>
-      {searching && <CommandSearch menu={menu} onClose={() => setSearching(false)} />}
+      {searching && (
+        <CommandSearch
+          menu={menu}
+          onClose={() => setSearching(false)}
+          onCustomize={() => {
+            setSearching(false);
+            setCustomizing(true);
+          }}
+        />
+      )}
+      {customizing && <MenuCustomizeDialog kind={kind} onClose={() => setCustomizing(false)} />}
     </header>
   );
 }
