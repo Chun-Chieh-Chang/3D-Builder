@@ -3,11 +3,19 @@ import { evalAngle, evalLength, evalNumber, Parameters, type KnurlFeature, type 
 /** Diamond knurls past 10 grooves/hand are already refused by `feature.knurlDiamondTooFine` (ADR 0271 §7). */
 export const KNURL_DIAMOND_MAX_FOR_HINT = 10;
 /**
- * The largest helix angle the kernel accepts (`Kernel.KNURL_MAX_ANGLE`, 45°): above it the rebuild is refused with
- * `feature.knurlBadAngle`. The advisory stays silent in that band, so it never promises an unblocked build on a knurl
- * that cannot be built at all — the same reason diamond knurls past 10 grooves/hand are skipped.
+ * The advisory only speaks about knurls the model can actually build. A knurl the kernel refuses outright is not
+ * "slow", it is impossible, and telling the user "creation is not blocked" there would contradict the error the
+ * rebuild shows. The limits below mirror the kernel's (`packages/kernel/src/kernel.ts`): grooves 3..200 as a whole
+ * number, a helix angle up to 45°, a V angle of 10°..170°, a depth above 0.
+ *
+ * What the kernel checks against the body (the depth below the blank radius, a knurl buried in material) is left to
+ * the model: those are refused with a message of their own.
  */
+export const KNURL_MIN_GROOVES_FOR_HINT = 3;
+export const KNURL_MAX_GROOVES_FOR_HINT = 200;
 export const KNURL_MAX_ANGLE_FOR_HINT = (45 * Math.PI) / 180;
+export const KNURL_MIN_INCLUDED_FOR_HINT = (10 * Math.PI) / 180;
+export const KNURL_MAX_INCLUDED_FOR_HINT = (170 * Math.PI) / 180;
 /** Diamond crossing budget above which rebuild latency / heap growth warrant a non-blocking heads-up (ADR 0271 §8). */
 export const KNURL_DIAMOND_WARN_CROSSINGS = 60;
 /** Per-groove wrap threshold above which a diamond knurl becomes slow regardless of small crossing count. */
@@ -26,7 +34,7 @@ export type KnurlSlowHint =
  * usage (ADR 0271 §7–§8) and returns a non-blocking advisory payload for the UI, or `null` when fast/invalid.
  */
 export function knurlSlowHint(
-  f: Pick<KnurlFeature, 'pattern' | 'diameter' | 'length' | 'count' | 'angle'>,
+  f: Pick<KnurlFeature, 'pattern' | 'diameter' | 'length' | 'count' | 'angle' | 'included' | 'depth'>,
   doc?: PartDoc,
 ): KnurlSlowHint | null {
   if (f.pattern === 'straight') return null;
@@ -35,18 +43,28 @@ export function knurlSlowHint(
     const diameter = evalLength(f.diameter, env);
     const length = evalLength(f.length, env);
     const count = evalNumber(f.count, env);
-    const angleRad = evalAngle(f.angle ?? '30', env);
+    const depth = evalLength(f.depth, env);
+    // the model's own defaults for an empty field (`RegenEngine.knurl`): 30° helix angle, 90° V angle
+    const angleRad = evalAngle(f.angle ? f.angle : '30', env);
+    const includedRad = evalAngle(f.included ? f.included : '90', env);
     if (
       !(
         Number.isFinite(diameter) &&
         Number.isFinite(length) &&
         Number.isFinite(count) &&
+        Number.isFinite(depth) &&
         Number.isFinite(angleRad) &&
+        Number.isFinite(includedRad) &&
         diameter > 0 &&
         length > 0 &&
-        count >= 3 &&
+        depth > 0 &&
+        Number.isInteger(count) &&
+        count >= KNURL_MIN_GROOVES_FOR_HINT &&
+        count <= KNURL_MAX_GROOVES_FOR_HINT &&
         angleRad > 0 &&
-        angleRad <= KNURL_MAX_ANGLE_FOR_HINT
+        angleRad <= KNURL_MAX_ANGLE_FOR_HINT &&
+        includedRad >= KNURL_MIN_INCLUDED_FOR_HINT &&
+        includedRad <= KNURL_MAX_INCLUDED_FOR_HINT
       )
     ) {
       return null;

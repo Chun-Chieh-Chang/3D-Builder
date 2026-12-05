@@ -19,6 +19,8 @@
   1. **提示的角度窗口與核心不一致**：核心限制螺旋角在 45°（`Kernel.KNURL_MAX_ANGLE`；超過以 `feature.knurlBadAngle` 拒絕），提示原本接受到 90°，於是會在模型根本建不出來的角度上出現「不會阻擋建立」的字樣——宣稱與程式路徑不符（AGENTS §2.1 第 4 問）。已對齊為 `0° < angle ≤ 45°`（`KNURL_MAX_ANGLE_FOR_HINT`），與鑽石紋 10 條上限同一理由。
   2. **提示文字的代位符沒有被驗證**：`t()` 以 `\{(\w+)\}` 取代參數，但單元與 e2e 原本只驗「有文字」，代位符失效仍會全過。已補：單元測試直接以 `t()` 產生提示文字並斷言數字出現、沒有殘留 `{`／`}`；e2e 另斷言提示文字含數字且不殘留 `{token}`。
   3. **複驗結果**：`knurl-slow-hint.test.ts` 7/7、`knurl-blank.test.ts` 9/9、`typecheck` 通過、`npm run verify:ui -- --only "knurl-preview"` 1/1 通過（4.9s，0 Console 錯誤）。本次未動 `app.css` 與 DOM 結構，行動視口實測（14px／0 溢出）沿用 12-05 結果。
+  4. **同一類矛盾補齊（接著修正）**：面板的花紋數、V 形夾角與深度都是自由文字欄，核心會以 `feature.knurlBadCount`／`feature.knurlBadIncluded`／`feature.knurlBadDepth` 拒絕，但提示仍會在這些組合上出現「不會阻擋建立」。已把提示的接受窗口對齊核心的硬性規則：花紋數 `3..200` 的整數、螺旋角 `0° < angle ≤ 45°`、V 形夾角 `10°..170°`、深度 `> 0`；欄位留空時採模型自己的預設（30°／90°，與 `RegenEngine.knurl` 相同）。核心要拿本體才能判斷的規則（深度超過胚料半徑、壓花埋在材料裡）仍由模型拒絕並說明，提示管不到——這部分在文件中明講。
+  5. **複驗結果（第二輪）**：`knurl-slow-hint.test.ts` 8/8、`typecheck` 通過、`npm run verify:ui -- --only "knurl-preview"` 1/1 通過、`npm run prepush` 全過。
 
 ## 2026-12-05 — 草圖「連動陣列」事後群組編輯（Q1，ADR 0273，零件 Schema v96 → v97）
 

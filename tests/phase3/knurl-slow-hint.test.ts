@@ -66,6 +66,22 @@ describe('knurlSlowHint (ADR 0271 §8, Q4)', () => {
     expect(knurlSlowHint(baseKnurl({ diameter: '20', length: '30', count: '8', angle: '60' }))).toBeNull();
   });
 
+  it('stays silent on the parameters the kernel refuses, so the advisory never contradicts the rebuild error', () => {
+    const slow = { diameter: '20', length: '30', count: '8', angle: '30' };
+    // a whole number of grooves from 3 (`feature.knurlBadCount`)
+    expect(knurlSlowHint(baseKnurl({ ...slow, count: '7.5' }))).toBeNull();
+    expect(knurlSlowHint(baseKnurl({ ...slow, count: '201' }))).toBeNull();
+    // a V angle between 10° and 170° (`feature.knurlBadIncluded`)
+    expect(knurlSlowHint(baseKnurl({ ...slow, included: '5' }))).toBeNull();
+    expect(knurlSlowHint(baseKnurl({ ...slow, included: '180' }))).toBeNull();
+    // a depth above zero (`feature.knurlBadDepth`)
+    expect(knurlSlowHint(baseKnurl({ ...slow, depth: '0' }))).toBeNull();
+    expect(knurlSlowHint(baseKnurl({ ...slow, depth: '-0.5' }))).toBeNull();
+    // the model's own defaults for an empty field are what the kernel builds, so they are what the advisory judges
+    expect(knurlSlowHint(baseKnurl({ ...slow, angle: '' }))?.kind).toBe('diamond');
+    expect(knurlSlowHint(baseKnurl({ ...slow, included: '' }))?.kind).toBe('diamond');
+  });
+
   it('fills the banner placeholders: the rendered advisory carries the numbers and no leftover token', () => {
     const h = knurlSlowHint(baseKnurl({ diameter: '20', length: '30', count: '8', angle: '30' }));
     if (!h || h.kind !== 'diamond') throw new Error('expected a diamond advisory');
