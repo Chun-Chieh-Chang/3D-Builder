@@ -2,6 +2,12 @@ import { evalAngle, evalLength, evalNumber, Parameters, type KnurlFeature, type 
 
 /** Diamond knurls past 10 grooves/hand are already refused by `feature.knurlDiamondTooFine` (ADR 0271 §7). */
 export const KNURL_DIAMOND_MAX_FOR_HINT = 10;
+/**
+ * The largest helix angle the kernel accepts (`Kernel.KNURL_MAX_ANGLE`, 45°): above it the rebuild is refused with
+ * `feature.knurlBadAngle`. The advisory stays silent in that band, so it never promises an unblocked build on a knurl
+ * that cannot be built at all — the same reason diamond knurls past 10 grooves/hand are skipped.
+ */
+export const KNURL_MAX_ANGLE_FOR_HINT = (45 * Math.PI) / 180;
 /** Diamond crossing budget above which rebuild latency / heap growth warrant a non-blocking heads-up (ADR 0271 §8). */
 export const KNURL_DIAMOND_WARN_CROSSINGS = 60;
 /** Per-groove wrap threshold above which a diamond knurl becomes slow regardless of small crossing count. */
@@ -40,7 +46,7 @@ export function knurlSlowHint(
         length > 0 &&
         count >= 3 &&
         angleRad > 0 &&
-        angleRad < Math.PI / 2
+        angleRad <= KNURL_MAX_ANGLE_FOR_HINT
       )
     ) {
       return null;

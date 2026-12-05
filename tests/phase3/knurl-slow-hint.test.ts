@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, createEmptyPart, type KnurlFeature } from '@3db/model';
+import { t } from '@3db/i18n';
 import { KNURL_DIAMOND_MAX_FOR_HINT, knurlSlowHint } from '../../apps/web/src/knurlHint';
 
 const baseKnurl = (over: Partial<KnurlFeature> = {}): KnurlFeature => ({
@@ -51,6 +52,27 @@ describe('knurlSlowHint (ADR 0271 §8, Q4)', () => {
 
     // Above 10 grooves is already hard-blocked by feature.knurlDiamondTooFine
     expect(knurlSlowHint(baseKnurl({ count: String(KNURL_DIAMOND_MAX_FOR_HINT + 1), length: '30' }))).toBeNull();
+  });
+
+  it('keeps the 45° boundary evaluable and stays silent above the kernel angle limit', () => {
+    // 45° is the largest angle the kernel accepts (`Kernel.KNURL_MAX_ANGLE`): it is still evaluated, and a long knurl
+    // at 45° still crosses the advisory threshold
+    const at45 = knurlSlowHint(baseKnurl({ diameter: '20', length: '30', count: '8', angle: '45' }));
+    expect(at45?.kind).toBe('diamond');
+    if (!at45 || at45.kind !== 'diamond') throw new Error('expected a diamond advisory at 45°');
+    expect(at45.crossings).toBe(61);
+    // 46° and up are refused by the kernel (`feature.knurlBadAngle`), so no advisory is shown for them
+    expect(knurlSlowHint(baseKnurl({ diameter: '20', length: '30', count: '8', angle: '46' }))).toBeNull();
+    expect(knurlSlowHint(baseKnurl({ diameter: '20', length: '30', count: '8', angle: '60' }))).toBeNull();
+  });
+
+  it('fills the banner placeholders: the rendered advisory carries the numbers and no leftover token', () => {
+    const h = knurlSlowHint(baseKnurl({ diameter: '20', length: '30', count: '8', angle: '30' }));
+    if (!h || h.kind !== 'diamond') throw new Error('expected a diamond advisory');
+    const text = t('pm.knurl.slowDiamond', { crossings: String(h.crossings), wraps: h.wraps.toFixed(2) });
+    expect(text).not.toMatch(/[{}]/);
+    expect(text).toContain(String(h.crossings));
+    expect(text).toContain(h.wraps.toFixed(2));
   });
 
   it('returns null safely on invalid or non-finite inputs and never blocks setKnurl commands', () => {

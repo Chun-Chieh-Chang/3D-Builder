@@ -15,6 +15,10 @@
   3. **依賴鏈**：`knurlHint.ts` → `PropertyManager.tsx` → `app.css` → `packages/i18n` → `docs/adr/0271 §8` 全鏈路同步且 `typecheck`/`lint:deps`/`lint:i18n` 全過。
   4. **真值**：對照 ADR 0271 §7 與交接表實測數據驗證靜默與提示組別；`knurl-preview.js` 於瀏覽器實測預設 10 mm 無提示 → 改 `length: '30'` 顯示提示 → 改 `straight` 清除；CDP `375×812`、`390×844`、`768×1024` 實測皆為 `docOverflow: false`、`hintInView: true`、`hintFontSize: 14`、`0` Console 錯誤。
 - **驗證**：`tests/phase3/knurl-slow-hint.test.ts`（5/5）與 `knurl-blank.test.ts`（9/9）、`npm run verify:ui -- --only "knurl-preview"`（1/1 通過，5.2s）、`npm run prepush` 全過。
+- **接手後補正（2026-12-05，接手者複驗）**：
+  1. **提示的角度窗口與核心不一致**：核心限制螺旋角在 45°（`Kernel.KNURL_MAX_ANGLE`；超過以 `feature.knurlBadAngle` 拒絕），提示原本接受到 90°，於是會在模型根本建不出來的角度上出現「不會阻擋建立」的字樣——宣稱與程式路徑不符（AGENTS §2.1 第 4 問）。已對齊為 `0° < angle ≤ 45°`（`KNURL_MAX_ANGLE_FOR_HINT`），與鑽石紋 10 條上限同一理由。
+  2. **提示文字的代位符沒有被驗證**：`t()` 以 `\{(\w+)\}` 取代參數，但單元與 e2e 原本只驗「有文字」，代位符失效仍會全過。已補：單元測試直接以 `t()` 產生提示文字並斷言數字出現、沒有殘留 `{`／`}`；e2e 另斷言提示文字含數字且不殘留 `{token}`。
+  3. **複驗結果**：`knurl-slow-hint.test.ts` 7/7、`knurl-blank.test.ts` 9/9、`typecheck` 通過、`npm run verify:ui -- --only "knurl-preview"` 1/1 通過（4.9s，0 Console 錯誤）。本次未動 `app.css` 與 DOM 結構，行動視口實測（14px／0 溢出）沿用 12-05 結果。
 
 ## 2026-12-05 — 草圖「連動陣列」事後群組編輯（Q1，ADR 0273，零件 Schema v96 → v97）
 

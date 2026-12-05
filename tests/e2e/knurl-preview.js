@@ -61,10 +61,14 @@ M.run = async () => {
     store.execute({ type: 'setKnurl', featureId: id, knurl: { pattern: 'straight' } });
     await H.settle();
     const afterStraight = document.querySelector('[data-knurl-slow-hint]');
+    // the banner must carry the substituted numbers (a digit) and leave no `{token}` behind
+    const textOk = /\d/.test(slowText) && !/[{}]/.test(slowText);
     return {
-      pass: !beforeHint && !!slow && slowText.length > 0 && !afterStraight,
+      pass: !beforeHint && !!slow && slowText.length > 0 && textOk && !afterStraight,
       beforeHint: !!beforeHint,
       slowShown: !!slow,
+      textOk,
+      slowText,
       afterStraight: !!afterStraight,
     };
   });
