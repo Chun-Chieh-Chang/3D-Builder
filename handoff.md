@@ -3,9 +3,9 @@
 ## 接手指引（2026-12-05 更新）
 
 **交接時的狀態**
-- `main` 與 `origin/main` 同步（含選單自訂 ADR 0270 §6、草圖連動陣列群組編輯 ADR 0273／零件 Schema v97、工程圖 Schema v48、長壓花溫和提示 ADR 0271 §8 及其接手後補正兩筆，以及**組合件就地編輯零件 階段一** `b75e3d9c`），工作樹乾淨，三平台 CI 與 `deploy-pages` 全數通過（run 47516996364 為功能提交、47517764730 為交接文件修正）。
+- `main` 與 `origin/main` 同步（HEAD `e3775133`；含選單自訂 ADR 0270 §6、草圖連動陣列群組編輯 ADR 0273／零件 Schema v97、工程圖 Schema v48、長壓花溫和提示 ADR 0271 §8 及其接手後補正兩筆，以及**組合件就地編輯零件 階段一** `b75e3d9c` 與其交接文件修正 `bf2d077a`、`e3775133`），工作樹乾淨，三平台 CI 與 `deploy-pages` 全數通過（run 47516996364 為功能提交、47517764730 與 47518493473 為交接文件修正）。
 - **Q2 組合件「就地編輯零件」的階段一已實作**（[ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3 與 §10）：「開啟零件」把組合件**收起來但保留**（未儲存變更、undo 堆、已建構零件原封不動），回來時只有被編輯的那一個零件被重讀重建，零件改動弄壞的配合會被列出（只報告、不阻擋建構）。驗證：`npm test` 整包 579 檔／6849 測試全過、`npm run prepush` 全過、完整 `npm run verify:ui` 一輪 **295/295 通過**。**階段二（真正就地編輯、第二個文件槽）、外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）與共用零件的引用數提示尚未實作**；下一階段開工前只剩介面細節與 Schema 欄位命名要確認。
-- 沒有開發伺服器或 `verify:ui` 在跑：交接時檢查過的埠（5391、5392、5393、5423、5433、5481、5482、5488、5491、9333、9343、9363、9373）皆未佔用。
+- 沒有開發伺服器或 `verify:ui` 在跑：交接時檢查過的埠（5391、5392、5393、5423、5433、5481、5482、5488、5491、5492、9333、9343、9344、9363、9364、9373）皆未佔用。**唯一仍被佔用的是 8899**——本工作階段為進度儀表板開的本機唯讀伺服器（只供 `out/q2-stage1-progress/`，不影響 repo；不需要時 `Stop-Process -Id 7324` 即可）。
 
 **開工前**
 1. `git pull`，讀 `AGENTS.md`（硬規則）、本檔、`DEV_LOG.md` 最上面幾節。
@@ -23,6 +23,7 @@
 - `.claude/worktrees/vui-main`、`.claude/worktrees/knurl-preview-slow-b9a7d0`（含分支 `claude/knurl-preview-slow-b9a7d0`）、`.claude/worktrees/drawing-defects-1`（含分支 `fix/drawing-defects-1`）及 `.claude/worktrees/*-npmci.log` 皆已移除，主資料夾 `node_modules/@3db` 16 個連結完好。
 - `.claude/worktrees/vui-logs/full-main-1.log`（先前中止日誌）與 `full-main-2.json`（12-04 完整複驗 `291/291` JSON 結果）。
 - `out/verify-ui-progress/`：本機 SVG 即時進度儀表板（`index.html`、`updater.mjs`、`milestones.json`、`state.json`、`data.js`、`resume-checkpoint.jsonl`）。
+- `out/q2-stage1-progress/`：本工作階段（Q2 階段一）的新儀表板，架構同上但多兩樣東西——①**verify:ui 那一輪被細分成 295 支逐項任務**（清單直接複用驗證工具自己的 `scripts/ui-jobs.mjs`，所以不會列出工具沒有的任務；每支顯示通過／已知缺陷／未通過／進行中與耗時，可篩選「全部／未完成／只看未通過」），②`resume-checkpoint.jsonl`（附加寫入、不覆寫，28 筆成果記錄；中斷後從它接續）。開啟方式：`node server.mjs` 後看 `http://127.0.0.1:8899/`（瀏覽器擴充套件封鎖 `file://`，且 `file://` 會快取 `data.js`）。**整個資料夾只在這台機器上**（`out/` 不進版本庫），交接時若換機需手動拷貝。
 
 **待辦依優先序（2026-12-05 使用者選擇單裁決更新）**
 
