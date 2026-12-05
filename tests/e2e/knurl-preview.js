@@ -51,6 +51,24 @@ M.run = async () => {
     return { pass: r.runs === 1 && r.seconds < 10 && f?.status === 'error' && said.includes('Ø20.000 之外') && shown && !S.state().rebuilding && defaults === 'diamond,8', ...r, status: f?.status, said, shown, defaults };
   });
 
+  await step('Long diamond knurl shows gentle slow hint banner without blocking and hides on straight', async () => {
+    const id = S.state().editing?.featureId;
+    const beforeHint = document.querySelector('[data-knurl-slow-hint]');
+    store.execute({ type: 'setKnurl', featureId: id, knurl: { length: '30' } });
+    await H.settle();
+    const slow = document.querySelector('[data-knurl-slow-hint="diamond"]');
+    const slowText = slow?.textContent?.trim() ?? '';
+    store.execute({ type: 'setKnurl', featureId: id, knurl: { pattern: 'straight' } });
+    await H.settle();
+    const afterStraight = document.querySelector('[data-knurl-slow-hint]');
+    return {
+      pass: !beforeHint && !!slow && slowText.length > 0 && !afterStraight,
+      beforeHint: !!beforeHint,
+      slowShown: !!slow,
+      afterStraight: !!afterStraight,
+    };
+  });
+
   await step('Cancel: one rebuild, back to the block', async () => {
     const r = await counting(() => store.cancelEdit());
     const ids = S.state().result.features.map((f) => f.id);

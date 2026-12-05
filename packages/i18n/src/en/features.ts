@@ -379,6 +379,8 @@ export const features: Translation = {
   'pm.knurl.pitch': 'Circular pitch',
   'pm.knurl.pitchHint': 'Circular pitch = π × diameter ÷ grooves',
   'pm.knurl.length': 'Knurl length',
+  'pm.knurl.slowDiamond': 'Heads-up: this diamond knurl is long or dense (~{crossings} crossings, ~{wraps} turns per groove), so rebuild and preview may take longer and trigger automatic memory cleanup. Creation is not blocked; shorten the knurl, reduce grooves, or use helical/straight for faster rebuilds.',
+  'pm.knurl.slowHelical': 'Heads-up: this helical knurl is long or shallow (~{wraps} turns per groove), so rebuild and preview may take longer. Creation is not blocked; shorten the knurl, steepen the angle, or use straight for faster rebuilds.',
   'pm.knurl.pattern': 'Pattern',
   'pm.knurl.straight': 'Straight (along the axis)',
   'pm.knurl.helical': 'Helical (one hand)',

@@ -129,3 +129,18 @@ run start 122.5 s   ← 又一次 ~60 s、~800 MiB → 再回收 → …（對�
 - 既有文件中菱形每手超過 10 條的壓花，重建時會以 `feature.knurlDiamondTooFine` 拒絕並說明原因（不默默改成 10，AGENTS §2.1）。
 - 斜紋與直紋不受此限（斜紋 20 為 5.8 s、直紋 20 為 0.16 s）。
 - 驗證：`knurl-blank.test.ts` 新增「10 條通過上限、11 條被上限拒絕、斜紋 11 條不受限」，三者都不呼叫 `Kernel.knurl`；把上限改回 40 時此項轉紅。說明 `help.knurl.body` 與錯誤訊息寫明上限與理由。
+
+## 8. 長壓花溫和提示（2026-12-05，使用者裁定 Q4）
+
+- **背景**：先前為尋找涵蓋極端長／細壓花（如 `Ø20 × 30` 8 條 42.1 s／+533 MiB、`Ø6 × 13` 6 條 24.9 s／+533 MiB）的通用硬體門檻公式，在小直徑量測失準後停下；使用者於 12-05 裁定改為「僅於面板顯示計算較久溫和提示，不強制擋掉建立」。
+- **實作（`apps/web/src/knurlHint.ts`、`PropertyManager.tsx`、`app.css`、`packages/i18n`）**：
+  - 純估算函式 `knurlSlowHint(f, doc)`（`lead = π · diameter · tan(angle)`、`wraps = length / lead`）：
+    - 鑽石紋（`1..10` 條）：總交叉數 `2 · count² · wraps >= 60` 或單條圈數 `wraps >= 0.75` 時顯示 `pm.knurl.slowDiamond`（告知預估交叉數與圈數，說明不會阻擋建立，並建議縮短長度、減數或改用斜紋／直紋）。
+    - 斜紋：`count · wraps >= 20` 或 `wraps >= 2` 時顯示 `pm.knurl.slowHelical`。
+    - 直紋、未達門檻、超過鑽石 10 條上限（已由 §7 硬性拒絕）或非法／無法求值輸入皆回傳 `null`。
+    - 支援透過 `Parameters(doc)` 求值文件變數運算式。
+  - **完全不阻擋**：`commands.ts`、`RegenEngine.knurl` 與 `Kernel.knurl` 不新增任何限制或拒絕邏輯。
+- **驗證**：
+  - `tests/phase3/knurl-slow-hint.test.ts`（5 項）：對照 §7 全部量測點、`L` 變數求值、非法輸入安全退回 `null` 與 `setKnurl` 不阻擋驗證。
+  - `tests/e2e/knurl-preview.js`：擴充驗證預設 10 mm 不顯示、調長至 30 mm 顯示鑽石紋提示、切回直紋消失。
+  - 行動視口實測（`375×812`、`390×844`、`768×1024`）：提示框完整落於視口內、0 水平溢出、字體 `14px`、0 Console 錯誤。

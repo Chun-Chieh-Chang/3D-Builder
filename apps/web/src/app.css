@@ -414,7 +414,9 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
   .sketch-pattern-editor .pm-row { flex-wrap: wrap; }
   .sketch-pattern-editor .pm-row > span:first-child { max-width: 100%; }
   .sketch-pattern-editor input[type="number"] { width: 100%; max-width: 100%; box-sizing: border-box; }
+  .floating-parameters .knurl-slow-hint, .knurl-slow-hint { font-size: 14px; }
 }
+.knurl-slow-hint { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--accent-faint); color: var(--text); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .sketch-status.fully { color: var(--text); font-weight: 600; }
 .sketch-status.under { color: var(--under); font-weight: 600; }
 .sketch-status.over, .sketch-status.failed { color: var(--error); font-weight: 600; }

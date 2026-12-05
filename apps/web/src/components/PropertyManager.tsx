@@ -1,4 +1,5 @@
 import { FloatingFeatureEditor } from './FloatingFeatureEditor';
+import { knurlSlowHint } from '../knurlHint';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { labelsOf, t } from '@3db/i18n';
 import { currentTopicId } from '../help/context';
@@ -1921,6 +1922,7 @@ function KnurlPanel({ f }: { f: KnurlFeature }) {
       return null;
     }
   })();
+  const slowHint = knurlSlowHint(f, doc);
 
   return (
     <>
@@ -1978,6 +1980,17 @@ function KnurlPanel({ f }: { f: KnurlFeature }) {
           <span>{t('pm.knurl.length')}</span>
           <ValueInput value={f.length} toCommand={(length) => ({ type: 'setKnurl', featureId: f.id, knurl: { length } })} />
         </label>
+
+        {slowHint && (
+          <p className="knurl-slow-hint" role="status" data-knurl-slow-hint={slowHint.kind}>
+            <span aria-hidden="true">⚠</span>{' '}
+            <span>
+              {slowHint.kind === 'diamond'
+                ? t('pm.knurl.slowDiamond', { crossings: String(slowHint.crossings), wraps: slowHint.wraps.toFixed(2) })
+                : t('pm.knurl.slowHelical', { wraps: slowHint.wraps.toFixed(2) })}
+            </span>
+          </p>
+        )}
 
         <label className="pm-row">
           <span>{t('pm.knurl.depth')}</span>

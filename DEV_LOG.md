@@ -1,5 +1,21 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 壓花「長壓花計算較久」溫和提示（Q4，ADR 0271 §8）
+
+- **範圍**：依使用者 12-05 Q4 裁定，針對較長或密集的螺旋／鑽石壓花新增不擋操作的溫和提示，不重推硬性公式、不變動 Schema 與核心特徵拒絕規則。
+- **設計與實作**：
+  1. **純估算邏輯（`apps/web/src/knurlHint.ts`）**：
+     - 依 `lead = π · diameter · tan(angle)`、`wraps = length / lead` 估算：鑽石紋 `1..10` 條且 `2 · count² · wraps >= 60` 或 `wraps >= 0.75` 回傳 `diamond` 提示（列出交叉數與圈數）；斜紋 `count · wraps >= 20` 或 `wraps >= 2` 回傳 `helical` 提示；直紋、非法值或超過 10 條上限（已由 `feature.knurlDiamondTooFine` 硬性攔截）皆安全回傳 `null`。支援經由 `Parameters(doc)` 求值文件變數（如 `length: 'L'`）。
+  2. **介面與翻譯（`PropertyManager.tsx`、`app.css`、`packages/i18n/src/{zh-TW,en}/features.ts`）**：
+     - 於 `KnurlPanel` 壓花長度欄下方條件顯示 `[data-knurl-slow-hint]`（`role="status"`），明確告知「這只是提醒、不會阻擋建立」並提供縮短／減數／換直紋等建議。
+     - `app.css` 新增 `.knurl-slow-hint` 並於 `@media (max-width: 768px)` 設定 `font-size: 14px`。
+- **紅隊四問**：
+  1. **輸入破壞**：`NaN`、`0`、負數、角度 `0`/`90`、花紋 `< 3`、格式錯誤運算式與 `> 10` 條鑽石紋皆安全回傳 `null` 不拋錯；`setKnurl` 仍允許 `Ø20×30` 與 `Ø6×13` 寫入並保留原值。
+  2. **非阻擋邊界**：`packages/model`、`packages/regen`、`packages/kernel` 皆無新增阻擋門檻。
+  3. **依賴鏈**：`knurlHint.ts` → `PropertyManager.tsx` → `app.css` → `packages/i18n` → `docs/adr/0271 §8` 全鏈路同步且 `typecheck`/`lint:deps`/`lint:i18n` 全過。
+  4. **真值**：對照 ADR 0271 §7 與交接表實測數據驗證靜默與提示組別；`knurl-preview.js` 於瀏覽器實測預設 10 mm 無提示 → 改 `length: '30'` 顯示提示 → 改 `straight` 清除；CDP `375×812`、`390×844`、`768×1024` 實測皆為 `docOverflow: false`、`hintInView: true`、`hintFontSize: 14`、`0` Console 錯誤。
+- **驗證**：`tests/phase3/knurl-slow-hint.test.ts`（5/5）與 `knurl-blank.test.ts`（9/9）、`npm run verify:ui -- --only "knurl-preview"`（1/1 通過，5.2s）、`npm run prepush` 全過。
+
 ## 2026-12-05 — 草圖「連動陣列」事後群組編輯（Q1，ADR 0273，零件 Schema v96 → v97）
 
 - **範圍**：依使用者 12-05 選擇單裁定優先執行 Q1，完成草圖連動線性／環狀陣列之事後參數編輯、單一副本移出、整組解除連動與清除副本，並同步記錄 7 項裁決至 `handoff.md`。

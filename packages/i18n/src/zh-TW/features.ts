@@ -376,6 +376,8 @@ export const features = {
   'pm.knurl.pitch': '周節',
   'pm.knurl.pitchHint': '周節 = π × 外徑 ÷ 花紋數',
   'pm.knurl.length': '壓花長度',
+  'pm.knurl.slowDiamond': '提醒：這組鑽石紋壓花較長或交叉較多（約 {crossings} 處交叉、每條約 {wraps} 圈），重建與預覽會需要較長時間，必要時系統會自動回收記憶體。這只是提醒、不會阻擋建立；若希望較快完成，可縮短長度、減少花紋數或改用斜紋／直紋。',
+  'pm.knurl.slowHelical': '提醒：這組斜紋壓花較長或螺旋角較小（每條約 {wraps} 圈），重建與預覽會需要較長時間。這只是提醒、不會阻擋建立；若希望較快完成，可縮短長度、調大螺旋角或改用直紋。',
   'pm.knurl.pattern': '花紋型式',
   'pm.knurl.straight': '直紋（沿軸向）',
   'pm.knurl.helical': '斜紋（單向螺旋）',
