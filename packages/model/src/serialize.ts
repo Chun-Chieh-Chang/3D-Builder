@@ -18,7 +18,7 @@ export function serializeAssembly(doc: AssemblyDoc): string {
 }
 
 export function serializeDrawing(doc: DrawingDoc): string {
-  const { outputPage: _outputPage, ...persisted } = doc;
+  const { outputPage: _outputPage, contextViews: _contextViews, ...persisted } = doc;
   return canonical(persisted);
 }
 

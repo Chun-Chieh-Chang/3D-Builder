@@ -352,8 +352,7 @@ export class DrawingStore {
   leafPath(viewId: Id, leafId: string): string | null {
     const doc = this.history.doc;
     const view = allViews(doc).find((v) => v.id === viewId);
-    const pageOfV = doc.pages.find((p) => p.views.some((v) => v.id === viewId)) ?? page(doc, this.state.activePageIndex);
-    const asm = view ? this.assemblyOf(this.ancestor(pageOfV.views, view) ?? view) : null;
+    const asm = view ? this.assemblyOf(this.ancestor(allViews(doc), view) ?? view) : null;
     const file = asm?.leaves.find((l) => l.id === leafId)?.file;
     return file ?? null;
   }
@@ -631,7 +630,8 @@ export class DrawingStore {
 
   private loadSources(): void {
     const project = this.project;
-    const wanted = new Set(this.history.doc.pages.flatMap((p) => p.views.flatMap((v) => this.pathOf(v, p.views) ?? [])));
+    const docViewsAll = allViews(this.history.doc);
+    const wanted = new Set(docViewsAll.flatMap((v) => this.pathOf(v, docViewsAll) ?? []));
     // the part of an empty drawing, for its palette
     if (this.initialSource && this.history.doc.pages.every((p) => p.views.length === 0)) wanted.add(joinPath(this.folder, this.initialSource));
     // Nothing to read (an imported 2D CAD drawing, an empty sheet): no project folder is needed, so none is asked for.
@@ -711,14 +711,15 @@ export class DrawingStore {
   private requestOf(view: DrawingView): { id: string; featureId?: string; key: string; parts: { part: string; mirrored: boolean; pose: typeof IDENTITY; leaf?: string }[]; anchors: boolean; flat?: boolean; axes: ViewAxes; cut?: SectionCut; shade?: { px: number }; hidden?: DrawingRef[] } | null {
     if (view.kind === 'detail' || view.kind === 'crop') return null;
     const doc = this.history.doc;
+    const docViewsAll = allViews(doc);
     const key = this.keyOf(view);
     const pageOfV = doc.pages.find((p) => p.views.some((v) => v.id === view.id)) ?? page(doc, this.state.activePageIndex);
-    const axes = axesOf(pageOfV.views, pageOfV.sheet.projection, view);
+    const axes = axesOf(docViewsAll, pageOfV.sheet.projection, view);
     if (!key || !axes) return null;
     let cut: SectionCut | undefined;
     if (view.kind === 'section' || view.kind === 'sectionLocal') {
-      const parent = viewById(pageOfV.views, view.parent);
-      const parentAxes = parent ? axesOf(pageOfV.views, pageOfV.sheet.projection, parent) : null;
+      const parent = viewById(docViewsAll, view.parent);
+      const parentAxes = parent ? axesOf(docViewsAll, pageOfV.sheet.projection, parent) : null;
       if (!parentAxes) return null;
       cut = sectionCut(parentAxes, view);
     }
@@ -747,8 +748,7 @@ export class DrawingStore {
    */
   private shadePx(view: DrawingView): number | null {
     const doc = this.history.doc;
-    const pageOfV = doc.pages.find((p) => p.views.some((v) => v.id === view.id)) ?? page(doc, this.state.activePageIndex);
-    const shaded = [view, ...pageOfV.views.filter((v) => v.kind === 'detail' && v.parent === view.id)].filter((v) => isShaded(displayOf(v)));
+    const shaded = [view, ...allViews(doc).filter((v) => v.kind === 'detail' && v.parent === view.id)].filter((v) => isShaded(displayOf(v)));
     if (shaded.length === 0) return null;
     const most = Math.max(...shaded.map((v) => ratio(scaleOf(doc, v))));
     return Math.round(SHADE_SHEET_PX * most * 100) / 100;
@@ -1048,9 +1048,10 @@ export class DrawingStore {
           for (const v of p.views) {
             const r = this.requestOf(v);
             const found = r ? this.cache.get(r.id) : undefined;
-            const path = this.pathOf(v, p.views);
+            const path = this.pathOf(v, views);
             const source = path === null ? undefined : this.state.sources.get(path);
-            if (found && 'error' in found) problems.set(v.id, found.error);
+            if (isDerived(v) && !axesOf(views, p.sheet.projection, v)) problems.set(v.id, t('drawing.noParent', { id: v.parent }));
+            else if (found && 'error' in found) problems.set(v.id, found.error);
             else if (source && (source.status === 'missing' || source.status === 'error')) problems.set(v.id, source.message);
             // a section whose line misses the part cuts nothing: said, not drawn as if it were a section (D-I5)
             else if (v.kind === 'section' && found && sectionMissed(found)) problems.set(v.id, t('drawing.sectionMisses', { label: v.label }));
@@ -1163,7 +1164,7 @@ export class DrawingStore {
         const edges = new Map<Id, ViewEdgeSet>();
         for (const p of doc.pages) {
           for (const v of p.views) {
-            const own = v.kind === 'detail' || v.kind === 'crop' ? this.ancestor(p.views, v) : v;
+            const own = v.kind === 'detail' || v.kind === 'crop' ? this.ancestor(allDocViews, v) : v;
             const r = own ? this.requestOf(own) : null;
             const asmFound = own && this.assemblyOf(own) && r ? this.featureCache.get(`asm|${r.id}`) : undefined;
             const found = asmFound ?? (r?.featureId ? this.featureCache.get(r.featureId) : undefined);
@@ -1178,7 +1179,7 @@ export class DrawingStore {
         for (const p of doc.pages) {
           for (const d of p.dimensions) {
             const view = p.views.find((v) => v.id === d.view);
-            if (view && this.assemblyData(this.ancestor(p.views, view) ?? view)) {
+            if (view && this.assemblyData(this.ancestor(allDocViews, view) ?? view)) {
               // a view of an assembly (D-I2): each element is its part's, put where the assembly has the part
               const got = refsOf(d).map((ref): ElementFacts | null | { error: string } | undefined => {
                 if (ref.kind === 'projection') return null;
@@ -1326,7 +1327,7 @@ export class DrawingStore {
 
   /** Whether a view is the flat pattern of a part (S-1): the folded part is not seen in it, so views projected or cut from it would show nothing true. */
   private isFlat(id: Id): boolean {
-    const v = viewById(page(this.history.doc).views, id);
+    const v = viewById(allViews(this.history.doc), id);
     return !!v && (v.kind === undefined || v.kind === 'model') && v.direction === 'flat';
   }
 
@@ -1356,8 +1357,9 @@ export class DrawingStore {
   addLocalSection(parent: Id, outline: LocalSectionDrawingView['outline'], depth: number, at?: [number, number]): void {
     const doc = this.history.doc;
     if (this.isFlat(parent)) return this.host.notify(t('drawing.flatNoDerived'), 'error');
-    const p = viewById(page(doc).views, parent);
-    const parentAxes = p ? axesOf(page(doc).views, page(doc).sheet.projection, p) : null;
+    const docViewsAll = allViews(doc);
+    const p = viewById(docViewsAll, parent);
+    const parentAxes = p ? axesOf(docViewsAll, page(doc).sheet.projection, p) : null;
     if (!parentAxes) return;
     sectionCut(parentAxes, {
       id: '',

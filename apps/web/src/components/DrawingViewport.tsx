@@ -59,7 +59,7 @@ import {
   type SceneItem,
   type ViewLines,
 } from '@3db/drawing';
-import { sameDrawingRef, axesOf, currentDrawingRevision, oppositeSide, page, drawingPageForOutput, projectedAxes, type Annotation, type Attachment, type AuxiliaryDrawingView, type ClosedOutline, sectionArrow, sectionLookAxes, type Dimension, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type SurfaceFinish, type ViewCorner, type ViewSide} from '@3db/model';
+import { sameDrawingRef, allViews, axesOf, currentDrawingRevision, oppositeSide, page, drawingPageForOutput, projectedAxes, type Annotation, type Attachment, type AuxiliaryDrawingView, type ClosedOutline, sectionArrow, sectionLookAxes, type Dimension, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type SurfaceFinish, type ViewCorner, type ViewSide} from '@3db/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { store, useStore } from '../state/store';
 import type { DrawingPick } from '../state/drawing';
@@ -197,6 +197,7 @@ function ModelDrawingViewport() {
   const [hover, setHover] = useState<{ p: P; feature: { view: Id; feature: Pickable } | null; snap?: { view: Id; snap: DrawingSnap; bisector?: [P, P] | null } | null; dimension: string | null; ctrl?: boolean } | null>(null);
   const activePageIndex = drw.activePageIndex ?? 0;
   const curPage = page(drw.doc, activePageIndex);
+  const allDocViews = useMemo(() => allViews(drw.doc), [drw.doc]);
   const pageDoc = useMemo(() => drawingPageForOutput(drw.doc, activePageIndex), [drw.doc, activePageIndex]);
   const sheet = drawingSheetMetrics(pageDoc);
   const tool = drw.tool;
@@ -220,7 +221,7 @@ function ModelDrawingViewport() {
     const first = tool.picks[0]!;
     const view = curPage.views.find((v) => v.id === first.view);
     const placed = basePlaced.get(first.view);
-    const axes = view && axesOf(curPage.views, curPage.sheet.projection, view);
+    const axes = view && axesOf(allDocViews, curPage.sheet.projection, view);
     if (!view || !placed || !axes) return null;
     const picks = tool.picks.map((x) => x.feature);
     // with one element chosen, an element under the pointer is the second one for now (a diameter or a radius has none)
@@ -575,7 +576,7 @@ function ModelDrawingViewport() {
         if (mode === 'chamfer' || mode === 'diameter' || mode === 'radius') {
           const view = curPage.views.find(v => v.id === hit.view);
           const placed = basePlaced.get(hit.view);
-          const axes = view && axesOf(curPage.views, curPage.sheet.projection, view);
+          const axes = view && axesOf(allDocViews, curPage.sheet.projection, view);
           if (!placed || !axes) return;
           const result = planDimension([hit.feature], p, placed, axes, mode);
           if ('error' in result) return d.notifyInfo(result.error);
@@ -587,7 +588,7 @@ function ModelDrawingViewport() {
     }
     const view = curPage.views.find((v) => v.id === first.view);
     const placed = basePlaced.get(first.view);
-    const axes = view && axesOf(curPage.views, curPage.sheet.projection, view);
+    const axes = view && axesOf(allDocViews, curPage.sheet.projection, view);
     if (!view || !placed || !axes) return;
     // a second element pointed at (not the same one): then the place comes
     if (tool.picks.length === 1 && takesSecond(mode) && hit && !sameDrawingRef(hit.feature.ref, first.feature.ref)) {
@@ -640,7 +641,7 @@ function ModelDrawingViewport() {
     const curViewId = tool.view ?? tool.base!.view;
     const view = curPage.views.find((v) => v.id === curViewId);
     const placed = curViewId ? basePlaced.get(curViewId) : undefined;
-    const axes = view && axesOf(curPage.views, curPage.sheet.projection, view);
+    const axes = view && axesOf(allDocViews, curPage.sheet.projection, view);
     if (!view || !placed || !axes) return;
 
     // 2. If initial offset not established yet:
@@ -1511,7 +1512,7 @@ function ModelDrawingViewport() {
     if (tool?.kind !== 'project') return null;
     const parent = curPage.views.find((v) => v.id === tool.parent);
     const parentPlaced = basePlaced.get(tool.parent);
-    const parentAxes = parent && axesOf(curPage.views, curPage.sheet.projection, parent);
+    const parentAxes = parent && axesOf(allDocViews, curPage.sheet.projection, parent);
     if (!parent || !parentPlaced || parentPlaced.w <= 0 || !parentAxes) return null;
     const side = sideAt(parentPlaced, p);
     if (side === null) return null;
@@ -1536,7 +1537,7 @@ function ModelDrawingViewport() {
   const lineGhost = (placement: Extract<DrawPlacement, { tool: 'section' | 'auxiliary' }>, p: P): { flip: boolean; slide: number; shift: [number, number] | null; placed: PlacedView; lines: ViewLines; label: string } | null => {
     const parent = curPage.views.find((v) => v.id === placement.view);
     const parentPlaced = basePlaced.get(placement.view);
-    const parentAxes = parent && axesOf(curPage.views, curPage.sheet.projection, parent);
+    const parentAxes = parent && axesOf(allDocViews, curPage.sheet.projection, parent);
     if (!parent || !parentPlaced || !parentAxes) return null;
     // a line nearer vertical has its arrows nearer horizontal, so the view goes left or right of the parent (a slanted line too, D-I5)
     const [[x0, y0], [x1, y1]] = placement.line;
@@ -1629,7 +1630,7 @@ function ModelDrawingViewport() {
       const p = (drag?.kind === 'placeDraw' ? drag.to : drawCursor) ?? at;
       if (hover?.ctrl || (drag?.kind === 'placeDraw' && drag.free)) {
         const parent = curPage.views.find((v) => v.id === placement.view);
-        const parentAxes = parent && axesOf(curPage.views, curPage.sheet.projection, parent);
+        const parentAxes = parent && axesOf(allDocViews, curPage.sheet.projection, parent);
         const lines = parentAxes ? d.linesForAxes(sectionLookAxes(parentAxes, { line: placement.line })) : null;
         const placed = ghostAt(lines, p, basePlaced.get(placement.view)?.scale);
         return placed && lines ? { placed, lines, label: d.peekLabel() } : null;

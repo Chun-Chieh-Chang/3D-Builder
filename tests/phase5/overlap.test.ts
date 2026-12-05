@@ -3,7 +3,7 @@
  * 1.4 times its height wide, any other 0.62).
  */
 import { describe, expect, it } from 'vitest';
-import { overlappingDimensions, type SceneItem } from '@3db/drawing';
+import { overlappingDimensions, textWidthMm, type SceneItem } from '@3db/drawing';
 
 const text = (group: string, at: [number, number], s: string, extra: Partial<Extract<SceneItem, { kind: 'text' }>> = {}): SceneItem => ({ kind: 'text', group, at, text: s, height: 3.5, ...extra });
 const ids = (...g: string[]) => new Set(g);
@@ -15,7 +15,7 @@ describe('overlapping dimension texts', () => {
   });
 
   it('texts that only touch, or are above each other with room between, do not count', () => {
-    const w = 'ABCD'.length * 0.62 * 3.5;
+    const w = textWidthMm('ABCD', 3.5);
     expect(overlappingDimensions([text('a', [0, 0], 'ABCD'), text('b', [w, 0], 'ABCD')], ids('a', 'b'))).toBe(0);
     expect(overlappingDimensions([text('a', [0, 0], 'ABCD'), text('b', [0, 5], 'ABCD')], ids('a', 'b'))).toBe(0);
     expect(overlappingDimensions([text('a', [0, 0], 'ABCD'), text('b', [0, 2], 'ABCD')], ids('a', 'b'))).toBe(2);

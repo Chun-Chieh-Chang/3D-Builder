@@ -1,7 +1,7 @@
 import { t, type Locale } from '@3db/i18n';
 import { CadDrawingPanel } from './CadDrawingEditor';
 import { dwgAvailable } from '../dwg';
-import { BREAK_GAP, DRAWING_STANDARDS, INDUSTRIAL_TITLE_FIELDS, SHEET_SIZES, SHEET_TEMPLATES, STANDARD_TITLE_FIELDS, TITLE_STYLE_DEFAULT, VIEW_CORNERS, VIEW_DISPLAYS, VIEW_NAMES, VIEW_ORIENTATION_PRESETS, axesOf, axesToOrientation, baseName, canHatch, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, baseDimStyle, page, resolveDimStyle, sheetTemplateOf, standardOf, type DrawingStandard, type DrawingView, type Scale, type SheetSize, type SheetTemplate, type TitleField, type ViewCorner, type ViewDisplay, type ViewName, type ViewOrientation, type ViewSide } from '@3db/model';
+import { BREAK_GAP, DRAWING_STANDARDS, INDUSTRIAL_TITLE_FIELDS, SHEET_SIZES, SHEET_TEMPLATES, STANDARD_TITLE_FIELDS, TITLE_STYLE_DEFAULT, VIEW_CORNERS, VIEW_DISPLAYS, VIEW_NAMES, VIEW_ORIENTATION_PRESETS, allViews, axesOf, axesToOrientation, baseName, canHatch, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, baseDimStyle, page, resolveDimStyle, sheetTemplateOf, standardOf, type DrawingStandard, type DrawingView, type Scale, type SheetSize, type SheetTemplate, type TitleField, type ViewCorner, type ViewDisplay, type ViewName, type ViewOrientation, type ViewSide } from '@3db/model';
 import { STANDARD_SCALES, viewCaptionTemplate, arrangementBase, lineAcrossBox, scaleText, type ViewLines } from '@3db/drawing';
 import { ACTIONS, openDrawingPart, shortcutOf } from '../actions';
 import { DimStyleFields } from './DimStyleFields';
@@ -677,7 +677,7 @@ function ModelDrawingPanel() {
                 </label>
               )}
               {((!isDerived(view) && view.direction !== 'flat') || (view.kind === 'projected' && isCorner(view.side))) && (() => {
-                const currentAxes = axesOf(curPage.views, curPage.sheet.projection, view);
+                const currentAxes = axesOf(allViews(doc), curPage.sheet.projection, view);
                 const cur: ViewOrientation = view.orientation ?? (currentAxes ? axesToOrientation(currentAxes) : { azimuth: 45, elevation: 35.3, roll: 0 });
                 const applyOrient = (patch: Partial<ViewOrientation>) => {
                   const nextAz = patch.azimuth ?? cur.azimuth;
@@ -837,12 +837,12 @@ function ModelDrawingPanel() {
                   })}
                 </div>
               )}
-              {canHatch(view, curPage.views) && (
+              {canHatch(view, allViews(doc)) && (
                 <div title={t('drawingUi.hatchTip')}>
                   {(['spacing', 'angle'] as const).map(field => (
                     <label className="pm-row" key={field}>
                       <span>{t(field === 'spacing' ? 'drawingUi.hatchSpacing' : 'drawingUi.hatchAngle')}</span>
-                      <HatchNumberInput key={view.id} field={field === 'spacing' ? 'hatchSpacing' : 'hatchAngle'} value={hatchStyleOf(view, curPage.views)[field]} onCommit={value => d.execute({ type: 'setView', viewId: view.id, patch: { hatch: { ...hatchStyleOf(view, curPage.views), [field]: value } } })} />
+                      <HatchNumberInput key={view.id} field={field === 'spacing' ? 'hatchSpacing' : 'hatchAngle'} value={hatchStyleOf(view, allViews(doc))[field]} onCommit={value => d.execute({ type: 'setView', viewId: view.id, patch: { hatch: { ...hatchStyleOf(view, allViews(doc)), [field]: value } } })} />
                     </label>
                   ))}
                   <div className="pm-row end"><button className="pm-button" data-action="resetHatch" disabled={!view.hatch} onClick={() => d.setView(view.id, { hatch: null })}>{t('drawingUi.hatchReset')}</button></div>

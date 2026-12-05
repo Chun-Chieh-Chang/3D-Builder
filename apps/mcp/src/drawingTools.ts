@@ -90,7 +90,7 @@ const DESCRIPTIONS: Record<keyof typeof schemas, string> = {
   drawing_annotate: 'Adds a note, a surface finish, a datum or a geometric tolerance on an element of a view (by its ref name or by a dimension of it), placed beside it with its leader on it.',
   drawing_text_size: 'Text heights: one size for the whole drawing (all), or one dimension, note or view caption on its own (item, size). Sizes outside what reads well (2.5–5 mm, captions 3.5–7) are refused. The rows are laid out again.',
   drawing_complete: 'Adds the dimensions the self-check finds missing (after dimensions were deleted or the part changed), and arranges them again.',
-  drawing_apply: 'Applies DrawingCommand objects as one step (move a dimension, change the sheet, the title block, delete, …): all or nothing.',
+  drawing_apply: 'Applies DrawingCommand objects as one step (move a dimension, moveViewToPage, insertPage/deletePage/setPage, change the sheet, the title block, delete, …): all or nothing.',
   drawing_undo: 'Takes back the last change to the drawing.',
   drawing_picture: 'A PNG of the sheet, or of one view enlarged.',
   drawing_save: 'Saves the drawing (it is saved after every change already; a path saves a copy in the same folder).',

@@ -1067,6 +1067,8 @@ export interface DrawingDoc {
   revisionHistory?: DrawingRevision[];
   /** Runtime-only 1-based page position and total pages set by `drawingPageForOutput` (stripped on serialization). */
   outputPage?: { index: number; total: number };
+  /** Runtime-only view list across all pages set by `drawingPageForOutput` so derived views can resolve cross-page parents (stripped on serialization). */
+  contextViews?: readonly DrawingView[];
 }
 
 /** The page the program reads while a drawing holds one sheet (B2.8, ADR 0154). */
@@ -1087,8 +1089,12 @@ export function drawingPageForOutput(doc: DrawingDoc, index: number, p = page(do
     ...drawingFromPage(sheet, doc.properties),
     ...(index === 0 && doc.revisionHistory?.length ? { revisionHistory: doc.revisionHistory } : {}),
     outputPage: { index, total: doc.pages.length },
+    contextViews: allViews(doc),
   };
 }
+
+/** The views available for parent/axes lookup during single-page output (`contextViews`) or whole-document processing (`allViews`). */
+export const docViews = (doc: Pick<DrawingDoc, 'pages' | 'contextViews'>): readonly DrawingView[] => doc.contextViews ?? allViews(doc);
 
 /** The same drawing with a page replaced (B2.8, ADR 0154). */
 export const withPage = (doc: DrawingDoc, p: DrawingPage, index = 0): DrawingDoc => ({
@@ -1711,7 +1717,7 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
     }
     case 'insertViews': {
       const inUse = new Set(drawingIdsInUse(draft as DrawingDoc));
-      const seen: DrawingView[] = [...(pg.views as DrawingView[])];
+      const seen: DrawingView[] = [...allViews(draft as DrawingDoc)];
       for (const v of cmd.views) {
         checkView(v, seen);
         if (inUse.has(v.id)) throw new CommandError(t('drawing.idInUse', { id: v.id }));
@@ -1723,7 +1729,7 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       return;
     }
     case 'setView': {
-      const { page: vPage, view: v } = pageOfView(draft, cmd.viewId);
+      const { view: v } = pageOfView(draft, cmd.viewId);
       // a locked view (B2.1) keeps its place and its scale: moving or rescaling it is refused, however it is asked for
       if (v.locked && (cmd.patch.at !== undefined || cmd.patch.scale !== undefined || cmd.patch.slide !== undefined)) throw new CommandError(t('drawing.viewLocked'));
       const { at, scale, slide, flip, aligned, centreMarks, display, locked, hiddenEdges, showTangentEdges, hatch, flatBends, caption, labelOffset, orientation, break: brk, ...rest } = cmd.patch;
@@ -1736,16 +1742,17 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       if (orientation !== undefined && kind !== 'model' && kind !== 'projected') throw new CommandError(t('drawing.notForKind', { field: 'orientation', kind }));
       const next = { ...(JSON.parse(JSON.stringify(v)) as DrawingView), ...rest } as DrawingView & { flip?: boolean; aligned?: boolean; at?: [number, number]; scale?: Scale; slide?: number };
       if (!isDerived(v) && !isDerived(next) && (v.direction === 'flat') !== (next.direction === 'flat')) {
+        const docViewsAll = allViews(draft as DrawingDoc);
         const reaches = (id: Id): boolean => {
-          let child = viewById(vPage.views, id);
+          let child = viewById(docViewsAll, id);
           for (let i = 0; child && i < 64; i++) {
             if (child.id === v.id) return true;
             if (!isDerived(child)) return false;
-            child = viewById(vPage.views, child.parent);
+            child = viewById(docViewsAll, child.parent);
           }
           return false;
         };
-        if (vPage.dimensions.some(d => reaches(d.view))) throw new CommandError(t('drawing.flatDimensionState'));
+        if (draft.pages.some((p) => p.dimensions.some((d) => reaches(d.view)))) throw new CommandError(t('drawing.flatDimensionState'));
         if (next.direction !== 'flat') delete next.flatBends;
       }
 
@@ -1782,7 +1789,7 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       else if (brk !== undefined) next.break = brk;
       if (flip === null || flip === false) delete next.flip;
       else if (flip === true) next.flip = true;
-      checkView(next, vPage.views.filter((x) => x.id !== v.id) as DrawingView[]);
+      checkView(next, allViews(draft as DrawingDoc).filter((x) => x.id !== v.id) as DrawingView[]);
       for (const k of Object.keys(v)) delete (v as unknown as Record<string, unknown>)[k];
       Object.assign(v, next);
       return;
@@ -2105,7 +2112,27 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
           : -1;
       if (idx < 0 || idx >= draft.pages.length) throw new CommandError(t('drawing.badPage'));
       const goingPage = draft.pages[idx]!;
-      const ids = [
+      // Cascade-delete derived views on remaining pages whose parent lived on the deleted page (or on another cascaded view).
+      const dependentIds = new Set<Id>(goingPage.views.map((v) => v.id));
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const p of draft.pages) {
+          if (p === goingPage) continue;
+          for (const v of p.views as DrawingView[]) {
+            if (isDerived(v) && dependentIds.has(v.parent) && !dependentIds.has(v.id)) {
+              dependentIds.add(v.id);
+              grew = true;
+            }
+          }
+        }
+      }
+      for (const p of draft.pages) {
+        if (p === goingPage) continue;
+        const annotations = (p.annotations ?? []) as Annotation[];
+        const goingAnns = annotations.filter((a) => dependentIds.has(a.view));
+        refuseOrphanedFrames(annotations, new Set(goingAnns.map((a) => a.id)));
+      }
+      const ids: Id[] = [
         goingPage.id,
         ...goingPage.views.map((v) => v.id),
         ...goingPage.dimensions.map((d) => d.id),
@@ -2113,6 +2140,19 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
         ...goingPage.surfaceFinishes.map((f) => f.id),
         ...(goingPage.annotations ?? []).map((a) => a.id),
       ];
+      for (const p of draft.pages) {
+        if (p === goingPage) continue;
+        for (const v of p.views) if (dependentIds.has(v.id)) ids.push(v.id);
+        for (const d of p.dimensions) if (dependentIds.has(d.view)) ids.push(d.id);
+        for (const x of p.tables) if (dependentIds.has(x.view)) ids.push(x.id);
+        for (const f of p.surfaceFinishes) if (dependentIds.has(f.view)) ids.push(f.id);
+        for (const a of p.annotations ?? []) if (dependentIds.has(a.view)) ids.push(a.id);
+        p.views = p.views.filter((v) => !dependentIds.has(v.id));
+        p.dimensions = p.dimensions.filter((d) => !dependentIds.has(d.view));
+        p.tables = p.tables.filter((x) => !dependentIds.has(x.view));
+        p.surfaceFinishes = p.surfaceFinishes.filter((f) => !dependentIds.has(f.view));
+        p.annotations = ((p.annotations ?? []) as Annotation[]).filter((a) => !dependentIds.has(a.view)) as Draft<Annotation>[];
+      }
       countersFor(ids, draft.idCounters);
       draft.pages.splice(idx, 1);
       return;

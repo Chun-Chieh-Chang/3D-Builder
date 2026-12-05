@@ -11,6 +11,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, relative, sep } from 'node:path';
 import { t } from '@3db/i18n';
 import {
+  allViews,
   applyDrawingCommand,
   axesOf,
   baseDimStyle,
@@ -26,6 +27,7 @@ import {
   rightOf,
   sectionPlane,
   sheetUp,
+  viewById,
   viewVectors,
   type Annotation,
   type Dimension,
@@ -234,6 +236,7 @@ interface Built {
   scene: Scene;
   placed: Map<Id, PlacedView>;
   outcomes: Map<Id, DimensionOutcome>;
+  viewErrors: { id: Id; error: string }[];
 }
 
 export class DrawingSession {
@@ -564,19 +567,23 @@ export class DrawingSession {
   private dimensionViews(doc: DrawingDoc, allPages = false): ViewToDimension[] {
     const out: ViewToDimension[] = [];
     const pages = allPages ? doc.pages : [page(doc)];
+    const viewsAll = allPages ? allViews(doc) : doc.pages.flatMap((p) => p.views);
     for (const pg of pages) {
       for (const v of pg.views) {
         if (v.kind === 'crop' || v.kind === 'sectionLocal') continue;
         if (!allPages && v.kind === 'detail') continue;
         if (v.kind === 'projected' && (v.side === 'upLeft' || v.side === 'upRight' || v.side === 'downLeft' || v.side === 'downRight')) continue;
         if (!isDerived(v) && v.direction === 'isometric') continue;
-        const targetView = v.kind === 'detail' ? pg.views.find((x) => x.id === v.parent) : v;
+        const targetView = v.kind === 'detail' ? viewById(viewsAll, v.parent) : v;
         if (!targetView) continue;
-        const axes = axesOf(pg.views, pg.sheet.projection, targetView);
+        const axes = axesOf(viewsAll, pg.sheet.projection, targetView);
         if (!axes || (targetView.kind !== 'auxiliary' && !this.directionOf(axes))) continue;
         const features = this.featuresFor(axes);
+        const parentForSection = targetView.kind === 'section' ? viewById(viewsAll, targetView.parent) : undefined;
+        const parentAxesForSection = parentForSection ? axesOf(viewsAll, pg.sheet.projection, parentForSection) : null;
+        if (targetView.kind === 'section' && !parentAxesForSection) continue;
         const lines = targetView.kind === 'section'
-          ? this.project(axes, sectionPlane(axesOf(pg.views, pg.sheet.projection, pg.views.find((x) => x.id === targetView.parent)!)!, targetView))
+          ? this.project(axes, sectionPlane(parentAxesForSection!, targetView))
           : this.project(axes);
         out.push({ viewId: v.id, axes, features, lines, hidden: hiddenFeatures(features, lines), ...(targetView.kind === 'section' ? { section: true } : {}) });
       }
@@ -1216,7 +1223,7 @@ export class DrawingSession {
       if (labelIdx >= labels.length) break;
       const pv = pg1After.views.find((v) => v.id === cand.id);
       if (!pv) continue;
-      const axes = axesOf(pg1After.views, pg1After.sheet.projection, pv);
+      const axes = axesOf(allViews(doc), pg1After.sheet.projection, pv);
       if (!axes) continue;
       const allParentDims = cand.onPage0
         ? page(doc, 0).dimensions.filter((d) => d.view === cand.srcViewId)
@@ -1417,24 +1424,60 @@ export class DrawingSession {
     const single = drawingPageForOutput(doc, pageIndex);
     if (pg.cad) {
       const built = buildScene(single, new Map(), new Map());
-      return { lines: new Map(), features: new Map(), elements: new Map(), scene: built.scene, placed: built.placed, outcomes: built.dimensions };
+      return { lines: new Map(), features: new Map(), elements: new Map(), scene: built.scene, placed: built.placed, outcomes: built.dimensions, viewErrors: [] };
     }
     const s = this.source();
+    const viewsAll = allViews(doc);
     const lines = new Map<Id, ViewLines | null>();
     const features = new Map<Id, ViewFeature[]>();
-    for (const v of pg.views) {
-      const axes = axesOf(pg.views, pg.sheet.projection, v);
-      if (!axes) {
-        lines.set(v.id, null);
-        continue;
+    const viewErrors: { id: Id; error: string }[] = [];
+    const ensured = new Map<Id, boolean>();
+    const visiting = new Set<Id>();
+
+    const ensureLines = (v: DrawingView): boolean => {
+      if (ensured.has(v.id)) return ensured.get(v.id)!;
+      if (visiting.has(v.id)) return false;
+      visiting.add(v.id);
+      let ok = false;
+      if (v.kind === 'detail' || v.kind === 'crop') {
+        const parent = viewById(viewsAll, v.parent);
+        if (!parent) {
+          viewErrors.push({ id: v.id, error: t('drawing.noParent', { id: v.parent }) });
+        } else {
+          ok = ensureLines(parent);
+          if (!ok && !viewErrors.some((e) => e.id === parent.id)) {
+            viewErrors.push({ id: v.id, error: t('drawing.noParent', { id: v.parent }) });
+          }
+        }
+      } else {
+        const axes = axesOf(viewsAll, pg.sheet.projection, v);
+        if (!axes) {
+          lines.set(v.id, null);
+          if (isDerived(v)) viewErrors.push({ id: v.id, error: t('drawing.noParent', { id: v.parent }) });
+        } else if (v.kind === 'section') {
+          const parent = viewById(viewsAll, v.parent);
+          const parentAxes = parent ? axesOf(viewsAll, pg.sheet.projection, parent) : null;
+          if (!parentAxes) {
+            lines.set(v.id, null);
+            viewErrors.push({ id: v.id, error: t('drawing.noParent', { id: v.parent }) });
+          } else {
+            lines.set(v.id, this.project(axes, sectionPlane(parentAxes, v)));
+            features.set(v.id, this.featuresFor(axes));
+            ok = true;
+          }
+        } else {
+          lines.set(v.id, this.project(axes));
+          features.set(v.id, this.featuresFor(axes));
+          ok = true;
+        }
       }
-      if (v.kind === 'detail' || v.kind === 'crop') continue; // drawn from the parent's lines by the layout
-      if (v.kind === 'section') {
-        const parent = pg.views.find((x) => x.id === v.parent)!;
-        lines.set(v.id, this.project(axes, sectionPlane(axesOf(pg.views, pg.sheet.projection, parent)!, v)));
-      } else lines.set(v.id, this.project(axes));
-      features.set(v.id, this.featuresFor(axes));
-    }
+      visiting.delete(v.id);
+      ensured.set(v.id, ok);
+      return ok;
+    };
+
+    for (const v of pg.views) ensureLines(v);
+
     const holes = holeFeatures(s.doc);
     const getFacts = (r: Parameters<typeof elementFacts>[2]): Exclude<ReturnType<typeof elementFacts>, { error: string }> | null => {
       const key = JSON.stringify(r);
@@ -1450,7 +1493,7 @@ export class DrawingSession {
       return [d.id, refs.some((ref, i) => ref.crossing && !elements[i]) ? { error: t('drawing.dimPointLost') } : { elements }];
     }));
     const built = buildScene(single, lines, elements, features);
-    return { lines, features, elements, scene: built.scene, placed: built.placed, outcomes: built.dimensions };
+    return { lines, features, elements, scene: built.scene, placed: built.placed, outcomes: built.dimensions, viewErrors };
   }
 
   /**
@@ -1495,6 +1538,7 @@ export class DrawingSession {
       const ids = new Set(pg.dimensions.map((d) => d.id));
       allDims.push(...(pg.dimensions as DimensionLike[]));
       for (const [id, o] of built.outcomes) if ('error' in o) failed.push({ id, error: o.error });
+      for (const e of built.viewErrors) failed.push(e);
       const area = sheetMetrics(pg.sheet).frame;
       const slice = built.scene.items.slice(sheetItems(single).length);
       const drawn = itemsBounds(slice);
@@ -1733,11 +1777,39 @@ export class DrawingSession {
     return i < 0 ? null : i;
   }
 
-  /** Applies drawing commands to a page (the first by default) as one step: all or nothing. */
+  /** Applies drawing commands to the document (supporting both page-scoped and cross-page/document-wide commands): all or nothing. */
   apply(commands: DrawingCommand[], pageIndex = 0): void {
     const doc = this.need();
     if (!(Number.isInteger(pageIndex) && pageIndex >= 0 && pageIndex < doc.pages.length)) throw new AgentError(`the drawing has pages 0 to ${doc.pages.length - 1}, not ${pageIndex}`);
-    const next = onPage(doc, pageIndex, (single) => commands.reduce((d, c) => applyDrawingCommand(d, c), single));
+    const pageScopedWithIndex = new Set([
+      'setCadDrawing', 'setCadEntity', 'deleteCadEntities', 'setSheet', 'setTitle',
+      'insertViews', 'insertDimensions', 'insertTables', 'insertSurfaceFinishes', 'insertAnnotations', 'setPage',
+    ]);
+    const docWide = new Set([
+      'insertPage', 'deletePage', 'setPage', 'moveViewToPage', 'saveRevision', 'deleteRevision', 'deleteViews', 'setView', 'insertViews',
+    ]);
+    const isDocWide = (c: DrawingCommand): boolean => {
+      if (docWide.has(c.type) || 'pageIndex' in c || 'pageId' in c) return true;
+      if (c.type === 'batch') return c.commands.some(isDocWide);
+      return false;
+    };
+    if (!commands.some(isDocWide)) {
+      const next = onPage(doc, pageIndex, (single) => commands.reduce((d, c) => applyDrawingCommand(d, c), single));
+      this.undoStack.push(doc);
+      this.doc = next;
+      return;
+    }
+    const applyOne = (cur: DrawingDoc, c: DrawingCommand): DrawingDoc => {
+      if (c.type === 'batch') return c.commands.reduce(applyOne, cur);
+      if (docWide.has(c.type) || 'pageIndex' in c || 'pageId' in c) {
+        const withPage = pageScopedWithIndex.has(c.type) && !('pageIndex' in c) && !('pageId' in c)
+          ? { ...c, pageIndex }
+          : c;
+        return applyDrawingCommand(cur, withPage as DrawingCommand);
+      }
+      return onPage(cur, pageIndex, (single) => applyDrawingCommand(single, c));
+    };
+    const next = commands.reduce(applyOne, doc);
     this.undoStack.push(doc);
     this.doc = next;
   }

@@ -1,4 +1,4 @@
-import { BREAK_GAP, isCorner, isDerived, page, rightOf, sectionArrow, sectionSide, withPage, type SectionHatchRegion, type ClosedOutline, type ViewAxes, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type ViewCorner, type ViewName, type ViewSide } from '@3db/model';
+import { BREAK_GAP, docViews, isCorner, isDerived, page, rightOf, sectionArrow, sectionSide, viewById, withPage, type SectionHatchRegion, type ClosedOutline, type ViewAxes, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type ViewCorner, type ViewName, type ViewSide } from '@3db/model';
 import { clipToCircle, clipToOutline, outlineBox } from './geometry';
 import type { ShadeImage } from './shade';
 import { drawingSheetMetrics } from './revisionTable';
@@ -138,11 +138,10 @@ export function scaleFromRatio(r: number): Scale {
 }
 
 /** What a view's scale is made of: its own, else (a projected, section, cropped or auxiliary view) its parent's, else the sheet's. Changing the scale of a view changes the scale of what it names, and so of every view that takes it. */
-export function scaleTarget(doc: Pick<DrawingDoc, 'pages'>, view: DrawingView, depth = 0): { view: Id } | { sheet: true } {
-  const pg = page(doc);
+export function scaleTarget(doc: Pick<DrawingDoc, 'pages' | 'contextViews'>, view: DrawingView, depth = 0): { view: Id } | { sheet: true } {
   if (view.scale) return { view: view.id };
   if (view.kind === 'projected' || view.kind === 'section' || view.kind === 'crop' || view.kind === 'auxiliary') {
-    const parent = pg.views.find((v) => v.id === view.parent);
+    const parent = viewById(docViews(doc), view.parent);
     if (parent && depth < 64) return scaleTarget(doc, parent, depth + 1);
   }
   return { sheet: true };
@@ -164,11 +163,11 @@ const sizeOf = (g: ViewLines | null | undefined, brk?: PlacedBreak) => {
 };
 
 /** The scale a view is drawn at: its own, else (a projected, section, cropped or auxiliary view) its parent's, else the sheet's. */
-export function scaleOf(doc: Pick<DrawingDoc, 'pages'>, view: DrawingView, depth = 0): Scale {
+export function scaleOf(doc: Pick<DrawingDoc, 'pages' | 'contextViews'>, view: DrawingView, depth = 0): Scale {
   const pg = page(doc);
   if (view.scale) return view.scale;
   if (view.kind === 'projected' || view.kind === 'section' || view.kind === 'crop' || view.kind === 'auxiliary') {
-    const parent = pg.views.find((v) => v.id === view.parent);
+    const parent = viewById(docViews(doc), view.parent);
     if (parent && depth < 64) return scaleOf(doc, parent, depth + 1);
   }
   return pg.sheet.scale;
@@ -179,51 +178,64 @@ export function scaleOf(doc: Pick<DrawingDoc, 'pages'>, view: DrawingView, depth
  * circle, so that its size does not depend on what happens to be in it). A detail of a view with no lines has none. A cropped view (B2.7) is made the same
  * way: what its parent shows inside its outline, and the box of the outline.
  */
-export function resolveLines(doc: Pick<DrawingDoc, 'pages'>, lines: ReadonlyMap<Id, ViewLines | null>): Map<Id, ViewLines | null> {
+export function resolveLines(doc: Pick<DrawingDoc, 'pages' | 'contextViews'>, lines: ReadonlyMap<Id, ViewLines | null>): Map<Id, ViewLines | null> {
   const pg = page(doc);
-  const out = new Map<Id, ViewLines | null>();
-  for (const v of pg.views) {
+  const byId = new Map(docViews(doc).map((v) => [v.id, v]));
+  const cache = new Map<Id, ViewLines | null>();
+  const visiting = new Set<Id>();
+
+  const resolveOne = (v: DrawingView): ViewLines | null => {
+    if (cache.has(v.id)) return cache.get(v.id)!;
+    if (visiting.has(v.id)) return null;
+    visiting.add(v.id);
+    let resolved: ViewLines | null;
     if (v.kind === 'crop') {
-      const parent = out.get(v.parent) ?? lines.get(v.parent);
+      const parentView = byId.get(v.parent);
+      const parent = parentView ? resolveOne(parentView) : lines.get(v.parent) ?? null;
       if (!parent) {
-        out.set(v.id, null);
-        continue;
+        resolved = null;
+      } else {
+        // nothing is cut here: the crop shows what the parent shows inside the outline, at the outline's own size
+        const clip = (ls: number[][] | undefined) => (ls ?? []).flatMap((l) => clipToOutline(l, v.outline));
+        resolved = {
+          visible: clip(parent.visible),
+          hidden: clip(parent.hidden),
+          box: outlineBox(v.outline),
+          ...(parent.cutRegions ? { cutRegions: parent.cutRegions } : {}),
+          ...(parent.cut ? { cut: parent.cut, hatchClip: [...(parent.hatchClip ?? []), v.outline] } : {}),
+          ...(parent.center ? { center: clip(parent.center) } : {}),
+          ...(parent.tangent ? { tangent: clip(parent.tangent) } : {}),
+          ...(parent.tangentHidden ? { tangentHidden: clip(parent.tangentHidden) } : {}),
+        };
       }
-      // nothing is cut here: the crop shows what the parent shows inside the outline, at the outline's own size
-      const clip = (ls: number[][] | undefined) => (ls ?? []).flatMap((l) => clipToOutline(l, v.outline));
-      out.set(v.id, {
-        visible: clip(parent.visible),
-        hidden: clip(parent.hidden),
-        box: outlineBox(v.outline),
-        ...(parent.cutRegions ? { cutRegions: parent.cutRegions } : {}),
-        ...(parent.cut ? { cut: parent.cut, hatchClip: [...(parent.hatchClip ?? []), v.outline] } : {}),
-        ...(parent.center ? { center: clip(parent.center) } : {}),
-        ...(parent.tangent ? { tangent: clip(parent.tangent) } : {}),
-        ...(parent.tangentHidden ? { tangentHidden: clip(parent.tangentHidden) } : {}),
-      });
-      continue;
+    } else if (v.kind === 'detail') {
+      const parentView = byId.get(v.parent);
+      const parent = parentView ? resolveOne(parentView) : lines.get(v.parent) ?? null;
+      if (!parent) {
+        resolved = null;
+      } else {
+        const clip = (ls: number[][]) => ls.flatMap((l) => clipToCircle(l, v.centre, v.radius));
+        resolved = {
+          visible: clip(parent.visible),
+          hidden: clip(parent.hidden),
+          ...(parent.cutRegions ? { cutRegions: parent.cutRegions } : {}),
+          ...(parent.cut ? { cut: parent.cut, hatchClip: [...(parent.hatchClip ?? []), { kind: 'circle' as const, centre: v.centre, radius: v.radius }] } : {}),
+          box: { min: [v.centre[0] - v.radius, v.centre[1] - v.radius], max: [v.centre[0] + v.radius, v.centre[1] + v.radius] },
+          ...(parent.shade ? { shade: parent.shade, shadeClip: { centre: [v.centre[0], v.centre[1]], radius: v.radius } } : {}),
+          ...(parent.tangent ? { tangent: clip(parent.tangent) } : {}),
+          ...(parent.tangentHidden ? { tangentHidden: clip(parent.tangentHidden) } : {}),
+        };
+      }
+    } else {
+      resolved = lines.get(v.id) ?? null;
     }
-    if (v.kind !== 'detail') {
-      out.set(v.id, lines.get(v.id) ?? null);
-      continue;
-    }
-    const parent = out.get(v.parent) ?? lines.get(v.parent);
-    if (!parent) {
-      out.set(v.id, null);
-      continue;
-    }
-    const clip = (ls: number[][]) => ls.flatMap((l) => clipToCircle(l, v.centre, v.radius));
-    out.set(v.id, {
-      visible: clip(parent.visible),
-      hidden: clip(parent.hidden),
-      ...(parent.cutRegions ? { cutRegions: parent.cutRegions } : {}),
-        ...(parent.cut ? { cut: parent.cut, hatchClip: [...(parent.hatchClip ?? []), { kind: 'circle' as const, centre: v.centre, radius: v.radius }] } : {}),
-      box: { min: [v.centre[0] - v.radius, v.centre[1] - v.radius], max: [v.centre[0] + v.radius, v.centre[1] + v.radius] },
-      ...(parent.shade ? { shade: parent.shade, shadeClip: { centre: [v.centre[0], v.centre[1]], radius: v.radius } } : {}),
-      ...(parent.tangent ? { tangent: clip(parent.tangent) } : {}),
-      ...(parent.tangentHidden ? { tangentHidden: clip(parent.tangentHidden) } : {}),
-    });
-  }
+    visiting.delete(v.id);
+    cache.set(v.id, resolved);
+    return resolved;
+  };
+
+  const out = new Map<Id, ViewLines | null>();
+  for (const v of pg.views) out.set(v.id, resolveOne(v));
   return out;
 }
 
@@ -406,6 +418,43 @@ export function layoutViews(doc: DrawingDoc, rawLines: ReadonlyMap<Id, ViewLines
       stacked.set(`${v.parent}|${side}`, used + (side === 'left' || side === 'right' ? c.w : c.h) + VIEW_GAP);
       frame.set(v.id, [x, y]);
       pending.splice(pending.indexOf(v), 1);
+    }
+  }
+  // Place derived views whose parent lives on another page (and that have no fixed `at`) in a clean horizontal row so they never pile at the sheet centre.
+  if (pending.length > 0) {
+    const pageIds = new Set(pg.views.map((v) => v.id));
+    let nextX = rel.size > 0
+      ? Math.max(...[...rel].map(([id, [x]]) => x + (measured.get(id)?.w ?? 0) / 2)) + VIEW_GAP
+      : 0;
+    while (pending.length > 0) {
+      const rootIdx = pending.findIndex((v) => isDerived(v) && !pageIds.has(v.parent));
+      if (rootIdx < 0) break;
+      const root = pending.splice(rootIdx, 1)[0]!;
+      const rm = measured.get(root.id)!;
+      rel.set(root.id, [nextX + rm.w / 2, 0]);
+      nextX += rm.w + VIEW_GAP;
+      for (let pass = 0; pass < pending.length + 1 && pending.length > 0; pass++) {
+        for (const v of [...pending]) {
+          if (!isDerived(v)) continue;
+          const frame = rel.has(v.parent) ? rel : abs.has(v.parent) ? abs : null;
+          if (!frame) continue;
+          const p = measured.get(v.parent)!;
+          const c = measured.get(v.id)!;
+          const [px, py] = frame.get(v.parent)!;
+          const side = sideOf(doc, v);
+          const used = stacked.get(`${v.parent}|${side}`) ?? 0;
+          const x = side === 'left' || side === 'right'
+            ? px + (side === 'right' ? 1 : -1) * (p.w / 2 + VIEW_GAP + used + c.w / 2)
+            : v.kind === 'detail' ? px : px - p.centre[0] * p.scale + c.centre[0] * c.scale;
+          const y = side === 'left' || side === 'right'
+            ? (v.kind === 'detail' ? py : py - p.centre[1] * p.scale + c.centre[1] * c.scale)
+            : py + (side === 'up' ? 1 : -1) * (p.h / 2 + VIEW_GAP + used + c.h / 2);
+          stacked.set(`${v.parent}|${side}`, used + (side === 'left' || side === 'right' ? c.w : c.h) + VIEW_GAP);
+          frame.set(v.id, [x, y]);
+          if (frame === rel) nextX = Math.max(nextX, x + c.w / 2 + VIEW_GAP);
+          pending.splice(pending.indexOf(v), 1);
+        }
+      }
     }
   }
   // centre what is in the arrangement

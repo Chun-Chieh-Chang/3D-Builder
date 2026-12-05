@@ -1,7 +1,8 @@
 import type { SceneItem, SceneText } from './scene';
+import { textWidthMm } from './sheet';
 
-/** A text is drawn with a font 1.4 times its height (svg.ts): a Chinese character is as wide as that font is tall, any other about 0.62 of the height. */
-const widthOf = (text: string, height: number) => [...text].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e80 ? 1.4 : 0.62) * height, 0);
+/** A text's rendered width in sheet millimetres, matching SVG/PDF/DXF Helvetica metrics (and full cap-em width for CJK/non-Latin glyphs). */
+const widthOf = (text: string, height: number) => textWidthMm(text, height);
 
 /** The box a text covers on the sheet: x0, y0, x1, y1 (the box of the turned box when the text is at an angle). */
 function boxOf(t: SceneText): [number, number, number, number] {
@@ -134,6 +135,7 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
       for (let k = 0; k + 1 < i.points.length; k += 2) arr.push(i.points[k]!, i.points[k + 1]!);
     }
   }
+  // Mark every line of a group that touches an arrowhead OR chains to an arrow-bearing line by an endpoint (e.g. a separate leader shelf segment).
   const endsAtArrow = (l: Extract<SceneItem, { kind: 'polyline' }>) => {
     const t = tips.get(l.group!);
     if (!t || t.length === 0) return false;
@@ -151,7 +153,8 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
   const viewBoxes = new Map<string, [number, number, number, number]>();
   const viewLinesByOwner = new Map<string, LineInfo[]>();
   const dimLines: LineInfo[] = [];
-  const ownedLines: LineInfo[] = [];
+  const dimLinesByGroup = new Map<string, LineInfo[]>();
+  const checkLines: LineInfo[] = [];
   for (const l of lines) {
     const p = l.points;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -165,8 +168,16 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
     const who = whose(l);
     const arrow = l.group !== undefined && endsAtArrow(l);
     const info: LineInfo = { l, who, arrow, x0, y0, x1, y1 };
-    if (who !== undefined) ownedLines.push(info);
-    if (l.group !== undefined) dimLines.push(info);
+    checkLines.push(info);
+    if (l.group !== undefined) {
+      dimLines.push(info);
+      let gl = dimLinesByGroup.get(l.group);
+      if (!gl) {
+        gl = [];
+        dimLinesByGroup.set(l.group, gl);
+      }
+      gl.push(info);
+    }
     if (l.owner?.startsWith('view:')) {
       let vb = viewBoxes.get(l.owner);
       if (!vb) {
@@ -184,6 +195,28 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
         viewLinesByOwner.set(l.owner, vl);
       }
       vl.push(info);
+    }
+  }
+  for (const groupLines of dimLinesByGroup.values()) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const candidate of groupLines) {
+        if (candidate.arrow || candidate.l.points.length < 4) continue;
+        const cp = candidate.l.points;
+        const cx0 = cp[0]!, cy0 = cp[1]!, cx1 = cp[cp.length - 2]!, cy1 = cp[cp.length - 1]!;
+        const touchesArrowLine = groupLines.some((other) => {
+          if (!other.arrow || other.l.points.length < 4) return false;
+          const op = other.l.points;
+          const ox0 = op[0]!, oy0 = op[1]!, ox1 = op[op.length - 2]!, oy1 = op[op.length - 1]!;
+          return Math.hypot(cx0 - ox0, cy0 - oy0) < 0.3 || Math.hypot(cx0 - ox1, cy0 - oy1) < 0.3
+            || Math.hypot(cx1 - ox0, cy1 - oy0) < 0.3 || Math.hypot(cx1 - ox1, cy1 - oy1) < 0.3;
+        });
+        if (touchesArrowLine) {
+          candidate.arrow = true;
+          changed = true;
+        }
+      }
     }
   }
   const bad = new Set<number>();
@@ -210,13 +243,14 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
           bad.add(i);
         }
     }
-    for (const li of ownedLines) {
+    for (const li of checkLines) {
       if (li.x1 < bx0 || li.x0 > bx1 || li.y1 < by0 || li.y0 > by1) continue;
-      const who = li.who!;
+      const who = li.who;
       // its own dimension line carries the number; its own extension lines must not cross it (a number slid past them)
-      if (who === a.who && (a.t.group === undefined || li.arrow)) continue;
-      // an annotation or a caption may sit on the part; a dimension's number may not be crossed by anything
-      if (!strict && who.startsWith('view:')) continue;
+      if (who !== undefined && who === a.who && (a.t.group === undefined || li.arrow)) continue;
+      // an annotation, section/detail letter, or caption may sit near the part or unowned view-layer markers (cutting lines, detail circles);
+      // a dimension's number or caption may not be crossed by any line (including unowned section lines and detail rings)
+      if (!strict && (who === undefined || who.startsWith('view:'))) continue;
       const p = li.l.points;
       let hit = false;
       for (let k = 0; k + 3 < p.length && !hit; k += 2) hit = crossesBox(p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, bx0, by0, bx1, by1);

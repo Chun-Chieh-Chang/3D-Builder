@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import { formatNumber, overlappingDimensions, toView } from '@3db/drawing';
-import { DRAWING_TEXT_WIDTH, MM_PER_INCH, axesOf, baseDimStyle, isSideDiameter, normalizedViewAxes, rightOf, sheetUp, page, resolveDimStyle, validDrawingTextWidth } from '@3db/model';
+import { DRAWING_TEXT_WIDTH, MM_PER_INCH, allViews, axesOf, baseDimStyle, isSideDiameter, normalizedViewAxes, rightOf, sheetUp, page, resolveDimStyle, validDrawingTextWidth } from '@3db/model';
 import type { DimStyle, Dimension, DimensionOrientation, DimensionTolerance, DrawingSketchCircle, ViewFeature } from '@3db/model';
 import { ColorRow, DimStyleFields } from './DimStyleFields';
 import { useEffect, useState } from 'react';
@@ -148,7 +148,7 @@ export function DimensionPanel() {
   const nonEqualLinkedChamfer = linkedChamfer && measuredChamfer && Math.abs(measuredChamfer.angle - 45) > 1e-6;
   // the numbers of a tolerance are typed and shown in the unit of the sheet; the document holds millimetres
   const perUnit = curPage.sheet.unit === 'in' ? MM_PER_INCH : 1;
-  const rawAxes = view ? axesOf(curPage.views, curPage.sheet.projection, view) : null;
+  const rawAxes = view ? axesOf(allViews(drw.doc), curPage.sheet.projection, view) : null;
   const axes = rawAxes ? normalizedViewAxes(rawAxes) : null;
   const dot3 = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
   const sketchChoices = view && axes ? (drw.sketchCircles.get(view.id) ?? []).flatMap<{ circle: DrawingSketchCircle; orientation: DimensionOrientation | 'round' }>(circle => {

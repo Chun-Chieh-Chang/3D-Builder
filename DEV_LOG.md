@@ -1,5 +1,26 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 工程圖程式缺陷第 1 批（D1 重疊與壓線檢查盲點＋D2 跨頁父子視圖＋D3 MCP 跨頁命令）
+
+- **範圍**：依使用者裁定分三批修訂 R1-8032 重畫過程中曝光之 6 項工程圖程式缺陷，本輪先於獨立 worktree `.claude/worktrees/drawing-defects-1`（分支 `fix/drawing-defects-1`）完成第 1 批（D1＋D2＋D3）。
+- **根因與實作**：
+  1. **D1（重疊與壓線檢查盲點）**：
+     - `packages/drawing/src/overlap.ts`：`widthOf` 原以 `0.62 × 字數 × 字高` 估算寬度，低估 `'11×R0.127'` 等寬字元逾 20%；改用與 PDF／SVG／DXF 排版一致的 `textWidthMm(text, height)`。
+     - `clutterOf` 原只檢查帶 `owner` 的線段（跳過無 `owner` 的剖面線、箭頭、詳圖圓環、裁切框），改為收集所有視圖層非填滿線段並維持非 `strict` 文字對無 `owner`／`view:*` 的豁免，使尺寸文字與視圖標題壓到剖面線／詳圖圓環／裁切框皆必檢出；且對同 `group` 分段引線棚線（與箭頭線端點相接 `< 0.3 mm`）連通傳遞標記 `arrow: true` 以納入交叉檢查。
+     - **失敗紀錄（已修正）**：首版為維持 `sectionItems` 歸屬而在 `scene.ts` 新增 `owner: 'section:...'`，導致既有 `tests/phase5/drawing-dimension-content.test.ts:407`（以 `!i.owner` 過濾加粗剖面線）轉紅；依選項 A 還原 `scene.ts` 標記線的 `owner` 契約，改由 `overlap.ts` 直接納入無 `owner` 視圖層線段解決。
+  2. **D2（父視圖在另一頁的子視圖靜默空白）**：
+     - `packages/model/src/drawing.ts` & `serialize.ts`：新增 runtime-only `contextViews`（序列化時剝除）與 `docViews`；`drawingPageForOutput` 帶入全文件視圖；`insertViews`、`setView` 改查全文件 `allViews`；`deletePage` 新增跨頁相依衍生視圖與附屬標註／表格／表面粗糙度級聯清理與 `refuseOrphanedFrames`。
+     - `packages/drawing/src/layout.ts` & `scene.ts`：`scaleTarget`、`scaleOf`、`resolveLines`（遞迴＋環防護）與 `buildSceneIn` 皆改查 `docViews(doc)`；跨頁無固定座標衍生視圖由 `layoutViews` 安排水平列排版；父視圖頁仍遍歷 `allDocViews` 繪製剖面線／詳圖圓環／裁切框。
+     - `apps/web/src/state/drawing.ts`、`DrawingViewport.tsx`、`DimensionPanel.tsx`、`DrawingPanel.tsx` 與 `apps/mcp/src/drawingSession.ts`：跨頁 `axesOf`、`ancestor`、`pathOf`、`canHatch`／`hatchStyleOf` 及 `DrawingSession.build()` 改用全文件視圖；找不到父視圖時於 Web `problems` 與 MCP `checks().failed` 顯式報錯，不再靜默空白。
+  3. **D3（MCP 無法跨頁搬移視圖）**：
+     - `apps/mcp/src/drawingSession.ts`：`DrawingSession.apply` 偵測文件級／跨頁命令（`moveViewToPage`、`insertPage`、`deletePage`、`setPage`、`insertViews`、`setView`、`deleteViews` 等）與 `batch` 時直接對完整多頁 `doc` 原子執行，無 `pageIndex` 的單頁命令維持在指定 `pageIndex` 執行。`apps/mcp/src/drawingTools.ts` 同步更新 `drawing_apply` 說明。
+- **紅隊四問**：
+  1. **輸入破壞**：`moveViewToPage` 非法頁碼（`-1`、`99`）與不存在 `viewId` 顯式拋錯且不更動 `doc`；孤兒衍生視圖（缺 `parent`）於 MCP `checks().failed` 顯式回報，不靜默空白。
+  2. **幾何相交／級聯**：`resolveLines` 含 `visiting` 環防護；`deletePage(0)` 級聯清除第 2 頁相依 `section`/`detail`/`projected` 及其尺寸與註記；無固定座標的跨頁衍生視圖自動水平排開不堆疊。
+  3. **依賴鏈**：`model/drawing.ts` → `serialize.ts` → `drawing/{layout,scene,overlap}.ts` → `apps/web` & `apps/mcp` 全鏈路打通並通過 `typecheck` 與 `lint:deps`。
+  4. **真值**：`tests/phase5/drawing-defects-batch1.test.ts` 重現 `11×R0.127`（3.5 mm）在 `x=22` 壓線（舊 `0.62` 估算僅 19.53 mm 漏判，新 `textWidthMm` > 23 mm 檢出）、剖面線／詳圖圓環壓字、獨立棚線交叉、多層跨頁 `v1 → loc1 → crop1 → det1`；`apps/mcp/test/drawing-cross-page.test.ts` 以真實 `CadSession` + `DrawingSession` 驗證 `drawing_apply` 跨頁搬移、`build(doc, 1)`、`picture` 與多頁 PDF 匯出。
+- **驗證**：`tests/phase5/drawing-defects-batch1.test.ts`、`overlap.test.ts`、`drawing-arrange.test.ts`、`drawing-dimension-content.test.ts`、`auto-drawing-plan.test.ts`、`drawing-pages-multisheet.test.ts`、`drawing-template-industrial.test.ts` 共 7 檔 54 項通過；`apps/mcp/test/drawing-cross-page.test.ts`、`drawing-clearance.test.ts`、`drawing-quality-gate.test.ts` 共 3 檔 7 項通過；`npm run prepush` 通過。
+
 ## 2026-12-04 — `verify:ui` 整輪 3 項逾時複驗通過（291/291）與 worktree 清理
 
 - **背景**：接手時待辦序 1 為複驗 12-03 `13457279` 整輪出現的 3 項逾時（`phase3-step-import.js`、`phase4-mates.js`、`phase3-worker-crash.js`；原 12-04 早前複驗跑至 11/291 中止）。

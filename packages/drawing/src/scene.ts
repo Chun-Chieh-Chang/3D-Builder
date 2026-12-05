@@ -3,7 +3,7 @@ import { cadScene } from './cadScene';
 import type { CadDrawing, CadLayer } from '@3db/model';
 import { bendTableItems } from './bendTable';
 import { getLocale, t, withLocale } from '@3db/i18n';
-import { axesOf, baseDimStyle, DIM_STYLE_DEFAULT, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, lineGroupOf, page, profileOf, DRAWING_PROFILES, type DrawingProfile, type LineGroup, resolveDimStyle, resolveTitleStyle, sectionEndDirections, sheetTemplateOf, standardOf, type HatchStyle, type CropDrawingView, type DetailDrawingView, type DimStyle, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type TitleField, type ViewFeature } from '@3db/model';
+import { axesOf, baseDimStyle, DIM_STYLE_DEFAULT, docViews, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, lineGroupOf, page, profileOf, DRAWING_PROFILES, type DrawingProfile, type LineGroup, resolveDimStyle, resolveTitleStyle, sectionEndDirections, sheetTemplateOf, standardOf, type HatchStyle, type CropDrawingView, type DetailDrawingView, type DimStyle, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type TitleField, type ViewFeature } from '@3db/model';
 import type { ShadeImage } from './shade';
 import { centreItems, holeRows, holeTableBox, holeTableItems, threadItems, type HoleRow } from './annotation';
 import { annotationItems } from './gdt';
@@ -683,6 +683,7 @@ function buildSceneIn(
   features: ReadonlyMap<Id, readonly ViewFeature[]>,
   boms: ReadonlyMap<Id, ViewBom>,
 ): { scene: Scene; placed: Map<Id, PlacedView>; dimensions: Map<Id, DimensionOutcome>; tables: Map<Id, HoleRow[]>; tableBoxes: Map<Id, Rect>; balloons: Map<Id, BalloonSpot[]> } {
+  const allDocViews = docViews(doc);
   const pg = page(doc);
   if (pg.cad) return { scene: cadScene(pg.cad), placed: new Map(), dimensions: new Map(), tables: new Map(), tableBoxes: new Map(), balloons: new Map() };
   const m = drawingSheetMetrics(doc);
@@ -698,7 +699,7 @@ function buildSceneIn(
     const image = viewImage(v, resolved.get(v.id), own);
     if (image) images.push(image);
     const ofView = `view:${v.id}`;
-    items.push(...viewItems(v, resolved.get(v.id), own, hatchStyleOf(v, pg.views)).map((i) => ({ ...i, owner: ofView })));
+    items.push(...viewItems(v, resolved.get(v.id), own, hatchStyleOf(v, allDocViews)).map((i) => ({ ...i, owner: ofView })));
     if (!resolved.get(v.id)) continue;
     // Exactly one caption per view; section/detail markers remain attached to their parent geometry.
     items.push({ ...viewCaptionItem(v, own, scaleOf(doc, v), pg.sheet.scale), owner: `caption:${v.id}` });
@@ -709,7 +710,7 @@ function buildSceneIn(
       while (cur && 'parent' in cur && !viewFeats) {
         const pid: Id = cur.parent;
         viewFeats = features.get(pid);
-        cur = pg.views.find((x) => x.id === pid);
+        cur = allDocViews.find((x) => x.id === pid);
       }
     }
     items.push(...centreItems(v, viewFeats ?? [], own).map((i) => ({ ...i, owner: ofView })));
@@ -728,7 +729,7 @@ function buildSceneIn(
         );
       }
     }
-    items.push(...threadItems(v, viewFeats ?? [], own, axesOf(pg.views, pg.sheet.projection, v) ?? undefined).map((i) => ({ ...i, owner: ofView })));
+    items.push(...threadItems(v, viewFeats ?? [], own, axesOf(allDocViews, pg.sheet.projection, v) ?? undefined).map((i) => ({ ...i, owner: ofView })));
     for (const a of (pg.annotations ?? []).filter((x) => x.view === v.id)) {
       const anchor = a.kind === 'fcf' || a.kind === 'note' || a.kind === 'revision' ? (a.leader ?? a.at) : a.kind === 'datum' ? a.at : null;
       const own_k = (a.kind === 'note' || a.kind === 'revision') && a.height !== undefined ? 1 : k;
@@ -739,18 +740,23 @@ function buildSceneIn(
       const annColor = a.color && a.color.toLowerCase() !== '#000000' ? a.color : undefined;
       items.push(...(anchor ? scaleAbout(drawn, toSheet(own, anchor[0], anchor[1]), own_k) : drawn).map((i) => ({ ...i, owner: a.id, ...(annColor ? { color: annColor } : {}) })));
     }
-    const parent = v.kind === 'section' || v.kind === 'sectionLocal' || v.kind === 'detail' || v.kind === 'crop' || v.kind === 'auxiliary' ? placed.get(v.parent) : undefined;
-    if ((v.kind === 'section' || v.kind === 'auxiliary') && parent) items.push(...sectionItems(v, parent));
-    if (v.kind === 'sectionLocal' && parent) items.push(...localSectionItems(v, parent));
-    if (v.kind === 'detail' && parent) items.push(...detailItems(v, parent));
-    if (v.kind === 'crop' && parent) items.push(...cropItems(v, parent));
+  }
+  // Draw cutting lines, detail circles and crop outlines onto their parent view on this page, even if the child view itself lives on another page.
+  for (const dv of allDocViews) {
+    if (!isDerived(dv)) continue;
+    const parent = placed.get(dv.parent);
+    if (!parent) continue;
+    if (dv.kind === 'section' || dv.kind === 'auxiliary') items.push(...sectionItems(dv, parent));
+    if (dv.kind === 'sectionLocal') items.push(...localSectionItems(dv, parent));
+    if (dv.kind === 'detail') items.push(...detailItems(dv, parent));
+    if (dv.kind === 'crop') items.push(...cropItems(dv, parent));
   }
   const dimensions = new Map<Id, DimensionOutcome>();
   const sceneDimensions: SceneDimension[] = [];
   for (const d of pg.dimensions ?? []) {
     const view = pg.views.find((v) => v.id === d.view);
     const own = view && resolved.get(view.id) ? placed.get(view.id) : undefined;
-    const axes = view ? axesOf(pg.views, pg.sheet.projection, view) : null;
+    const axes = view ? axesOf(allDocViews, pg.sheet.projection, view) : null;
     if (!view || !own || !axes) continue; // nothing to draw it on yet
     const effective = d.kind === 'diameter' ? { ...d, calloutStyle: d.calloutStyle ?? pg.sheet.calloutStyle ?? 'text' } : d;
     const outcome = evaluateDimension(effective, elements.get(d.id), axes, own, pg.sheet.unit ?? 'mm', resolveDimStyle(baseDimStyle(pg.sheet), d.style), projectionReferenceLines(resolved.get(d.view), own));
