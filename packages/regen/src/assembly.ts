@@ -1,5 +1,5 @@
 import { composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, type AssemblyDoc, type Id, type InnerPoses, type Mate, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
-import { placed, solve, type BodyResult, type MateGeometry, type MateResult, type MateSpec, type MoveGoal, type SolverBody } from '@3db/assembly';
+import { placed, solve, type BodyResult, type MateGeometry, type MateSpec, type MateState, type MoveGoal, type SolverBody } from '@3db/assembly';
 import { rethrowTrap, type EdgeInfo, type FaceInfo, type Topology } from '@3db/kernel';
 import { resolveRef, type ElementNames } from '@3db/naming';
 import { t } from '@3db/i18n';
@@ -57,7 +57,7 @@ export function solveAssemblyTree(doc: AssemblyDoc, trees: Readonly<Record<Id, S
 }
 
 
-export type MateState = MateResult | { status: 'suppressed' } | { status: 'missing'; message: string };
+export type { MateState } from '@3db/assembly';
 
 /** The solved assembly (A3.2, A3.4): derived from the document and its parts, never stored. */
 export interface AssemblyResult {

@@ -333,7 +333,7 @@ export interface UnpackState {
   different: { path: string; replace: boolean }[];
 }
 
-export type PendingFileAction = 'new-part' | 'new-demo' | 'new-assembly' | 'open' | 'open-part' | 'return-assembly' | 'import-step-assembly' | 'import-cad-drawing';
+export type PendingFileAction = 'new-part' | 'new-demo' | 'new-assembly' | 'open' | 'open-part' | 'open-component-part' | 'return-assembly' | 'import-step-assembly' | 'import-cad-drawing';
 
 /** One document is open at a time (2026-09-28 decision): a part or an assembly. */
 export type DocumentKind = 'part' | 'assembly' | 'drawing';
@@ -668,6 +668,13 @@ class AppStore {
   private pendingFeatureEdit: { id: Id; serial: number } | null = null;
   /** The assembly file 「返回組合件」 reopens. */
   private returnFile: FileSystemFileHandle | null = null;
+  /**
+   * The assembly put away while one of its parts is edited (ADR 0274 §3.1): it is kept, not closed, so its unsaved
+   * edits, its undo history and the parts it has built survive the trip to the part and back.
+   */
+  private keptAssembly: AssemblyStore | null = null;
+  /** The part that was edited while the assembly was put away; it is read again when the assembly comes back. */
+  private editedPartPath: string | null = null;
   /** The viewport registers itself so view actions (fit, standard views) can reach it. */
   viewer: Viewer | null = null;
   /** Tools of the sketch being edited (null outside sketch sessions). */
@@ -3881,7 +3888,7 @@ class AppStore {
     const action = this.state.unsaved;
     this.set({ unsaved: null });
     if (!action || answer === 'cancel') {
-      if (action === 'open-part') { this.partToOpen = null; this.partFeatureToOpen = null; }
+      if (action === 'open-part' || action === 'open-component-part') { this.partToOpen = null; this.partFeatureToOpen = null; }
       return;
     }
     if (answer === 'save' && !(await this.save())) return;
@@ -3895,8 +3902,8 @@ class AppStore {
       return;
     }
     if (action === 'open') return this.openFile();
-    if (action === 'open-part') return this.openPartFile();
-    if (action === 'return-assembly') return this.reopenAssembly();
+    if (action === 'open-part' || action === 'open-component-part') return this.openPartFile();
+    if (action === 'return-assembly') return this.returnToAssemblyNow();
     if (action === 'import-step-assembly') return this.importStepAssemblyNow();
     if (action === 'new-assembly') {
       this.showAssembly({ doc: createEmptyAssembly(), handle: null, fileName: null, folder: '', untitled: t('doc.untitledAssembly', { n: ++this.untitledAssemblies }), project: this.project });
@@ -4241,9 +4248,16 @@ class AppStore {
     void this.autosave.clear();
   }
 
-  private load(doc: PartDoc, handle: FileSystemFileHandle | null, fileName: string | null, blobs = new Map<string, Uint8Array>(), untitled = this.state.untitled): void {
+  private load(
+    doc: PartDoc,
+    handle: FileSystemFileHandle | null,
+    fileName: string | null,
+    blobs = new Map<string, Uint8Array>(),
+    untitled = this.state.untitled,
+    keepAssembly = false,
+  ): void {
     this.pendingFeatureEdit = null;
-    this.closeAssembly();
+    if (!keepAssembly) this.closeAssembly();
     this.closeDrawing();
     if (this.state.editing) this.cancelEdit();
     this.history = new DocHistory(doc);
@@ -4361,7 +4375,8 @@ class AppStore {
   /**
    * 「開啟零件」 (from the assembly's FeatureManager): the component's part file becomes the open
    * document, saved back into that file. The assembly is put away (one document at a time, 2026-09-28
-   * decision), after 「要儲存變更嗎？」; 「返回組合件」 reopens it, with the parts as they are then.
+   * decision) — but kept, not closed (ADR 0274 §3.1): its unsaved edits and the parts it has built stay, and
+   * 「返回組合件」 brings it back as it was, with only the part that was edited read again.
    */
   openComponentPart(componentId: Id, featureId?: Id): void {
     const a = this.assembly;
@@ -4377,7 +4392,7 @@ class AppStore {
     this.partFeatureToOpen = featureId ?? null;
     if (a.getState().files.get(path)?.status === 'missing') return this.notify(t('file.partMissing'), 'error');
     this.partToOpen = path;
-    this.guard('open-part');
+    this.guard('open-component-part');
   }
 
   /**
@@ -4426,7 +4441,12 @@ class AppStore {
           return;
         }
         if (file.kind !== 'part') throw new Error(t('file.notPart', { name: fileName }));
-        this.load(file.doc, file.format === '3dbx' ? handle : null, fileName, file.blobs);
+        if (kind === 'assembly') {
+          // The assembly is put away, not closed (ADR 0274 §3.1): it keeps its unsaved edits and the parts it has built.
+          this.putAwayAssembly();
+          this.editedPartPath = path;
+        }
+        this.load(file.doc, file.format === '3dbx' ? handle : null, fileName, file.blobs, this.state.untitled, kind === 'assembly');
       }
       this.returnFile = back;
       this.set({ returnTo: backTo });
@@ -4439,9 +4459,42 @@ class AppStore {
     }
   }
 
-  /** 「返回組合件」 (or 「返回工程圖」, D-I7): the assembly or drawing a part was opened from, read again with its parts as they are now. */
+  /** 「返回組合件」 (or 「返回工程圖」, D-I7): the assembly that was put away comes back as it was (ADR 0274 §3.1); a drawing is read again. */
   returnToAssembly(): void {
-    if (this.returnFile) this.guard('return-assembly');
+    if (this.keptAssembly || this.returnFile) this.guard('return-assembly');
+  }
+
+  /** 「返回組合件」: the assembly that was put away comes back; a drawing (or an assembly read from a file) is read again. */
+  private async returnToAssemblyNow(): Promise<void> {
+    const kept = this.keptAssembly;
+    if (kept) return this.showKeptAssembly(kept, this.editedPartPath);
+    return this.reopenAssembly();
+  }
+
+  /**
+   * The assembly that was put away comes back (ADR 0274 §3.1–§3.2): its unsaved edits and its undo history are
+   * the ones it had, and only the part that was edited is read again — the other parts keep the shapes they have.
+   */
+  private showKeptAssembly(kept: AssemblyStore, editedPath: string | null): void {
+    // the part is put away first: the assembly is not `this.assembly` yet, so this does not close it
+    this.load(createEmptyPart(), null, null, new Map(), this.state.untitled, true);
+    this.keptAssembly = null;
+    this.editedPartPath = null;
+    this.assembly = kept;
+    this.returnFile = null;
+    this.set({ active: 'assembly', asm: kept.getState(), returnTo: null, documentSerial: this.state.documentSerial + 1 });
+    // the AI's link listens to the assembly's history again (ADR 0253)
+    this.ai.historyReplaced();
+    if (editedPath) kept.reread(editedPath);
+  }
+
+  /** The assembly is put away while one of its parts is edited (ADR 0274 §3.1): it is kept, not closed. */
+  private putAwayAssembly(): void {
+    const a = this.assembly;
+    if (!a) return;
+    this.keptAssembly = a;
+    this.assembly = null;
+    this.set({ asm: null });
   }
 
   private async reopenAssembly(): Promise<void> {
@@ -4469,7 +4522,10 @@ class AppStore {
         partsBuilt: () => {
           this.crashesInARow = 0;
         },
-        changed: (asm) => this.set({ asm }),
+        changed: (asm) => {
+          // while the assembly is put away (ADR 0274 §3.1), its state is not the one on screen
+          if (!this.keptAssembly) this.set({ asm });
+        },
         notify: (text, kind) => this.notify(text, kind),
         projectFolder: (reason) => this.projectFolder(reason),
       },
@@ -4481,6 +4537,12 @@ class AppStore {
   }
 
   private closeAssembly(): void {
+    // the assembly that was put away goes with the document it was put away for
+    if (this.keptAssembly) {
+      this.keptAssembly.close();
+      this.keptAssembly = null;
+      this.editedPartPath = null;
+    }
     if (!this.assembly) return;
     this.assembly.close();
     this.assembly = null;

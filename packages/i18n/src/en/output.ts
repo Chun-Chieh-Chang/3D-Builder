@@ -184,6 +184,7 @@ export const output: Translation = {
   'assembly.editFinishOperation': 'Finish the current assembly operation first',
   'assembly.editNativeOnly': 'Save the component as a native 3dbx part before editing features',
   'assembly.editFeatureUnavailable': 'The source feature is missing, suppressed, or has no resolved sketch plane',
+  'assembly.partEditBrokeMates': 'The part change broke {n} mate(s): {names}. The assembly still builds; open the mate to point it at another element.',
   'tree.editComponentSketch': 'Edit component sketch',
   'tree.editComponentFeature': 'Edit component feature',
   'sidebar.resize': 'Resize sidebar',

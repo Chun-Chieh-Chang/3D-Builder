@@ -135,7 +135,7 @@ export function WhatsWrongDialog() {
 }
 
 /** 「要儲存變更嗎？」 before a new or opened part replaces a modified one (SolidWorks asks the same). */
-const PENDING_VERB = labelsOf({ open: 'unsaved.open', 'new-assembly': 'unsaved.newAssembly', 'new-part': 'unsaved.newPart', 'new-demo': 'unsaved.newPart', 'open-part': 'unsaved.openPart', 'return-assembly': 'unsaved.returnAssembly', 'import-step-assembly': 'unsaved.importStepAssembly', 'import-cad-drawing': 'unsaved.open' });
+const PENDING_VERB = labelsOf({ open: 'unsaved.open', 'new-assembly': 'unsaved.newAssembly', 'new-part': 'unsaved.newPart', 'new-demo': 'unsaved.newPart', 'open-part': 'unsaved.openPart', 'open-component-part': 'unsaved.openPart', 'return-assembly': 'unsaved.returnAssembly', 'import-step-assembly': 'unsaved.importStepAssembly', 'import-cad-drawing': 'unsaved.open' });
 
 export function UnsavedDialog() {
   const action = useStore((s) => s.unsaved);
@@ -150,6 +150,7 @@ export function UnsavedDialog() {
         <h3>{t('unsaved.title')}</h3>
         <p>{t('unsaved.body', { name, action: PENDING_VERB[action] })}</p>
         {action === 'open-part' && <p className="hint">{t('unsaved.openPartHint')}</p>}
+        {action === 'open-component-part' && <p className="hint">{t('unsaved.openComponentPartHint')}</p>}
         <div className="modal-actions">
           <button ref={save} className="primary" onClick={answer('save')}>
             {t('note.save')}

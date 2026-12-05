@@ -23,6 +23,7 @@ export const dialogs = {
   'unsaved.returnAssembly': '返回組合件',
   'unsaved.importStepAssembly': '輸入 STEP 組合件',
   'unsaved.openPartHint': '一次開一份文件：不儲存的話，「返回組合件」會回到上次儲存的組合件。',
+  'unsaved.openComponentPartHint': '組合件未儲存的變更會保留：回到組合件時仍在；要放棄請在組合件裡復原。',
   'unsaved.discard': '不儲存',
   'folder.title': '選擇專案資料夾',
   'folder.remembered': '上次使用的專案資料夾是「{name}」：選它的話，瀏覽器會再詢問一次是否允許讀取（可以選擇每次造訪都允許）。',

@@ -1,4 +1,4 @@
-import type { Pose, Quat, Vec3 } from '@3db/model';
+import type { Id, Mate, Pose, Quat, Vec3 } from '@3db/model';
 import { compileMate, type MateEnd, type MateSpec, type ResidualN } from './equations';
 import { placed } from './geometry';
 import { across, add, cross, dot, expRotation, qmul, qnormalize, rotate, scale, sub, unit } from './math';
@@ -22,6 +22,26 @@ export type MateResult =
   /** The mate cannot hold together with the mates before it: the assembly is over-defined (A3.4). */
   | { status: 'conflict'; residual: number }
   | { status: 'unsupported'; message: string };
+
+/** A mate in an assembly's solution: solved, left out, or not found. */
+export type MateState = MateResult | { status: 'suppressed' } | { status: 'missing'; message: string };
+
+/**
+ * The mates a change broke (ADR 0274 §3.3): the ones that held before and do not hold now. A part that was edited
+ * can lose the element a mate was bound to (mates are bound by persistent name), and such a mate is pointed out
+ * rather than silently left broken.
+ *
+ * It lives here, with the solver, because the rule is about what a solved mate means — and because the UI's main
+ * thread may not import the geometry kernel at runtime (`scripts/check-deps.mjs`), while this package is pure
+ * TypeScript: the same rule is used by the worker and by the main thread.
+ */
+export function brokenMates(mates: readonly Mate[], before: ReadonlySet<Id>, after: ReadonlyMap<Id, MateState>): Mate[] {
+  return mates.filter((m) => {
+    const now = after.get(m.id);
+    if (!now || now.status === 'ok' || now.status === 'suppressed') return false;
+    return !before.has(m.id);
+  });
+}
 
 export interface BodyResult {
   /** SolidWorks' marks: fixed (f), under-defined (-), fully defined (none), over-defined (+). */

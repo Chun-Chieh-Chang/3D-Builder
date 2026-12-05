@@ -1,5 +1,26 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 組合件「就地編輯零件」階段一實作（Q2，ADR 0274 §3）
+
+- **範圍**：依 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3 實作階段一：「開啟零件」把組合件**收起來但保留**，回來時組合件的未儲存變更與 undo 堆原封不動，而且**只有被編輯的那一個零件**被重讀重建。階段二（真正就地編輯、第二個文件槽）與外部參考（Schema v7 → v8）尚未開始。
+- **改了什麼**：
+  1. **組合件收起來而不是關閉**（`apps/web/src/state/store.ts`）：新增 `keptAssembly` 與 `editedPartPath`；`openComponentPart` 改用新的 `open-component-part` 動作；`openPartFile` 在載入零件前 `putAwayAssembly()`（不呼叫 `close()`）；`load()` 多一個 `keepAssembly` 參數；回到組合件走新的 `showKeptAssembly()`，只對剛編輯的那個零件呼叫 `AssemblyStore.reread(path)`。
+  2. **失效配合看得見**（`packages/assembly/src/solver.ts` 新增 `brokenMates`、`apps/web/src/state/assembly.ts`）：讀零件前記下當時沒成立的配合，讀入後比較，新的失效配合用通知列出（`assembly.partEditBrokeMates`）。只報告，不阻擋組合件建構。規則放在 `@3db/assembly`（`MateResult` 的所在地、純 TypeScript），因為主執行緒不得在執行期匯入 `@3db/regen`（`scripts/check-deps.mjs` 的分層規則），而 Worker 與主執行緒用的是同一條規則。
+  3. **提示文字**：組合件未儲存變更不再會被丟掉，`unsaved.openComponentPartHint` 說明「會保留」；工程圖側的舊說明不變。
+  4. **修掉一個既有的快取缺陷**：`settled()` 讓 app 端的 `inWorker` 與 Worker 的 `retainParts` 一致——只修剪 **`inWorker`**（Worker 手上還有的是哪些 key），**不修剪 `builds`**（`builds` 是畫面上的形體，Worker 被換掉時零件必須留在畫面上，ADR 0242）。修之前，「零件檔被改回先前的內容」時 app 會跳過重建，但 Worker 已經釋放那份建構 → 組合件裡的零件沒有形體。這個缺陷在本次改動前就存在（同一工作階段內把檔案改回先前內容即可重現），本次一併修掉。
+- **兩個既有測試缺陷**（都在本輪修掉）：
+  1. `tests/e2e/phase2-assembly.js` 的 `asm.files()` 一直在失敗，但**不在腳本標頭裡所以從未在 CI 跑過**——它用 `.modal[aria-label="要儲存變更嗎"]` 找對話框，而對話框的 `aria-label` 是 `要儲存變更嗎？`（含全形問號），選擇器永遠找不到。本次改正選擇器（`asm.extras()` 同一處也一併改），並把 `asm.files()` 與新的 `asm.editPart()` 加進標頭，讓兩者從此在 CI 跑。以乾淨 HEAD 實測確認：`asm.files()` 在本次改動前確實失敗（`check failed: asked: `），不是本次造成。
+  2. `tests/e2e/manual-design-mating.js` 的 AC2 步驟**在機器忙碌時會失敗**：它在點下選單後 150 ms 就讀「重建後的模型」，而鎖定本體是文件變更、模型要在 Worker 裡重建完才會顯示（失敗時量到 `rebuilding: true`、文件已鎖定、模型仍是舊的）。**既有的時序脆弱點，不是本次造成**：以乾淨 HEAD（`cf34a11b`）同條件重跑 4 次即失敗 1 次。本次改用既有的 `H.settle()`（等重建完成再讀），斷言沒有放寬。
+- **本次改動曾造成一個回歸，已修掉**：`settled()` 第一版把 `builds` 也一起修剪，導致 Worker 被換掉時零件從畫面消失，`tests/e2e/phase3-worker-crash.js` 的「the part is still shown after it stopped」失敗。改正為只修剪 `inWorker` 後，該支與 `manual-design-mating` 連跑 4 次、8 支全過。
+- **驗證**：
+  - `tests/phase4/assembly-part-edit.test.ts`（4/4）：`brokenMates` 的規則（成立的、已經壞掉的、抑制的、不在解算結果裡的）。
+  - `tests/e2e/phase2-assembly.js`：`__asm.all`、`__asm.files`、`__asm.editPart` **3/3 通過**。`editPart` 驗證：組合件未儲存變更來回後仍在、另一個零件的建構物件是同一個（沒有被重建）、改動的零件換了 key、抑制定位板的孔後失效配合被列出且組合件仍建構得出來。
+  - `npm test`（整包單元測試）：**579 個測試檔、6849 個測試全過**（5 檔／30 測試為環境條件式 skip：依賴外部 SolidWorks 樣本、字型與環境變數，都不在本次觸及的檔案裡），Duration 3156.63s。
+  - `npm run prepush` 全過（typecheck + lint:rules／deps／i18n／repo）。過程中抓到兩個真缺陷並修掉：①主執行緒執行期匯入 `@3db/regen` 違反分層（規則搬到 `@3db/assembly`）；②程式碼裡硬編 CJK 分隔符（改用 `cmd.listSeparator`）。
+  - 完整 `npm run verify:ui` 一輪：第一輪 **295 支中 293 通過、2 支未通過**（`manual-design-mating`、`phase3-worker-crash`）。兩支都是本次查出的問題：一支是本次改動造成的回歸（已修），一支是既有的時序脆弱點（以乾淨 HEAD 實測證明，已修）。修正後**重跑完整一輪：295 of 295 pass、0 已知缺陷、0 未通過**（2026-12-05 19:52，Duration 4424s）。
+  - `npm run typecheck` 通過。
+  - 本次沒有新增介面元素或 CSS：新的失效配合提示走既有的通知樣式，行動視口（375／390／768 px）不受影響。
+
 ## 2026-12-05 — 組合件「就地編輯零件」設計定案（Q2，ADR 0274）
 
 - **範圍**：依使用者 12-05 裁決，Q2 的**設計規格稿**完成並定案（[ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md)），**尚未實作**。四項裁決：範圍兩者都寫、分兩階段實作；納入外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）；共用零件照樣編輯但提示引用數；MCP 留待下一階段。

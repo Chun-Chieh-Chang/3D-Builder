@@ -182,6 +182,7 @@ export const output = {
   'assembly.editFinishOperation': '請先完成組合件目前的操作',
   'assembly.editNativeOnly': '請將零件另存為原生3dbx後再編輯特徵',
   'assembly.editFeatureUnavailable': '無法編輯此特徵：來源不存在、已抑制或基準面尚未解析',
+  'assembly.partEditBrokeMates': '零件改動使 {n} 個配合失效：{names}。組合件仍然建構得出來；開啟該配合可以重新指定參考。',
   'tree.editComponentSketch': '編輯零件草圖',
   'tree.editComponentFeature': '編輯零件特徵',
   'sidebar.resize': '調整側欄寬度',

@@ -11,6 +11,8 @@
 // open on a real click) are replaced by stand-ins that return handles from that folder.
 //
 //   const r = await __asm.all();
+//   await __asm.files();
+//   await __asm.editPart();
 
 const storeUrl = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/state/store.ts'));
 const { store } = await import(storeUrl);
@@ -396,7 +398,7 @@ asm.extras = async () => {
 
   // A modified assembly is not replaced without asking.
   await H.action('檔案', '新零件');
-  const ask = document.querySelector('.modal[aria-label="要儲存變更嗎"]')?.textContent ?? '';
+  const ask = document.querySelector('.modal[aria-label="要儲存變更嗎？"]')?.textContent ?? '';
   H.check(ask.includes('「夾具」有尚未儲存的變更') && ask.includes('建立新零件'), `asked to save: ${ask}`);
   await H.modalButton('取消');
   H.check(store.getState().active === 'assembly', 'cancel keeps the assembly');
@@ -1089,7 +1091,7 @@ asm.files = async () => {
   await H.save('夾具.3dba');
   await H.menu('定位板<1>', '浮動');
   await H.menu('削邊銷<1>', '開啟零件');
-  const ask = document.querySelector('.modal[aria-label="要儲存變更嗎"]')?.textContent ?? '';
+  const ask = document.querySelector('.modal[aria-label="要儲存變更嗎？"]')?.textContent ?? '';
   H.check(ask.includes('開啟零件之前要先儲存嗎'), `asked: ${ask}`);
   await H.modalButton('取消');
   await H.ctrl('z');
@@ -1432,4 +1434,100 @@ asm.remembered = async () => {
   return { projectName: store.getState().projectName, tree: H.tree() };
 };
 
-'phase 2 assembly ready: await __asm.all(), then __asm.extras(); after await __asm.forget() and a reload, __asm.openFresh(); 2C: await __asm.fixture(), then __asm.mateExtras(); STEP: await __asm.step(); 2D: await __asm.move(), await __asm.files(), then after a reload __asm.remembered()';
+/**
+ * ADR 0274 §3: 「開啟零件」 puts the assembly away but keeps it — its unsaved edits are still there when it comes
+ * back, and only the part that was edited is read again (the other part is not built again). A change that takes
+ * away the element a mate was bound to is pointed out, and the assembly still builds.
+ */
+asm.editPart = async () => {
+  const out = {};
+  H.ready();
+  await H.project({ '定位板.3dbx': `${H.GOLDEN}locating-plate.3dbx`, '零件/削邊銷.3dbx': `${H.GOLDEN}diamond-pin.3dbx` });
+  await H.action('檔案', '新組合件');
+  if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
+  const plate = await H.insert('定位板.3dbx');
+  const pin = await H.insert('零件/削邊銷.3dbx', [0.75, 0.3]);
+  await H.loaded();
+  await H.action('組合件', '結合');
+  await H.mate([plate.id, 'face', 'cut1:side:sketch2.ci6'], [pin.id, 'face', 'revolve1:side:sketch1.l3#1']);
+  await H.mate([plate.id, 'face', 'extrude1:cap:end'], [pin.id, 'edge', '{revolve1:side:sketch1.l4|revolve1:side:sketch1.l5}']);
+  document.querySelector('.property-manager .pm-ok').click();
+  await H.solved();
+  await H.save('夾具.3dba');
+
+  // what the assembly has built now: the plate must not be built again when it comes back
+  const plateKey = H.asm().files.get('定位板.3dbx').key;
+  const plateBuild = H.asm().builds.get(plateKey);
+  const pinKey = H.asm().files.get('零件/削邊銷.3dbx').key;
+  H.check(!!plateBuild, 'the plate is built');
+
+  // an unsaved change in the assembly: the plate is not fixed any more
+  await H.menu('定位板<1>', '浮動');
+  H.check(H.asm().dirty, 'the assembly has unsaved changes');
+
+  // 「開啟零件」: the assembly is put away (not closed) and its changes are kept
+  await H.menu('削邊銷<1>', '開啟零件');
+  await H.waitFor(() => document.querySelector('.modal[aria-label="要儲存變更嗎？"]'), 5000, 'the unsaved dialog');
+  await H.modalButton('不儲存');
+  await H.waitFor(() => store.getState().active === 'part' && store.getState().fileName === '削邊銷.3dbx', 10000, 'the part');
+  await H.settle();
+  H.check(store.getState().asm === null, 'the assembly is put away');
+
+  // The shank 15 → 13 mm, in its sketch's Modify box; saved into the part file.
+  await H.menu('草圖1', '編輯草圖');
+  await H.waitFor(() => store.getState().editing?.kind === 'sketch', 5000, 'the sketch');
+  await H.settle();
+  const label = store.viewer.labels.get('dim:d3').el;
+  label.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  const input = await H.waitFor(() => document.querySelector('.modify-box input'), 5000, 'the Modify box');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '13');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await H.wait(40);
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await H.waitFor(() => !document.querySelector('.modify-box'), 5000, 'the Modify box to close');
+  document.querySelector('.property-manager .pm-ok').click(); // 離開草圖
+  await H.waitFor(() => !store.getState().editing, 5000, 'the sketch to close');
+  await H.settle();
+  await H.action('檔案', '儲存檔案');
+  await H.waitFor(() => !store.getState().dirty, 10000, 'the part to save');
+
+  // Back in the assembly: its unsaved change is still there, and only the pin was read again.
+  document.querySelector('.return-bar').click();
+  await H.waitFor(() => H.asm(), 10000, 'the assembly');
+  await H.loaded();
+  await H.solved();
+  out.fixed = H.asm().doc.components.find((c) => c.id === plate.id)?.fixed;
+  H.check(out.fixed === false, 'the assembly keeps its unsaved change');
+  H.check(H.asm().dirty, 'the assembly is still unsaved');
+  H.check(H.asm().builds.get(plateKey) === plateBuild, 'the plate was not built again');
+  H.check(H.asm().files.get('零件/削邊銷.3dbx').key !== pinKey, 'the pin was read again');
+  H.check([...H.asm().solution.mates.values()].every((m) => m.status === 'ok'), 'the mates still hold');
+  out.mates = [...H.asm().solution.mates.values()].map((m) => m.status);
+
+  // The plate's hole suppressed: the mate bound to it loses its element — it is pointed out, and the assembly builds.
+  await H.menu('定位板<1>', '開啟零件');
+  await H.waitFor(() => document.querySelector('.modal[aria-label="要儲存變更嗎？"]'), 5000, 'the unsaved dialog');
+  await H.modalButton('不儲存');
+  await H.waitFor(() => store.getState().active === 'part' && store.getState().fileName === '定位板.3dbx', 10000, 'the plate');
+  await H.settle();
+  const cut = store.getState().result.features.find((f) => f.id === 'cut1');
+  H.check(!!cut, 'the plate has a cut');
+  store.suppress(cut.id, 'suppress');
+  await H.settle();
+  await H.action('檔案', '儲存檔案');
+  await H.waitFor(() => !store.getState().dirty, 10000, 'the plate to save');
+  document.querySelector('.return-bar').click();
+  await H.waitFor(() => H.asm(), 10000, 'the assembly');
+  await H.loaded();
+  await H.solved();
+  out.notice = await H.waitFor(() => {
+    const text = store.getState().notice?.text ?? '';
+    return text.includes('失效') ? text : null;
+  }, 10000, 'the broken-mate notice');
+  out.broken = [...H.asm().solution.mates.values()].map((m) => m.status);
+  H.check(out.broken.some((s) => s === 'missing'), `a mate is broken: ${out.broken.join()}`);
+  H.check(H.asm().solution.poses.size === 2, 'the assembly still builds');
+  return out;
+};
+
+'phase 2 assembly ready: await __asm.all(), then __asm.extras(); after await __asm.forget() and a reload, __asm.openFresh(); 2C: await __asm.fixture(), then __asm.mateExtras(); STEP: await __asm.step(); 2D: await __asm.move(), await __asm.files(), await __asm.editPart(), then after a reload __asm.remembered()';

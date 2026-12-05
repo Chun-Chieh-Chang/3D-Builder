@@ -69,6 +69,7 @@ import {
 } from '@3db/model';
 import {
   axisOf,
+  brokenMates,
   closerAlignment,
   currentValue,
   defaultType,
@@ -338,6 +339,8 @@ export class AssemblyStore {
   /** The master files a derived part was built from (C7.5), by the part's path, with the stamp each had: a part is read again when one of them changes. */
   private masterStamps = new Map<string, Map<string, string>>();
   private refreshing = false;
+  /** The mates that were not holding when a part file was read again, to tell which ones the change broke (ADR 0274 §3.3). */
+  private brokenBefore: ReadonlySet<Id> | null = null;
   /** Missing files are pointed out once, when the assembly has been read. */
   private missingShown = false;
   /** The drag in progress: where it was grabbed, and the solves it asked for. */
@@ -700,6 +703,12 @@ export class AssemblyStore {
     };
     for (const f of this.history.doc.files) visit(joinPath(this.folder, f.path));
     if (this.state.insert?.chosen) visit(this.state.insert.chosen);
+    // What the worker lets go of, the app must not count as built any more: a file that is read again after it
+    // changed back is built again, not taken from a build the worker has released (ADR 0274 §3.2).
+    // Only the worker's own list is pruned. The shape stays in `builds`: it is what is on the screen, and a
+    // worker that is replaced must not make the part disappear (ADR 0242; `phase3-worker-crash.js`).
+    const keep = new Set(keys);
+    for (const key of [...this.inWorker]) if (!keep.has(key)) this.inWorker.delete(key);
     void this.host.api.retainParts(keys);
   }
 
@@ -916,6 +925,38 @@ export class AssemblyStore {
     }
   }
 
+  /**
+   * Reads one part file again, whether or not it was read before (ADR 0274 §3.2): the part that was edited while the
+   * assembly was put away is read again; the other parts keep the shapes they have. The worker builds a part once per
+   * content, so an unchanged file is not built again either.
+   */
+  reread(path: string): void {
+    if (this.closed) return;
+    this.brokenBefore = this.notHolding();
+    this.setFile(path, { status: 'loading', stage: 'reading', since: Date.now() });
+    this.readInto(path);
+  }
+
+  /** The mates that are not holding now: their element is gone, or they contradict each other. */
+  private notHolding(): Set<Id> {
+    const out = new Set<Id>();
+    for (const m of this.history.doc.mates) {
+      const r = this.state.solution?.mates.get(m.id);
+      if (r && r.status !== 'ok' && r.status !== 'suppressed') out.add(m.id);
+    }
+    return out;
+  }
+
+  /** The mates the change broke are pointed out (ADR 0274 §3.3): the assembly still builds; the mate is what is wrong. */
+  private reportBroken(solution: AssemblyResult): void {
+    const before = this.brokenBefore;
+    this.brokenBefore = null;
+    if (!before) return;
+    const broke = brokenMates(this.history.doc.mates, before, solution.mates);
+    if (!broke.length) return;
+    this.host.notify(t('assembly.partEditBrokeMates', { n: broke.length, names: broke.map((m) => m.name).join(t('cmd.listSeparator')) }), 'error');
+  }
+
   /** Solves the mates, with the mate being defined; a newer request replaces one still waiting. */
   private requestSolve(): void {
     if (this.solving) {
@@ -935,6 +976,7 @@ export class AssemblyStore {
     try {
       const solution = await this.host.api.solveAssembly(this.solveDoc(), this.trees());
       if (!this.solveAgain) this.set({ solution });
+      this.reportBroken(solution);
     } catch (e) {
       this.host.notify(`結合求解失敗：${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {

@@ -1,8 +1,8 @@
 # ADR 0274：組合件就地編輯零件與外部參考（兩階段）
 
-日期：2026-12-05。狀態：**設計稿已核准，尚未實作**（使用者 2026-12-05 裁決）。對應藍圖 [C15.17 由上而下設計](../blueprint.md) 與 B4.4 一般外部參考；本 ADR 同時取代 ADR 0236 §「不在本 ADR 範圍：組合件中關聯編輯」的保留。
+日期：2026-12-05。狀態：**設計稿已核准；階段一已實作**（使用者 2026-12-05 裁決），階段二未做。對應藍圖 [C15.17 由上而下設計](../blueprint.md) 與 B4.4 一般外部參考；本 ADR 同時取代 ADR 0236 §「不在本 ADR 範圍：組合件中關聯編輯」的保留。
 
-本文件是**設計規格稿**，不是實作紀錄：文中沒有任何「已通過」的測試結果，第 7 節是實作後必須滿足的驗收條件。
+本文件是**設計規格稿**：第 10 節記錄階段一的實作結果，第 7 節是實作後必須滿足的驗收條件（已達成者標明出處）。
 
 ## 1. 問題與現況
 
@@ -139,3 +139,32 @@
 - [ADR 0013](0013-mate-ui.md)：配合由 Worker 解算、主執行緒只顯示的分工維持不變；§3.3 只增加失效配合的呈現。
 - [ADR 0236](0236-mating-part-entry.md)：其明列的「組合件中關聯編輯」保留由本 ADR 接手。
 - [ADR 0140](0140-drawing-open-part.md)：「開啟零件 → 返回」的既有流程是階段一的起點；工程圖側的同類流程不變。
+
+## 10. 階段一的實作紀錄（2026-12-05）
+
+### 10.1 改了什麼
+
+- **組合件被「收起來」而不是被關閉**（`apps/web/src/state/store.ts`）：`store` 多了一個 `keptAssembly` 與 `editedPartPath`。`openComponentPart` 走新的 `open-component-part` 動作；`openPartFile` 在載入零件前呼叫 `putAwayAssembly()` 把組合件移到 `keptAssembly`（不呼叫 `close()`），`load()` 多一個 `keepAssembly` 參數，開零件時不關閉它。回到組合件時 `showKeptAssembly()` 把零件收起來、把組合件放回 `this.assembly`，再對**剛被編輯的那一個**零件呼叫新的 `AssemblyStore.reread(path)`。組合件的未儲存變更與 undo 堆因此原封不動地回來。
+- **配合失效看得見**（`packages/assembly/src/solver.ts` 的 `brokenMates`、`apps/web/src/state/assembly.ts`）：讀入零件前先記下當時「沒有成立」的配合，讀入後比較，新的失效配合以通知列出（`assembly.partEditBrokeMates`）。這是**報告**，不阻擋組合件建構。這條規則放在 `@3db/assembly`（`MateResult` 的所在地、純 TypeScript）而不是 `@3db/regen`：主執行緒不得在執行期匯入 regen（`scripts/check-deps.mjs` 的分層規則），而 Worker 與主執行緒要用的是同一條規則。
+- **提示文字跟著改**（`packages/i18n`）：組合件未儲存變更不再會被丟掉，所以「要儲存變更嗎？」的說明改成 `unsaved.openComponentPartHint`；工程圖側的舊說明不變。
+- **修掉一個既有的快取缺陷**（`apps/web/src/state/assembly.ts` 的 `settled()`）：Worker 的 `retainParts` 會釋放不再用到的零件，但 app 端的 `inWorker` 從不清理，於是「檔案被改回先前的內容」時，app 以為 Worker 還留著那份建構而跳過重建，實際上 Worker 已經把它釋放——組合件裡的那個零件會沒有形體。現在 `settled()` 只修剪 **`inWorker`**（Worker 手上真正還有的是哪些 key），**不修剪 `builds`**：`builds` 放的是畫面上的形體，Worker 被換掉時零件必須還留在畫面上（ADR 0242；`tests/e2e/phase3-worker-crash.js` 的「the part is still shown after it stopped」正是這件事）。第一版把兩者一起修剪，那支測試隨即失敗（已在本次改正）。這個缺陷在本次改動前就存在（同一工作階段內把零件檔改回先前的內容即可重現），本次一併修掉。
+
+### 10.2 驗收（對照第 7 節）
+
+| 條件 | 出處 |
+| --- | --- |
+| 組合件的未儲存變更在來回後仍在 | `tests/e2e/phase2-assembly.js` 的 `asm.editPart()`：把定位板設為浮動（未儲存）→ 開零件 → 編輯儲存 → 返回，斷言零組件仍是浮動且組合件仍為未儲存 |
+| 只有改動的零件被重建 | 同一支：以「建構物件是不是同一個」斷言另一個零件**沒有被重建**（`builds.get(key) === 原來那個`），改動的零件則換了 key |
+| 零件改動使配合失效時，介面列出失效配合，且組合件仍建構得出來 | 同一支：抑制定位板的孔（配合綁的正是那個孔面）→ 返回 → 通知列出失效的配合，且兩個零組件仍有位姿 |
+| 45°／花紋數／V 形夾角等核心會拒絕的組合不影響本功能 | `packages/assembly/src/solver.ts` 的 `brokenMates` 規則（`tests/phase4/assembly-part-edit.test.ts`，4 項） |
+
+### 10.3 同時修掉的兩個既有測試缺陷
+
+1. `tests/e2e/phase2-assembly.js` 的 `asm.files()` 一直在失敗，但**它不在腳本的標頭裡，所以從來沒有在 CI 跑過**：它用 `.modal[aria-label="要儲存變更嗎"]` 找對話框，而對話框的 `aria-label` 是 `要儲存變更嗎？`（含全形問號），選擇器永遠找不到，於是斷言拿到空字串。本次把選擇器改正（同一支腳本的 `asm.extras()` 也有同樣的選擇器，一併改正），並把 `asm.files()` 加進標頭，讓它從此在 CI 跑。
+2. `tests/e2e/manual-design-mating.js` 的 AC2 步驟（設計配合件：一個未儲存的零件先存檔，存檔被取消時文件不動）**在機器忙碌時會失敗**：它在點下選單後 150 ms 就讀「重建後的模型」，但鎖定本體是文件變更，模型要在 Worker 裡重建完才會顯示。失敗時量到的是：`rebuilding: true`（重建還在飛）、文件已鎖定（`docLocked: true`）、模型仍是舊的（`resultBodies: ["ex1:--"]`）——也就是**斷言跑在事實前面**，不是產品行為錯了。**這是既有的時序脆弱點，不是本次改動造成的**：以乾淨 HEAD（`cf34a11b`）在同樣條件下重跑 4 次即失敗 1 次（AGENTS.md §3.6 的舉證要求）。本次改成用既有的 `H.settle()`（等到重建完成再讀）後斷言，斷言本身沒有放寬；修正後連跑 4 次、8 支（此支與 `phase3-worker-crash`）全過。
+
+### 10.4 尚未做
+
+- 階段二（真正就地編輯、第二個文件槽、跨邊界 undo 的取捨）與第 5 節的外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）都還沒開始。
+- 第 6 節的共用零件引用數提示（同樣尚未實作）。
+

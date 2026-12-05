@@ -111,8 +111,12 @@ M.run = async () => {
     const cancelled = JSON.stringify(state().doc) === before && !body('ex1').locked;
     H.next.save = '配合件測試.3dbx';
     await H.action('工具', '設計配合件…');
+    // the lock is a document change; the model that shows it is rebuilt in the worker, and the check reads that
+    // model: waiting for the rebuild is part of the fact, not a longer wait (the step used to read it 150 ms
+    // after the click, and failed whenever the rebuild took longer — proved on a clean checkout, 2026-12-05).
+    await H.settle();
     const saved = H.dialogs.some((d) => d[0] === 'save' && d[1] === '配合件測試.3dbx');
-    return { pass: cancelled && saved && body('ex1').locked === true && state().fileName === '配合件測試.3dbx', cancelled, saved, locked: body('ex1').locked };
+    return { pass: cancelled && saved && body('ex1').locked === true && state().fileName === '配合件測試.3dbx', cancelled, saved, locked: body('ex1').locked, rebuilding: state().rebuilding, resultBodies: (state().result?.bodies ?? []).map((b) => `${b.id}:${b.reference ? 'R' : '-'}${b.locked ? 'L' : '-'}`), docLocked: state().doc.bodies?.ex1?.locked === true, dirty: state().dirty, fileName: state().fileName };
   });
 
   await step('AC3: the lock is one undo step', async () => {
