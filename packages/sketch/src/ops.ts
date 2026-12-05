@@ -15,6 +15,10 @@ import {
   type SketchEdit,
   type SketchEntity,
   type SketchFeature,
+  type SketchPatternGroup,
+  type SketchPatternInstance,
+  type SketchPatternSlot,
+  type SketchPatternSpec,
   type SketchPlacement,
 } from '@3db/model';
 import { closestOn, geometryOf, pointOf } from './interact';
@@ -1412,18 +1416,148 @@ function transformInPlace(
   return { edit: { entities, constraints, place, remove, add: b.added }, targets, radii, removed };
 }
 
+function slotKey(slot: SketchPatternSlot): string {
+  return slot.join(',');
+}
+
+function toStoredPatternSpec(spec: PatternSpec): SketchPatternSpec {
+  if (spec.kind === 'linear') {
+    return {
+      kind: 'linear',
+      step: [spec.step[0], spec.step[1]],
+      count: spec.count,
+      ...(spec.second ? { second: { step: [spec.second.step[0], spec.second.step[1]], count: spec.second.count } } : {}),
+    };
+  }
+  return { kind: 'circular', center: [spec.c[0], spec.c[1]], angle: spec.angle, count: spec.count };
+}
+
+function fromStoredPatternSpec(spec: SketchPatternSpec): PatternSpec {
+  if (spec.kind === 'linear') {
+    return {
+      kind: 'linear',
+      step: [spec.step[0], spec.step[1]],
+      count: spec.count,
+      ...(spec.second ? { second: { step: [spec.second.step[0], spec.second.step[1]], count: spec.second.count } } : {}),
+    };
+  }
+  return { kind: 'circular', c: [spec.center[0], spec.center[1]], angle: spec.angle, count: spec.count };
+}
+
+function linkedPatternCost(chosen: readonly SketchEntity[], pointCount: number, transforms: readonly Transform2[]): number {
+  const arcs = chosen.filter((e) => e.type === 'arc').length;
+  const circles = chosen.filter((e) => e.type === 'circle').length;
+  return transforms.reduce((sum, m) => sum + pointCount * (m.kind === 'rotate' ? 6 : 2) + arcs * 3 + circles, 0);
+}
+
+function patternLinkConstraintFields(m: Transform2): { dx: string; dy: string; angle: string; center: [number, number] } {
+  return {
+    dx: String(m.kind === 'translate' ? m.d[0] : 0),
+    dy: String(m.kind === 'translate' ? m.d[1] : 0),
+    angle: `${m.kind === 'rotate' ? m.angle : 0}deg`,
+    center: m.kind === 'rotate' ? [m.c[0], m.c[1]] : [0, 0],
+  };
+}
+
+function emitCopyInstance(
+  chosen: readonly SketchEntity[],
+  points: readonly Id[],
+  geometry: Geometry,
+  byId: ReadonlyMap<Id, SketchEntity>,
+  posOf: (id: Id) => P2,
+  ids: IdAllocator,
+  b: Parts,
+  m: Transform2,
+  internal: readonly SketchConstraint[],
+  linked: boolean,
+  targets: PointPosition[],
+  radii: CircleRadius[],
+): { entities: Id[]; constraints: Id[] } | { error: string } {
+  const startE = b.added.entities.length;
+  const startC = b.added.constraints.length;
+  const k = m.kind === 'scale' ? m.k : 1;
+  const turn = m.kind === 'rotate' ? m.angle : 0;
+  const twin = new Map<Id, Id>();
+  const linkFields = linked ? patternLinkConstraintFields(m) : null;
+  for (const p of points) {
+    const [x, y] = applyTransform(m, posOf(p));
+    const id = ids.take('p');
+    const construction = byId.get(p)?.construction;
+    b.entities.push({ id, type: 'point', x, y, ...(construction ? { construction: true } : {}) });
+    twin.set(p, id);
+    targets.push({ id, x, y });
+    if (linkFields) {
+      if (m.kind === 'scale') return error('sketch.patternLinkKinds');
+      b.relation({ type: 'patternPoint', a: p, b: id, ...linkFields });
+    }
+  }
+  const pt = (p: Id) => twin.get(p)!;
+  for (const e of chosen) {
+    if (e.type === 'point') continue;
+    const g = geometry.get(e.id);
+    const construction = e.construction ? { construction: true } : {};
+    let copy: SketchEntity;
+    switch (e.type) {
+      case 'line':
+        copy = { id: ids.take('l'), type: 'line', p1: pt(e.p1), p2: pt(e.p2), ...construction };
+        break;
+      case 'arc':
+        copy = { id: ids.take('a'), type: 'arc', center: pt(e.center), start: pt(e.start), end: pt(e.end), ...construction };
+        break;
+      case 'circle': {
+        const radius = (g?.type === 'circle' ? g.r : e.radius) * k;
+        copy = { id: ids.take('ci'), type: 'circle', center: pt(e.center), radius, ...construction };
+        radii.push({ id: copy.id, radius });
+        break;
+      }
+      case 'ellipse':
+        copy = { id: ids.take('el'), type: 'ellipse', center: pt(e.center), major: pt(e.major), minorRadius: (g?.type === 'ellipse' ? g.minorRadius : e.minorRadius) * k, ...construction };
+        break;
+      case 'spline':
+        copy = { id: ids.take('sp'), type: 'spline', points: e.points.map(pt), ...(e.bezier ? { bezier: true } : {}), ...(e.nurbs ? { nurbs: structuredClone(e.nurbs) } : {}), ...(e.closed ? { closed: true } : {}), ...construction };
+        break;
+      case 'text': {
+        const { id: _old, at, size, angle, ...rest } = e;
+        copy = { ...rest, id: ids.take('txt'), at: pt(at), size: size * k, ...(angle !== undefined || turn !== 0 ? { angle: (angle ?? 0) + turn } : {}) };
+        break;
+      }
+    }
+    b.entities.push(copy);
+    twin.set(e.id, copy.id);
+    if (linked && e.type === 'circle') b.relation({ type: 'equal', a: e.id, b: copy.id });
+  }
+  for (const c of internal) {
+    const r = carried(remapConstraint(c, twin), m);
+    if (r === 'drop') continue;
+    if ('error' in r) return r;
+    b.constraints.push({ ...r.body, id: freshConstraintId(ids, r.body) });
+  }
+  return {
+    entities: b.added.entities.slice(startE).map((e) => e.id),
+    constraints: b.added.constraints.slice(startC).map((c) => c.id),
+  };
+}
+
 /**
  * Copies of the selection, one for each transform (複製圖元, 旋轉／縮放並複製, sketch patterns; ADR 0178). Each copy has points and curves of its own, free
  * geometry even where the original follows the model. With `keepRelations` the relations and dimensions among the selection are copied onto each copy (as
  * `carried` says); a fix relation and anything between the selection and the rest never are. Without it, the copies are bare geometry.
  */
-function copies(sketch: Pick<SketchFeature, 'entities' | 'constraints'>, geometry: Geometry, ids: IdAllocator, entityIds: Id[], transforms: Transform2[], keepRelations: boolean, linked=false): TransformResult {
+function copies(
+  sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'patterns'>,
+  geometry: Geometry,
+  ids: IdAllocator,
+  entityIds: Id[],
+  transforms: Transform2[],
+  keepRelations: boolean,
+  linked = false,
+  linkedMeta?: { spec: PatternSpec; slots: SketchPatternSlot[] },
+): TransformResult {
   const sel = transformSelection(sketch, entityIds);
   if ('error' in sel) return sel;
   const { chosen, points, byId } = sel;
-  if(linked && chosen.some(e=>e.type==='ellipse'||e.type==='text'))return error('sketch.patternLinkKinds');
-  const linkedCost=transforms.reduce((sum,m)=>sum+points.length*(m.kind==='rotate'?6:2)+chosen.filter(e=>e.type==='arc').length*3+chosen.filter(e=>e.type==='circle').length,0);
-  if(linked && linkedCost>360)return error('sketch.patternLinkLimit');
+  if (linked && chosen.some((e) => e.type === 'ellipse' || e.type === 'text')) return error('sketch.patternLinkKinds');
+  if (linked && linkedPatternCost(chosen, points.length, transforms) > 360) return error('sketch.patternLinkLimit');
   const inside = new Set<Id>([...chosen.map((e) => e.id), ...points]);
   const internal = keepRelations && !linked ? sketch.constraints.filter((c) => c.type !== 'fix' && c.type !== 'block' && constraintRefs(c).length > 0 && constraintRefs(c).every((r) => inside.has(r))) : [];
   const posOf = (id: Id): P2 => {
@@ -1434,65 +1568,27 @@ function copies(sketch: Pick<SketchFeature, 'entities' | 'constraints'>, geometr
   const b = new Parts(ids);
   const targets: PointPosition[] = [];
   const radii: CircleRadius[] = [];
-  for (const m of transforms) {
-    const k = m.kind === 'scale' ? m.k : 1;
-    const turn = m.kind === 'rotate' ? m.angle : 0;
-    const twin = new Map<Id, Id>();
-    for (const p of points) {
-      const [x, y] = applyTransform(m, posOf(p));
-      const id = ids.take('p');
-      const construction = byId.get(p)?.construction;
-      b.entities.push({ id, type: 'point', x, y, ...(construction ? { construction: true } : {}) });
-      twin.set(p, id);
-      targets.push({ id, x, y });
-      if(linked) {
-        if(m.kind==='scale')return error('sketch.patternLinkKinds');
-        b.relation({type:'patternPoint',a:p,b:id,dx:String(m.kind==='translate'?m.d[0]:0),dy:String(m.kind==='translate'?m.d[1]:0),angle:String(m.kind==='rotate'?m.angle:0)+'deg',center:m.kind==='rotate'?m.c:[0,0]});
-      }
-    }
-    const pt = (p: Id) => twin.get(p)!;
-    for (const e of chosen) {
-      if (e.type === 'point') continue;
-      const g = geometry.get(e.id);
-      const construction = e.construction ? { construction: true } : {};
-      let copy: SketchEntity;
-      switch (e.type) {
-        case 'line':
-          copy = { id: ids.take('l'), type: 'line', p1: pt(e.p1), p2: pt(e.p2), ...construction };
-          break;
-        case 'arc':
-          copy = { id: ids.take('a'), type: 'arc', center: pt(e.center), start: pt(e.start), end: pt(e.end), ...construction };
-          break;
-        case 'circle': {
-          const radius = (g?.type === 'circle' ? g.r : e.radius) * k;
-          copy = { id: ids.take('ci'), type: 'circle', center: pt(e.center), radius, ...construction };
-          radii.push({ id: copy.id, radius });
-          break;
-        }
-        case 'ellipse':
-          copy = { id: ids.take('el'), type: 'ellipse', center: pt(e.center), major: pt(e.major), minorRadius: (g?.type === 'ellipse' ? g.minorRadius : e.minorRadius) * k, ...construction };
-          break;
-        case 'spline':
-          copy = { id: ids.take('sp'), type: 'spline', points: e.points.map(pt), ...(e.bezier?{bezier:true}:{}), ...(e.nurbs?{nurbs:structuredClone(e.nurbs)}:{}), ...(e.closed ? { closed: true } : {}), ...construction };
-          break;
-        case 'text': {
-          const { id: _old, at, size, angle, ...rest } = e;
-          copy = { ...rest, id: ids.take('txt'), at: pt(at), size: size * k, ...(angle !== undefined || turn !== 0 ? { angle: (angle ?? 0) + turn } : {}) };
-          break;
-        }
-      }
-      b.entities.push(copy);
-      twin.set(e.id, copy.id);
-      if(linked && e.type==='circle')b.relation({type:'equal',a:e.id,b:copy.id});
-    }
-    for (const c of internal) {
-      const r = carried(remapConstraint(c, twin), m);
-      if (r === 'drop') continue;
-      if ('error' in r) return r;
-      b.constraints.push({ ...r.body, id: freshConstraintId(ids, r.body) });
+  const instances: SketchPatternInstance[] = [];
+  for (let idx = 0; idx < transforms.length; idx++) {
+    const emitted = emitCopyInstance(chosen, points, geometry, byId, posOf, ids, b, transforms[idx]!, internal, linked, targets, radii);
+    if ('error' in emitted) return emitted;
+    if (linked && linkedMeta) {
+      instances.push({ slot: linkedMeta.slots[idx]!, entities: emitted.entities, constraints: emitted.constraints });
     }
   }
-  return { edit: { add: b.added }, targets, radii, removed: 0 };
+  let patterns: SketchPatternGroup[] | undefined;
+  if (linked && linkedMeta) {
+    patterns = [
+      ...(sketch.patterns ?? []),
+      {
+        id: ids.take('pat'),
+        seeds: chosen.map((e) => e.id),
+        spec: toStoredPatternSpec(linkedMeta.spec),
+        instances,
+      },
+    ];
+  }
+  return { edit: { add: b.added, ...(patterns ? { patterns } : {}) }, targets, radii, removed: 0 };
 }
 
 /** 移動／複製／旋轉／縮放圖元 (ADR 0178): see `transformInPlace` and `copies` for what happens to the relations. */
@@ -1528,25 +1624,36 @@ export function patternProblem(spec: PatternSpec): string | null {
   return null;
 }
 
-/** The transform of each copy of a pattern, the first copy first. */
-export function patternTransforms(spec: PatternSpec): Transform2[] {
-  const problem=patternProblem(spec);if(problem)throw new Error(problem);
-  if(spec.kind==='linear' && spec.second) {
-    const out:Transform2[]=[];
-    for(let j=0;j<=spec.second.count;j++)for(let i=0;i<=spec.count;i++)if(i||j)out.push({kind:'translate',d:[spec.step[0]*i+spec.second.step[0]*j,spec.step[1]*i+spec.second.step[1]*j]});
+/** Each slot and rigid transform of a pattern spec, in deterministic grid/angular order. */
+export function patternSlots(spec: PatternSpec): { slot: SketchPatternSlot; transform: Transform2 }[] {
+  const problem = patternProblem(spec);
+  if (problem) throw new Error(problem);
+  if (spec.kind === 'linear') {
+    const out: { slot: SketchPatternSlot; transform: Transform2 }[] = [];
+    const count2 = spec.second?.count ?? 0;
+    const step2: P2 = spec.second?.step ?? [0, 0];
+    for (let j = 0; j <= count2; j++) {
+      for (let i = 0; i <= spec.count; i++) {
+        if (i || j) out.push({ slot: [i, j], transform: { kind: 'translate', d: [spec.step[0] * i + step2[0] * j, spec.step[1] * i + step2[1] * j] } });
+      }
+    }
     return out;
   }
-  return Array.from({ length: spec.count }, (_, j): Transform2 => {
-    const i = j + 1;
-    if (spec.kind === 'linear') return { kind: 'translate', d: [spec.step[0] * i, spec.step[1] * i] };
-    const each = Math.abs(spec.angle) === 360 ? spec.angle / (spec.count + 1) : spec.angle / spec.count;
-    return { kind: 'rotate', c: spec.c, angle: each * i };
-  });
+  const each = Math.abs(spec.angle) === 360 ? spec.angle / (spec.count + 1) : spec.angle / spec.count;
+  return Array.from({ length: spec.count }, (_, idx) => ({
+    slot: [idx + 1] as SketchPatternSlot,
+    transform: { kind: 'rotate', c: spec.c, angle: each * (idx + 1) },
+  }));
 }
 
-/** 線性／環狀草圖陣列 (ADR 0178): copies of the selection, as `copies` makes them. */
+/** The transform of each copy of a pattern, the first copy first. */
+export function patternTransforms(spec: PatternSpec): Transform2[] {
+  return patternSlots(spec).map((x) => x.transform);
+}
+
+/** 線性／環狀草圖陣列 (ADR 0178, 0273): copies of the selection; linked mode records a `SketchPatternGroup` on `sketch.patterns`. */
 export function patternEntities(
-  sketch: Pick<SketchFeature, 'entities' | 'constraints'>,
+  sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'patterns'>,
   geometry: Geometry,
   ids: IdAllocator,
   entityIds: Id[],
@@ -1556,5 +1663,210 @@ export function patternEntities(
 ): TransformResult {
   const problem = patternProblem(spec);
   if (problem) return { error: problem };
-  return copies(sketch, geometry, ids, entityIds, patternTransforms(spec), keepRelations, linked);
+  const slots = patternSlots(spec);
+  return copies(
+    sketch,
+    geometry,
+    ids,
+    entityIds,
+    slots.map((x) => x.transform),
+    keepRelations,
+    linked,
+    linked ? { spec, slots: slots.map((x) => x.slot) } : undefined,
+  );
 }
+
+function findPatternGroup(
+  groups: readonly SketchPatternGroup[],
+  groupId: Id,
+): { group: SketchPatternGroup; groupIndex: number } | { error: string } {
+  const groupIndex = groups.findIndex((g) => g.id === groupId);
+  if (groupIndex < 0) return { error: t('sketch.patternGroupNotFound', { id: groupId }) };
+  return { group: groups[groupIndex]!, groupIndex };
+}
+
+/**
+ * Post-creation edit of a linked sketch pattern group (ADR 0273): patches surviving copy `patternPoint`
+ * relations and point positions in place (preserving their entity IDs), adds newly needed slots,
+ * removes out-of-range slots, and preserves unlinked `skipped` slots unless `restoreSkipped` is true.
+ */
+export function editSketchPatternGroup(
+  sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'patterns'>,
+  geometry: Geometry,
+  ids: IdAllocator,
+  groupId: Id,
+  nextSpec: PatternSpec,
+  options: { restoreSkipped?: boolean } = {},
+): TransformResult {
+  const groups = sketch.patterns ?? [];
+  const found = findPatternGroup(groups, groupId);
+  if ('error' in found) return found;
+  const { group, groupIndex } = found;
+  if (group.spec.kind !== nextSpec.kind) return error('sketch.patternKindMismatch');
+  const problem = patternProblem(nextSpec);
+  if (problem) return { error: problem };
+  const sel = transformSelection(sketch, group.seeds);
+  if ('error' in sel) return sel;
+  const { chosen, points, byId } = sel;
+  if (chosen.some((e) => e.type === 'ellipse' || e.type === 'text')) return error('sketch.patternLinkKinds');
+
+  const desired = patternSlots(nextSpec);
+  const skippedInput = options.restoreSkipped ? [] : (group.skipped ?? []);
+  const skippedKeys = new Set(skippedInput.map(slotKey));
+  const activeDesired = desired.filter((d) => !skippedKeys.has(slotKey(d.slot)));
+  if (activeDesired.length === 0) return error('sketch.patternNoActiveInstances');
+  if (linkedPatternCost(chosen, points.length, activeDesired.map((d) => d.transform)) > 360) return error('sketch.patternLinkLimit');
+
+  const desiredKeySet = new Set(desired.map((d) => slotKey(d.slot)));
+  const activeDesiredKeys = new Set(activeDesired.map((d) => slotKey(d.slot)));
+  const nextSkipped = skippedInput.filter((s) => desiredKeySet.has(slotKey(s)));
+
+  const constraintById = new Map(sketch.constraints.map((c) => [c.id, c]));
+  const existingByKey = new Map(group.instances.map((inst) => [slotKey(inst.slot), inst]));
+  const posOf = (id: Id): P2 => {
+    const g = geometry.get(id);
+    const e = byId.get(id);
+    return g?.type === 'point' ? g.p : e?.type === 'point' ? [e.x, e.y] : [0, 0];
+  };
+
+  const b = new Parts(ids);
+  const constraints: NonNullable<SketchEdit['constraints']> = [];
+  const place: SketchPlacement[] = [];
+  const targets: PointPosition[] = [];
+  const radii: CircleRadius[] = [];
+  const nextInstances: SketchPatternInstance[] = [];
+
+  for (const d of activeDesired) {
+    const existing = existingByKey.get(slotKey(d.slot));
+    if (existing) {
+      const linkFields = patternLinkConstraintFields(d.transform);
+      const existingEntitySet = new Set(existing.entities);
+      for (const cid of existing.constraints) {
+        const c = constraintById.get(cid);
+        if (c?.type === 'patternPoint') {
+          constraints.push({ id: cid, set: linkFields });
+          const [tx, ty] = applyTransform(d.transform, posOf(c.a));
+          place.push({ id: c.b, x: tx, y: ty });
+          targets.push({ id: c.b, x: tx, y: ty });
+        } else if (c?.type === 'equal' && existingEntitySet.has(c.b)) {
+          const sg = geometry.get(c.a);
+          const se = byId.get(c.a);
+          const r = sg?.type === 'circle' ? sg.r : se?.type === 'circle' ? se.radius : undefined;
+          if (r !== undefined) {
+            place.push({ id: c.b, radius: r });
+            radii.push({ id: c.b, radius: r });
+          }
+        }
+      }
+      nextInstances.push({ slot: [...d.slot] as SketchPatternSlot, entities: [...existing.entities], constraints: [...existing.constraints] });
+    } else {
+      const emitted = emitCopyInstance(chosen, points, geometry, byId, posOf, ids, b, d.transform, [], true, targets, radii);
+      if ('error' in emitted) return emitted;
+      nextInstances.push({ slot: [...d.slot] as SketchPatternSlot, entities: emitted.entities, constraints: emitted.constraints });
+    }
+  }
+
+  const remove: Id[] = [];
+  for (const inst of group.instances) {
+    if (!activeDesiredKeys.has(slotKey(inst.slot))) {
+      remove.push(...inst.entities, ...inst.constraints);
+    }
+  }
+
+  const nextGroup: SketchPatternGroup = {
+    id: group.id,
+    seeds: [...group.seeds],
+    spec: toStoredPatternSpec(nextSpec),
+    instances: nextInstances,
+    ...(nextSkipped.length > 0 ? { skipped: nextSkipped } : {}),
+  };
+  const nextPatterns = groups.map((g, idx) => (idx === groupIndex ? nextGroup : g));
+
+  return {
+    edit: {
+      ...(constraints.length > 0 ? { constraints } : {}),
+      ...(place.length > 0 ? { place } : {}),
+      ...(b.added.entities.length > 0 || b.added.constraints.length > 0 ? { add: b.added } : {}),
+      ...(remove.length > 0 ? { remove } : {}),
+      patterns: nextPatterns,
+    },
+    targets,
+    radii,
+    removed: remove.length,
+  };
+}
+
+/**
+ * Unlinks a single instance slot from a linked sketch pattern group (ADR 0273):
+ * removes only its linking constraints so the copy entities stay free in the sketch,
+ * and marks the slot `skipped` (or deletes the group when the last linked instance is unlinked).
+ */
+export function unlinkSketchPatternInstance(
+  sketch: Pick<SketchFeature, 'patterns'>,
+  groupId: Id,
+  slot: SketchPatternSlot,
+): TransformResult {
+  const groups = sketch.patterns ?? [];
+  const found = findPatternGroup(groups, groupId);
+  if ('error' in found) return found;
+  const { group, groupIndex } = found;
+  const targetKey = slotKey(slot);
+  const inst = group.instances.find((x) => slotKey(x.slot) === targetKey);
+  if (!inst) return error('sketch.patternInstanceNotFound');
+
+  const remaining = group.instances.filter((x) => slotKey(x.slot) !== targetKey);
+  const nextPatterns: SketchPatternGroup[] = [];
+  for (let i = 0; i < groups.length; i++) {
+    if (i !== groupIndex) {
+      nextPatterns.push(groups[i]!);
+    } else if (remaining.length > 0) {
+      const skipped = [...(group.skipped ?? []), [...inst.slot] as SketchPatternSlot];
+      nextPatterns.push({ id: group.id, seeds: [...group.seeds], spec: group.spec, instances: remaining, skipped });
+    }
+  }
+  return { edit: { remove: [...inst.constraints], patterns: nextPatterns }, targets: [], radii: [], removed: inst.constraints.length };
+}
+
+/** Dissolves a linked sketch pattern group: removes all pattern link constraints and keeps every copy as free geometry. */
+export function dissolveSketchPatternGroup(sketch: Pick<SketchFeature, 'patterns'>, groupId: Id): TransformResult {
+  const groups = sketch.patterns ?? [];
+  const found = findPatternGroup(groups, groupId);
+  if ('error' in found) return found;
+  const { group, groupIndex } = found;
+  const remove = group.instances.flatMap((inst) => inst.constraints);
+  const nextPatterns = groups.filter((_, i) => i !== groupIndex);
+  return { edit: { remove, patterns: nextPatterns }, targets: [], radii: [], removed: remove.length };
+}
+
+/** Deletes all generated copy entities and constraints of a linked sketch pattern group while keeping the seed entities. */
+export function deleteSketchPatternCopies(sketch: Pick<SketchFeature, 'patterns'>, groupId: Id): TransformResult {
+  const groups = sketch.patterns ?? [];
+  const found = findPatternGroup(groups, groupId);
+  if ('error' in found) return found;
+  const { group, groupIndex } = found;
+  const remove = group.instances.flatMap((inst) => [...inst.entities, ...inst.constraints]);
+  const nextPatterns = groups.filter((_, i) => i !== groupIndex);
+  return { edit: { remove, patterns: nextPatterns }, targets: [], radii: [], removed: remove.length };
+}
+
+/** Finds the linked pattern group (and specific copy instance, if a copy member is selected) matching `selection`. */
+export function findSketchPatternGroupForSelection(
+  sketch: Pick<SketchFeature, 'patterns'>,
+  selection: readonly Id[],
+): { group: SketchPatternGroup; instance?: SketchPatternInstance } | null {
+  if (!sketch.patterns || sketch.patterns.length === 0 || selection.length === 0) return null;
+  const sel = new Set(selection);
+  for (const group of sketch.patterns) {
+    for (const inst of group.instances) {
+      if (inst.entities.some((id) => sel.has(id)) || inst.constraints.some((id) => sel.has(id))) {
+        return { group, instance: inst };
+      }
+    }
+  }
+  for (const group of sketch.patterns) {
+    if (group.seeds.some((id) => sel.has(id))) return { group };
+  }
+  return null;
+}
+
+export { fromStoredPatternSpec };

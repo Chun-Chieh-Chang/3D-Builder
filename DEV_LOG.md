@@ -1,5 +1,32 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 草圖「連動陣列」事後群組編輯（Q1，ADR 0273，零件 Schema v96 → v97）
+
+- **範圍**：依使用者 12-05 選擇單裁定優先執行 Q1，完成草圖連動線性／環狀陣列之事後參數編輯、單一副本移出、整組解除連動與清除副本，並同步記錄 7 項裁決至 `handoff.md`。
+- **設計與實作**：
+  1. **資料模型與 Schema v97（`packages/model`）**：
+     - `schema.ts`：`SCHEMA_VERSION` 升至 `97`；新增 `SketchPatternSlot`、`SketchPatternSpec`、`SketchPatternInstance`、`SketchPatternGroup`，於 `SketchFeature` 新增 `patterns?: SketchPatternGroup[]`。
+     - `serialize.ts`：新增 `migrations[96]` 無損升級並將 `patterns` ID 納入 `rawIds`。
+     - `sketch-rules.ts` & `commands.ts`：`idsInUse`、`featureIds`、`assertFresh` 與 `countersFor` 納入群組 ID；`sketchError` 檢驗群組／種子／規格／槽位與互不重疊；`editSketch` 支援 `patternPoint` 之 `{ dx, dy, angle, center }` 就地修補與 `patterns` 更新；`removeSketchItems` 與 `editSketch.remove` 呼叫 `pruneSketchPatterns` 自動同步修剪被手動刪除或解除的副本。
+  2. **純幾何與編輯演算（`packages/sketch/src/ops.ts`）**：
+     - `patternSlots` 為線性格點固定產生 `[i, j]`（1D 採 `[i, 0]`）、為環狀產生 `[i]`，供 `patternEntities(..., linked=true)` 建立 `SketchPatternGroup`。
+     - `editSketchPatternGroup` 對存活槽位**保留既有圖元與約束 ID**，只更新 `patternPoint` 參數與初值位置（維持下游尺寸與特徵引用不中斷）；新增槽位沿用 `emitCopyInstance`，縮減數量則移除超界槽位，預設跳過 `skipped` 槽位（`restoreSkipped: true` 時一併恢復）。
+     - 新增 `unlinkSketchPatternInstance`、`dissolveSketchPatternGroup`、`deleteSketchPatternCopies`、`findSketchPatternGroupForSelection`、`fromStoredPatternSpec`。
+  3. **控制器、翻譯與介面（`apps/web`、`packages/i18n`）**：
+     - `controller.ts`：新增 `editPatternGroup`、`unlinkPatternInstance`、`dissolvePatternGroup`、`deletePatternCopies`；`runTransform` 過濾已被移除的實體再送入 `trial`。
+     - `PropertyManager.tsx` & `app.css`：`SketchPanel` 新增 `PatternGroupsBox`，所有按鈕均採圖示＋可見文字，提供選取整組、展開編輯（1D/2D 線性與環狀中心／角度／數量及恢復已移出副本）、單筆移出、解除連動與刪除副本，並補齊 `<= 768px` 行動端 44 px／14 px 規範。
+     - `packages/i18n/src/{zh-TW,en}/sketchxform.ts` 同步新增 21 組錯誤與介面翻譯鍵。
+- **紅隊四問**：
+  1. **輸入破壞**：小數／零／負數／`NaN`／超量副本、平行第二方向、線性與環狀互換、全槽位皆略過、逾 360 求解器參數預算及畸形 `sketch.patterns` 皆顯式拋錯或拒絕，絕不靜默 `Math.round`；首次測試 `apps/web/test/sketch-transform.test.ts` 也捉出 `this.selection` 為 `Set` 而非陣列（`typecheck` 立即檢出修正）及 `compositeArcSeedDoc` 固定 3 點造成弧冗餘約束的問題。
+  2. **拓樸與不變條件**：存活槽位圖元 ID 編輯前後逐一相同；`unlinkSketchPatternInstance` 後再修改群組與移動種子皆不會拖動或復活已移出副本；手動 `removeSketchItems` 刪除副本或 `patternPoint` 後 `sketchError === null`。
+  3. **依賴鏈與文件同步**：`schema.ts` → `serialize.ts` → `sketch-rules.ts` → `commands.ts` → `ops.ts` → `controller.ts` → `PropertyManager.tsx` → `app.css` → `docs/adr/0273` → `docs/repository-inventory.md` 全鏈路打通且 `lint:deps` 無主執行緒 WASM 引用違規。
+  4. **真值與行動端**：單元測試與 100 組 Fuzz 以真實 `PlaneGcsSolver` 比對解析剛體變換與半徑；Browser E2E 實測操作真實按鈕、輸入欄與幾何座標追蹤；Headless Chrome CDP `375×812`、`390×844`、`768×1024` 行動抽屜實測 `0` 水平溢出、最小按鈕高 `44px`、字體 `14px`、`0` Console 錯誤。
+- **驗證**：
+  - 單元測試：`tests/phase3/sketch-pattern-edit.test.ts`（6 項含 100 組 Fuzz）、`tests/phase3/sketch-pattern-links.test.ts`、`apps/web/test/sketch-transform.test.ts`（66 項含 200 組 Fuzz）、`packages/model/test/model.test.ts`（33 項），共 4 檔 110 項全過。
+  - 瀏覽器 E2E：`npm run verify:ui -- --only "manual-linked-sketch-pattern|manual-linked-circular-pattern"` 3/3 通過（含 `__linkedSketchPattern.editGroup`）。
+  - 行動視口實測（`375×812`、`390×844`、`768×1024`）：`docOverflow: false`、`boxOverflow: false`、`minBtnH: 44`、`minBtnFont: 14`、`0` Console 錯誤。
+  - 推送前門禁：`npm run prepush` 通過。
+
 ## 2026-12-05 — 選單自訂（ADR 0270 §6：釘選／排序／還原預設）
 
 - **範圍**：依使用者授權承接 12-05 待辦序 1，完成純瀏覽器 UI 偏好設定的選單自訂功能（不改模型格式、Schema、工作區既有 `actions.ts` 與 `tests/phase8/menu-layout.test.ts` 之 222 指令集合不變條件）。

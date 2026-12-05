@@ -6,7 +6,7 @@ import type { Id } from './ids';
  * DOF status, mass properties and error lists are derived data and never stored.
  */
 
-export const SCHEMA_VERSION = 96;
+export const SCHEMA_VERSION = 97;
 
 /** Value expression (B5.2, B5.3): "20", "25.4mm", "30deg", "wall_t*2", "D1@草圖1/2", "property('厚度')"; see `expr/`. */
 export type Expr = string;
@@ -197,6 +197,30 @@ export interface SketchAttach {
   flipX?: boolean;
 }
 
+/** Slot coordinate of a linked sketch pattern copy: `[i, j]` for linear (1-based on axis 1 or 2), `[i]` (1-based) for circular. */
+export type SketchPatternSlot = [number, number] | [number];
+
+/** Parameters recorded on a linked sketch pattern group (ADR 0273, v97). */
+export type SketchPatternSpec =
+  | { kind: 'linear'; step: [number, number]; count: number; second?: { step: [number, number]; count: number } }
+  | { kind: 'circular'; center: [number, number]; angle: number; count: number };
+
+/** Owned copy entities and constraints for a single active slot in a linked sketch pattern. */
+export interface SketchPatternInstance {
+  slot: SketchPatternSlot;
+  entities: Id[];
+  constraints: Id[];
+}
+
+/** Associative linked sketch pattern group metadata stored on a sketch for post-creation editing (v97, ADR 0273). */
+export interface SketchPatternGroup {
+  id: Id;
+  seeds: Id[];
+  spec: SketchPatternSpec;
+  instances: SketchPatternInstance[];
+  skipped?: SketchPatternSlot[];
+}
+
 export interface SketchFeature extends FeatureBase {
   type: 'sketch';
   plane: Ref;
@@ -206,6 +230,8 @@ export interface SketchFeature extends FeatureBase {
   constraints: SketchConstraint[];
   /** Images laid in the plane to be traced from (v49, ADR 0116): only looked at while the sketch is edited. */
   pictures?: SketchPicture[];
+  /** Linked sketch pattern groups created with copy linking on (v97, ADR 0273). */
+  patterns?: SketchPatternGroup[];
 }
 
 /**

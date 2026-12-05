@@ -657,3 +657,56 @@ it('linked circular copies preserve real arc validity without redundant radius r
  for(const [id,p] of before)near(after.get(id),p);
  for(const g of h.last!.geometry.values())if(g.type==='arc') {expect(Math.hypot(g.r)).toBeGreaterThan(0);const start=after.get(g.start)!,end=after.get(g.end)!;expect(Math.hypot(start[0]-g.c[0],start[1]-g.c[1])).toBeCloseTo(g.r,7);expect(Math.hypot(end[0]-g.c[0],end[1]-g.c[1])).toBeCloseTo(g.r,7);}
 });
+
+it('controller supports post-creation edit, unlink, dissolve and delete of linked pattern groups (ADR 0273)', async () => {
+  const h = new Host(fixture());
+  const before = points(h);
+  const c = new SketchController(h);
+  const seedEntityCount = h.sketch().entities.length;
+  c.select(SELECTION);
+  c.setTool('circularPattern');
+  c.setOption('linkCopies', true);
+  c.setOption('patternCount', 3);
+  c.setOption('patternAngle', 360);
+  click(c, -10, -10);
+  await c.settled();
+
+  expect(h.notices).toEqual([]);
+  const group0 = h.sketch().patterns?.[0];
+  expect(group0).toBeDefined();
+  const gid = group0!.id;
+  const slot1EntitiesBefore = [...group0!.instances[0]!.entities];
+
+  let editDone = false;
+  const nextSpec: PatternSpec = { kind: 'circular', c: [-5, -5], angle: 240, count: 4 };
+  c.editPatternGroup(gid, nextSpec, {}, () => {
+    editDone = true;
+  });
+  await c.settled();
+  expect(h.notices).toEqual([]);
+  expect(editDone).toBe(true);
+  expect(h.sketch().patterns![0]!.instances).toHaveLength(4);
+  expect(h.sketch().patterns![0]!.instances[0]!.entities).toEqual(slot1EntitiesBefore);
+
+  const after = points(h);
+  const expectedTransforms = patternTransforms(nextSpec);
+  sameSet(
+    [...after].filter(([id]) => !['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Q'].includes(id)).map(([, p]) => p),
+    expectedTransforms.flatMap((m) => CLOSURE.map((id) => applyTransform(m, before.get(id)!))),
+  );
+
+  c.unlinkPatternInstance(gid, [1]);
+  expect(h.sketch().patterns![0]!.instances).toHaveLength(3);
+  expect(h.sketch().patterns![0]!.skipped).toEqual([[1]]);
+
+  c.dissolvePatternGroup(gid);
+  expect(h.sketch().patterns).toBeUndefined();
+  h.history.undo();
+  h.resolve();
+  expect(h.sketch().patterns).toHaveLength(1);
+  c.deletePatternCopies(gid);
+  expect(h.sketch().patterns).toBeUndefined();
+  expect(h.sketch().entities).toHaveLength(seedEntityCount + slot1EntitiesBefore.length);
+  const entityIds = new Set(h.sketch().entities.map((e) => e.id));
+  for (const id of slot1EntitiesBefore) expect(entityIds.has(id)).toBe(true);
+});

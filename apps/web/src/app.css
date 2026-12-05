@@ -397,6 +397,24 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .relation-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
 .relation-buttons button { border: 1px solid var(--line); background: var(--card); border-radius: 3px; padding: 3px 8px; }
 .relation-buttons button:hover { background: var(--accent-soft); border-color: var(--accent-line); }
+.sketch-pattern-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sketch-pattern-group { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sketch-pattern-group.picked { border-color: var(--accent); background: var(--accent-soft); }
+.sketch-pattern-head { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; color: inherit; padding: 2px 0; text-align: left; cursor: pointer; font: inherit; min-width: 0; }
+.sketch-pattern-summary { min-width: 0; overflow-wrap: anywhere; }
+.sketch-pattern-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.sketch-pattern-actions .tool { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--card); border-radius: 4px; padding: 4px 8px; cursor: pointer; }
+.sketch-pattern-actions .tool:hover { background: var(--accent-soft); border-color: var(--accent-line); }
+.sketch-pattern-actions .tool.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.sketch-pattern-editor { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.sketch-pattern-editor input[type="number"] { width: 90px; font: inherit; padding: 3px 5px; border: 1px solid var(--line); border-radius: 3px; text-align: right; background: var(--card); color: var(--text); }
+@media (max-width: 768px) {
+  .sketch-pattern-groups, .sketch-pattern-groups .hint, .sketch-pattern-groups .pm-row { font-size: 14px; }
+  .sketch-pattern-head, .sketch-pattern-actions .tool, .sketch-pattern-editor input:not([type="checkbox"]) { min-height: 44px; font-size: 14px; }
+  .sketch-pattern-editor .pm-row { flex-wrap: wrap; }
+  .sketch-pattern-editor .pm-row > span:first-child { max-width: 100%; }
+  .sketch-pattern-editor input[type="number"] { width: 100%; max-width: 100%; box-sizing: border-box; }
+}
 .sketch-status.fully { color: var(--text); font-weight: 600; }
 .sketch-status.under { color: var(--under); font-weight: 600; }
 .sketch-status.over, .sketch-status.failed { color: var(--error); font-weight: 600; }

@@ -17,6 +17,7 @@ import {
   type SketchEdit,
   type SketchEntity,
   type SketchFeature,
+  type SketchPatternSlot,
   type SketchPlacement,
 } from '@3db/model';
 import {
@@ -72,7 +73,10 @@ import {
   autoDimensionCandidates,
   autoDimensionDatums,
   chamfer,
+  deleteSketchPatternCopies,
+  dissolveSketchPatternGroup,
   dissolveText,
+  editSketchPatternGroup,
   extend,
   fillet,
   hitsOf,
@@ -92,6 +96,7 @@ import {
   transformProblem,
   trialAutoDimensions,
   trim,
+  unlinkSketchPatternInstance,
   type AutoDimensionPreferences,
   type AutoDimensionRow,
   type Maker,
@@ -2445,6 +2450,37 @@ export class SketchController {
     return patternEntities(this.sketch(), this.geometry(), this.allocator(), this.picks, grid, o.keepRelations, o.linkCopies);
   }
 
+  /** Post-creation edit of a linked sketch pattern group (ADR 0273). */
+  editPatternGroup(groupId: Id, spec: PatternSpec, options?: { restoreSkipped?: boolean }, onDone?: () => void): void {
+    const r = editSketchPatternGroup(this.sketch(), this.geometry(), this.allocator(), groupId, spec, options);
+    this.runTransform(r, onDone);
+  }
+
+  /** Unlinks one copy instance slot from a linked sketch pattern group, leaving its entities free. */
+  unlinkPatternInstance(groupId: Id, slot: SketchPatternSlot): void {
+    this.applyDirectPatternEdit(unlinkSketchPatternInstance(this.sketch(), groupId, slot));
+  }
+
+  /** Dissolves a linked sketch pattern group, removing all linking constraints while keeping copies free. */
+  dissolvePatternGroup(groupId: Id): void {
+    this.applyDirectPatternEdit(dissolveSketchPatternGroup(this.sketch(), groupId));
+  }
+
+  /** Deletes all generated copy entities/constraints of a linked sketch pattern group, keeping the seeds. */
+  deletePatternCopies(groupId: Id): void {
+    this.applyDirectPatternEdit(deleteSketchPatternCopies(this.sketch(), groupId));
+  }
+
+  private applyDirectPatternEdit(r: TransformResult): void {
+    if ('error' in r) return void this.host.notify(r.error, 'info');
+    if (this.busy) return;
+    const removed = r.edit.remove ?? [];
+    if (this.host.execute({ type: 'editSketch', featureId: this.host.featureId, ...r.edit })) {
+      for (const id of removed) this.selection.delete(id);
+      this.changed();
+    }
+  }
+
   /** After the transform: back to selecting, with what was moved (in place) still selected. */
   private finishTransform(tool: TransformTool, r: TransformResult): void {
     const moved = this.picks;
@@ -2472,10 +2508,12 @@ export class SketchController {
       return this.host.notify(t('sketch.opFailed', { reason: e instanceof Error ? e.message : String(e) }), 'error');
     }
     const candidate = next.features.find((f) => f.id === this.host.featureId) as SketchFeature;
+    const kept = new Set(candidate.entities.map((e) => e.id));
     const targets = new Set(r.targets.map((p) => p.id));
     const sized = new Set(r.radii.map((x) => x.id));
     const initial = { points: [...r.targets], radii: [...r.radii] };
     for (const [id, g] of this.geometry()) {
+      if (!kept.has(id)) continue;
       if (g.type === 'point' && !targets.has(id)) initial.points.push({ id, x: g.p[0], y: g.p[1] });
       else if (g.type === 'circle' && !sized.has(id)) initial.radii.push({ id, radius: g.r });
     }

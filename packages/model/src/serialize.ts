@@ -48,6 +48,7 @@ function rawIds(doc: Json): string[] {
       f.id as string,
       ...((f.entities as Json[] | undefined) ?? []).map((e) => e.id as string),
       ...((f.constraints as Json[] | undefined) ?? []).map((c) => c.id as string),
+      ...((f.patterns as Json[] | undefined) ?? []).map((p) => p.id as string),
     ]),
     ...blobs.map((b) => b.id as string),
   ];
@@ -269,6 +270,8 @@ const migrations: Record<number, (doc: Json) => Json> = {
   // v96: a feature or a variable can be marked as holding estimates (`estimate`, ADR 0254). Absent is a measured value; nothing to convert. An older version refuses the file
   // rather than drop the mark and let an estimate pass for a measurement.
   95: (doc) => doc,
+  // v97: linked sketch pattern groups (`patterns` on SketchFeature, ADR 0273). Absent means none; nothing to convert.
+  96: (doc) => doc,
 };
 
 /**

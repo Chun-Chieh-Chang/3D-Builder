@@ -3,7 +3,7 @@ import { validThreadTolerance } from './threadTolerance';
 import { holeSize } from './holes';
 import { current, produce, type Draft } from 'immer';
 import { countersFor, type Id } from './ids';
-import type { SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchFeature, SketchPicture, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach } from './schema';
+import type { SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchFeature, SketchPatternGroup, SketchPicture, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach } from './schema';
 import { isSketchAxis } from './schema';
 import { isDatumPlaneName } from './datums';
 import { canBeSeed } from './patterns';
@@ -17,7 +17,7 @@ import { dimensionName, roleProblem, Parameters, renameInDoc, resolveDoc, variab
 import type { NameRef } from './expr';
 import { isDimension } from './schema';
 import { ExprError } from './expr';
-import { idsInUse, removalSet, sketchError } from './sketch-rules';
+import { idsInUse, pruneSketchPatterns, removalSet, sketchError } from './sketch-rules';
 import { pictureBlobs } from './picture';
 
 /** The point references of a curve that an edit may change (an ellipse's `major` and a spline's `points` since ADR 0178). */
@@ -46,12 +46,14 @@ export interface SketchEdit {
   /** Entities whose points change (a line that now ends elsewhere). */
   entities?: { id: Id; set: EntityRefs }[];
   /** Relations and dimensions that now refer to something else, or whose value changes. */
-  constraints?: { id: Id; set: ConstraintRefs & { value?: Expr; majorRadius?:Expr; minorRadius?:Expr; labelPosition?: [number, number] } }[];
+  constraints?: { id: Id; set: ConstraintRefs & { value?: Expr; majorRadius?:Expr; minorRadius?:Expr; labelPosition?: [number, number]; dx?: Expr; dy?: Expr; angle?: Expr; center?: [number, number] } }[];
   /** Entities that are now somewhere else (ADR 0178). */
   place?: SketchPlacement[];
   /** Deleted together with whatever depends on them. */
   remove?: Id[];
   add?: { entities: SketchEntity[]; constraints: SketchConstraint[] };
+  /** Complete replacement list of linked sketch pattern groups after pattern creation/editing/unlinking (v97, ADR 0273). */
+  patterns?: SketchPatternGroup[];
 }
 
 export interface PointPosition {
@@ -596,7 +598,7 @@ function revolveAxis(sketch: SketchFeature, axis: Id): void {
 
 /** Ids a feature brings into the document: its own and, for a sketch, those of its contents. */
 function featureIds(f: Feature): Id[] {
-  return f.type === 'sketch' ? [f.id, ...f.entities.map((e) => e.id), ...f.constraints.map((c) => c.id)] : [f.id];
+  return f.type === 'sketch' ? [f.id, ...f.entities.map((e) => e.id), ...f.constraints.map((c) => c.id), ...(f.patterns ?? []).map((p) => p.id)] : [f.id];
 }
 
 /** A picture has a size, an angle and an opacity that mean something. */
@@ -1907,22 +1909,31 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
         if (!c) throw new CommandError(t('cmd.sketchItemNotFound', { id: patch.id }));
         for (const [field, value] of Object.entries(patch.set)) {
           if (value === undefined) delete (c as unknown as Record<string, unknown>)[field];
-          else (c as unknown as Record<string, unknown>)[field] = value;
+          else (c as unknown as Record<string, unknown>)[field] = Array.isArray(value) ? [...value] : value;
         }
       }
       // Order: patch, add, then remove — so what the new entities use is not taken for an orphan by the removal.
       const added = cmd.add ?? { entities: [], constraints: [] };
-      const ids = [...added.entities.map((e) => e.id), ...added.constraints.map((c) => c.id)];
+      const prevPatternIds = new Set((f.patterns ?? []).map((p) => p.id));
+      const newPatternIds = (cmd.patterns ?? []).map((p) => p.id).filter((id) => !prevPatternIds.has(id));
+      const ids = [...added.entities.map((e) => e.id), ...added.constraints.map((c) => c.id), ...newPatternIds];
       if (ids.length > 0) assertFresh(draft as PartDoc, ids);
       f.entities.push(...(added.entities as Draft<SketchEntity>[]));
       f.constraints.push(...(added.constraints as Draft<SketchConstraint>[]));
+      let removed = new Set<Id>();
       if (cmd.remove && cmd.remove.length > 0) {
         const present = new Set<Id>([...f.entities.map((e) => e.id), ...f.constraints.map((c) => c.id)]);
         for (const id of cmd.remove) if (!present.has(id)) throw new CommandError(t('cmd.sketchItemNotFound', { id }));
-        const removed = removalSet(f as SketchFeature, cmd.remove);
+        removed = removalSet(f as SketchFeature, cmd.remove);
         countersFor(removed, draft.idCounters);
         f.entities = f.entities.filter((e) => !removed.has(e.id));
         f.constraints = f.constraints.filter((c) => !removed.has(c.id));
+      }
+      if (cmd.patterns !== undefined) {
+        if (cmd.patterns.length === 0) delete f.patterns;
+        else f.patterns = structuredClone(cmd.patterns) as Draft<SketchPatternGroup[]>;
+      } else if (removed.size > 0) {
+        pruneSketchPatterns(f as SketchFeature, removed);
       }
       const err = sketchError(f as SketchFeature);
       if (err) throw new CommandError(err);
@@ -1958,6 +1969,7 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
       countersFor(removed, draft.idCounters); // deleted ids stay issued and are never handed out again
       f.entities = f.entities.filter((e) => !removed.has(e.id));
       f.constraints = f.constraints.filter((c) => !removed.has(c.id));
+      pruneSketchPatterns(f as SketchFeature, removed);
       return;
     }
     case 'setSketchGeometry': {

@@ -109,10 +109,12 @@ import {
   type SketchConstraint,
   type SketchEntity,
   type SketchFeature,
+  type SketchPatternGroup,
 } from '@3db/model';
 import type { RebuildPayload, SketchSolvePayload } from '../worker/protocol';
 import type { SolvedGeometry } from '@3db/sketch';
 import { constraintsOf, conditionEnds, dimensionText, measuredText, mid } from '@3db/sketch/interact';
+import { findSketchPatternGroupForSelection, fromStoredPatternSpec, type PatternSpec } from '@3db/sketch/ops';
 import { relationsOffered } from '../sketcher/relationsOffered';
 import { referenceRows, withReplacedRef, type ReferenceRow, type UnresolvedRef } from '../sketcher/sketch-references';
 import type { Candidate } from '@3db/naming';
@@ -390,6 +392,226 @@ function TransformOptions({ view, sketcher }: { view: ControllerView; sketcher: 
       )}
       <p className="hint">{t('sketch.option.keepRelationsHint')}</p>
     </>
+  );
+}
+
+function PatternGroupsBox({ f, selection, sketcher }: { f: SketchFeature; selection: readonly Id[]; sketcher: SketchController }) {
+  const groups = f.patterns ?? [];
+  const [editingId, setEditingId] = useState<Id | null>(null);
+  const [draft, setDraft] = useState<PatternSpec | null>(null);
+  const [restoreSkipped, setRestoreSkipped] = useState(false);
+
+  if (groups.length === 0) return null;
+  const match = findSketchPatternGroupForSelection(f, selection);
+
+  const openEditor = (g: SketchPatternGroup) => {
+    if (editingId === g.id) {
+      setEditingId(null);
+      setDraft(null);
+      setRestoreSkipped(false);
+      return;
+    }
+    setEditingId(g.id);
+    setDraft(fromStoredPatternSpec(g.spec));
+    setRestoreSkipped(false);
+  };
+
+  const applyDraft = (groupId: Id) => {
+    if (!draft) return;
+    sketcher.editPatternGroup(groupId, draft, { restoreSkipped }, () => {
+      setEditingId(null);
+      setDraft(null);
+      setRestoreSkipped(false);
+    });
+  };
+
+  return (
+    <section className="pm-group sketch-pattern-groups" data-sketch-pattern-groups>
+      <h4>{t('sketch.patternGroups.title')}</h4>
+      <ul className="sketch-pattern-list">
+        {groups.map((g) => {
+          const isEditing = editingId === g.id && draft?.kind === g.spec.kind;
+          const isPicked = match?.group.id === g.id;
+          const pickedInstance = isPicked ? match?.instance : undefined;
+          const kindLabel = t(g.spec.kind === 'linear' ? 'sketch.patternGroups.linear' : 'sketch.patternGroups.circular');
+          const countLabel = t('sketch.patternGroups.instances', { n: g.instances.length });
+          const skippedCount = g.skipped?.length ?? 0;
+
+          return (
+            <li key={g.id} className={`sketch-pattern-group${isPicked ? ' picked' : ''}`} data-pattern-group={g.id}>
+              <button
+                type="button"
+                className="sketch-pattern-head"
+                data-pattern-select={g.id}
+                title={t('sketch.patternGroups.select')}
+                onClick={() => sketcher.select([...g.seeds, ...g.instances.flatMap((inst) => inst.entities)], true)}
+              >
+                <span aria-hidden="true">⊞</span>
+                <span className="sketch-pattern-summary">
+                  <strong>{kindLabel}</strong> · {countLabel}
+                  {skippedCount > 0 ? ` ${t('sketch.patternGroups.skipped', { n: skippedCount })}` : ''}
+                </span>
+              </button>
+
+              {pickedInstance && (
+                <p className="hint" data-pattern-member>
+                  {t('sketch.patternGroups.memberHint', { slot: pickedInstance.slot.join(',') })}
+                </p>
+              )}
+
+              <div className="sketch-pattern-actions">
+                <button type="button" className={`tool${isEditing ? ' active' : ''}`} data-pattern-edit={g.id} onClick={() => openEditor(g)}>
+                  <span aria-hidden="true">✎</span>
+                  <span>{t('sketch.patternGroups.edit')}</span>
+                </button>
+                {pickedInstance && (
+                  <button
+                    type="button"
+                    className="tool"
+                    data-pattern-unlink={g.id}
+                    onClick={() => sketcher.unlinkPatternInstance(g.id, pickedInstance.slot)}
+                  >
+                    <span aria-hidden="true">🔓</span>
+                    <span>{t('sketch.patternGroups.unlinkOne')}</span>
+                  </button>
+                )}
+                <button type="button" className="tool" data-pattern-dissolve={g.id} onClick={() => sketcher.dissolvePatternGroup(g.id)}>
+                  <span aria-hidden="true">⛓</span>
+                  <span>{t('sketch.patternGroups.dissolve')}</span>
+                </button>
+                <button type="button" className="tool" data-pattern-delete={g.id} onClick={() => sketcher.deletePatternCopies(g.id)}>
+                  <span aria-hidden="true">🗑</span>
+                  <span>{t('sketch.patternGroups.deleteCopies')}</span>
+                </button>
+              </div>
+
+              {isEditing && draft && (
+                <div className="sketch-pattern-editor" data-pattern-editor={g.id}>
+                  {draft.kind === 'linear' ? (
+                    <>
+                      <TypedNumber
+                        label={t('sketch.option.patternX')}
+                        name="groupPatternX"
+                        value={draft.step[0]}
+                        onChange={(v) => setDraft({ ...draft, step: [v, draft.step[1]] })}
+                      />
+                      <TypedNumber
+                        label={t('sketch.option.patternY')}
+                        name="groupPatternY"
+                        value={draft.step[1]}
+                        onChange={(v) => setDraft({ ...draft, step: [draft.step[0], v] })}
+                      />
+                      <TypedNumber
+                        label={t('sketch.option.patternCount')}
+                        name="groupPatternCount"
+                        value={draft.count}
+                        onChange={(v) => setDraft({ ...draft, count: v })}
+                      />
+                      <label className="pm-row checkbox">
+                        <input
+                          type="checkbox"
+                          name="groupSecondDirection"
+                          checked={!!draft.second}
+                          onChange={(e) =>
+                            setDraft(
+                              e.target.checked
+                                ? { ...draft, second: { step: [0, 10], count: 1 } }
+                                : { kind: 'linear', step: draft.step, count: draft.count },
+                            )
+                          }
+                        />
+                        <span>{t('sketch.option.secondDirection')}</span>
+                      </label>
+                      {draft.second && (
+                        <>
+                          <TypedNumber
+                            label={t('sketch.option.pattern2X')}
+                            name="groupPattern2X"
+                            value={draft.second.step[0]}
+                            onChange={(v) => setDraft({ ...draft, second: { step: [v, draft.second!.step[1]], count: draft.second!.count } })}
+                          />
+                          <TypedNumber
+                            label={t('sketch.option.pattern2Y')}
+                            name="groupPattern2Y"
+                            value={draft.second.step[1]}
+                            onChange={(v) => setDraft({ ...draft, second: { step: [draft.second!.step[0], v], count: draft.second!.count } })}
+                          />
+                          <TypedNumber
+                            label={t('sketch.option.pattern2Count')}
+                            name="groupPattern2Count"
+                            value={draft.second.count}
+                            onChange={(v) => setDraft({ ...draft, second: { step: draft.second!.step, count: v } })}
+                          />
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <TypedNumber
+                        label={t('sketch.patternGroups.centerX')}
+                        name="groupCenterX"
+                        value={draft.c[0]}
+                        onChange={(v) => setDraft({ ...draft, c: [v, draft.c[1]] })}
+                      />
+                      <TypedNumber
+                        label={t('sketch.patternGroups.centerY')}
+                        name="groupCenterY"
+                        value={draft.c[1]}
+                        onChange={(v) => setDraft({ ...draft, c: [draft.c[0], v] })}
+                      />
+                      <TypedNumber
+                        label={t('sketch.option.patternAngle')}
+                        name="groupPatternAngle"
+                        value={draft.angle}
+                        onChange={(v) => setDraft({ ...draft, angle: v })}
+                      />
+                      <TypedNumber
+                        label={t('sketch.option.patternCount')}
+                        name="groupPatternCount"
+                        value={draft.count}
+                        onChange={(v) => setDraft({ ...draft, count: v })}
+                      />
+                    </>
+                  )}
+
+                  {skippedCount > 0 && (
+                    <label className="pm-row checkbox">
+                      <input
+                        type="checkbox"
+                        name="groupRestoreSkipped"
+                        checked={restoreSkipped}
+                        onChange={(e) => setRestoreSkipped(e.target.checked)}
+                      />
+                      <span>{t('sketch.patternGroups.restoreSkipped', { n: skippedCount })}</span>
+                    </label>
+                  )}
+
+                  <div className="sketch-pattern-actions">
+                    <button type="button" className="tool active" data-pattern-apply={g.id} onClick={() => applyDraft(g.id)}>
+                      <span aria-hidden="true">✓</span>
+                      <span>{t('sketch.patternGroups.apply')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="tool"
+                      data-pattern-cancel={g.id}
+                      onClick={() => {
+                        setEditingId(null);
+                        setDraft(null);
+                        setRestoreSkipped(false);
+                      }}
+                    >
+                      <span aria-hidden="true">✕</span>
+                      <span>{t('sketch.patternGroups.cancel')}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -945,6 +1167,7 @@ function SketchPanel({ f }: { f: SketchFeature }) {
       )}
 
       <PicturesBox f={f} />
+      {sketcher && <PatternGroupsBox f={f} selection={selection} sketcher={sketcher} />}
       {sketcher && solve && <DiagnosisBox f={f} solve={solve} sketcher={sketcher} />}
       {sketcher && solve && f.entities.length > 0 && <CheckBox f={f} view={view} sketcher={sketcher} />}
 

@@ -6,9 +6,9 @@
 
 | 項目 | 程式來源值 |
 |---|---|
-| 零件／組合件／工程圖 Schema | 96／7／48 |
-| ADR 文件 | 271 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 240／235／292 |
+| 零件／組合件／工程圖 Schema | 97／7／48 |
+| ADR 文件 | 272 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 240／235／293 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -622,6 +622,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0270：選單依任務分組、檔案選單、指令搜尋與鍵盤操作](<adr/0270-menu-layout-and-command-search.md>)
 - [ADR 0271：壓花的胚料必須是本體的外表面；預覽不重複計算](<adr/0271-knurl-buried-blank.md>)
 - [ADR 0272：合併標註的個數（「2×」）計入完整性檢查](<adr/0272-counted-callouts.md>)
+- [ADR 0273：草圖連動陣列事後群組編輯](<adr/0273-sketch-pattern-group-editing.md>)
 
 ### 歷史驗證
 

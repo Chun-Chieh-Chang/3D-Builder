@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import type { Id } from './ids';
-import { isSketchAxis, SKETCH_ORIGIN, type PartDoc, type Ref, type SketchConstraint, type SketchEntity, type SketchFeature } from './schema';
+import { isSketchAxis, SKETCH_ORIGIN, type PartDoc, type Ref, type SketchConstraint, type SketchEntity, type SketchFeature, type SketchPatternGroup, type SketchPatternSlot, type SketchPatternSpec } from './schema';
 
 /**
  * Structural rules of a sketch (B1.2): which entities a relation or dimension may reference, and
@@ -111,6 +111,7 @@ export function idsInUse(doc: PartDoc): Id[] {
       for (const e of f.entities) out.push(e.id);
       for (const c of f.constraints) out.push(c.id);
       for (const p of f.pictures ?? []) out.push(p.id);
+      for (const p of f.patterns ?? []) out.push(p.id);
     }
   }
   for (const b of doc.blobs) out.push(b.id);
@@ -124,7 +125,7 @@ const finite = (...xs: number[]) => xs.every(Number.isFinite);
  * Checks a whole sketch: unique ids, entities built on existing points, every relation and
  * dimension referencing entities of an allowed kind. Returns the first problem, or null.
  */
-export function sketchError(sketch: Pick<SketchFeature, 'entities' | 'constraints'>): string | null {
+export function sketchError(sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'patterns'>): string | null {
   const kinds = new Map<Id, EntityKind>();
   for (const e of sketch.entities) {
     if (e.id === SKETCH_ORIGIN || isSketchAxis(e.id) || kinds.has(e.id)) return t('rules.dupEntity', { id: e.id });
@@ -227,7 +228,160 @@ export function sketchError(sketch: Pick<SketchFeature, 'entities' | 'constraint
       return t('rules.horizontalVertical');
     }
   }
+  if (sketch.patterns !== undefined) {
+    const constraintById = new Map(sketch.constraints.map((c) => [c.id, c]));
+    const perr = validateSketchPatterns(sketch.patterns, byId, constraintById);
+    if (perr) return perr;
+  }
   return null;
+}
+
+const SKETCH_PATTERN_MAX = 200;
+const PATTERN_TINY = 1e-9;
+
+function slotKey(slot: SketchPatternSlot): string {
+  return slot.join(',');
+}
+
+function validPatternSpec(spec: unknown): string | null {
+  if (!spec || typeof spec !== 'object') return t('sketch.patternGroupInvalid', { reason: 'spec' });
+  const s = spec as SketchPatternSpec;
+  if (!Number.isInteger(s.count) || s.count < 1 || s.count > SKETCH_PATTERN_MAX) return t('sketch.patternCount', { max: SKETCH_PATTERN_MAX });
+  if (s.kind === 'linear') {
+    if (!Array.isArray(s.step) || s.step.length !== 2 || !s.step.every(Number.isFinite)) return t('sketch.xformDistanceInvalid');
+    const len1 = Math.hypot(s.step[0], s.step[1]);
+    if (!(len1 >= PATTERN_TINY)) return t('sketch.patternNoStep');
+    if (s.second !== undefined) {
+      if (!s.second || typeof s.second !== 'object') return t('sketch.patternGroupInvalid', { reason: 'second' });
+      const { step, count } = s.second;
+      if (!Number.isInteger(count) || count < 1 || (s.count + 1) * (count + 1) - 1 > SKETCH_PATTERN_MAX) return t('sketch.patternCount', { max: SKETCH_PATTERN_MAX });
+      if (!Array.isArray(step) || step.length !== 2 || !step.every(Number.isFinite)) return t('sketch.xformDistanceInvalid');
+      const scale = len1 * Math.hypot(step[0], step[1]);
+      const cross = s.step[0] * step[1] - s.step[1] * step[0];
+      if (!(scale > PATTERN_TINY) || Math.abs(cross) < PATTERN_TINY * scale) return t('sketch.patternSecondDirection');
+    }
+    return null;
+  }
+  if (s.kind === 'circular') {
+    if (!Array.isArray(s.center) || s.center.length !== 2 || !s.center.every(Number.isFinite)) return t('sketch.xformPointInvalid');
+    if (!Number.isFinite(s.angle) || s.angle === 0 || Math.abs(s.angle) > 360) return t('sketch.patternAngle');
+    return null;
+  }
+  return t('sketch.patternGroupInvalid', { reason: 'kind' });
+}
+
+function validPatternSlot(spec: SketchPatternSpec, slot: unknown): slot is SketchPatternSlot {
+  if (!Array.isArray(slot) || !slot.every((n) => typeof n === 'number' && Number.isInteger(n))) return false;
+  if (spec.kind === 'linear') {
+    if (slot.length !== 2) return false;
+    const [i, j] = slot as [number, number];
+    return i >= 0 && i <= spec.count && j >= 0 && j <= (spec.second?.count ?? 0) && (i > 0 || j > 0);
+  }
+  return slot.length === 1 && (slot[0] as number) >= 1 && (slot[0] as number) <= spec.count;
+}
+
+function validateSketchPatterns(
+  patterns: unknown,
+  entityById: ReadonlyMap<Id, SketchEntity>,
+  constraintById: ReadonlyMap<Id, SketchConstraint>,
+): string | null {
+  if (!Array.isArray(patterns)) return t('sketch.patternGroupInvalid', { reason: 'patterns' });
+  const groupIds = new Set<Id>();
+  const ownedEntities = new Set<Id>();
+  const ownedConstraints = new Set<Id>();
+  for (const g of patterns) {
+    if (!g || typeof g !== 'object' || typeof g.id !== 'string' || !g.id) return t('sketch.patternGroupInvalid', { reason: 'id' });
+    if (g.id === SKETCH_ORIGIN || isSketchAxis(g.id) || entityById.has(g.id) || constraintById.has(g.id) || groupIds.has(g.id)) {
+      return t('rules.dupId', { id: g.id });
+    }
+    groupIds.add(g.id);
+    if (!Array.isArray(g.seeds) || g.seeds.length === 0) return t('sketch.patternGroupInvalid', { reason: 'seeds' });
+    const seedSet = new Set<Id>();
+    for (const sid of g.seeds) {
+      const e = typeof sid === 'string' ? entityById.get(sid) : undefined;
+      if (!e || seedSet.has(sid) || e.type === 'ellipse' || e.type === 'text') return t('sketch.patternGroupInvalid', { reason: 'seeds' });
+      seedSet.add(sid);
+    }
+    const specErr = validPatternSpec(g.spec);
+    if (specErr) return specErr;
+    if (!Array.isArray(g.instances) || g.instances.length === 0) return t('sketch.patternNoActiveInstances');
+    const activeSlots = new Set<string>();
+    for (const inst of g.instances) {
+      if (!inst || typeof inst !== 'object' || !validPatternSlot(g.spec, inst.slot)) return t('sketch.patternGroupInvalid', { reason: 'slot' });
+      const key = slotKey(inst.slot);
+      if (activeSlots.has(key)) return t('sketch.patternGroupInvalid', { reason: 'slot' });
+      activeSlots.add(key);
+      if (!Array.isArray(inst.entities) || inst.entities.length === 0 || !Array.isArray(inst.constraints)) {
+        return t('sketch.patternGroupInvalid', { reason: 'instance' });
+      }
+      for (const eid of inst.entities) {
+        if (typeof eid !== 'string' || !entityById.has(eid) || seedSet.has(eid) || ownedEntities.has(eid)) {
+          return t('sketch.patternGroupInvalid', { reason: 'entities' });
+        }
+        ownedEntities.add(eid);
+      }
+      let hasPatternLink = false;
+      for (const cid of inst.constraints) {
+        const c = typeof cid === 'string' ? constraintById.get(cid) : undefined;
+        if (!c || ownedConstraints.has(cid)) return t('sketch.patternGroupInvalid', { reason: 'constraints' });
+        if (c.type === 'patternPoint') hasPatternLink = true;
+        ownedConstraints.add(cid);
+      }
+      if (!hasPatternLink) return t('sketch.patternGroupInvalid', { reason: 'patternPoint' });
+    }
+    if (g.skipped !== undefined) {
+      if (!Array.isArray(g.skipped)) return t('sketch.patternGroupInvalid', { reason: 'skipped' });
+      const skippedKeys = new Set<string>();
+      for (const slot of g.skipped) {
+        if (!validPatternSlot(g.spec, slot)) return t('sketch.patternGroupInvalid', { reason: 'skipped' });
+        const key = slotKey(slot);
+        if (activeSlots.has(key) || skippedKeys.has(key)) return t('sketch.patternGroupInvalid', { reason: 'skipped' });
+        skippedKeys.add(key);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Prunes deleted entities/constraints from linked sketch pattern groups, dropping unlinked/empty instances
+ * (recording them as `skipped` when the group survives) and dropping empty groups so `sketchError` holds.
+ */
+export function pruneSketchPatterns(sketch: SketchFeature, removed: ReadonlySet<Id>): void {
+  if (!sketch.patterns || sketch.patterns.length === 0 || removed.size === 0) return;
+  const remainingConstraints = new Map(sketch.constraints.map((c) => [c.id, c]));
+  const nextGroups: SketchPatternGroup[] = [];
+  for (const g of sketch.patterns) {
+    const seeds = g.seeds.filter((id) => !removed.has(id));
+    if (seeds.length === 0) continue;
+    const skipped: SketchPatternSlot[] = [...(g.skipped ?? [])];
+    const skippedKeys = new Set(skipped.map(slotKey));
+    const instances = [];
+    for (const inst of g.instances) {
+      const entities = inst.entities.filter((id) => !removed.has(id));
+      const constraints = inst.constraints.filter((id) => !removed.has(id));
+      const hasLink = constraints.some((cid) => remainingConstraints.get(cid)?.type === 'patternPoint');
+      if (entities.length > 0 && hasLink) {
+        instances.push({ slot: inst.slot, entities, constraints });
+      } else {
+        const key = slotKey(inst.slot);
+        if (!skippedKeys.has(key)) {
+          skipped.push(inst.slot);
+          skippedKeys.add(key);
+        }
+      }
+    }
+    if (instances.length === 0) continue;
+    nextGroups.push({
+      id: g.id,
+      seeds,
+      spec: g.spec,
+      instances,
+      ...(skipped.length > 0 ? { skipped } : {}),
+    });
+  }
+  if (nextGroups.length === 0) delete sketch.patterns;
+  else sketch.patterns = nextGroups;
 }
 
 /**
