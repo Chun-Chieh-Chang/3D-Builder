@@ -1518,7 +1518,7 @@ function checkDimension(d: Dimension, views: readonly DrawingView[]): void {
     // an angle has no size for an ISO 286 fit to come from, so it takes limits or a one-sided limit, never a fit
     if (d.tolerance && d.tolerance.type === 'fit') throw new CommandError(t('drawing.dimAngleFit'));
   } else if (d.kind === 'diameter' || d.kind === 'radius') {
-    if (!isRefValue(d.ref) || d.ref.kind === 'vertex' || d.ref.kind === 'projection' || d.ref.point) throw new CommandError(t('drawing.dimBadRef'));
+    if (!isRefValue(d.ref) || d.ref.kind === 'vertex' || (d.ref.kind === 'projection' && d.ref.at !== undefined) || d.ref.point) throw new CommandError(t('drawing.dimBadRef'));
     if (!Number.isFinite(d.angle)) throw new CommandError(t('drawing.dimBadAngle'));
     if (d.count !== undefined && !(Number.isInteger(d.count) && d.count >= 2)) throw new CommandError(t('drawing.dimBadCount'));
     if (d.kind === 'radius' && (d as { callout?: boolean }).callout) throw new CommandError(t('drawing.notForKind', { field: 'callout', kind: d.kind }));

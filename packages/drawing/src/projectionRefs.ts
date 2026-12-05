@@ -2,15 +2,60 @@ import { t } from '@3db/i18n';
 import { validProjectionRef, rightOf, sheetUp, type ElementFacts, type ProjectionRef, type ViewAxes } from '@3db/model';
 import type { PlacedView, ViewLines } from './layout';
 import { clipToBand } from './geometry';
-import type { EdgePick, VertexPick } from './viewEdges';
+import type { CircleEdgePick, EdgePick, VertexPick } from './viewEdges';
 
 type P = [number, number];
-export type ProjectionEntity = { ref: ProjectionRef; points: number[]; straight: boolean };
+export type ProjectionEntity = { ref: ProjectionRef; points: number[]; straight: boolean; circle?: { centre: P; radius: number; full: boolean } };
 const cache = new WeakMap<ViewLines, ProjectionEntity[]>();
 const length = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+/** Fits a true circular arc or full circle to a sampled curve polyline; rejects polygons, ellipses, and freeform splines. */
+function fitCircle(pts: readonly P[], closed: boolean): { centre: P; radius: number; full: boolean } | null {
+  const uniq = closed ? pts.slice(0, -1) : pts;
+  if (closed ? uniq.length < 16 : uniq.length < 6) return null;
+  let mx = 0, my = 0;
+  for (const [x, y] of uniq) { mx += x; my += y; }
+  mx /= uniq.length;
+  my /= uniq.length;
+  let sxx = 0, sxy = 0, syy = 0, sxz = 0, syz = 0, sz = 0;
+  for (const [px, py] of uniq) {
+    const x = px - mx, y = py - my, z = x * x + y * y;
+    sxx += x * x; sxy += x * y; syy += y * y; sxz += x * z; syz += y * z; sz += z;
+  }
+  const trace = sxx + syy;
+  const det = sxx * syy - sxy * sxy;
+  if (!(trace > 0) || Math.abs(det) <= 1e-10 * trace * trace) return null;
+  const u = (sxz * syy - syz * sxy) / (2 * det);
+  const v = (sxx * syz - sxy * sxz) / (2 * det);
+  const r2 = u * u + v * v + sz / uniq.length;
+  if (!(r2 > 0) || !Number.isFinite(r2)) return null;
+  const radius = Math.sqrt(r2);
+  if (!(radius >= 0.05 && radius <= 1e5)) return null;
+  const cx = mx + u, cy = my + v;
+  const tol = Math.max(1e-3, radius * 1e-3);
+  for (const [x, y] of uniq) {
+    if (Math.abs(Math.hypot(x - cx, y - cy) - radius) > tol) return null;
+  }
+  const n = uniq.length;
+  const steps = closed ? n : n - 1;
+  let sign = 0, sweep = 0;
+  for (let i = 0; i < steps; i++) {
+    const p0 = uniq[i]!, p1 = uniq[(i + 1) % n]!;
+    const ax = p0[0] - cx, ay = p0[1] - cy, bx = p1[0] - cx, by = p1[1] - cy;
+    const dTheta = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+    const step = Math.abs(dTheta);
+    if (step > Math.PI / 7.2 || step < 1e-7) return null;
+    const s = dTheta > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (s !== sign) return null;
+    sweep += step;
+  }
+  if (closed ? Math.abs(sweep - 2 * Math.PI) >= 0.05 : sweep < Math.PI / 12) return null;
+  return { centre: [cx, cy], radius, full: closed || sweep >= 2 * Math.PI - 0.05 };
+}
+
 /** Canonical full-size geometry is an identity signature, never the source of evaluated values. */
-function canonical(poly: readonly number[]): { points: number[]; straight: boolean; name: string } | null {
+function canonical(poly: readonly number[]): { points: number[]; straight: boolean; circle?: { centre: P; radius: number; full: boolean }; name: string } | null {
   const pts: P[] = [];
   for (let i = 0; i + 1 < poly.length; i += 2) {
     const p: P = [poly[i]!, poly[i + 1]!];
@@ -35,7 +80,8 @@ function canonical(poly: readonly number[]): { points: number[]; straight: boole
   const backward = closed ? [path[0]!, ...path.slice(1).reverse()] : [...path].reverse();
   if (JSON.stringify(backward.map(key)) < JSON.stringify(path.map(key))) path = backward;
   if (closed) path = [...path, path[0]!];
-  return { points: path.flat(), straight, name: 'projection:' + JSON.stringify(path.map(key)) };
+  const circle = straight ? undefined : fitCircle(path, closed) ?? undefined;
+  return { points: path.flat(), straight, ...(circle ? { circle } : {}), name: 'projection:' + JSON.stringify(path.map(key)) };
 }
 
 export function projectionEntities(lines: ViewLines | null | undefined): ProjectionEntity[] {
@@ -45,7 +91,7 @@ export function projectionEntities(lines: ViewLines | null | undefined): Project
   const all = new Map<string, ProjectionEntity>();
   for (const poly of [...lines.visible, ...lines.hidden, ...(lines.tangent ?? []), ...(lines.tangentHidden ?? [])]) {
     const c = canonical(poly);
-    if (c) all.set(c.name, { ref: { kind: 'projection', name: c.name }, points: c.points, straight: c.straight });
+    if (c) all.set(c.name, { ref: { kind: 'projection', name: c.name }, points: c.points, straight: c.straight, ...(c.circle ? { circle: c.circle } : {}) });
   }
   const out = [...all.values()];
   cache.set(lines, out);
@@ -80,13 +126,14 @@ export function projectionFacts(ref: ProjectionRef, lines: ViewLines | null | un
   const r = rightOf(axes), u = sheetUp(axes);
   const to = (p: P): [number, number, number] => r.map((v, i) => v * p[0] + u[i]! * p[1]) as [number, number, number];
   if (ref.at !== undefined) return { kind: 'vertex', type: 'point', point: to(projectionPoint(e, ref.at)) };
+  if (e.circle) return { kind: 'edge', type: 'circle', point: to(e.circle.centre), dir: axes.dir, radius: e.circle.radius };
   if (!e.straight) return null;
   const a = projectionPoint(e, 0), b = projectionPoint(e, 1), l = length(a, b);
   return { kind: 'edge', type: 'line', point: to(projectionPoint(e, 0.5)), dir: to([(b[0] - a[0]) / l, (b[1] - a[1]) / l]) };
 }
 
 /** A fallback for actual projected contours, including generated section edges and freeform curves. */
-export function projectedAt(lines: ViewLines | null | undefined, p: P, tol: number, snaps = true): EdgePick | VertexPick | null {
+export function projectedAt(lines: ViewLines | null | undefined, p: P, tol: number, snaps = true): EdgePick | VertexPick | CircleEdgePick | null {
   if (!lines) return null;
   let best: { entity: ProjectionEntity; at: number; distance: number; point: P } | undefined;
   for (const entity of projectionEntities(lines)) {
@@ -108,14 +155,25 @@ export function projectedAt(lines: ViewLines | null | undefined, p: P, tol: numb
   }
   if (!best) return null;
   const { entity } = best;
+  const asCircle = (): CircleEdgePick => ({
+    type: 'circle',
+    ref: entity.ref,
+    centre: entity.circle!.centre,
+    radius: entity.circle!.radius,
+    convex: true,
+    full: entity.circle!.full,
+    outward: (Math.atan2(best!.point[1] - entity.circle!.centre[1], best!.point[0] - entity.circle!.centre[0]) * 180) / Math.PI,
+  });
+  if (entity.circle && (!snaps || entity.circle.full)) return asCircle();
   if (snaps) {
     let snap: { at: number; point: P; d: number } | undefined;
-    for (const at of [0, 1, 0.5]) {
+    for (const at of entity.circle ? [0, 1] : [0, 1, 0.5]) {
       const point = projectionPoint(entity, at), d = length(point, p);
       if (d <= tol && (!snap || d < snap.d)) snap = { at, point, d };
     }
     if (snap) return { type: 'vertex', ref: { ...entity.ref, at: snap.at }, at: snap.point, depth: 0, curve: entity.straight ? undefined : entity.points };
   }
+  if (entity.circle) return asCircle();
   if (entity.straight) return { type: 'edge', ref: entity.ref, a: projectionPoint(entity, 0), b: projectionPoint(entity, 1), ends: [{ ...entity.ref, at: 0 }, { ...entity.ref, at: 1 }], inPlane: true, depth: 0 };
   return { type: 'vertex', ref: { ...entity.ref, at: best.at }, at: best.point, depth: 0, curve: entity.points };
 }

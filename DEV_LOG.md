@@ -1,5 +1,23 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-05 — 工程圖程式缺陷第 2 批（D4 剖面中正視投影圓之直徑／半徑標註）
+
+- **範圍**：R1-8032 重畫過程中曝光之第 2 批程式缺陷（D4：剖面或局部放大圖中與切面交會而生的正視投影圓／圓弧無法標註直徑或半徑）。
+- **根因與實作**：
+  1. **投影輪廓圓擬合與事實解析（`packages/drawing/src/projectionRefs.ts`）**：
+     - 於 `canonical` 新增嚴格 Kåsa 最小二乘圓擬合 `fitCircle(pts, closed)`：僅針對非直線輪廓進行，要求閉合曲線至少 16 點／開放弧至少 6 點、半徑介於 `0.05..1e5 mm`、逐點徑向誤差 `<= max(1e-3, r * 1e-3)`、單調一致繞向、相鄰弦角步進 `1e-7..25°`、且總張角滿足閉合全圓 `|sweep - 2π| < 0.05` 或開放圓弧 `>= 15°`；藉此排除多邊形（6/8/12 邊形）、橢圓（偏心斜投影）與自由 B-spline 曲線（維持 `drawing-projection-refs.test.ts` 螺旋測試零誤判）。
+     - `projectionFacts(ref, lines, axes)` 於 `ref.at === undefined` 且 `e.circle` 存在時回傳 `{ kind: 'edge', type: 'circle', point, dir: axes.dir, radius }`；`projectedAt` 於擬合圓上回傳 `CircleEdgePick`（全圓或未命中共線端點時），並保留非圓斜曲線之 `VertexPick`。
+  2. **選取、尺寸與 MCP 檢查整合**：
+     - `packages/model/src/drawing.ts`（`checkDimension`）與 `packages/model/src/serialize.ts`（`parseDrawing`）：放行 `diameter`／`radius` 參照整條投影輪廓（`ref.kind === 'projection'` 且 `ref.at === undefined`），仍嚴格拒絕帶 `at` 的點參照。
+     - `packages/drawing/src/pick.ts`（`roundReferenceAt`）：原生圓／軸線／圓角圓環未命中時，透過 `projectedAt(lines, p, tol, false)` 拾取 `CircleEdgePick`；`dimension.ts` 之 `circle()` 的 `farOnGeom` 一併納入 `viewLines.cut` 以維持全圓內部雙箭頭顯示。
+     - `apps/mcp/src/drawingSession.ts`（`inspectPage`）：於視圖元素清單補列未與原生圓柱面重複之投影圓／圓弧（`refKind: 'projection'`, `type: 'section circle' | 'section arc'`）。
+- **紅隊四問**：
+  1. **輸入破壞**：含 `at` 之 `ProjectionRef` 用於直徑／半徑時於 `applyDrawingCommand` 與 `parseDrawing` 皆顯式拋錯；5° 過短圓弧、6/8/12 邊形、橢圓及正弦曲線經 `fitCircle` 皆不誤判為圓。
+  2. **幾何拓樸**：僅從 `lines.visible`/`hidden`/`tangent` 既有離散輪廓擬合（絕不直接把 `lines.cut` 餵入 `projectionEntities`，維持剖面未切到時 `projectedAt === null` 不變條件），並在 100 組隨機種子圓／弧／橢圓／多邊形壓力測試全過。
+  3. **依賴鏈**：`model/drawing.ts` → `model/serialize.ts` → `drawing/{projectionRefs,pick,dimension}.ts` → `apps/mcp/drawingSession.ts` 全鏈路打通。
+  4. **真值**：以真實 OCCT `Revolve` 錐台在平行軸向中心截面（`y = 12`、解析半徑 `9.000 mm`／直徑 `Ø18`）建立剖面並實測 `roundReferenceAt`、`planDimension`、`evaluateDimension`、SVG／PDF／DXF 匯出與 MCP `drawing_inspect`／`drawing_apply`、`checks().failed === []`。
+- **驗證**：`tests/phase5/drawing-defects-batch2.test.ts`（含 100 組 Fuzz）、`drawing-projection-refs.test.ts`、`drawing-dimension-modes.test.ts`、`drawing-dimensions.test.ts`、`apps/mcp/test/drawing-section-circle.test.ts` 全數通過；`npm run prepush` 通過。
+
 ## 2026-12-05 — 工程圖程式缺陷第 1 批（D1 重疊與壓線檢查盲點＋D2 跨頁父子視圖＋D3 MCP 跨頁命令）
 
 - **範圍**：依使用者裁定分三批修訂 R1-8032 重畫過程中曝光之 6 項工程圖程式缺陷，本輪先於獨立 worktree `.claude/worktrees/drawing-defects-1`（分支 `fix/drawing-defects-1`）完成第 1 批（D1＋D2＋D3）。

@@ -70,6 +70,7 @@ import {
   nearestFreeSpot,
   overlappingDimensions,
   planDrawingDimensions,
+  projectionEntities,
   rankMainViews,
   rasterizeSheet,
   ratio,
@@ -1791,17 +1792,26 @@ export class DrawingSession {
       const [x0, x1] = ext('x');
       const [y0, y1] = ext('y');
       const toSheet = (p: [number, number]) => (placed ? [r2(placed.at[0] + (p[0] - placed.centre[0]) * placed.scale), r2(placed.at[1] + (p[1] - placed.centre[1]) * placed.scale)] : null);
-      const elements = features.flatMap((f): Record<string, unknown>[] => {
-        if (f.type === 'plane') {
-          const end = f.axis === 'x' ? (f.coord === x0 ? 'left' : f.coord === x1 ? 'right' : null) : f.coord === y0 ? 'bottom' : f.coord === y1 ? 'top' : null;
-          return [{ ref: f.ref.name, type: 'plane', seen: f.axis === 'x' ? 'vertical line' : 'horizontal line', at: r2(f.coord), area: r2(f.area), ...(end ? { end } : {}) }];
-        }
-        if (f.type === 'circle') return [{ ref: f.ref.name, type: f.full ? (f.convex ? 'boss' : 'hole') : 'arc', diameter: r2(f.radius * 2), centre: f.centre.map(r2), sheet: toSheet(f.centre), ...(f.hole ? { hole: f.hole } : {}) }];
-        if (f.type === 'torus') return [{ ref: f.ref.name, type: 'fillet', radius: r2(f.radius) }];
-        if (f.type === 'slant') return [{ ref: f.ref.name, type: 'slant', at: f.at.map(r2) }];
-        if (f.type === 'axis') return [{ ref: f.ref.name, type: 'cylinder side-on', diameter: r2(f.radius * 2) }];
-        return [];
-      });
+      const elements = [
+        ...features.flatMap((f): Record<string, unknown>[] => {
+          if (f.type === 'plane') {
+            const end = f.axis === 'x' ? (f.coord === x0 ? 'left' : f.coord === x1 ? 'right' : null) : f.coord === y0 ? 'bottom' : f.coord === y1 ? 'top' : null;
+            return [{ ref: f.ref.name, type: 'plane', seen: f.axis === 'x' ? 'vertical line' : 'horizontal line', at: r2(f.coord), area: r2(f.area), ...(end ? { end } : {}) }];
+          }
+          if (f.type === 'circle') return [{ ref: f.ref.name, type: f.full ? (f.convex ? 'boss' : 'hole') : 'arc', diameter: r2(f.radius * 2), centre: f.centre.map(r2), sheet: toSheet(f.centre), ...(f.hole ? { hole: f.hole } : {}) }];
+          if (f.type === 'torus') return [{ ref: f.ref.name, type: 'fillet', radius: r2(f.radius) }];
+          if (f.type === 'slant') return [{ ref: f.ref.name, type: 'slant', at: f.at.map(r2) }];
+          if (f.type === 'axis') return [{ ref: f.ref.name, type: 'cylinder side-on', diameter: r2(f.radius * 2) }];
+          return [];
+        }),
+        ...projectionEntities(b.lines.get(v.id)).flatMap((e): Record<string, unknown>[] => {
+          const c = e.circle;
+          if (!c) return [];
+          const dup = features.some((f) => f.type === 'circle' && Math.abs(f.radius - c.radius) < 0.05 && Math.hypot(f.centre[0] - c.centre[0], f.centre[1] - c.centre[1]) < 0.05);
+          if (dup) return [];
+          return [{ ref: e.ref.name, refKind: 'projection', type: c.full ? 'section circle' : 'section arc', diameter: r2(c.radius * 2), centre: c.centre.map(r2), sheet: toSheet(c.centre) }];
+        }),
+      ];
       return { id: v.id, page: pageIndex, name: v.name, kind: v.kind ?? 'model', ...(!isDerived(v) ? { direction: v.direction } : {}), sheetBox: placed ? { at: placed.at.map(r2), w: r2(placed.w), h: r2(placed.h), scale: placed.scale } : null, elements };
     });
     return {

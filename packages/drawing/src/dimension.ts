@@ -940,7 +940,7 @@ function circle(d: Extract<Dimension, { kind: 'diameter' | 'radius' }>, e: Eleme
   const shelfEnd: P = [outer[0] + dir * (label.width + 2), outer[1]];
   const items: SceneItem[] = [];
   const farView: P = [at[0] - u[0] * e.radius, at[1] - u[1] * e.radius];
-  const farOnGeom = !viewLines || [...viewLines.visible, ...(viewLines.tangent ?? [])].some((poly) => {
+  const farOnGeom = !viewLines || [...viewLines.visible, ...(viewLines.tangent ?? []), ...(viewLines.cut ?? [])].some((poly) => {
     for (let k = 0; k + 3 < poly.length; k += 2) {
       const ax = poly[k]!, ay = poly[k + 1]!, bx = poly[k + 2]!, by = poly[k + 3]!;
       const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;

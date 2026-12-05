@@ -557,6 +557,7 @@ export function parseDrawing(text: string): DrawingDoc {
       if (d.straightEdge !== undefined && (d.straightEdge !== true || d.ref?.kind !== 'edge' || d.coneSide !== undefined)) throw new FormatError(t('drawing.dimBadRef'));
     }
     for (const d of p.dimensions as unknown as Dimension[]) for (const ref of dimensionRefs(d)) if (ref?.kind === 'projection' && !validProjectionRef(ref)) throw new FormatError(t('drawing.dimBadRef'));
+    for (const d of p.dimensions as unknown as Dimension[]) if ((d.kind === 'diameter' || d.kind === 'radius') && d.ref?.kind === 'projection' && d.ref.at !== undefined) throw new FormatError(t('drawing.dimBadRef'));
     for (const d of p.dimensions as unknown as Dimension[]) for (const ref of dimensionRefs(d)) if (ref?.kind === 'sketch' && !validDrawingPointRef(ref)) throw new FormatError(t('drawing.dimBadRef'));
     for (const d of p.dimensions as unknown as Dimension[]) for (const ref of dimensionRefs(d)) if ((ref?.point !== undefined || ref?.crossing !== undefined) && !validDrawingPointRef(ref)) throw new FormatError(t('drawing.dimBadRef'));
   }

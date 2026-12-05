@@ -217,6 +217,8 @@ export function roundReferenceAt(
   const roundSeen = seen ? { edges: [], vertices: [], circles: seen.circles } : undefined;
   const round = featureAt(lines, roundFeatures, p, tol, roundSeen);
   if (round) return round;
+  const projected = projectedAt(lines, p, tol, false);
+  if (projected?.type === 'circle') return projected;
   return featureAt(lines, features, p, tol, seen ? { ...seen, vertices: [] } : undefined);
 }
 
