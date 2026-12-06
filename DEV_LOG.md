@@ -1,5 +1,18 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-06 — Q2 §6：共用零件的引用數提示（ADR 0274 §6）
+
+- **範圍**：接手工作樹中未提交的 §6 半成品（`sharedPartUsage.ts`、`store.ts`、中英文 i18n、新測試），核對 ADR 0274 §6／§7 後收尾：補上規格要求卻漏掉的**計數快取**、修正兩個規格落差、跑完整驗證、推送與紀錄。沒有改設計裁決。
+- **實作（`apps/web/src/state/sharedPartUsage.ts`）**：`countSharedPartReferences()` 是純函式核心——讀每個 `.3dba` 的 `files[].path`、以組合件自己的資料夾先接再 `normalizePath`（所以 `子資料夾/../零件` 與直接寫法同一個路徑）、排除正在編輯的那個組合件、**每個組合件最多算一次**（同一零件在同檔出現兩次只算一）。`sharedPartUsageInProject()` 是瀏覽器入口——列出專案內 `.3dba`、逐檔比對。
+- **計數快取（本次補上的規格落差）**：以 `WeakMap<專案資料夾, Map<相對路徑, {modified, size, refs}>>` 保存每份 `.3dba` 解析後的引用集合；只有 `lastModified`／`size` 變了才重讀，**已從專案刪除的檔案自動丟棄**（不會殘留舊計數）。符合 §6「計數結果快取，專案內檔案異動時失效」。
+- **不阻擋編輯**：`store.openComponentPart()` 改為 `async`，於就地編輯前算出 N，`N > 0` 才 `notify(t('assembly.sharedPartUsage', { n }), 'info')`；整段包在 `try/catch`（§6「提示是資訊，不阻擋編輯」——計數失敗不得讓零件開不起來）。呼叫端依 repo 慣例補 `void`（`actions.ts`、`contextMenus.ts`、`AssemblyTree.tsx` 兩處）。
+- **i18n**：`assembly.sharedPartUsage`（zh-TW／en，含 `{n}` 代位符）；`lint:i18n` 通過。
+- **測試（`tests/phase4/assembly-shared-part-usage.test.ts`，8/8）**：三層——①純函式 4 項（排除自身、每檔最多一、`../` 正規化、非組合件／不可讀略過）；②真記憶體專案夾 3 項（讀兩個真 `.3dba` 算不是自身者、變動重讀與刪除丟棄、無專案夾回 0）；③**整合 1 項**：真的 `AppStore` 與真的 `AssemblyStore`，以兩個真 `.3dba`（`零件.3dbx` 被 `夾具.3dba` 與 `夾具2.3dba` 引用）做探針，斷言提示含「也被本專案的 1 個組合件引用」——對應 §7 驗收原文「不用 mock」。為讓讀取器能處理 model 會擋的路徑（同一路徑兩次、`..`），另備 `assemblyWithFiles()` 直寫文件。
+- **整包測試（如實）**：`npm test` 3448.84 秒，**588 檔中 583 通過／5 略過、0 失敗；6908 項中 6878 通過／30 略過、0 失敗**。（本輪未出現先前記錄的 3 項辨識 fuzz 失敗；該 3 項為隨機種子的 fuzz，仍待裁定，未因此改任何門檻。）§6 聚焦 8/8 於最終碼另跑一次通過。
+- **prepush**：typecheck + lint:rules／deps／i18n／repo 全過（354 文件、16 工作區、297 瀏覽器呼叫）。
+- **完整 verify:ui（如實）**：一輪 **297 支中 293 通過、4 未通過**（`out/q2-stage1-progress/verify-ui-full.log`，2026-12-06 20:12–21:29，打在**已定稿的產品碼**上）。這 4 支**全是測試腳本自身的缺陷，與 §6 產品碼無關**：①`__contextMenus.assembly`——§5 依 ADR 0274 §12.3 新增的三條右鍵命令沒補進腳本的期望清單；②`__asm.links`——腳本找命令按鈕只搜分頁面板（`.tools`），漏了快速按鈕列（`.quick-actions`，「重新計算」在那裡），於是永遠逾時；③`__h.run`——腳本結尾留下未儲存零件，批次換頁觸發 Chrome 的 `beforeunload` 主控台錯誤。三支都修在腳本本身（**未放寬任何斷言**）。第 4 支 `__s.run`（`ReferenceError: __s is not defined`，0.7s）為暫時性失敗。修正後以同一輪商複驗這四支：**8/8 全過**（`out/q2-stage1-progress/verify-ui-recheck.log`）。
+- **交付**：`90276b2c`（12 檔 +405/−15）已推送 `origin/main`（`ec23795a..90276b2c`）；pre-push hook（typecheck + lint:rules／deps／i18n／repo）全過；CI run **47655660154 success**（5m24s，ubuntu／macos／windows integrity + deploy-pages）。ADR 0274 新增第 13 節（§6 實作紀錄）。§5 外部參考（`ec23795a`，Schema 7 → 8）亦已在前一輪推送，CI run `47630353936` success（4m55s）。
+
 ## 2026-12-06 — 輪廓驗收 P4：JPEG／向量 PDF 與 Web 上傳比對（Q3，ADR 0275）
 
 - **範圍**：在 P0–P3 的精確 HLR 外輪廓、向量比對、MCP 工具與重建指引之上，補上 JPEG／向量 PDF 參考輸入，以及網頁上傳比對面板。PDF 讀 pdfjs 的向量路徑，不點陣化；圖片只作為驗收參考，不改幾何。

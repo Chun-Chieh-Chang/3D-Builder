@@ -3,10 +3,10 @@
 ## 接手指引（2026-12-06 更新）
 
 - **交接時的狀態**
-- `main` 與 `origin/main` 同步（HEAD `91cca49a`，**Q3 輪廓驗收 P4** 已交付；前後依序為 `7ee7b7ac` 的 Q2 階段二、`7651f62e` 的階段一）。工作樹乾淨。本輪四次推送的 CI 全數 success：`47603129665`（`b8b1e6f2`，4m50s）、`47603972631`（`9927e8d9`，4m27s）、`47613720299`（`dc844b34`，3m59s）、`47613751144`（`91cca49a`，4m46s），皆含 ubuntu／macos／windows integrity 與 deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發。
-- **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。
-- **外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）與共用零件的引用數提示尚未實作**（ADR 0274 §5／§6）；**Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。另有 3 項在乾淨 `7651f62e` 就已失敗的辨識 fuzz 測試，使用者 2026-12-06 裁定先推送、稍後再決定，**尚未取得延後同意，下一輪須先取得明確裁定**，詳見下一節。
-- 沒有開發伺服器或 `verify:ui` 在跑：交接時檢查過的埠（5391、5392、5393、5423、5433、5481、5482、5488、5491、5492、9333、9343、9344、9363、9364、9373）皆未佔用。**唯一仍被佔用的是 8899**——本工作階段為進度儀表板開的本機唯讀伺服器（只供 `out/q2-stage1-progress/`，不影響 repo；不需要時 `Stop-Process -Id 7324` 即可）。
+- `main` 與 `origin/main` 同步（HEAD `90276b2c`，**Q2 §6 共用零件引用數提示** 已交付；近期依序為 `ec23795a` 的 Q2 §5 外部參考、`91cca49a` 的 Q3 輪廓驗收 P4、`7ee7b7ac` 的 Q2 階段二、`7651f62e` 的階段一）。工作樹乾淨。CI 全數 success：`47655660154`（`90276b2c`，5m24s）、`47630353936`（`ec23795a`，4m55s）、`47603129665`（`b8b1e6f2`，4m50s）、`47603972631`（`9927e8d9`，4m27s）、`47613720299`（`dc844b34`，3m59s）、`47613751144`（`91cca49a`，4m46s）、`47614196330`（`e537c68d`），皆含 ubuntu／macos／windows integrity 與 deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發。
+- **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。**ADR 0274 現已全數完成**：階段一／二、§5 外部參考（鎖住／斷開，`ASSEMBLY_SCHEMA_VERSION` 7 → 8，`ec23795a`，見 §12）、§6 共用零件引用數提示（`90276b2c`，見 §13）都已實作並推送。
+- **Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。另有 3 項在乾淨 `7651f62e` 就已失敗的辨識 fuzz 測試，使用者 2026-12-06 裁定先推送、稍後再決定，**尚未取得延後同意，下一輪須先取得明確裁定**，詳見下一節。
+- 交接時儀表板的唯讀伺服器（`out/q2-stage1-progress/server.mjs`，開在 **8899**）與每 60 秒落盤的 `node updater.mjs` 仍在跑（只供 `out/q2-stage1-progress/`，不影響 repo）；verify:ui 與它的 dev server 已在這一輪結束。不需要時以 `Stop-Process` 關掉即可。
 
 **開工前**
 1. `git pull`，讀 `AGENTS.md`（硬規則）、本檔、`DEV_LOG.md` 最上面幾節。
@@ -19,6 +19,15 @@
    - 介面用圖示＋文字，不用純圖示。
    - 失敗不得標為「既有」略過（AGENTS §3.6）。
    - 不放寬門檻（§3.3）。
+
+## 2026-12-06 — Q2 §6 共用零件的引用數提示交付（ADR 0274 §6，`90276b2c`）
+
+- **範圍**：接手工作樹中未提交的 §6 半成品，核對 ADR 0274 §6／§7 後收尾：補上規格要求卻漏掉的**計數快取**、修正兩個規格落差、跑完整驗證、推送與紀錄。沒有改設計裁決。設計、驗收與限制見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §13。
+- **實作**：`apps/web/src/state/sharedPartUsage.ts`——純函式 `countSharedPartReferences()`（以組合件自己的資料夾接上每個 `files[].path` 再正規化，所以 `../` 與直接寫法同一路徑；排除被編輯的組合件；每份組合件最多算一次）與瀏覽器入口 `sharedPartUsageInProject()`；`store.openComponentPart()` 改為 async，就地編輯前 `N > 0` 才 `notify('assembly.sharedPartUsage')`，整段計數包在 `try/catch`（**提示不阻擋編輯**）。**計數快取**以 `WeakMap<專案資料夾, Map<相對路徑, {modified,size,refs}>>` 為之：只有該檔 `lastModified`／`size` 變了才重讀、已刪除的檔自動丟棄。
+- **驗證**：§6 聚焦 `tests/phase4/assembly-shared-part-usage.test.ts` **8/8**；整包 `npm test` 588 檔中 583 通過／5 略過、0 失敗（6908 項中 6878 通過／30 略過）；`prepush` 全過。
+- **完整 verify:ui（如實）**：一輪 **297 支中 293 通過、4 未通過**（打在已定稿的產品碼上）。4 支**全是測試腳本自身的缺陷，與 §6 產品碼無關**：§5 新增的三條右鍵命令沒補進期望清單、找命令按鈕漏了快速按鈕列 `.quick-actions`（「重新計算」在那裡）、腳本結尾留下未儲存零件觸發 Chrome `beforeunload` 主控台錯誤；另一支為暫時性失敗。三支都修在腳本本身（**未放寬任何斷言**），修正後以同一輪商複驗這四支 **8/8 全過**。輸出：`out/q2-stage1-progress/verify-ui-full.log`、`verify-ui-recheck.log`。
+- **交付**：`90276b2c`（12 檔 +405/−15）已推送 `origin/main`；pre-push hook 全過；CI run **47655660154 success**（5m24s，三平台 integrity + deploy-pages）。ADR 0274 新增第 13 節、修掉 §10.4 的矛盾。
+- **另記**：§5 外部參考（`ec23795a`，Schema 7 → 8）在前一輪交付，CI run `47630353936` success（4m55s）；本輪一併確認。兩個 §6 的前置缺口（`__asm.links` 逾時、`__contextMenus.assembly` 期望清單）都是 §5 遺留在 e2e 的驗證債，本輪修掉。
 
 ## 2026-12-06 — Q3 輪廓驗收 P4 交付（JPEG／向量 PDF 與 Web 上傳比對，`b8b1e6f2`）
 
@@ -38,7 +47,7 @@
 
 | 序 | 工作 | 狀態 | 要先問使用者嗎 |
 | --- | --- | --- | --- |
-| 1 | 組合件「就地編輯零件」 | **階段一、階段二都已實作並推送（Q2）**，見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11 與 2026-12-06 節。階段二：組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留。**剩外部參考（Schema v7 → v8）與共用零件的引用數提示** | 外部參考的 Schema 欄位命名仍要先確認 |
+| 1 | 組合件「就地編輯零件」 | **完成（Q2）**：階段一、階段二、外部參考（§5，`ec23795a`）與共用零件引用數提示（§6，`90276b2c`）都已實作並推送，見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10～§13 | 不必 |
 | 2 | 輪廓驗收 P4 完整版（JPEG + PDF + Web UI） | **Q3 已交付並推送（`b8b1e6f2` + `7976573c`）**：MCP 支援 JPEG／向量 PDF；Web 新增上傳比對面板與共用核心，見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md) | 不必（12-05 已核准） |
 | 3 | R1-8032 Rev.08 重畫稿 | **暫緩（Q5）**：D1–D6 程式缺陷已修畢，等取得同版受控 3D 後再一次出正式版（本機無 `scratch/r1-8032-redraw/` 與 `out/r18032-redraw/`） | **要**（待提供受控 3D） |
 | 4 | 外部資源／實機 4 項打包（MCP 矩陣／第二台實機／照片轉組合件／外部加工相容） | **統一標記「等待外部資源」（Q6）**：不佔日常排程，取得資料或實機後隨時執行 | **要**（需外部資料／機器） |
