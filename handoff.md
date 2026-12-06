@@ -3,7 +3,7 @@
 ## 接手指引（2026-12-06 更新）
 
 - **交接時的狀態**
-- `main` 與 `origin/main` 同步（HEAD `90276b2c`，**Q2 §6 共用零件引用數提示** 已交付；近期依序為 `ec23795a` 的 Q2 §5 外部參考、`91cca49a` 的 Q3 輪廓驗收 P4、`7ee7b7ac` 的 Q2 階段二、`7651f62e` 的階段一）。工作樹乾淨。CI 全數 success：`47655660154`（`90276b2c`，5m24s）、`47630353936`（`ec23795a`，4m55s）、`47603129665`（`b8b1e6f2`，4m50s）、`47603972631`（`9927e8d9`，4m27s）、`47613720299`（`dc844b34`，3m59s）、`47613751144`（`91cca49a`，4m46s）、`47614196330`（`e537c68d`），皆含 ubuntu／macos／windows integrity 與 deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發。
+- `main` 與 `origin/main` 同步（HEAD `ddf3a4d6`，**Q2 §6 共用零件引用數提示** 已交付；其後 `ddf3a4d6` 為 §6 的文件提交；近期依序為 `90276b2c` 的 Q2 §6、`ec23795a` 的 Q2 §5 外部參考、`91cca49a` 的 Q3 輪廓驗收 P4、`7ee7b7ac` 的 Q2 階段二、`7651f62e` 的階段一）。工作樹乾淨。CI 全數 success：`47656350165`（`ddf3a4d6`，5m35s）、`47655660154`（`90276b2c`，5m24s）、`47630353936`（`ec23795a`，4m55s）、`47603129665`（`b8b1e6f2`，4m50s）、`47603972631`（`9927e8d9`，4m27s）、`47613720299`（`dc844b34`，3m59s）、`47613751144`（`91cca49a`，4m46s）、`47614196330`（`e537c68d`），皆含 ubuntu／macos／windows integrity 與 deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發。
 - **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。**ADR 0274 現已全數完成**：階段一／二、§5 外部參考（鎖住／斷開，`ASSEMBLY_SCHEMA_VERSION` 7 → 8，`ec23795a`，見 §12）、§6 共用零件引用數提示（`90276b2c`，見 §13）都已實作並推送。
 - **Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。另有 3 項在乾淨 `7651f62e` 就已失敗的辨識 fuzz 測試，使用者 2026-12-06 裁定先推送、稍後再決定，**尚未取得延後同意，下一輪須先取得明確裁定**，詳見下一節。
 - 交接時儀表板的唯讀伺服器（`out/q2-stage1-progress/server.mjs`，開在 **8899**）與每 60 秒落盤的 `node updater.mjs` 仍在跑（只供 `out/q2-stage1-progress/`，不影響 repo）；verify:ui 與它的 dev server 已在這一輪結束。不需要時以 `Stop-Process` 關掉即可。
@@ -28,6 +28,15 @@
 - **完整 verify:ui（如實）**：一輪 **297 支中 293 通過、4 未通過**（打在已定稿的產品碼上）。4 支**全是測試腳本自身的缺陷，與 §6 產品碼無關**：§5 新增的三條右鍵命令沒補進期望清單、找命令按鈕漏了快速按鈕列 `.quick-actions`（「重新計算」在那裡）、腳本結尾留下未儲存零件觸發 Chrome `beforeunload` 主控台錯誤；另一支為暫時性失敗。三支都修在腳本本身（**未放寬任何斷言**），修正後以同一輪商複驗這四支 **8/8 全過**。輸出：`out/q2-stage1-progress/verify-ui-full.log`、`verify-ui-recheck.log`。
 - **交付**：`90276b2c`（12 檔 +405/−15）已推送 `origin/main`；pre-push hook 全過；CI run **47655660154 success**（5m24s，三平台 integrity + deploy-pages）。ADR 0274 新增第 13 節、修掉 §10.4 的矛盾。
 - **另記**：§5 外部參考（`ec23795a`，Schema 7 → 8）在前一輪交付，CI run `47630353936` success（4m55s）；本輪一併確認。兩個 §6 的前置缺口（`__asm.links` 逾時、`__contextMenus.assembly` 期望清單）都是 §5 遺留在 e2e 的驗證債，本輪修掉。
+
+## 2026-12-06 — 儀表板「看不到細分狀態」修復；§6 文件提交的 CI 確認
+
+- **範圍**：只做兩件事——①修好本機進度儀表板看不到 verify:ui 逐項細分狀態的問題；②確認 Q2 §6 文件提交的 CI 全綠。**沒有改任何產品碼**（工作樹乾淨，HEAD `ddf3a4d6`）。
+- **症狀與根因**：儀表板「階段與項目（全貌）」只顯示到每一項任務，看不到該一輪 297 支 verify:ui 腳本的逐項結果。`updater.mjs` 只在項目帶 `verify` 旗標時才把細分清單掛上去，而 `milestones.json` 內負責該輪的項目沒有這個旗標，`data.js` 於是不含 `children`，頁面端只在 `item.children` 存在時渲染 → 看不到細分。
+- **修法**：`updater.mjs` 改為完全由 `milestones.json` 的 `verify: true` 旗標驅動，把該輪 verify:ui 的逐項清單（`children`／`childCounts`／`childTotal`／`running`）掛到該項目；並在該輪的 `s6-vui` 標上 `"verify": true`。清單來源仍是驗證工具自己的 `scripts/ui-jobs.mjs`（不會列出工具沒有的任務）；頁面端不動。
+- **驗證（本輪實測，不採信先前紀錄）**：`node updater.mjs --once` 正常輸出 `98%  58 done / 0 active / 1 pending  verify:ui 293/297  HEAD ddf3a4d6`；`data.js`／`state.json` 內確實有 `"children"`（297 項）、`"childCounts"`（通過 293／已知缺陷 0／未通過 4）、`"childTotal": 297`；由 `http://127.0.0.1:8899/data.js` 實取回傳 `200` 且 `childTotal`／`children` 皆命中——瀏覽器打開即看得到逐支細分。`updater.mjs`（每 60 秒落盤）與唯讀伺服器 `server.mjs`（埠 8899）皆在執行。
+- **交付**：僅文件與本機工具（`out/q2-stage1-progress/` 不進版本庫）；無產品碼變更。§6 文件提交 `ddf3a4d6` 已推送 `origin/main`，CI run **47656350165 success**（5m35s）。
+- **待裁定（沿用，尚未取得延後同意）**：3 項既有辨識 fuzz（`recognize-multi-window-fuzz-1` seed 18 體積差 1.683e-6、`-2` seed 78 3.980e-6、`recognize-shared-blend-rebuild` seed 88「no part」）。依使用者指示，本輪就這 3 項另做一次獨立複驗，結果隨後補記於本節。
 
 ## 2026-12-06 — Q3 輪廓驗收 P4 交付（JPEG／向量 PDF 與 Web 上傳比對，`b8b1e6f2`）
 

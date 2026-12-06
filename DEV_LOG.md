@@ -1,5 +1,15 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-06 — 儀表板「看不到細分狀態」修復；§6 文件提交的 CI 確認
+
+- **範圍**：本輪只做兩件事——①修好本機進度儀表板看不到 verify:ui 逐項細分狀態的問題；②確認 Q2 §6 文件提交的 CI 全綠。**沒有改任何產品碼**（工作樹乾淨，HEAD `ddf3a4d6`）。
+- **症狀**：儀表板「階段與項目（全貌）」只顯示到每一項任務，看不到該一輪 297 支 verify:ui 腳本的逐項結果（通過／已知缺陷／未通過／進行中），無法從頁面看出細分。
+- **根因**：`updater.mjs` 只在項目帶 `verify` 旗標時，才把細分清單（`children`／`childCounts`／`childTotal`／`running`）掛上去並改寫該項的彙總 `evidence`；`milestones.json` 內負責該輪的項目沒有這個旗標，於是 `data.js` 根本沒有 `children`，頁面端（`index.html` 的 `subPanel()`，只在 `item.children` 存在時渲染）自然不顯示細分面板。
+- **修法**：把掛載改為完全由 `milestones.json` 的 `verify: true` 旗標驅動（`updater.mjs`），並在該輪的 `s6-vui` 標上 `"verify": true`。清單來源仍是驗證工具自己的 `scripts/ui-jobs.mjs`（不會列出工具根本沒有的任務）。頁面端不動。
+- **驗證（本輪實測，不採信先前紀錄）**：`node updater.mjs --once` 正常輸出 `98%  58 done / 0 active / 1 pending  verify:ui 293/297  HEAD ddf3a4d6`；`data.js` 內確實有 `"children"`（297 項）、`"childCounts"`（通過 293／已知缺陷 0／未通過 4）、`"childTotal": 297`；以 `Invoke-WebRequest http://127.0.0.1:8899/data.js` 實取回傳 `200`，且 `childTotal`／`children` 皆命中——即瀏覽器打開即看得到逐支細分。每 60 秒落盤的 `updater.mjs` 與唯讀伺服器 `server.mjs` 皆在執行。
+- **交付**：僅文件與本機工具（`out/q2-stage1-progress/` 不進版本庫）；無產品碼變更。Q2 §6 的文件提交 `ddf3a4d6` 已推送 `origin/main`，CI run **47656350165 success**（5m35s）；功能提交 `90276b2c` 的 CI run `47655660154 success`（5m24s）。
+- **待裁定（沿用，尚未取得延後同意）**：3 項既有辨識 fuzz（`recognize-multi-window-fuzz-1` seed 18 體積差 1.683e-6、`-2` seed 78 3.980e-6、`recognize-shared-blend-rebuild` seed 88「no part」）。依使用者指示，本輪就這 3 項另做一次獨立複驗，結果於複驗後補記於本節。
+
 ## 2026-12-06 — Q2 §6：共用零件的引用數提示（ADR 0274 §6）
 
 - **範圍**：接手工作樹中未提交的 §6 半成品（`sharedPartUsage.ts`、`store.ts`、中英文 i18n、新測試），核對 ADR 0274 §6／§7 後收尾：補上規格要求卻漏掉的**計數快取**、修正兩個規格落差、跑完整驗證、推送與紀錄。沒有改設計裁決。
