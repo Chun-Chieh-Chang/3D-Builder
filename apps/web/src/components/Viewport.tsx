@@ -26,6 +26,7 @@ import { draftColors, thicknessColors, undercutColors, CAVITY_COLORS, CAVITY_LEA
 import { DraftPanel } from './DraftPanel';
 import { ThicknessPanel } from './ThicknessPanel';
 import { FlatPanel } from './FlatPanel';
+import { OutlineCheckPanel } from './OutlineCheckPanel';
 import { UndercutPanel } from './UndercutPanel';
 import { MeasurePanel } from './MeasurePanel';
 import { CavityPanel } from './CavityPanel';
@@ -674,6 +675,7 @@ export function Viewport() {
       <DraftPanel />
       <UndercutPanel />
       <FlatPanel />
+      <OutlineCheckPanel />
       <ThicknessPanel />
       <CavityPanel />
       {menu && <GraphicsMenu x={menu.x} y={menu.y} items={menu.items} what={menu.what} onClose={closeMenu} />}

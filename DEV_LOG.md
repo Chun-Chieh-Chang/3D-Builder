@@ -1,5 +1,14 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-06 — 輪廓驗收 P4：JPEG／向量 PDF 與 Web 上傳比對（Q3，ADR 0275）
+
+- **範圍**：在 P0–P3 的精確 HLR 外輪廓、向量比對、MCP 工具與重建指引之上，補上 JPEG／向量 PDF 參考輸入，以及網頁上傳比對面板。PDF 讀 pdfjs 的向量路徑，不點陣化；圖片只作為驗收參考，不改幾何。
+- **架構決定**：抽出、校正、確認、sidecar 驗證、PDF 路徑解析與比對移到 `packages/regen/src/outlineReferenceCore.ts`、`outlineCompare.ts`；位元組解碼、SHA-256 與檔案 I/O 留 MCP／Web 宿主。比對核心只有一份，MCP 與 Web 都呼叫同一組函式。候選設計與取捨記在 ADR 0275 §6。
+- **紅隊四問**：①非有限數字、空欄、非整數crop、超大檔案／像素、格式不符都明確拒絕，沒有 `Math.round` 吞掉輸入；②比較器保留輪廓有效性、`MAX_COMPARISON_WORK` 與取樣預算，不新增布林運算；③新命令 `outline-check` 補齊 action、圖示、選單、中英文說明、help-links 與人工驗證手冊；④e2e 用瀏覽器實際解碼一張程式產生的 PNG，再從 Worker 取真正 HLR 外輪廓，報告數值不 hardcode。
+- **抓到的真缺陷**：`prepush` 的 `lint:deps` 指出主執行緒不能直接執行期匯入 `@3db/regen`。新增不含 WASM 的 `@3db/regen/outline` 子路徑並讓 Web 改走該路徑，沒有放寬規則；`lint:repo` 要求更新 `docs/repository-inventory.md`，已用 `docs:sync` 同步。
+- **驗證**：MCP 聚焦 24/24（formats 4、tools 13、instructions 7）；註冊與 i18n 回歸 80/80；`npm run typecheck`、`npm run prepush`、`npm run build` 全過；`tests/e2e/outline-p4-ui.js` 1/1 PASS（100 × 50 mm 板件，PNG 校正後 Hausdorff < 0.5 mm）。
+- **整包測試**：背景執行中，完成後如實補記。
+
 ## 2026-12-06 — 組合件「就地編輯零件」階段二收尾（Q2，ADR 0274 §4／§11，`7ee7b7ac`）
 
 - **範圍**：接手時主資料夾已有另一工作階段完成的 16 檔 +381/−147 變更（程式、ADR §11、6 項診斷測試、e2e）；本輪只做收尾：核對規格差異、補登錄、跑驗證、推送與紀錄。沒有改設計裁決。

@@ -207,7 +207,8 @@
     "physical-part",
     "physical-assembly",
     "check-part",
-    "check-assembly"
+    "check-assembly",
+    "outline-check"
   ],
   "D7": [
     "interference"

@@ -57,6 +57,8 @@ import {
   bomName,
   page,
   type Ref,
+  viewVectors,
+  type ViewName,
   type SketchFeature,
   type Vec3,
   type MeshElementRef,
@@ -74,10 +76,12 @@ import { readAnyDocumentFile, collectPackage, compareWithFolder, isPackageData, 
 import { gatherSources } from './sources';
 import { DrawingStore, type DrawingSource, type DrawingState } from './drawing';
 import { dxfText, flatPatternDxf, importDxf, surveyDxf, type DxfImport, type DxfSurvey } from '@3db/drawing';
-import type { FlatReport, SheetCheck } from '@3db/regen';
+import { calibrateOutlineReference, candidateModelContours, closeContour, compareOutlineSets, confirmOutlineReference } from '@3db/regen/outline';
+import type { FlatReport, OutlineReference, OutlineSetComparison, Point2, SheetCheck } from '@3db/regen';
 import { orderProblem, suppressionTargets, type SuppressAction } from '@3db/regen/dag';
 import { contourChoices, findProfiles, outlineContains, pickContourSelection, regionOutline, type ContourChoice, type RegionOutline } from '@3db/sketch/profiles';
 import type { ModelItem } from '@3db/sketch/ops';
+import { loadOutlineReferenceFile, type OutlineReferenceFormat } from '../outlineAcceptance';
 import type { SolvedGeometry } from '@3db/sketch';
 import type { UnresolvedRef } from '../sketcher/sketch-references';
 import type { PickFilter, ReferenceMeshHit, ReferenceMeshMark, Snap, Viewer } from '@3db/render';
@@ -204,6 +208,32 @@ export interface FlatState {
   /** The pattern as a solid, and whether the 3D view shows it instead of the folded part (ADR 0115). */
   mesh: MeshData | null;
   show3d: boolean;
+}
+
+export type OutlineCheckView = Exclude<ViewName, 'flat'>;
+
+/** The one-view outline check (Q3 P4): an uploaded reference, its calibration and the report against the part. */
+export interface OutlineCheckState {
+  status: 'idle' | 'extracting' | 'ready' | 'calibrated' | 'checking' | 'done' | 'error';
+  error: string | null;
+  sourceName: string | null;
+  format: OutlineReferenceFormat | null;
+  previewUrl: string | null;
+  reference: OutlineReference | null;
+  view: OutlineCheckView;
+  spacing: number;
+  tolerance: number;
+  reflection: boolean;
+  correspondences: { pixel: Point2; model: Point2 }[];
+  selectedIds: string[];
+  report: OutlineSetComparison | null;
+}
+
+function flatOutlineContour(line: readonly number[]): Point2[] {
+  if (line.length < 6 || line.length % 2 !== 0 || !line.every(Number.isFinite)) throw new Error(t('outline.invalidPartContour'));
+  const points = Array.from({ length: line.length / 2 }, (_, i) => [line[i * 2]!, line[i * 2 + 1]!] as Point2);
+  if (new Set(points.map(([x, y]) => `${x},${y}`)).size < 3) throw new Error(t('outline.invalidPartContour'));
+  return closeContour(points);
 }
 
 export interface ThicknessState {
@@ -461,6 +491,8 @@ export interface UiState {
   cavityDistribution: CavityDistributionState | null;
   /** The flat pattern of a sheet metal part (C11.3) while its window is open. Null when closed. */
   flat: FlatState | null;
+  /** The uploaded outline reference and its one-view comparison while the check panel is open. Null when closed. */
+  outlineCheck: OutlineCheckState | null;
   /** What a face picked in the view is while a shell is edited: one to take away (open), or one with a wall of its own (C5.4). */
   shellPick: 'open' | 'thickness';
   moveFacePick: 'face' | 'target';
@@ -757,6 +789,7 @@ class AppStore {
       sectionPlanePick: false,
       thickness: null,
       flat: null,
+      outlineCheck: null,
       undercut: null,
       draft: null,
       cavityDistribution: null,
@@ -956,7 +989,7 @@ class AppStore {
     this.thicknessSeq++;
     const discovery = !this.state.doc.features.some((f) => f.type === 'combine' && f.op === 'subtract' && f.tools.length === 1);
     const freeForm = this.state.result?.faceFingerprints.filter((f) => !ANALYTIC_SURFACES.has(f.type)).length ?? 0;
-    this.set({ draft: null, undercut: null, thickness: null, flat: null, cavityDistribution: { status: 'running', graphics: [], error: null, startedAt: Date.now(), complex: discovery && freeForm >= FREE_FORM_HINT_MINIMUM } });
+    this.set({ draft: null, undercut: null, thickness: null, flat: null, outlineCheck: null, cavityDistribution: { status: 'running', graphics: [], error: null, startedAt: Date.now(), complex: discovery && freeForm >= FREE_FORM_HINT_MINIMUM } });
     void this.runCavityDistribution();
   }
 
@@ -1024,6 +1057,120 @@ class AppStore {
     if (!this.state.flat) return;
     this.set({ flat: { ...this.state.flat, limits } });
     void this.runFlat();
+  }
+
+  private patchOutlineCheck(patch: Partial<OutlineCheckState>): void {
+    const current = this.state.outlineCheck;
+    if (!current) return;
+    this.set({ outlineCheck: { ...current, ...patch } });
+  }
+
+  /** Opens the one-view outline check; nothing is read until a reference is uploaded. */
+  openOutlineCheck(): void {
+    if (this.state.outlineCheck) return;
+    this.set({ outlineCheck: { status: 'idle', error: null, sourceName: null, format: null, previewUrl: null, reference: null, view: 'top', spacing: 0.25, tolerance: 0.5, reflection: false, correspondences: [], selectedIds: [], report: null } });
+  }
+
+  closeOutlineCheck(): void {
+    if (this.state.outlineCheck) this.set({ outlineCheck: null });
+  }
+
+  /** Reads an uploaded PNG, JPEG or vector PDF and extracts the candidates for review. */
+  async loadOutlineCheckReference(file: OpenedFile): Promise<void> {
+    if (!this.state.outlineCheck) return;
+    this.patchOutlineCheck({ status: 'extracting', error: null });
+    try {
+      const loaded = await loadOutlineReferenceFile(file.name, file.bytes);
+      const hasCandidates = loaded.reference.candidates.length > 0;
+      this.patchOutlineCheck({
+        status: hasCandidates ? 'ready' : 'error',
+        error: hasCandidates ? null : t('outline.noCandidates'),
+        sourceName: file.name,
+        format: loaded.format,
+        previewUrl: loaded.previewUrl,
+        reference: loaded.reference,
+        correspondences: [],
+        selectedIds: [],
+        report: null,
+      });
+    } catch (error) {
+      this.patchOutlineCheck({ status: 'error', error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  setOutlineCheckView(view: OutlineCheckView): void {
+    this.patchOutlineCheck({ view, report: null });
+  }
+
+  setOutlineCheckNumbers(values: { spacing?: number; tolerance?: number }): void {
+    const check = this.state.outlineCheck;
+    if (!check) return;
+    if (values.spacing !== undefined && !(Number.isFinite(values.spacing) && values.spacing > 0)) {
+      this.patchOutlineCheck({ status: 'error', error: t('outline.badSpacing') });
+      return;
+    }
+    if (values.tolerance !== undefined && !(Number.isFinite(values.tolerance) && values.tolerance >= 0)) {
+      this.patchOutlineCheck({ status: 'error', error: t('outline.badTolerance') });
+      return;
+    }
+    this.patchOutlineCheck({ ...values, report: null });
+  }
+
+  setOutlineCheckReflection(reflection: boolean): void {
+    this.patchOutlineCheck({ reflection, report: null });
+  }
+
+  /** Maps the uploaded pixels to model millimetres with at least two point pairs. */
+  applyOutlineCheckCalibration(correspondences: { pixel: Point2; model: Point2 }[]): void {
+    const check = this.state.outlineCheck;
+    if (!check?.reference) return;
+    try {
+      const reference = calibrateOutlineReference(check.reference, correspondences, check.reflection);
+      this.patchOutlineCheck({
+        reference,
+        correspondences,
+        selectedIds: check.selectedIds.length > 0 ? check.selectedIds : reference.candidates.slice(0, 1).map((candidate) => candidate.id),
+        status: 'calibrated',
+        error: null,
+        report: null,
+      });
+    } catch (error) {
+      this.patchOutlineCheck({ status: 'error', error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  /** Selects the contours that count as the reference; changing them after a check reopens the reference. */
+  toggleOutlineCheckCandidate(id: string): void {
+    const check = this.state.outlineCheck;
+    if (!check?.reference) return;
+    const reference = check.reference.status === 'confirmed' ? { ...check.reference, status: 'needs_review' as const, selectedCandidateIds: [] } : check.reference;
+    const selectedIds = check.selectedIds.includes(id) ? check.selectedIds.filter((item) => item !== id) : [...check.selectedIds, id];
+    this.patchOutlineCheck({ reference, selectedIds, status: selectedIds.length > 0 && reference.calibration ? 'calibrated' : 'ready', report: null });
+  }
+
+  /** Confirms the selected candidates and compares them with the exact HLR outline of the open part. */
+  async verifyOutlineCheck(): Promise<void> {
+    const check = this.state.outlineCheck;
+    if (!check?.reference) return;
+    this.patchOutlineCheck({ status: 'checking', error: null });
+    try {
+      let reference = check.reference;
+      if (reference.status !== 'confirmed') {
+        if (check.correspondences.length < 2) throw new Error(t('outline.needCalibration'));
+        reference = calibrateOutlineReference(reference, check.correspondences, check.reflection);
+      }
+      if (check.selectedIds.length === 0) throw new Error(t('outline.needCandidate'));
+      reference = confirmOutlineReference(reference, check.selectedIds);
+      const referenceContours = candidateModelContours(reference);
+      const axes = viewVectors(check.view);
+      const flat = await this.api.outlineContours(axes.dir, axes.up);
+      if (!flat || flat.length === 0) throw new Error(t('outline.noPartContour'));
+      const actualContours = flat.map(flatOutlineContour);
+      const report = compareOutlineSets(referenceContours, actualContours, check.spacing, check.tolerance);
+      this.patchOutlineCheck({ reference, status: 'done', report });
+    } catch (error) {
+      this.patchOutlineCheck({ status: 'error', error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   private async runFlat(): Promise<void> {
@@ -4297,7 +4444,7 @@ class AppStore {
     this.savedText = serializePart(doc);
     this.retainedMeasures = [];
     if (!this.state.recovery) void this.autosave.clear();
-    this.set({ active: inPlace ? 'assembly' : 'part', selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, interference: null, clearance: null, check: null });
+    this.set({ active: inPlace ? 'assembly' : 'part', selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, outlineCheck: null, interference: null, clearance: null, check: null });
     this.onDocChanged();
   }
 
@@ -4331,7 +4478,7 @@ class AppStore {
       },
       source,
     );
-    this.set({ active: 'drawing', drw: this.drawing.getState(), returnTo: null, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, interference: null, clearance: null, check: null });
+    this.set({ active: 'drawing', drw: this.drawing.getState(), returnTo: null, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, outlineCheck: null, interference: null, clearance: null, check: null });
     this.ai.historyReplaced();
   }
 
@@ -4567,7 +4714,7 @@ class AppStore {
       },
       source,
     );
-    this.set({ active: 'assembly', asm: this.assembly.getState(), returnTo: null, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, interference: null, clearance: null, check: null });
+    this.set({ active: 'assembly', asm: this.assembly.getState(), returnTo: null, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, outlineCheck: null, interference: null, clearance: null, check: null });
     // the AI's link sends the assembly now open (ADR 0253), and listens to its history
     this.ai.historyReplaced();
   }

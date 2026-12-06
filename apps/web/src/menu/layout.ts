@@ -116,7 +116,7 @@ const PART: DocMenu = {
       label: 'menu.tab.evaluate',
       groups: [
         g('measure', ['measure-part', 'physical-part']),
-        g('quality', ['check-part', 'draft-analysis', 'undercut-analysis', 'thickness-analysis', 'cavity-distribution']),
+        g('quality', ['check-part', 'draft-analysis', 'undercut-analysis', 'thickness-analysis', 'cavity-distribution', 'outline-check']),
       ],
     },
     {

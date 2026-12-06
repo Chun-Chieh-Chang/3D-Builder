@@ -5,7 +5,7 @@
 **交接時的狀態**
 - `main` 與 `origin/main` 同步（HEAD `7ee7b7ac`，**Q2 階段二就地編輯零件**已推送；前一站為 `7651f62e` 的階段一交付）。工作樹乾淨；`7ee7b7ac` 的 CI run **47593073760 全數 success**（ubuntu／macos／windows integrity + deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發）。前一階段的 run 47516996364／47517764730／47518493473／47519706460 全數 success。
 - **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。
-- **外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）與共用零件的引用數提示尚未實作**（ADR 0274 §5／§6）；Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已核准、尚未開工。另有 3 項在乾淨 `7651f62e` 就已失敗的辨識 fuzz 測試，使用者 2026-12-06 裁定先推送、稍後再決定，詳見下一節。
+- **外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）與共用零件的引用數提示尚未實作**（ADR 0274 §5／§6）；Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已於本工作階段實作，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)，整包測試與推送仍在收尾。另有 3 項在乾淨 `7651f62e` 就已失敗的辨識 fuzz 測試，使用者 2026-12-06 裁定先推送、稍後再決定，詳見下一節。
 - 沒有開發伺服器或 `verify:ui` 在跑：交接時檢查過的埠（5391、5392、5393、5423、5433、5481、5482、5488、5491、5492、9333、9343、9344、9363、9364、9373）皆未佔用。**唯一仍被佔用的是 8899**——本工作階段為進度儀表板開的本機唯讀伺服器（只供 `out/q2-stage1-progress/`，不影響 repo；不需要時 `Stop-Process -Id 7324` 即可）。
 
 **開工前**
@@ -20,6 +20,13 @@
    - 失敗不得標為「既有」略過（AGENTS §3.6）。
    - 不放寬門檻（§3.3）。
 
+## 2026-12-06 — Q3 輪廓驗收 P4 實作（JPEG／向量 PDF 與 Web 上傳比對，收尾中）
+
+- **已交付的程式**：MCP `part_outline_reference` 接受 PNG、JPEG 與向量 PDF；PDF 由 pdfjs 的向量路徑解析，不點陣化。Web 新增 `outline-check` 命令與 `OutlineCheckPanel`，可上傳參考、挑候選、以至少兩組像素／模型點校正、選視圖比對，並顯示 Hausdorff／Chamfer／未配對報告。
+- **共用核心**：`packages/regen/src/outlineReferenceCore.ts` 持有抽出、校正、確認、sidecar 驗證與 PDF 路徑解析；`outlineCompare.ts` 持有比對。MCP 與 Web 只各自處理解碼、SHA-256 與檔案 I/O。主執行緒不能直接執行期匯入 `@3db/regen`，因此另開 `@3db/regen/outline` 純函式子路徑，`lint:deps` 規則未放寬。設計與取捨見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。
+- **驗證**：MCP 聚焦 24/24；註冊與 i18n 回歸 80/80；`typecheck`、`prepush`、`build` 全過；`tests/e2e/outline-p4-ui.js` 1/1 PASS（100 × 50 mm 板件、PNG 校正後 Hausdorff < 0.5 mm）。
+- **仍在跑**：整包 `npm test` 背景執行中，完成後才會提交推送並確認 CI。進度即時反映在 `out/q2-stage1-progress/index.html`，本輪第 8 節逐項落盤。
+
 **留在磁碟上的東西**
 - `.claude/worktrees/vui-main`、`.claude/worktrees/knurl-preview-slow-b9a7d0`（含分支 `claude/knurl-preview-slow-b9a7d0`）、`.claude/worktrees/drawing-defects-1`（含分支 `fix/drawing-defects-1`）及 `.claude/worktrees/*-npmci.log` 皆已移除，主資料夾 `node_modules/@3db` 16 個連結完好。
 - `.claude/worktrees/vui-logs/full-main-1.log`（先前中止日誌）與 `full-main-2.json`（12-04 完整複驗 `291/291` JSON 結果）。
@@ -31,7 +38,7 @@
 | 序 | 工作 | 狀態 | 要先問使用者嗎 |
 | --- | --- | --- | --- |
 | 1 | 組合件「就地編輯零件」 | **階段一、階段二都已實作並推送（Q2）**，見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11 與 2026-12-06 節。階段二：組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留。**剩外部參考（Schema v7 → v8）與共用零件的引用數提示** | 外部參考的 Schema 欄位命名仍要先確認 |
-| 2 | 輪廓驗收 P4 完整版（JPEG + PDF + Web UI） | **已核准啟動（Q3）**：擴充支援 JPEG／PDF 與網頁上傳比對介面 | 不必（12-05 已核准） |
+| 2 | 輪廓驗收 P4 完整版（JPEG + PDF + Web UI） | **Q3 已實作、收尾中**：MCP 支援 JPEG／向量 PDF；Web 新增上傳比對面板與共用核心；整包測試與推送尚未完成，見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md) | 不必（12-05 已核准） |
 | 3 | R1-8032 Rev.08 重畫稿 | **暫緩（Q5）**：D1–D6 程式缺陷已修畢，等取得同版受控 3D 後再一次出正式版（本機無 `scratch/r1-8032-redraw/` 與 `out/r18032-redraw/`） | **要**（待提供受控 3D） |
 | 4 | 外部資源／實機 4 項打包（MCP 矩陣／第二台實機／照片轉組合件／外部加工相容） | **統一標記「等待外部資源」（Q6）**：不佔日常排程，取得資料或實機後隨時執行 | **要**（需外部資料／機器） |
 | 5 | 條件監控與長期擱置項（`drag` 逾時／STEP 難件 30→35／舊擱置項／#9 v4） | **維持現狀（Q7）**：`drag` 維持再現時才加診斷並對比，其餘繼續擱置 | 不必 |

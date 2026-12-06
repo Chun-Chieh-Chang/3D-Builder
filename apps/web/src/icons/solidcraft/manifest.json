@@ -551,6 +551,7 @@
     "undercut-analysis": "accessibility",
     "thickness-analysis": "inspect",
     "cavity-distribution": "inspect",
+    "outline-check": "inspect",
     "check-part": "inspect",
     "check-assembly": "inspect",
     "drw-detail": "inspect",

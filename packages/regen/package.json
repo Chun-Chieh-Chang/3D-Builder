@@ -7,7 +7,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./dag": "./src/dag.ts"
+    "./dag": "./src/dag.ts",
+    "./outline": "./src/outline.ts"
   },
   "dependencies": {
     "@3db/assembly": "*",

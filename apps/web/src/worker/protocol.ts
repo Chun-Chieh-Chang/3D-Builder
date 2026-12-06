@@ -347,6 +347,8 @@ export interface KernelApi {
   measure(targets: MeasureTarget[], elementsOnly?: boolean): Promise<MeasureReport>;
   /** The interference of components (E2.1): the volume their parts share, each overlap as a mesh. Parts are the ones rebuilt for the assembly (buildPart). */
   interference(components: InterferenceComponent[]): Promise<InterferenceResult>;
+  /** Exact HLR outer contours of the open part in a view, as closed flat polylines [x0,y0,x1,y1,...] in mm. */
+  outlineContours(dir: Vec3, up: Vec3): Promise<number[][] | null>;
   /** The lines of the views of a drawing (C16.2, A4.4): exact hidden-line removal on parts built for the app (`buildPart`); one result for each request. */
   drawingViews(requests: DrawingViewRequest[]): Promise<DrawingViewResult[]>;
   /** What each view can be dimensioned from (C16.4): the planes it sees edge-on and the cylinders it sees as circles, of the part built for the app. */

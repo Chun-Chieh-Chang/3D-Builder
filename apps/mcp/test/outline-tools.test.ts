@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import jpeg from 'jpeg-js';
 import { encodeShade, type ShadeRaster } from '@3db/drawing';
 import { CadSession } from '../src/session';
 import { callTool, TOOLS } from '../src/server';
@@ -274,5 +275,40 @@ describe('outline MCP tools', () => {
     }), /does not match/);
     const unchanged = JSON.parse(readFileSync(join(root, 'source-check.outline.json'), 'utf8'));
     expect(unchanged.status).toBe('needs_review');
+  });
+
+  it('extracts JPEG and vector PDF references through the tool, and checks their source bytes', async () => {
+    const rgba = new Uint8ClampedArray(160 * 120 * 4).fill(255);
+    for (let y = 20; y < 100; y++) for (let x = 20; x < 140; x++) {
+      if (x < 24 || x >= 136 || y < 24 || y >= 96) rgba.set([0, 0, 0, 255], (y * 160 + x) * 4);
+    }
+    writeFileSync(join(root, 'reference.jpg'), Buffer.from(jpeg.encode({ data: rgba, width: 160, height: 120 }, 95).data));
+
+    const jpegRef = data(await callTool(session, 'part_outline_reference', { imagePath: 'reference.jpg', sidecarPath: 'jpeg.outline.json', overlayPath: 'jpeg.overlay.png' }));
+    expect(jpegRef.candidateCount).toBeGreaterThan(0);
+    expect(jpegRef.source.name).toBe('reference.jpg');
+    const jpegOverlay = data(await callTool(session, 'part_outline_reference', { action: 'calibrate', sidecarPath: 'jpeg.outline.json', correspondences, imagePath: 'reference.jpg' }));
+    expect(jpegOverlay.calibration).not.toBeNull();
+
+    const content = '20 20 m 140 20 l 140 100 l 20 100 l h S\n';
+    const pdf = `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >>\nendobj\n4 0 obj\n<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}endstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`;
+    writeFileSync(join(root, 'vector.pdf'), pdf);
+    const pdfRef = data(await callTool(session, 'part_outline_reference', { imagePath: 'vector.pdf', sidecarPath: 'pdf.outline.json', overlayPath: 'pdf.overlay.png' }));
+    expect(pdfRef.source).toMatchObject({ width: 600, height: 360, name: 'vector.pdf' });
+    expect(pdfRef.candidateCount).toBe(1);
+    const pdfOverlay = data(await callTool(session, 'part_outline_reference', {
+      action: 'calibrate',
+      sidecarPath: 'pdf.outline.json',
+      correspondences: [
+        { pixel: [60, 60], model: [-30, 20] },
+        { pixel: [420, 60], model: [30, 20] },
+        { pixel: [420, 300], model: [30, -20] },
+      ],
+      imagePath: 'vector.pdf',
+    }));
+    expect(pdfOverlay.calibration).not.toBeNull();
+
+    refused(await callTool(session, 'part_outline_reference', { imagePath: 'reference.gif' }), /must end in .png, .jpg, .jpeg or .pdf/);
+    refused(await callTool(session, 'part_outline_reference', { action: 'confirm', sidecarPath: 'pdf.outline.json', candidateIds: [pdfRef.candidates[0].id], imagePath: 'reference.jpg' }), /does not match/);
   });
 });

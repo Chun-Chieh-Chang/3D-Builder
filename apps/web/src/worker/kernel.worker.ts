@@ -914,6 +914,13 @@ const api: KernelApi = {
       [mesh.positions, mesh.normals, mesh.indices, mesh.faceRanges, mesh.edgePoints, mesh.edgeRanges].map((data) => data.buffer as ArrayBuffer)));
   },
 
+  async outlineContours(dir, up): Promise<number[][] | null> {
+    await api.init();
+    const shape = lastResult?.body?.shape;
+    if (!shape) throw new Error(t('worker.noBodyExport'));
+    return kernel.projectView(shape, { dir, up }, { outline: true }).outline ?? null;
+  },
+
   async analyzeDraft(pull, required): Promise<DraftReport> {
     await api.init();
     const shape = lastResult?.body?.shape;

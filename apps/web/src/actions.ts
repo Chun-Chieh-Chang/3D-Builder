@@ -427,6 +427,7 @@ export const ACTIONS: UiAction[] = [
   { id: 'filter-bar', get label() { return t('act.filterBar'); }, shortcut: 'F5', group: 'view', enabled: (s) => s.active === 'part' || s.active === 'assembly', run: () => store.togglePickFilterBar() },
   { id: 'clear-filters', get label() { return t('act.clearFilters'); }, shortcut: 'F6', group: 'view', enabled: (s) => s.active === 'part' || s.active === 'assembly', run: () => store.clearPickFilter() },
   { id: 'cavity-distribution', get label() { return t('cavity.distribution'); }, group: 'view', enabled: (s) => s.active === 'part' && hasBody(s) && s.bootMs !== null, run: () => (store.getState().cavityDistribution ? store.stopCavityDistribution() : store.startCavityDistribution()), active: () => store.getState().cavityDistribution !== null },
+  { id: 'outline-check', get label() { return t('outline.open'); }, group: 'tools', enabled: (s) => s.active === 'part' && hasBody(s) && s.bootMs !== null, run: () => (store.getState().outlineCheck ? store.closeOutlineCheck() : store.openOutlineCheck()), active: () => store.getState().outlineCheck !== null },
 ];
 
 // Only creation tools are repeatable; file, delete, undo, view and toggle commands never replace this intent.

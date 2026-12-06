@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／7／48 |
-| ADR 文件 | 273 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 240／235／295 |
+| ADR 文件 | 274 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 241／236／296 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -69,7 +69,7 @@
 
 ## 鎖定依賴（含跨平台可選套件）
 
-npm lock條目：213，其中production標記105、development標記108。此處按lockfile記錄，不等同本機安裝數或實際bundle包含數。
+npm lock條目：227，其中production標記119、development標記108。此處按lockfile記錄，不等同本機安裝數或實際bundle包含數。
 
 Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提供，不能套用舊人工掃描結論。
 
@@ -81,6 +81,18 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 | @jridgewell/sourcemap-codec | 1.6.0 | MIT | development |
 | @jridgewell/trace-mapping | 0.3.31 | MIT | development |
 | @modelcontextprotocol/sdk | 1.32.2 | MIT | production |
+| @napi-rs/canvas | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-android-arm64 | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-darwin-arm64 | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-darwin-x64 | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-linux-arm-gnueabihf | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-linux-arm64-gnu | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-linux-arm64-musl | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-linux-riscv64-gnu | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-linux-x64-gnu | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-linux-x64-musl | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-win32-arm64-msvc | 1.2.1 | MIT | production／optional |
+| @napi-rs/canvas-win32-x64-msvc | 1.2.1 | MIT | production／optional |
 | @oxc-project/types | 0.151.0 | MIT | development |
 | @rolldown/binding-android-arm-eabi | 1.2.11 | MIT | development／optional |
 | @rolldown/binding-android-arm64 | 1.2.11 | MIT | development／optional |
@@ -206,6 +218,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 | is-promise | 4.0.0 | MIT | production |
 | isexe | 2.0.0 | ISC | production |
 | jose | 6.2.15 | MIT | production |
+| jpeg-js | 0.4.4 | BSD-3-Clause | production |
 | json-schema-traverse | 1.0.0 | MIT | production |
 | json-schema-typed | 8.0.2 | BSD-2-Clause | production |
 | libcascade | 3.0.2 | LGPL-2.1-only WITH Open-CASCADE-Exception-1.0 | production |
@@ -240,6 +253,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 | parseurl | 1.3.3 | MIT | production |
 | path-key | 3.1.1 | MIT | production |
 | path-to-regexp | 8.4.2 | MIT | production |
+| pdfjs-dist | 6.5.438 | Apache-2.0 | production |
 | picocolors | 1.1.1 | ISC | development |
 | picomatch | 4.0.7 | MIT | development |
 | pkce-challenge | 5.0.1 | MIT | production |
@@ -624,6 +638,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0272：合併標註的個數（「2×」）計入完整性檢查](<adr/0272-counted-callouts.md>)
 - [ADR 0273：草圖連動陣列事後群組編輯](<adr/0273-sketch-pattern-group-editing.md>)
 - [ADR 0274：組合件就地編輯零件與外部參考（兩階段）](<adr/0274-assembly-in-place-part-edit.md>)
+- [ADR 0275：二維輪廓驗收 P4（JPEG／向量 PDF 與網頁上傳比對）](<adr/0275-outline-acceptance-p4.md>)
 
 ### 歷史驗證
 

@@ -54,17 +54,19 @@ describe('INSTRUCTIONS: rebuilding a part from a 2D drawing', () => {
 
   it('says the report fields that the report has', () => {
     for (const field of ['unmatchedReference', 'unmatchedActual', 'hausdorff']) expect(section).toContain(field);
-    // the report's own type names them (outlineTools.ts); read the source as the oracle
+    // the shared comparison type names them; read both the tool and the type source as the oracle
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const source = require('node:fs').readFileSync(new URL('../src/outlineTools.ts', import.meta.url), 'utf8') as string;
-    for (const field of ['unmatchedReference', 'unmatchedActual', 'hausdorff: number', 'mismatchClusterCount']) expect(source, field).toContain(field);
+    const fs = require('node:fs');
+    const toolSource = fs.readFileSync(new URL('../src/outlineTools.ts', import.meta.url), 'utf8') as string;
+    const compareSource = fs.readFileSync(new URL('../../../packages/regen/src/outlineCompare.ts', import.meta.url), 'utf8') as string;
+    expect(toolSource).toContain('compareOutlineSets');
+    for (const field of ['unmatchedReference', 'unmatchedActual', 'hausdorff: number', 'mismatchClusterCount']) expect(compareSource, field).toContain(field);
   });
 
-  it('says what is not supported yet: PNG only', () => {
-    expect(section).toContain('PNG');
-    expect(section).toContain('JPEG and PDF are not read yet');
-    // the extract input is an imagePath read as PNG (outlineReference.ts); when JPEG/PDF arrive (P4) this line must go
-    expect(OUTLINE_TOOLS.find((t) => t.name === 'part_outline_reference')!.description).toContain('PNG');
+  it('states every reference format the extract tool accepts', () => {
+    expect(section).toContain('a PNG, JPEG or vector PDF in the workspace');
+    const description = OUTLINE_TOOLS.find((t) => t.name === 'part_outline_reference')!.description;
+    for (const format of ['PNG', 'JPEG', 'vector PDF']) expect(description, format).toContain(format);
   });
 
   it('keeps the two checks apart in the tool text too', () => {

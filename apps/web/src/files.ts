@@ -117,6 +117,12 @@ export function pickImageFile(): Promise<OpenedFile | null> {
   return pick([image]);
 }
 
+/** 「輪廓驗收」: a PNG, JPEG or vector PDF reference for the outline check (Q3 P4). */
+export function pickOutlineReferenceFile(): Promise<OpenedFile | null> {
+  const reference: PickerType = { get description() { return t('outline.title'); }, accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'application/pdf': ['.pdf'] } };
+  return pick([reference]);
+}
+
 /** 「匯入 DXF」: a DXF drawing to bring into a sketch (F2.6). */
 export function pickDxfFile(): Promise<OpenedFile | null> {
   const dxf: PickerType = { get description() { return t('picker.dxf'); }, accept: { 'image/vnd.dxf': ['.dxf'] } };
