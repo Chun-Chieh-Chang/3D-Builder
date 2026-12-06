@@ -159,14 +159,24 @@ function assembly(over: Record<string, unknown> = {}): UiState {
     interference: null,
     clearance: null,
     bootMs: 1,
-    asm: { selected: 'c1', picks: [], doc: { components: [{ id: 'c1', file: 'f1', fixed: false }, { id: 'c2', file: 'f1', fixed: true }], mates: [] }, ...over },
+    asm: { selected: 'c1', picks: [], doc: { components: [{ id: 'c1', file: 'f1', fixed: false }, { id: 'c2', file: 'f1', fixed: true }], files: [{ id: 'f1', path: '零件.3dbx' }], mates: [] }, ...over },
   } as unknown as UiState;
 }
 
 describe('the assembly menu', () => {
   it('on a component: what the tree row offers, with mate, move and rotate; fix or float as it is', () => {
-    expect(menus.menuIds(menus.assemblyMenu(assembly(), 'c1'))).toEqual(['open-component', 'relink-component', 'mate', 'move-component', 'rotate-component', 'move-with-triad', 'fix-component', 'hide-component', 'transparent-component', 'suppress-component', 'delete-component']);
+    expect(menus.menuIds(menus.assemblyMenu(assembly(), 'c1'))).toEqual(['open-component', 'relink-component', 'lock-component-link', 'unlock-component-link', 'detach-component-link', 'mate', 'move-component', 'rotate-component', 'move-with-triad', 'fix-component', 'hide-component', 'transparent-component', 'suppress-component', 'delete-component']);
     expect(menus.menuIds(menus.assemblyMenu(assembly({ selected: 'c2' }), 'c2'))).toContain('float-component');
+  });
+
+  it('offers lock, update and detach as the selected component\'s link state allows (ADR 0274 §5)', () => {
+    const withLink = (state?: 'linked' | 'locked' | 'detached') =>
+      assembly({ doc: { components: [{ id: 'c1', file: 'f1', fixed: false }], files: [{ id: 'f1', path: '零件.3dbx', ...(state ? { link: { state } } : {}) }], mates: [] } });
+    expect(['lock-component-link', 'unlock-component-link', 'detach-component-link'].map((id) => actions.action(id).enabled(withLink()))).toEqual([true, false, true]);
+    expect(['lock-component-link', 'unlock-component-link', 'detach-component-link'].map((id) => actions.action(id).enabled(withLink('locked')))).toEqual([false, true, true]);
+    expect(['lock-component-link', 'unlock-component-link', 'detach-component-link'].map((id) => actions.action(id).enabled(withLink('detached')))).toEqual([false, true, false]);
+    // nothing selected: none of them
+    expect(actions.action('lock-component-link').enabled(assembly({ selected: null }))).toBe(false);
   });
 
   it('on nothing: inserting, mating and the view', () => {
@@ -399,7 +409,7 @@ describe('one set of commands: the tree, the graphics area and the CommandManage
 
   it('the commands of the menus alone have no button on the CommandManager, and each has its help sentence', () => {
     const only = actions.ACTIONS.filter((a) => a.menuOnly).map((a) => a.id);
-    expect(only).toEqual(['edit-feature', 'edit-feature-sketch', 'suppress-feature', 'toggle-visibility', 'delete-feature', 'open-component', 'relink-component', 'hide-component', 'transparent-component', 'suppress-component', 'delete-component', 'sketch-delete', 'sketch-select-chain', 'sketch-end-tool']);
+    expect(only).toEqual(['edit-feature', 'edit-feature-sketch', 'suppress-feature', 'toggle-visibility', 'delete-feature', 'open-component', 'relink-component', 'lock-component-link', 'unlock-component-link', 'detach-component-link', 'hide-component', 'transparent-component', 'suppress-component', 'delete-component', 'sketch-delete', 'sketch-select-chain', 'sketch-end-tool']);
     expect(read('components/CommandBar.tsx')).toMatch(/!a\.menuOnly/);
   });
 });

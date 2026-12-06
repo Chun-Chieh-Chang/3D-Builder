@@ -201,6 +201,56 @@ describe('assembly commands (C15.1, C15.2)', () => {
   });
 });
 
+// ---------------------------------------------------------------- external references (B4.4, ADR 0274 §5)
+
+const HASH = 'a'.repeat(64);
+const linkOf = (doc: AssemblyDoc, id: string) => doc.files.find((f) => f.id === id)?.link;
+
+describe('external references of assembly files (B4.4, ADR 0274 §5)', () => {
+  it('records how a file is followed, and what was known of it then', () => {
+    const locked = applyAssemblyCommand(jig(), { type: 'setFileLink', fileId: 'file2', state: 'locked', lastKnownHash: HASH, at: 1234 });
+    expect(linkOf(locked, 'file2')).toEqual({ state: 'locked', lastKnownHash: HASH, lastSeenAt: 1234 });
+    expect(linkOf(locked, 'file1')).toBeUndefined(); // absent is linked
+    // following it again takes the record off: no `link` is `linked`
+    expect(linkOf(applyAssemblyCommand(locked, { type: 'setFileLink', fileId: 'file2', state: 'linked' }), 'file2')).toBeUndefined();
+    // what 「更新連結」 read is kept with `linked`, so a later lock can tell whether the file changed meanwhile
+    const followed = applyAssemblyCommand(locked, { type: 'setFileLink', fileId: 'file2', state: 'linked', lastKnownHash: HASH, at: 2345 });
+    expect(linkOf(followed, 'file2')).toEqual({ state: 'linked', lastKnownHash: HASH, lastSeenAt: 2345 });
+    // a state set without a new hash keeps the one already known
+    expect(linkOf(applyAssemblyCommand(followed, { type: 'setFileLink', fileId: 'file2', state: 'detached', at: 3456 }), 'file2')).toEqual({ state: 'detached', lastKnownHash: HASH, lastSeenAt: 3456 });
+  });
+
+  it('refuses what it cannot use', () => {
+    const doc = jig();
+    const bad: [string, Parameters<typeof applyAssemblyCommand>[1]][] = [
+      ['an unknown file', { type: 'setFileLink', fileId: 'file9', state: 'locked' }],
+      ['an unknown state', { type: 'setFileLink', fileId: 'file2', state: 'elsewhere' as never }],
+      ['a hash that is not a sha-256', { type: 'setFileLink', fileId: 'file2', state: 'locked', lastKnownHash: 'xyz' }],
+    ];
+    for (const [what, cmd] of bad) expect(() => applyAssemblyCommand(doc, cmd), what).toThrow(CommandError);
+    expect(applyAssemblyCommand(doc, { type: 'setFileLink', fileId: 'file2', state: 'locked' })).not.toBe(doc);
+  });
+
+  it('a file pointed at another one follows it again (the link belonged to the old file)', () => {
+    const locked = applyAssemblyCommand(jig(), { type: 'setFileLink', fileId: 'file2', state: 'locked', lastKnownHash: HASH, at: 1 });
+    const renamed = applyAssemblyCommand(locked, { type: 'relinkFile', fileId: 'file2', path: '零件/削邊銷-新.3dbx' });
+    expect(linkOf(renamed, 'file2')).toBeUndefined();
+    // pointing it at a file already used drops the entry, with its link
+    const joined = applyAssemblyCommand(locked, { type: 'relinkFile', fileId: 'file2', path: '定位板.3dbx' });
+    expect(joined.files).toHaveLength(1);
+    expect(joined.files[0]!.link).toBeUndefined();
+  });
+
+  it('keeps the link state in the text, and a version-7 file upgrades to it with every file linked', () => {
+    const linked = applyAssemblyCommand(jig(), { type: 'setFileLink', fileId: 'file2', state: 'locked', lastKnownHash: HASH, at: 1234 });
+    expect(parseAssembly(serializeAssembly(linked))).toEqual(linked);
+    const raw = JSON.parse(serializeAssembly(jig()));
+    raw.schemaVersion = 7;
+    expect(parseAssembly(JSON.stringify(raw))).toEqual(jig());
+    expect(ASSEMBLY_SCHEMA_VERSION).toBeGreaterThanOrEqual(8);
+  });
+});
+
 describe('moving the assembly to another folder (B9.4)', () => {
   it('rewrites the paths so they still reach the same files', () => {
     const doc = jig();

@@ -358,6 +358,8 @@ const assemblyMigrations: Record<number, (doc: Json) => Json> = {
     const { explosion, ...rest } = doc as { explosion?: Json[] } & Json;
     return Array.isArray(explosion) && explosion.length > 0 ? { ...rest, explosions: [{ id: 'explosion1', name: t('explode.viewName', { n: 1 }), steps: explosion }], activeExplosion: 'explosion1' } : rest;
   },
+  // v8: the link state of each file (B4.4, ADR 0274 §5): absent `link` means linked, so nothing in a version-7 file changes.
+  7: (doc) => doc,
 };
 
 export function parseAssembly(text: string): AssemblyDoc {

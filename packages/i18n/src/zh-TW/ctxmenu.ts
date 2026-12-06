@@ -10,5 +10,8 @@ export const ctxmenu = {
   'ctx.standardViews': '標準視角',
   'ctx.openPart': '開啟零件',
   'ctx.relink': '重新指定零件檔…',
+  'ctx.lockLink': '鎖住連結（不跟隨零件檔的改動）',
+  'ctx.unlockLink': '更新連結（讀回零件檔）',
+  'ctx.detachLink': '斷開連結…',
   'ctx.deleteComponent': '刪除…',
 } as const;

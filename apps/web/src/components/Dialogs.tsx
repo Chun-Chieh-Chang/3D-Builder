@@ -282,6 +282,48 @@ export function DeleteComponentsDialog() {
 }
 
 /**
+ * 「斷開連結」 (B4.4, ADR 0274 §5.4): what detaching costs is said before it is done — the components
+ * keep the part as it was last built, the file is no longer read, and the assembly still needs the
+ * part file to build when it is opened again. It is not a way to send the assembly without its parts.
+ */
+export function DetachFileDialog() {
+  const asm = useStore((s) => s.asm);
+  const ok = useRef<HTMLButtonElement>(null);
+  const fileId = asm?.confirmDetach ?? null;
+  useEffect(() => ok.current?.focus(), [fileId]);
+  if (!asm || !fileId) return null;
+  const file = asm.doc.files.find((f) => f.id === fileId);
+  if (!file) return null;
+  const a = store.assembly;
+  const close = () => a?.closeDetachFileLink();
+  const users = asm.doc.components.filter((c) => c.file === file.id);
+  return (
+    <div className="modal-backdrop" onPointerDown={close}>
+      <div className="modal detach-dialog" role="dialog" aria-label={t('detach.title')} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && close()}>
+        <h3>{t('detach.title')}</h3>
+        <p>{t('detach.body', { path: joinPath(asm.folder, file.path) })}</p>
+        {users.length > 0 && (
+          <ul className="delete-list">
+            {users.map((c) => (
+              <li key={c.id}>
+                <Icon name={a?.isSubAssembly(c.id) ? 'assembly' : 'part'} /> {componentInfo(asm, c).name}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="muted">{t('detach.cost')}</p>
+        <div className="modal-actions">
+          <button ref={ok} className="primary" data-detach-confirm={file.id} onClick={() => a?.detachFileLink(file.id)}>
+            {t('detach.confirm')}
+          </button>
+          <button onClick={close}>{t('export.cancel')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * 「找不到參考的檔案」 (B9.4): the part files the assembly uses that are not where its paths say (renamed,
  * moved, deleted), with the components that use them. Files of the project folder with the same name
  * are offered (a file moved elsewhere); 「瀏覽…」 picks any part or STEP file there. Every component of

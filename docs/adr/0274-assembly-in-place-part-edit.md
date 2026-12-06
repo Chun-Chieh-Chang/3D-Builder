@@ -1,6 +1,6 @@
 # ADR 0274：組合件就地編輯零件與外部參考（兩階段）
 
-日期：2026-12-05。狀態：**設計稿已核准；階段一、階段二都已實作**（使用者 2026-12-05 裁決；階段二的實作紀錄與與第 4 節的差異見第 11 節），第 5 節的外部參考與第 6 節的共用零件提示仍未做。對應藍圖 [C15.17 由上而下設計](../blueprint.md) 與 B4.4 一般外部參考；本 ADR 同時取代 ADR 0236 §「不在本 ADR 範圍：組合件中關聯編輯」的保留。
+日期：2026-12-05。狀態：**設計稿已核准；階段一、階段二與第 5 節的外部參考都已實作**（使用者 2026-12-05 裁決；階段二的實作紀錄與與第 4 節的差異見第 11 節，外部參考的實作紀錄與限制見第 12 節），第 6 節的共用零件提示仍未做。對應藍圖 [C15.17 由上而下設計](../blueprint.md) 與 B4.4 一般外部參考；本 ADR 同時取代 ADR 0236 §「不在本 ADR 範圍：組合件中關聯編輯」的保留。
 
 本文件是**設計規格稿**：第 10 節記錄階段一的實作結果，第 7 節是實作後必須滿足的驗收條件（已達成者標明出處）。
 
@@ -78,7 +78,7 @@
 | --- | --- |
 | `linked`（預設） | 與現況相同：檔案在磁碟上被改過就跟進（時間戳比對，`assembly.ts:664`）。 |
 | `locked` | **不自動跟進外部改動**：回到組合件時不重讀該零件檔，沿用已載入的建構結果，等同凍結在最後一次讀到的版本。使用者要主動「更新連結」才跟進。 |
-| `detached`（斷開） | 組合件不再引用該檔案；元件仍使用最後一次建構的結果。檔案路徑保留為紀錄，重新指定時走既有的 `relinkFile`（`packages/model/src/assembly.ts:234`）。 |
+| `detached`（斷開） | 組合件不再**讀取**該檔案（路徑保留為紀錄，下次開啟仍要靠它建構）；元件仍使用最後一次建構的結果。檔案路徑保留為紀錄，重新指定時走既有的 `relinkFile`（`packages/model/src/assembly.ts:234`）。 |
 
 ### 5.3 為什麼鎖住不需要內嵌快照
 
@@ -89,6 +89,7 @@
 ### 5.4 誠實的限制
 
 - **斷開的組合件不能獨立分享**：`detached` 的元件仍需要那份零件檔的建構結果，而建構結果不在組合件裡。把斷開的組合件交給別人，別人會看到該元件缺料。這一點必須在介面上明講（斷開時提示「此組合件從此不再跟隨零件檔，交付時須一併附上零件檔」）。
+- **斷開只保證「不讀檔」，不保證「離開這次開啟後仍有形體」**：本設計不內嵌位元組，所以目前建構的結果只活在這個頁面的記憶體裡。「重新計算」不會重讀斷開的檔案（狀態與建構都留著），但**下次開啟組合件時仍需讀取該零件檔**才能建構。對話框必須把這兩件事分開寫清楚，不能讓使用者以為斷開等於「自帶零件」。
 - 這是「不內嵌快照」的必然代價。另一條路（內嵌 bytes）會讓 `.3dba` 膨脹到零件的量級，本 ADR 不採。
 
 ## 6. 共用零件的提示
@@ -206,4 +207,51 @@
 - 第 5 節的外部參考（鎖住／斷開，`ASSEMBLY_SCHEMA_VERSION` 7 → 8）與第 6 節的共用零件引用數提示仍未實作。
 - 組合件在**零件編輯期間**的匯出（STEP／STL）寫出的是**組合件現有的形狀**（零件的未儲存變更還沒進組合件）；零件檔本身另存另檔。這是「文件是組合件、零件在其中就地編輯」的自然結果，寫在這裡以免誤以為匯出會帶上零件的變更。
 - 零件在**子組合件**裡的情形沒有做：就地編輯只針對組合件直接持有的零件（`componentPath` 找到的路徑），子組合件本身仍是「開啟為另一份文件」。
+
+## 12. 第 5 節的實作紀錄（2026-12-06）
+
+### 12.1 資料結構與命令
+
+- `ASSEMBLY_SCHEMA_VERSION` 7 → 8（`packages/model/src/schema.ts`）；`FileLink` 與 `FileRef.link` 依 §5.1。序列化遷移表新增 `7: identity`（`packages/model/src/serialize.ts`）：舊檔沒有 `link`，讀入後每個檔案都是 `linked`，**不補寫欄位**，所以 v7 檔讀回的物件與寫出前逐字相同。
+- 新命令 `setFileLink`（`packages/model/src/assembly.ts`）：只接受 `linked`／`locked`／`detached`；`lastKnownHash` 必須是 64 位小寫十六進位（與 Worker 的內容雜湊同一形式），否則 `CommandError`。`at` 是時間戳（測試與 undo 用），省略時取當下。
+  - `linked` 且**沒有**雜湊：把 `link` 整個拿掉——「沒有 `link` 就是 `linked`」，檔案才不會多一個空殼。
+  - `linked` 且**有**雜湊（「更新連結」剛讀到的內容）：保留 `lastKnownHash`，讓之後的鎖住能判斷期間檔案是否被改過。
+  - `locked`／`detached` 沒給雜湊時，沿用檔案已知的 `lastKnownHash`（若有）。
+- `relinkFile` 會清掉 `file.link`：連結狀態屬於舊檔案，換了檔案就重新跟隨；指向已在清單中的檔案時，整筆合併且不留 `link`。
+- 拒絕訊息進 i18n（`asm.fileNotFound`／`asm.linkStateInvalid`／`asm.contentHashInvalid`，中英）。
+
+### 12.2 讀檔與跟隨（`apps/web/src/state/assembly.ts`）
+
+- `loadFilesOf(doc, folder)` 讀一份組合件（開著的那份，或剛讀到的子組合件）的檔案：`detached` 不讀；`locked` 若這次開啟已經有建構就留著，從未讀過才讀一次（鎖住是「不跟隨改動」，不是「永遠不讀」）。子組合件的檔案也走這裡，所以子組合件裡的斷開同樣不讀。
+- `refresh()`（切回視窗、聚焦時）只看 `linked`；`fileLinks()` 把主組合件與子組合件的狀態以專案路徑整理成一張表（子組合件的檔案相對它自己的資料夾）。
+- `followFileLink(fileId)`（「更新連結」）：先設回 `linked`（無雜湊 → 拿掉 `link`），刪掉該檔的時間戳，**無條件重讀**，讀到 `ok` 後把**讀到的**雜湊寫回 `linked.lastKnownHash`。`followFileLinks()` 對所有被鎖住／斷開的檔案各做一次（樹上方那行提示按下去就是它）。
+- `lockFileLink`／`requestDetachFileLink`／`closeDetachFileLink`／`detachFileLink` 只改文件；`confirmDetach` 是對話框狀態，開啟期間一併算「忙碌」（不可同時插入、配合等）。
+- `reload()`（「重新計算」、Worker 崩潰後）只重讀 `linked` 與 `locked`；`detached` 的既有狀態與建構**原封不動留著**，所以「重新計算」不會讓斷開的零件從畫面上消失。
+- `readInto()` 改為 async 並回傳 `FileStatus | null`（測試能等到結果；`load()` 仍是 fire-and-forget）。
+
+### 12.3 介面
+
+- 三條命令（都在右鍵選單，不佔 CommandManager）：`lock-component-link`（選到的零組件是 `linked` 才可按）、`unlock-component-link`（`locked` 或 `detached`）、`detach-component-link`（`linked` 或 `locked`）。與既有的 `relink-component` 一樣作用在選取的零組件上。
+- 設計樹：連結不是 `linked` 的那一列，名稱後面加「（已鎖住連結）」（警示色）或「（已斷開連結）」與對應圖示（文字一定在，不是只有圖示）。樹的上方多一行提示「已鎖住 N 個零件的連結…」「已斷開 N 個…」「已鎖住 N 個、已斷開 M 個…」，按一下等於對它們全部做「更新連結」。
+- 「斷開連結…」先開對話框（`DetachFileDialog`）：列出用到該檔案的零組件，寫明「不再被讀取」「保留目前建構的結果」，以及 §5.4 的代價（下次開啟仍需零件檔；交付時一併附上）。
+- 圖示 `link`／`linkLocked`／`linkDetached`（`Icon.tsx`、`manifest.json`）；說明字典 `help.lockComponentLink` 等（中英）、`docs/help-links.json` 的 D13 與手冊 D13 同步；行動視口（≤768 px）把提示列與連結標示的字級與觸控高度調到 14 px／44 px，連結字樣可換行而不撐寬面板。e2e `__asm.links()` 另外在同一個儲存格以 iframe 實際開同一份組合件，於 375／390／768 px 量測：文件無水平溢出、面板無橫向捲動、連結字級 ≥14 px 且可換行、提示列高度 ≥44 px。
+
+### 12.4 驗收（對照第 7 節）
+
+| 條件 | 出處 |
+| --- | --- |
+| `locked` 的零件在外部被改動後不跟進；「更新連結」才跟進，且 `lastKnownHash` 更新 | `tests/phase4/assembly-file-links.test.ts`：真的 `AssemblyStore` 與記憶體專案資料夾，改檔案 → `refresh()` 後狀態與建構**都是原本那個**、`buildPart` 沒有再被呼叫 → `followFileLink()` 讀到新 key，記錄的是**讀到**的雜湊（不是鎖住當下的）。命令層在 `packages/model/test/assembly.test.ts` |
+| `detached` 的元件不再讀檔；`relinkFile` 可重新指定 | 同上：斷開的組合件開檔即 `status: 'detached'`、`refresh()` 也不讀、`buildPart` 一次都沒呼叫；`relinkFile` 後讀新檔。模型層測「重新指定會清掉 `link`」 |
+| 遷移 v7 → v8 無損 | `packages/model/test/assembly.test.ts`：v7 檔讀回等於原文件、`ASSEMBLY_SCHEMA_VERSION ≥ 8`、帶 `link` 的文件序列化再讀回相等 |
+| v8 檔在舊程式上以 `format.newer` 被拒絕 | 同一檔既有的邊界斷言：`schemaVersion: 當前 + 1` 必須以「比本程式支援的 8 新」拒絕。舊程式的上限是 7，8 > 7 走同一條路；**沒有保留一份 v7 程式可實際跑**，這一點照實記在這裡 |
+| 斷開的元件仍在這次開啟的畫面上，「重新計算」也不讀它 | `tests/phase4/assembly-file-links.test.ts`（`reload()` 後狀態與建構不變、`buildPart` 次數不變）與 e2e `__asm.links()`（`viewer.instances` 仍有它） |
+| 右鍵三條命令、列上的標示、提示與對話框 | `tests/phase8/context-menus.test.ts`（選單順序、何時可按）與 e2e `tests/e2e/phase2-assembly.js` 的 `__asm.links()`（真的右鍵、真的對話框、存檔重開後缺料與復原） |
+
+### 12.5 誠實的限制（§5.4 之外）
+
+- **「重新計算」與 Worker 被替換時，`locked` 仍會被讀一次**：`reload()` 要讓 Worker 有幾何可算，而本設計不保留位元組（§5.3），所以鎖住期間若檔案被外部改過，那一刻會讀到新內容。鎖住保證的是「切回視窗、聚焦時不自動跟進」，不是「永遠不讀」。
+- **Worker 被換掉之後的斷開零件**：新 Worker 沒有它的幾何，也不能讀檔重建；主執行緒留著的網格仍畫在畫面上，但它的配合可能顯示「沒有載入」，直到「更新連結」。
+- 斷開的檔案在**插入零組件**面板仍可被選來預覽與插入（面板自己會讀檔），面板不改變連結狀態。
+- **同一個零件檔被主組合件與子組合件以不同狀態引用時，以先讀到的那份文件為準**：`files` 以專案路徑為鍵，內容只有一份；開檔時主組合件先讀，`refresh()` 的判斷也取 `fileLinks()` 的第一筆。要讓兩份文件各自遵守自己的連結狀態，得把「檔案內容」與「連結狀態」拆成兩層快取，本節不做。
+
 

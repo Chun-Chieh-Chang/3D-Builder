@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-export type IconName = 'part' | 'importedMesh' | 'assembly' | 'mates' | 'origin' | 'plane' | 'refPlane' | 'refAxis' | 'refPoint' | 'coordSys' | 'sketch' | 'extrude' | 'revolve' | 'sweep' | 'thread' | 'knurl' | 'cosmeticThread' | 'sectionClearance' | 'gear' | 'rack' | 'helix' | 'projectedCurve' | 'ruledSurface' | 'radiatedSurface' | 'replaceFace' | 'loft' | 'rib' | 'pattern' | 'mirror' | 'fillet' | 'chamfer' | 'importedBody' | 'derivedBody' | 'deleteFace' | 'moveFace' | 'shell' | 'draft' | 'hole' | 'combine' | 'split' | 'moveCopyBody' | 'deleteKeepBody' | 'offsetSurface' | 'splitLine' | 'knit' | 'fillSurface' | 'flatSurface' | 'trimSurface' | 'mutualTrim' | 'extendSurface' | 'thicken' | 'cutWithSurface' | 'lipGroove' | 'screwBoss' | 'baseFlange' | 'sheetUnfold' | 'sheetRefold' | 'midBend' | 'jog' | 'edgeFlange' | 'breakCorner' | 'hem' | 'snapHook' | 'snapCatch' | 'vent' | 'body' | 'error' | 'warning' | 'ok' | 'cancel' | 'eye' | 'eyeOff' | 'drawingDoc' | 'sheet' | 'titleBlock' | 'view' | 'projectedView' | 'sectionView' | 'detailView' | 'dimension' | 'note' | 'datum' | 'gdt' | 'centreMark' | 'table' | 'surfaceFinish' | 'exportFile' | 'palette' | 'tree' | 'properties' | 'chevron' | 'pin' | 'search';
+export type IconName = 'part' | 'importedMesh' | 'assembly' | 'mates' | 'origin' | 'plane' | 'refPlane' | 'refAxis' | 'refPoint' | 'coordSys' | 'sketch' | 'extrude' | 'revolve' | 'sweep' | 'thread' | 'knurl' | 'cosmeticThread' | 'sectionClearance' | 'gear' | 'rack' | 'helix' | 'projectedCurve' | 'ruledSurface' | 'radiatedSurface' | 'replaceFace' | 'loft' | 'rib' | 'pattern' | 'mirror' | 'fillet' | 'chamfer' | 'importedBody' | 'derivedBody' | 'deleteFace' | 'moveFace' | 'shell' | 'draft' | 'hole' | 'combine' | 'split' | 'moveCopyBody' | 'deleteKeepBody' | 'offsetSurface' | 'splitLine' | 'knit' | 'fillSurface' | 'flatSurface' | 'trimSurface' | 'mutualTrim' | 'extendSurface' | 'thicken' | 'cutWithSurface' | 'lipGroove' | 'screwBoss' | 'baseFlange' | 'sheetUnfold' | 'sheetRefold' | 'midBend' | 'jog' | 'edgeFlange' | 'breakCorner' | 'hem' | 'snapHook' | 'snapCatch' | 'vent' | 'body' | 'error' | 'warning' | 'ok' | 'cancel' | 'eye' | 'eyeOff' | 'drawingDoc' | 'sheet' | 'titleBlock' | 'view' | 'projectedView' | 'sectionView' | 'detailView' | 'dimension' | 'note' | 'datum' | 'gdt' | 'centreMark' | 'table' | 'surfaceFinish' | 'exportFile' | 'palette' | 'tree' | 'properties' | 'chevron' | 'pin' | 'search' | 'link' | 'linkLocked' | 'linkDetached';
 
 /** Default planes and reference planes share one icon, as in SolidWorks. */
 const PLANE = <path d="M4 4h10l-2 8H2z" />;
@@ -84,6 +84,12 @@ const PATHS: Record<IconName, ReactElement> = {
   projectedView: <path d="M1.5 4.5h5v5h-5z M9.5 4.5h5v5h-5z M6.5 7h3 M8 5.5L9.5 7 8 8.5" />,
   sectionView: <path d="M3 3h10v10H3z M3 7l4-4 M3 11l8-8 M5 13l8-8 M9 13l4-4 M1.5 8h13" />,
   search: <path d="M7 7m-4.5 0a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0 M10.3 10.3l3.7 3.7" />,
+  // the two halves of a chain link, as one stroke: a file that follows its part file
+  link: <path d="M6.5 9.5l3-3 M5.2 7.2L3.6 8.8a2.6 2.6 0 0 0 3.7 3.7l1.6-1.6 M10.8 8.8l1.6-1.6a2.6 2.6 0 0 0-3.7-3.7L7.1 5.1" />,
+  // the same link with the padlock that keeps it from following the file
+  linkLocked: <path d="M6.5 8.5l3-3 M4.2 6.4L3.6 7a2.6 2.6 0 0 0 3.7 3.7l.6-.6 M11.2 9.2l1.2-1.2a2.6 2.6 0 0 0-3.7-3.7L7.5 5.5 M10 12.5h5v3.5h-5z M11 12.5v-1a1.5 1.5 0 0 1 3 0v1" />,
+  // the link broken in two: the file is no longer read at all
+  linkDetached: <path d="M3.6 8.8a2.6 2.6 0 0 0 3.7 3.7l1.2-1.2 M11.2 8.8l1.2-1.2a2.6 2.6 0 0 0-3.7-3.7L7.5 5.1 M7 9l-3 3 M10 7l3-3" />,
   detailView: <path d="M6.5 6.5m-4.5 0a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0 M10 10l4.5 4.5" />,
   dimension: <path d="M2 4v8 M14 4v8 M2 8h12 M2 8l2.5-1.8 M2 8l2.5 1.8 M14 8l-2.5-1.8 M14 8l-2.5 1.8" />,
   note: <path d="M2.5 2.5h11v8h-6l-3 3v-3h-2z M5 5.5h6 M5 8h4" />,

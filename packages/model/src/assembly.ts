@@ -9,7 +9,7 @@ import { isValidPose } from './pose';
 import { componentPatternProblem } from './componentPatterns';
 import { activeExplosion, explodeStepProblem } from './explosion';
 import { formSubAssembly } from './subAssembly';
-import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type ComponentPattern, type ExplodeStep, type ExplodeView, type FileRef, type Mate, type MateRef, type MateType, type Pose } from './schema';
+import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type ComponentPattern, type ExplodeStep, type ExplodeView, type FileLink, type FileRef, type Mate, type MateRef, type MateType, type Pose } from './schema';
 
 /**
  * Assembly commands (B7.1): the only way to change an assembly document. As with parts, new objects
@@ -33,6 +33,12 @@ export type AssemblyCommand =
    * join that entry, renumbered where their instance numbers are taken.
    */
   | { type: 'relinkFile'; fileId: Id; path: string }
+  /**
+   * Sets how the assembly follows a file (B4.4, ADR 0274 §5): `linked` follows the file as it changes,
+   * `locked` keeps the part as it was last built until the user asks for the newer file, `detached` no
+   * longer reads the file. `lastKnownHash` records what the file was when the state was set.
+   */
+  | { type: 'setFileLink'; fileId: Id; state: 'linked' | 'locked' | 'detached'; lastKnownHash?: string; at?: number }
   /** Deletes components and the mates on them (as SolidWorks does). Files no component uses any more go too; all their ids stay issued. */
   | { type: 'deleteComponents'; componentIds: Id[] }
   /** Adds a mate at the end of the mates folder (C15.8). */
@@ -237,6 +243,8 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
       if (!isFilePath(cmd.path)) throw new CommandError(`檔案路徑無效：「${cmd.path}」`);
       if (file.path === cmd.path) return;
       const other = draft.files.find((f) => f.path === cmd.path);
+      // A file pointed at another one follows it again (ADR 0274 §5.4): the link state belonged to the old file.
+      delete file.link;
       if (!other) {
         file.path = cmd.path;
         return;
@@ -249,6 +257,29 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
       for (const c of moving) if (taken.has(c.instance)) c.instance = next++;
       countersFor([file.id], draft.idCounters); // its id is never handed out again
       draft.files = draft.files.filter((f) => f.id !== file.id);
+      return;
+    }
+    case 'setFileLink': {
+      const file = draft.files.find((f) => f.id === cmd.fileId);
+      if (!file) throw new CommandError(t('asm.fileNotFound', { id: cmd.fileId }));
+      if (cmd.state !== 'linked' && cmd.state !== 'locked' && cmd.state !== 'detached') throw new CommandError(t('asm.linkStateInvalid', { state: String(cmd.state) }));
+      if (cmd.lastKnownHash !== undefined && !/^[0-9a-f]{64}$/.test(cmd.lastKnownHash)) throw new CommandError(t('asm.contentHashInvalid'));
+      // `linked` is the state of every file that has no `link` at all: setting it without a hash takes
+      // the record back off the file. A hash given with it (what 「更新連結」 read) is kept, so the
+      // interface can tell whether a later lock hid a change in the meantime.
+      if (cmd.state === 'linked') {
+        if (cmd.lastKnownHash === undefined) {
+          delete file.link;
+          return;
+        }
+        file.link = { state: 'linked', lastKnownHash: cmd.lastKnownHash, lastSeenAt: cmd.at ?? Date.now() };
+        return;
+      }
+      const link: FileLink = { state: cmd.state };
+      if (cmd.lastKnownHash !== undefined) link.lastKnownHash = cmd.lastKnownHash;
+      else if (file.link?.lastKnownHash !== undefined) link.lastKnownHash = file.link.lastKnownHash;
+      link.lastSeenAt = cmd.at ?? Date.now();
+      file.link = link;
       return;
     }
     case 'deleteComponents': {

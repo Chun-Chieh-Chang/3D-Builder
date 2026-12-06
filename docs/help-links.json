@@ -433,7 +433,10 @@
     "delete-component"
   ],
   "D13": [
-    "relink-component"
+    "relink-component",
+    "lock-component-link",
+    "unlock-component-link",
+    "detach-component-link"
   ],
   "F8": [
     "open-drawing-part",

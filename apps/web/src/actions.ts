@@ -329,6 +329,10 @@ export const ACTIONS: UiAction[] = [
   // what a right click on a component offers, in the tree and in the graphics area alike (ADR 0176): they work on the component selected
   { id: 'open-component', get label() { const c = selectedComponent(store.getState()); return c && store.assembly?.isSubAssembly(c.id) ? t('subassembly.open') : t('ctx.openPart'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && !!selectedComponent(s), run: () => { const c = selectedComponent(store.getState()); if (c) store.openComponentPart(c.id); } },
   { id: 'relink-component', get label() { return t('ctx.relink'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && !!selectedComponent(s), run: () => { const c = selectedComponent(store.getState()); if (c) void store.assembly?.browseRelink(c.file); } },
+  // external references (B4.4, ADR 0274 §5): each line is offered while it applies, and greys out when it does not.
+  { id: 'lock-component-link', get label() { return t('ctx.lockLink'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && selectedFileLink(s) === 'linked', run: () => { const c = selectedComponent(store.getState()); if (c) store.assembly?.lockFileLink(c.file); } },
+  { id: 'unlock-component-link', get label() { return t('ctx.unlockLink'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && (selectedFileLink(s) === 'locked' || selectedFileLink(s) === 'detached'), run: () => { const c = selectedComponent(store.getState()); if (c) void store.assembly?.followFileLink(c.file); } },
+  { id: 'detach-component-link', get label() { return t('ctx.detachLink'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && (selectedFileLink(s) === 'linked' || selectedFileLink(s) === 'locked'), run: () => { const c = selectedComponent(store.getState()); if (c) store.assembly?.requestDetachFileLink(c.file); } },
   { id: 'hide-component', get label() { return t(selectedComponent(store.getState())?.hidden ? 'subassembly.show' : 'subassembly.hide'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && !!selectedComponent(s), run: () => toggleComponent('hidden') },
   { id: 'transparent-component', get label() { return t(selectedComponent(store.getState())?.transparent ? 'subassembly.opaque' : 'subassembly.transparent'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && !!selectedComponent(s), run: () => toggleComponent('transparent') },
   { id: 'suppress-component', get label() { return t(selectedComponent(store.getState())?.suppressed ? 'tree.unsuppress' : 'tree.suppress'); }, group: 'assembly', menuOnly: true, enabled: (s) => assemblyIdle(s) && !!selectedComponent(s), run: () => toggleComponent('suppressed') },
@@ -459,6 +463,12 @@ export const action = (id: string): UiAction => {
 function selectedComponent(s: UiState) {
   const id = s.asm?.selected;
   return id ? s.asm!.doc.components.find((c) => c.id === id) : undefined;
+}
+
+/** How the selected component's file is followed (ADR 0274 §5): absent means linked. Null when nothing is selected. */
+function selectedFileLink(s: UiState): 'linked' | 'locked' | 'detached' | null {
+  const c = selectedComponent(s);
+  return c ? s.asm?.doc.files.find((f) => f.id === c.file)?.link?.state ?? 'linked' : null;
 }
 
 function setFixed(value: boolean): void {

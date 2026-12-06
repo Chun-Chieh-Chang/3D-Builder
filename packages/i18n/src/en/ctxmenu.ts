@@ -12,5 +12,8 @@ export const ctxmenu: Translation = {
   'ctx.standardViews': 'Standard Views',
   'ctx.openPart': 'Open Part',
   'ctx.relink': 'Replace Part File…',
+  'ctx.lockLink': 'Lock Link (Do Not Follow the Part File)',
+  'ctx.unlockLink': 'Update Link (Read the Part File)',
+  'ctx.detachLink': 'Detach Link…',
   'ctx.deleteComponent': 'Delete…',
 };

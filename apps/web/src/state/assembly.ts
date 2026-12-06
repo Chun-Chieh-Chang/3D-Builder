@@ -52,6 +52,7 @@ import {
   type ComponentPattern,
   type ComponentState,
   type ExplodeStep,
+  type FileLink,
   type FileRef,
   type Id,
   type Leaf,
@@ -109,7 +110,9 @@ export type FileStatus =
   | { status: 'loading'; stage: PartStage; since: number }
   /** `assembly`: the file is a sub-assembly (C15.4), and this is its document; its own files are read too, each under its own path. */
   | { status: 'ok'; key: string; assembly?: AssemblyDoc }
-  | { status: 'missing' | 'error'; message: string };
+  | { status: 'missing' | 'error'; message: string }
+  /** The link is detached and the file is not read (ADR 0274 §5.4): the component has nothing to show after a reopen. */
+  | { status: 'detached'; message: string };
 
 /** 「插入零組件」 (C15.1). */
 export interface InsertState {
@@ -252,6 +255,8 @@ export interface AssemblyState {
   solution: AssemblyResult | null;
   /** Components or mates whose 「確認刪除」 dialog is open. */
   confirmDelete: Id[] | null;
+  /** The file whose 「斷開連結」 dialog is open (B4.4, ADR 0274 §5.4): detaching says what it costs before it is done. */
+  confirmDetach: Id | null;
   /** Bumped when the view should fit the assembly once its parts are shown. */
   fitRequest: number;
   drag: DragState | null;
@@ -400,6 +405,7 @@ export class AssemblyStore {
       smartMate: false,
       solution: null,
       confirmDelete: null,
+      confirmDetach: null,
       fitRequest: 1,
       drag: null,
       collisionStop: false,
@@ -519,7 +525,7 @@ export class AssemblyStore {
         const s = this.state;
         // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2): the agent may not change it then
         if (this.host.locked?.()) return true;
-        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.relink || s.pattern || s.explode || s.exploded || s.formSub);
+        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.confirmDetach || s.relink || s.pattern || s.explode || s.exploded || s.formSub);
       },
       sources: async (doc) => {
         const out = new Map<Id, Uint8Array>();
@@ -560,7 +566,25 @@ export class AssemblyStore {
   }
 
   private loadFiles(): void {
-    for (const f of this.history.doc.files) this.load(joinPath(this.folder, f.path));
+    this.loadFilesOf(this.history.doc, this.folder);
+  }
+
+  /**
+   * Reads the files of one assembly document (the open one, or a sub-assembly just read). A detached
+   * file is not read (ADR 0274 §5.4); a locked one that was read before keeps its build, and one that
+   * was never read in this session is read once (the lock is about following changes, not about never
+   * reading it). `fileLinks` tells both apart with a path.
+   */
+  private loadFilesOf(doc: AssemblyDoc, folder: string): void {
+    for (const f of doc.files) {
+      const path = joinPath(folder, f.path);
+      const link = f.link?.state ?? 'linked';
+      if (link === 'detached') {
+        if (!this.state.files.has(path)) this.setFile(path, { status: 'detached', message: t('tree.linkDetachedRowTip') });
+        continue;
+      }
+      this.load(path);
+    }
   }
 
   /** Reads every part file again: parts changed since they were read show as they are now. */
@@ -571,7 +595,14 @@ export class AssemblyStore {
 
   reload(): void {
     this.generation += 1;
-    this.set({ files: new Map() });
+    // A detached file is not read again (ADR 0274 §5.4): what was built of it stays on the screen, so 「重新計算」
+    // does not make the detached components vanish. Every other file is read again.
+    const links = this.fileLinks();
+    const kept = new Map<string, FileStatus>();
+    for (const [path, status] of this.state.files) {
+      if (links.get(path) === 'detached' && status.status !== 'loading') kept.set(path, status);
+    }
+    this.set({ files: kept });
     this.loadFiles();
     const chosen = this.state.insert?.chosen;
     if (chosen) this.load(chosen);
@@ -584,7 +615,7 @@ export class AssemblyStore {
   private load(path: string): void {
     if (this.state.files.has(path)) return;
     this.setFile(path, { status: 'loading', stage: 'reading', since: Date.now() });
-    this.readInto(path);
+    void this.readInto(path);
   }
 
   /** The worker has got as far as `stage` with a part file that is still loading (one already shown is read again without a word). */
@@ -595,20 +626,20 @@ export class AssemblyStore {
   }
 
   /** Reads a file and shows what it holds now; until then the file shows as it was. */
-  private readInto(path: string): void {
+  private async readInto(path: string): Promise<FileStatus | null> {
     const generation = this.generation;
-    void this.read(path).then((read) => {
-      if (generation !== this.generation) return; // reloaded meanwhile
-      const status = this.checked(path, read);
-      this.setFile(path, status);
-      if (status.status === 'ok' && status.assembly) for (const f of status.assembly.files) this.load(joinPath(dirName(path), f.path));
-      if (![...this.state.files.values()].some((s) => s.status === 'loading')) {
-        this.settled();
-        this.pointOutMissing();
-        this.host.partsBuilt();
-      }
-      this.requestSolve();
-    });
+    const read = await this.read(path);
+    if (generation !== this.generation) return null; // reloaded meanwhile
+    const status = this.checked(path, read);
+    this.setFile(path, status);
+    if (status.status === 'ok' && status.assembly) this.loadFilesOf(status.assembly, dirName(path));
+    if (![...this.state.files.values()].some((s) => s.status === 'loading')) {
+      this.settled();
+      this.pointOutMissing();
+      this.host.partsBuilt();
+    }
+    this.requestSolve();
+    return status;
   }
 
   /** Where this assembly's own file is in the project folder; null while it has not been saved. */
@@ -670,13 +701,17 @@ export class AssemblyStore {
   /**
    * 「零件改過後自動更新」 (B9.4): part files saved again since they were read (from another window, or
    * another program) are read again, and missing ones looked for again. Runs when the window comes back.
+   * A file whose link is `locked` or `detached` is left as it was (B4.4, ADR 0274 §5): its components keep
+   * the part as it was last built until the user asks for the newer file, or reattaches it.
    */
   async refresh(): Promise<void> {
     const project = this.project;
     if (!project || this.refreshing || this.closed) return;
     this.refreshing = true;
     try {
+      const links = this.fileLinks();
       for (const path of [...this.state.files.keys()]) {
+        if (links.get(path) && links.get(path) !== 'linked') continue;
         const status = this.state.files.get(path);
         if (!status || status.status === 'loading') continue;
         let stamp: string | null = null;
@@ -692,6 +727,79 @@ export class AssemblyStore {
     } finally {
       this.refreshing = false;
     }
+  }
+
+  /**
+   * The link state of each file the assembly uses, by project path: files of sub-assemblies too, since
+   * they are read the same way. A file without a `link` is linked.
+   */
+  fileLinks(): Map<string, FileLink['state']> {
+    const out = new Map<string, FileLink['state']>();
+    const visit = (doc: AssemblyDoc, folder: string) => {
+      for (const f of doc.files) {
+        const path = joinPath(folder, f.path);
+        if (out.has(path)) continue;
+        out.set(path, f.link?.state ?? 'linked');
+        const sub = (this.state.files.get(path) as { assembly?: AssemblyDoc } | undefined)?.assembly;
+        if (sub) visit(sub, dirName(path));
+      }
+    };
+    visit(this.history.doc, this.folder);
+    return out;
+  }
+
+  /**
+   * Asks for the newer file of a locked or detached file now (ADR 0274 §5.2): the link goes back to
+   * following the file, and the file is read again whatever its stamp says, since the lock may have
+   * hidden a change that came with the same size and time. The hash of what was read is recorded, so
+   * a later lock can tell whether the file changed in the meantime.
+   */
+  async followFileLink(fileId: Id): Promise<void> {
+    const file = this.history.doc.files.find((f) => f.id === fileId);
+    if (!file) return;
+    const path = joinPath(this.folder, file.path);
+    if (!this.execute({ type: 'setFileLink', fileId, state: 'linked' })) return;
+    this.stamps.delete(path);
+    this.setFile(path, { status: 'loading', stage: 'reading', since: Date.now() });
+    const status = await this.readInto(path);
+    if (status?.status === 'ok') this.execute({ type: 'setFileLink', fileId, state: 'linked', lastKnownHash: status.key });
+  }
+
+  /** 「更新連結」 on every file that was held back: they follow their part files again, each read again now (ADR 0274 §5.2). */
+  async followFileLinks(): Promise<void> {
+    for (const f of [...this.history.doc.files]) if (f.link && f.link.state !== 'linked') await this.followFileLink(f.id);
+  }
+
+  /**
+   * 「鎖住連結」: the part keeps what it was last built as when its file changes (ADR 0274 §5.2). The
+   * content hash of the file as it is now goes with the record, so the interface can tell later whether
+   * the file changed while the link was locked.
+   */
+  lockFileLink(fileId: Id): void {
+    const file = this.history.doc.files.find((f) => f.id === fileId);
+    if (!file) return;
+    const path = joinPath(this.folder, file.path);
+    const status = this.state.files.get(path);
+    this.execute({ type: 'setFileLink', fileId, state: 'locked', lastKnownHash: status?.status === 'ok' ? status.key : undefined });
+  }
+
+  /** 「斷開連結…」: what detaching costs is said before it is done (ADR 0274 §5.4), so the dialog opens first. */
+  requestDetachFileLink(fileId: Id): void {
+    if (!this.history.doc.files.some((f) => f.id === fileId)) return;
+    this.set({ confirmDetach: fileId });
+  }
+
+  closeDetachFileLink(): void {
+    this.set({ confirmDetach: null });
+  }
+
+  /** 「斷開連結」: the assembly no longer reads the file, and still needs it to build (ADR 0274 §5.4). */
+  detachFileLink(fileId: Id): void {
+    this.set({ confirmDetach: null });
+    const file = this.history.doc.files.find((f) => f.id === fileId);
+    if (!file) return;
+    const status = this.state.files.get(joinPath(this.folder, file.path));
+    this.execute({ type: 'setFileLink', fileId, state: 'detached', lastKnownHash: status?.status === 'ok' ? status.key : undefined });
   }
 
   /** Whether a master file that the derived part at `path` was built from has changed, or gone, since (C7.5). */

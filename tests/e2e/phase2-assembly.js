@@ -13,6 +13,7 @@
 //   const r = await __asm.all();
 //   await __asm.files();
 //   await __asm.editPart();
+//   await __asm.links();
 
 const storeUrl = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/state/store.ts'));
 const { store } = await import(storeUrl);
@@ -453,6 +454,136 @@ asm.extras = async () => {
   await H.key('Escape');
   H.check(!H.asm().insert && H.asm().doc.components.length === 3, 'Esc cancels the insert');
   out.escape = 'ok';
+  return out;
+};
+
+/**
+ * External references (B4.4, ADR 0274 §5), run in a fresh page: the right button of a component locks its
+ * part file (changes on disk are not followed), updates the link (the file is read again) and detaches it
+ * (the file is not read at all, after saying what that costs). The row and the notice say which state it is
+ * in. A detached part keeps what this session built (「重新計算」 does not read the file again), and needs
+ * the file again to be built after the assembly is opened anew.
+ */
+asm.links = async () => {
+  const out = {};
+  H.ready();
+  await H.project({ '定位板.3dbx': `${H.GOLDEN}locating-plate.3dbx`, '零件/削邊銷.3dbx': `${H.GOLDEN}diamond-pin.3dbx` });
+  // The page may still hold the assembly editPart() left unsaved: it is replaced without keeping that change.
+  await H.action('檔案', '新組合件');
+  const unsaved = await H.waitFor(() => document.querySelector('.modal[aria-label="要儲存變更嗎？"]'), 1500, 'the unsaved dialog').catch(() => null);
+  if (unsaved) await H.modalButton('不儲存');
+  await H.waitFor(() => store.getState().folderRequest || document.querySelector('.property-manager .pm-title')?.textContent === '開始組合件', 5000, '開始組合件');
+  if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
+  await H.waitFor(() => document.querySelector('.property-manager .pm-title')?.textContent === '開始組合件', 5000, '開始組合件');
+  const plate = await H.insert('定位板.3dbx');
+  await H.insert('零件/削邊銷.3dbx', [0.7, 0.35]);
+  await H.loaded();
+
+  const link = () => H.asm().doc.files.find((f) => f.path === '定位板.3dbx')?.link?.state ?? 'linked';
+  const row = () => H.row('定位板<1>').textContent;
+  const notice = () => document.querySelector('.feature-tree .link-notice')?.textContent ?? '';
+
+  // Lock: the row and the notice say the part no longer follows its file.
+  await H.menu('定位板<1>', '鎖住連結（不跟隨零件檔的改動）');
+  H.check(link() === 'locked', 'the link is locked');
+  H.check(row().includes('（已鎖住連結）'), `the row says it is locked: ${row()}`);
+  H.check(notice().includes('已鎖住 1 個零件的連結（不跟隨外部改動）'), `the notice says so: ${notice()}`);
+  H.check(H.asm().dirty, 'locking is a change to the assembly');
+  out.locked = row();
+
+  // Update: the link follows the file again, and the notice goes.
+  await H.menu('定位板<1>', '更新連結（讀回零件檔）');
+  await H.loaded();
+  H.check(link() === 'linked' && !row().includes('已鎖住'), 'update follows it again');
+  H.check(notice() === '', 'the notice goes when nothing is held');
+
+  // Detach: what it costs is said before it is done.
+  await H.menu('定位板<1>', '斷開連結…');
+  await H.waitFor(() => document.querySelector('.modal[aria-label="斷開連結"]'), 5000, 'the detach dialog');
+  const ask = document.querySelector('.modal[aria-label="斷開連結"]').textContent;
+  H.check(ask.includes('零件檔「定位板.3dbx」將不再被讀取') && ask.includes('只保留到這次開啟為止') && ask.includes('一併附上零件檔'), `the cost is said: ${ask}`);
+  document.querySelector('[data-detach-confirm]').click();
+  await H.waitFor(() => !document.querySelector('.modal[aria-label="斷開連結"]'), 5000, 'the dialog to close');
+  H.check(link() === 'detached' && row().includes('（已斷開連結）'), `the row says it is detached: ${row()}`);
+  H.check(notice().includes('已斷開 1 個零件的連結'), `the notice says so: ${notice()}`);
+  H.check(!!store.viewer.instances.get(plate.id), 'the detached part is still drawn this session');
+  await H.action('組合件', '重新計算');
+  await H.loaded();
+  H.check(link() === 'detached' && !!store.viewer.instances.get(plate.id), 'rebuilding keeps it, without reading the file');
+  out.detached = row();
+
+  // Opened again: a detached file is not read, so the part has nothing to show until the link comes back.
+  await H.save('連結.3dba');
+  await H.open('連結.3dba');
+  await H.loaded();
+  H.check(link() === 'detached', 'the state is saved with the assembly');
+  H.check(H.asm().files.get('定位板.3dbx')?.status === 'detached', 'the file is not read');
+  H.check(!store.viewer.instances.get(plate.id), 'the detached part is not drawn after reopening');
+  H.check(H.snapshot().shown[1] !== null, 'the other part is');
+  await H.menu('定位板<1>', '更新連結（讀回零件檔）');
+  await H.loaded();
+  H.check(link() === 'linked' && !!store.viewer.instances.get(plate.id), 'update link reads the file and shows it again');
+  H.check(H.asm().files.get('定位板.3dbx')?.status === 'ok', 'the file is read');
+  await H.save('連結.3dba');
+  out.reopened = 'ok';
+
+  // Fits a phone (375, 390 and 768 px): the link word wraps instead of widening the tree, and the notice
+  // is a full touch target. The same assembly is opened in an iframe, so the page can really be that narrow.
+  const frame = document.createElement('iframe');
+  frame.setAttribute('title', 'assembly link responsive audit');
+  frame.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:800px;border:0;z-index:2000;background:var(--bg)';
+  document.body.append(frame);
+  try {
+    await new Promise((resolve, reject) => {
+      frame.addEventListener('load', resolve, { once: true });
+      frame.addEventListener('error', reject, { once: true });
+      frame.src = '/';
+    });
+    const w = frame.contentWindow;
+    const evaluate = (fn) => w.eval(`(${fn.toString()})()`);
+    await w.eval(`import(${JSON.stringify(new URL('phase2-assembly.js?' + Date.now(), import.meta.url).href)})`);
+    const F = w.__ui2;
+    F.root = await (await w.navigator.storage.getDirectory()).getDirectoryHandle('3db-e2e');
+    await F.open('連結.3dba');
+    await F.loaded();
+    await F.menu('定位板<1>', '鎖住連結（不跟隨零件檔的改動）');
+    const layouts = [];
+    for (const width of [375, 390, 768]) {
+      frame.style.width = `${width}px`;
+      await F.wait(300);
+      await evaluate(() => {
+        if (document.querySelector('.left-panel')?.hasAttribute('data-collapsed')) document.querySelector('.sidebar-toggle')?.click();
+      });
+      await F.wait(200);
+      const seen = await evaluate(() => {
+        const panel = document.querySelector('.left-panel');
+        const row = document.querySelector('.feature-tree .tree-row .link-state');
+        const notice = document.querySelector('.link-notice');
+        const style = row ? getComputedStyle(row) : null;
+        return {
+          innerWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          panelScroll: panel ? panel.scrollWidth - panel.clientWidth : 0,
+          state: row?.textContent ?? '',
+          fontSize: style ? parseFloat(style.fontSize) : 0,
+          whiteSpace: style?.whiteSpace ?? '',
+          noticeHeight: notice ? notice.getBoundingClientRect().height : 0,
+          noticeText: notice?.textContent ?? '',
+        };
+      });
+      layouts.push({ width, ...seen });
+      H.check(seen.scrollWidth <= seen.innerWidth, `${width}: the document overflows (${seen.scrollWidth}/${seen.innerWidth})`);
+      H.check(seen.panelScroll <= 1, `${width}: the tree overflows sideways by ${seen.panelScroll}px`);
+      H.check(seen.state.includes('已鎖住連結'), `${width}: the link word is missing: ${seen.state}`);
+      H.check(seen.fontSize >= 14, `${width}: the link word is ${seen.fontSize}px`);
+      H.check(seen.whiteSpace === 'normal', `${width}: the link word cannot wrap (${seen.whiteSpace})`);
+      H.check(seen.noticeHeight >= 44, `${width}: the notice is only ${seen.noticeHeight}px high`);
+      H.check(seen.noticeText.includes('已鎖住 1 個零件的連結'), `${width}: the notice is missing: ${seen.noticeText}`);
+    }
+    out.phone = layouts;
+  } finally {
+    frame.remove();
+  }
   return out;
 };
 
@@ -1571,4 +1702,4 @@ asm.editPart = async () => {
   return out;
 };
 
-'phase 2 assembly ready: await __asm.all(), then __asm.extras(); after await __asm.forget() and a reload, __asm.openFresh(); 2C: await __asm.fixture(), then __asm.mateExtras(); STEP: await __asm.step(); 2D: await __asm.move(), await __asm.files(), await __asm.editPart(), then after a reload __asm.remembered()';
+'phase 2 assembly ready: await __asm.all(), then __asm.extras(); after await __asm.forget() and a reload, __asm.openFresh(); 2C: await __asm.fixture(), then __asm.mateExtras(); STEP: await __asm.step(); 2D: await __asm.move(), await __asm.files(), await __asm.editPart(), await __asm.links(), then after a reload __asm.remembered()';

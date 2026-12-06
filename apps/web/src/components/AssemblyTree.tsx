@@ -19,12 +19,19 @@ export function componentInfo(asm: AssemblyState, c: Component) {
   const path = file ? joinPath(asm.folder, file.path) : undefined;
   const status = path ? asm.files.get(path) : undefined;
   const build = status?.status === 'ok' ? asm.builds.get(status.key) : undefined;
+  const link = file?.link && file.link.state !== 'linked'
+    ? { state: file.link.state, label: t(file.link.state === 'locked' ? 'tree.linkLockedRow' : 'tree.linkDetachedRow'), tip: t(file.link.state === 'locked' ? 'tree.linkLockedRowTip' : 'tree.linkDetachedRowTip') }
+    : undefined;
   return {
     name: componentName(file?.path, c.instance),
     path,
     /** What the wait is for, while the part file loads. */
     loading: status?.status === 'loading' ? PART_STAGE_LABEL[status.stage] : undefined,
     error: !file ? `找不到零組件的檔案：${c.file}` : status?.status === 'missing' || status?.status === 'error' ? status.message : undefined,
+    /** 「鎖住連結」/「斷開連結」 (ADR 0274 §5): shown beside the name, so the state is seen without opening a menu. */
+    link,
+    /** Detached, and this session has not built it: the component has nothing to show (ADR 0274 §5.4). */
+    detached: status?.status === 'detached' ? status.message : undefined,
     warnings: build?.problems ?? [],
   };
 }
@@ -98,6 +105,16 @@ export function AssemblyTree() {
     return c ? componentInfo(asm, c).name : id;
   };
   const errors = asm.doc.mates.filter((m) => mateProblem(asm, m)).length;
+  /**
+   * Files that no longer follow their part file (B4.4, ADR 0274 §5): one line above the tree says how many
+   * are locked or detached, with the way back to following them. Nothing is blocked while a file is locked.
+   */
+  const heldFiles = asm.doc.files.filter((f) => f.link && f.link.state !== 'linked');
+  const locked = heldFiles.filter((f) => f.link?.state === 'locked').length;
+  const detached = heldFiles.length - locked;
+  const linkNotice = heldFiles.length === 0 ? null : locked === 0
+    ? { label: t('tree.linkDetached', { n: detached }), title: t('tree.linkDetachedTip') }
+    : { label: detached === 0 ? t('tree.linkLocked', { n: locked }) : t('tree.linkHeld', { locked, detached }), title: t('tree.linkLockedTip') };
   /**
    * The search box (E1-P2, the one FeatureTree already had): the needle, and the rows it keeps. A component is kept by its name or file, a pattern by its name
    * or seed, an exploded step by its name, a mate by its name or the components it joins. Datum rows are structure — as in FeatureTree, which never filters
@@ -185,6 +202,12 @@ export function AssemblyTree() {
         <span>{name}</span>
       </div>
       {asm.doc.components.some(c => c.hidden) && <button className="show-hidden" data-action="show-hidden-components" onClick={() => a?.showHiddenComponents()}>{t('tree.showHiddenComponents')}</button>}
+      {linkNotice && (
+        <button className="show-hidden link-notice" data-action="follow-file-links" onClick={() => a?.followFileLinks()} title={linkNotice.title}>
+          <Icon name="warning" />
+          {linkNotice.label}
+        </button>
+      )}
       <div className="tree-filter">
         <label className="search-field">
           <Icon name="search" />
@@ -197,7 +220,7 @@ export function AssemblyTree() {
         {shownComponents.map(({ c, info }) => {
           const result = asm.solution?.components.get(c.id);
           const freedom = result && result.status === 'under' ? `可移動的自由度：${result.dof}` : undefined;
-          const tip = [info.path && `檔案：${info.path}`, freedom, info.loading && `載入中：${info.loading}`, info.error, ...info.warnings].filter(Boolean).join('\n');
+          const tip = [info.path && `檔案：${info.path}`, freedom, info.loading && `載入中：${info.loading}`, info.error, info.detached, info.link?.tip, ...info.warnings].filter(Boolean).join('\n');
           const sub = !!a?.isSubAssembly(c.id);
           // a part opens to show its own origin, planes and features; a sub-assembly its components (a suppressed one is not built: nothing to show)
           const expandable = sub || (!c.suppressed && !!a?.buildOf(c.id));
@@ -236,6 +259,12 @@ export function AssemblyTree() {
                   {componentPrefix(asm, c)}
                   {info.name}
                 </span>
+                {info.link && (
+                  <span className="link-state" data-link={info.link.state} title={info.link.tip}>
+                    <Icon name={info.link.state === 'locked' ? 'linkLocked' : 'linkDetached'} />
+                    {info.link.label}
+                  </span>
+                )}
                 {info.error && <Icon name="error" className="status-error" />}
                 {!info.error && info.warnings.length > 0 && <Icon name="warning" className="status-warning" />}
                 {!c.suppressed && (

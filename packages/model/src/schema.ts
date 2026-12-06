@@ -1436,7 +1436,7 @@ export function findFeature(doc: PartDoc, id: Id): Feature | undefined {
 // ---------------------------------------------------------------- assembly (C15, A3.1, B9.4)
 
 /** Assemblies have their own version line: a part and an assembly change for different reasons. */
-export const ASSEMBLY_SCHEMA_VERSION = 7;
+export const ASSEMBLY_SCHEMA_VERSION = 8;
 
 /** Unit quaternion [x, y, z, w]. */
 export type Quat = [number, number, number, number];
@@ -1459,6 +1459,22 @@ export interface Pose {
 export interface FileRef {
   id: Id;
   path: string;
+  /**
+   * How the assembly follows the file (B4.4, ADR 0274 §5): absent means `linked`, as every file before
+   * version 8 is. `locked` keeps the part as it was last built and waits for the user to ask for the
+   * newer file; `detached` no longer reads the file at all. Neither embeds the part: the assembly still
+   * needs the file to build (ADR 0274 §5.4).
+   */
+  link?: FileLink;
+}
+
+/** The link state of a file the assembly uses, with what is known of the file at the time it was set. */
+export interface FileLink {
+  state: 'linked' | 'locked' | 'detached';
+  /** The content hash of the file as it was last read: it tells whether the file changed while the link was not following it. */
+  lastKnownHash?: string;
+  /** When the state was last set (ms since the epoch), for the user to see how old a lock is. */
+  lastSeenAt?: number;
 }
 
 export interface Component {

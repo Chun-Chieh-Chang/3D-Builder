@@ -257,6 +257,17 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .tree-row.suppressed .name { color: var(--disabled); }
 .tree-row.rolled-back { opacity: 0.45; }
 .tree-row .name { flex: 1; }
+/* the link state of a component (B4.4, ADR 0274 §5): a word beside the name, not an icon alone */
+.tree-row .link-state { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.tree-row .link-state[data-link="locked"] { color: var(--warn); }
+.link-notice { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 768px) {
+  .link-notice { min-height: 44px; font-size: 14px; }
+  .tree-row .link-state { font-size: 14px; white-space: normal; min-width: 0; }
+  .detach-dialog { width: min(520px, calc(100vw - 16px)); min-width: 0; max-height: calc(100dvh - 16px); overflow: auto; box-sizing: border-box; }
+  .detach-dialog .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .detach-dialog .modal-actions button { margin-left: 0; min-height: 44px; font-size: 14px; }
+}
 .use-nearest { display: block; margin: 3px 0 0; padding: 2px 8px; font-size: 12px; text-align: left; }
 .use-nearest code { margin-left: 2px; }
 .unresolved { margin-top: 2px; }
