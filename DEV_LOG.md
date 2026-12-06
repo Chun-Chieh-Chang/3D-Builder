@@ -12,6 +12,7 @@
 - **交付**：`b8b1e6f2`（功能，38 檔 +2048/−596）與 `7976573c`（依賴修復）已推送 `origin/main`，pre-push 閘門 typecheck／lint:rules／deps／i18n／repo 全過。ADR 0275 狀態改為已實作已推送（`2bf04b4f`）。CI run **47603129665 success**（4m50s）。
 - **完整 verify:ui（296/296）抓到一項真回歸（已修，`dc844b34`）**：`manual-feature-editor.js` 的 `assembly` 案例仍在等**組合件消失**（`!state().asm`）並按 `data-action="returnBack"`，那是 Q2 階段一的契約；階段二（`7ee7b7ac`）改成就地編輯後，組合件留在畫面、出口是 `finishPartEdit`。**上一輪 295/295 早於階段二，所以這支腳本一直在測一個 app 已經沒有的契約**——這正是「測試綠燈不等於行為正確」的例子。改寫 `open()`／`back()` 與 `datum` 的內聯 `returnBack`，並補上「等零件存檔完成」：就地編輯時組合件永不 dirty，共用的 `H.save` 會立刻返回而其實沒存到零件。修後 6/6 通過，全量 296/296、0 未通過。
 - **環境坑**：第一次全量重跑時 `verify:ui` 預設的 `VERIFY_UI_ORIGIN`（5391）被殘留程序佔用，所有腳本以 `chrome-error://chromewebdata` 失敗。`VERIFY_UI_DEBUG_PORT` 只換除錯埠、不換 origin，必須同時設 `VERIFY_UI_ORIGIN`。這次改用 5471／9373／5473。
+- **CI 全數確認**：`47603129665`（`b8b1e6f2`，4m50s）、`47603972631`（`9927e8d9`，4m27s）、`47613720299`（`dc844b34`，3m59s）、`47613751144`（`91cca49a`，4m46s）皆 success，含 ubuntu／macos／windows integrity 與 deploy-pages。`origin/main` 現為 `91cca49a`，工作區乾淨。
 
 ## 2026-12-06 — 組合件「就地編輯零件」階段二收尾（Q2，ADR 0274 §4／§11，`7ee7b7ac`）
 

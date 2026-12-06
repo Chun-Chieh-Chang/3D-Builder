@@ -2,10 +2,10 @@
 
 ## 接手指引（2026-12-06 更新）
 
-**交接時的狀態**
-- `main` 與 `origin/main` 同步（HEAD `7ee7b7ac`，**Q2 階段二就地編輯零件**已推送；前一站為 `7651f62e` 的階段一交付）。工作樹乾淨；`7ee7b7ac` 的 CI run **47593073760 全數 success**（ubuntu／macos／windows integrity + deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發）。前一階段的 run 47516996364／47517764730／47518493473／47519706460 全數 success。
+- **交接時的狀態**
+- `main` 與 `origin/main` 同步（HEAD `91cca49a`，**Q3 輪廓驗收 P4** 已交付；前後依序為 `7ee7b7ac` 的 Q2 階段二、`7651f62e` 的階段一）。工作樹乾淨。本輪四次推送的 CI 全數 success：`47603129665`（`b8b1e6f2`，4m50s）、`47603972631`（`9927e8d9`，4m27s）、`47613720299`（`dc844b34`，3m59s）、`47613751144`（`91cca49a`，4m46s），皆含 ubuntu／macos／windows integrity 與 deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發。
 - **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。
-- **外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）與共用零件的引用數提示尚未實作**（ADR 0274 §5／§6）；**Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。另有 3 項在乾淨 `7651f62e` 就已失敗的辨識 fuzz 測試，使用者 2026-12-06 裁定先推送、稍後再決定，詳見下一節。
+- **外部參考（`ASSEMBLY_SCHEMA_VERSION` 7 → 8）與共用零件的引用數提示尚未實作**（ADR 0274 §5／§6）；**Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。另有 3 項在乾淨 `7651f62e` 就已失敗的辨識 fuzz 測試，使用者 2026-12-06 裁定先推送、稍後再決定，**尚未取得延後同意，下一輪須先取得明確裁定**，詳見下一節。
 - 沒有開發伺服器或 `verify:ui` 在跑：交接時檢查過的埠（5391、5392、5393、5423、5433、5481、5482、5488、5491、5492、9333、9343、9344、9363、9364、9373）皆未佔用。**唯一仍被佔用的是 8899**——本工作階段為進度儀表板開的本機唯讀伺服器（只供 `out/q2-stage1-progress/`，不影響 repo；不需要時 `Stop-Process -Id 7324` 即可）。
 
 **開工前**
@@ -24,7 +24,7 @@
 
 - **已交付的程式**：MCP `part_outline_reference` 接受 PNG、JPEG 與向量 PDF；PDF 由 pdfjs 的向量路徑解析，不點陣化。Web 新增 `outline-check` 命令與 `OutlineCheckPanel`，可上傳參考、挑候選、以至少兩組像素／模型點校正、選視圖比對，並顯示 Hausdorff／Chamfer／未配對報告。
 - **共用核心**：`packages/regen/src/outlineReferenceCore.ts` 持有抽出、校正、確認、sidecar 驗證與 PDF 路徑解析；`outlineCompare.ts` 持有比對。MCP 與 Web 只各自處理解碼、SHA-256 與檔案 I/O。主執行緒不能直接執行期匯入 `@3db/regen`，因此另開 `@3db/regen/outline` 純函式子路徑，`lint:deps` 規則未放寬。設計與取捨見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。
-- **驗證**：MCP 聚焦 24/24；註冊與 i18n 回歸 80/80；`typecheck`、`prepush`、`build` 全過；`tests/e2e/outline-p4-ui.js` 1/1 PASS（100 × 50 mm 板件、PNG 校正後 Hausdorff < 0.5 mm）；整包 `npm test` 586 檔 578 通過／3 失敗，3 項皆為上述既有 fuzz（同種子同訊息），本輪零新失敗；**完整 `verify:ui` 296/296、0 未通過**；CI run 47603129665 success。
+- **驗證**：MCP 聚焦 24/24；註冊與 i18n 回歸 80/80；`typecheck`、`prepush`、`build` 全過；`tests/e2e/outline-p4-ui.js` 1/1 PASS（100 × 50 mm 板件、PNG 校正後 Hausdorff < 0.5 mm）；整包 `npm test` 586 檔 578 通過／3 失敗，3 項皆為上述既有 fuzz（同種子同訊息），本輪零新失敗；**完整 `verify:ui` 296/296、0 未通過**；CI run 47603129665／47603972631／47613720299／47613751144 全數 success。
 - **完整 verify:ui 抓到一項真回歸（已修，`dc844b34`）**：`tests/e2e/manual-feature-editor.js` 的 `assembly` 案例仍等組合件消失並按 `returnBack`（階段一契約）；階段二改就地編輯後出口是 `finishPartEdit`。上一輪 295/295 早於階段二，所以沒抓到。已改寫並補「等零件存檔完成」——就地編輯時組合件永不 dirty，共用的 `H.save` 會立刻返回而零件其實沒存。**教訓：改動互動契約後，要重跑依賴該契約的 e2e，不要只看上一輪綠燈。**
 - **推送時踩到的坑（已修，`7976573c`）**：`npm install --package-lock-only --prefix` 是從 worktree 執行，卻把 `"3d-builder": "file:../../.."` 寫進真正的根 `package.json` 與 lock 的 `node_modules/3d-builder` 連結。後果是 `npm install` 直接崩在 `Cannot read properties of undefined (reading 'extraneous')`，且主資料夾 `typecheck` 找不到 `jpeg-js`／`pdfjs-dist`，pre-push 因此擋下第一次推送。修法：移除根層自我依賴與該連結、還原 lock、在主資料夾重跑 `npm install`，再驗 `typecheck` 通過。**教訓：要在哪個資料夾安裝就在那裡執行 npm，不要用 `--prefix` 指到別處做 workspace 安裝。**
 
