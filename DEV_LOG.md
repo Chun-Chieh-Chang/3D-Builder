@@ -1,5 +1,15 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-06 — 組合件「就地編輯零件」階段二收尾（Q2，ADR 0274 §4／§11，`7ee7b7ac`）
+
+- **範圍**：接手時主資料夾已有另一工作階段完成的 16 檔 +381/−147 變更（程式、ADR §11、6 項診斷測試、e2e）；本輪只做收尾：核對規格差異、補登錄、跑驗證、推送與紀錄。沒有改設計裁決。
+- **紅隊核對**：讀過 `store.ts`、`assembly.ts`、`actions.ts`、`Viewer`、`App.tsx`、e2e 與新測試的差異。三處與 §4 設計稿的偏差（混合畫面、undo 分層放在 store、離開按鈕的位置）都已寫在 ADR §11；`guard('finish-part-edit')` 走原件未儲存確認，`answerUnsaved('save')` 先存零件再完成；`AssemblyStore` 的資料層鎖定與 UI 層鎖定都有測試。
+- **整包測試（如實）**：`npm test` 3119.52 秒，**578 檔／6853 項通過、2 檔失敗、5 檔／30 項略過**。兩項失敗是新增命令的登錄缺漏：`help.finishPartEdit.summary` 與圖示映射。補上 zh-TW／en 四組說明鍵、`manifest.json`、`help-links.json`，並以 `SYNC_MANUAL_HELP=1` 同步 `docs/manual-verification.html` 後，相關守門測試 44/44 與 2/2 通過；**沒有放寬任何門檻**。
+- **phase8 全套回歸的 4 項失敗**：一項是上面的手冊同步（已修）。其餘三項（`recognize-multi-window-fuzz-1` seed 18＝1.68e-6、`recognize-multi-window-fuzz-2` seed 78＝3.98e-6，門檻 1e-6；`recognize-shared-blend-rebuild` seed 88＝產生器「no part」）在**乾淨 `7651f62e` worktree** 重跑，**3 失敗／108 通過、同種子同訊息**，早於本輪變更。證據：`out/q2-stage1-progress/baseline-recognition.log`；worktree 已清理。依 AGENTS §3.6 必須修掉或取得同意，使用者 2026-12-06 選擇「先推送、稍後再問」，故**未取得延後同意、不記為通過**，已寫進 `handoff.md` 待下一輪裁定。
+- **其他驗證**：`phase2-assembly` e2e 3/3（8.8／15.9／15.3 秒）；`npm run prepush` 全過（typecheck + lint:rules／deps／i18n／repo，353 文件、16 工作區、295 瀏覽器呼叫）；先前一輪完整 `verify:ui` 295/295 仍有效（本輪沒有改繪圖或驗證腳本）。
+- **交付**：`7ee7b7ac`（22 檔 +539/−149）已推送 `origin/main`；pre-push hook 全過；CI run **47593073760 success**（ubuntu／macos／windows integrity + deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發）。本機進度儀表板 `out/q2-stage1-progress/` 新增第 6 節並逐步落盤（每 60 秒寫入、每 3 分鐘重載）。
+- **未完成**：ADR 0274 §5 外部參考與 §6 引用數提示、Q3 輪廓驗收 P4；以及上述 3 項失敗的裁定。
+
 ## 2026-12-05 — 本機進度儀表板（Q2 階段一的追蹤與中斷接續工具）
 
 - **目的**：把「等整包測試 → prepush → 推送 → 確認 CI」這條鏈，和那一輪 295 支 verify:ui 腳本，一起攤在一個頁面上：每 3 分鐘自動更新、成果即時落盤，任一步中斷都不必重工。
