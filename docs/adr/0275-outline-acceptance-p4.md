@@ -1,6 +1,6 @@
 # ADR 0275：二維輪廓驗收 P4（JPEG／向量 PDF 與網頁上傳比對）
 
-日期：2026-12-06。狀態：**已實作，待完整回歸與推送**。本 ADR 接續 P0–P3 的精確 HLR 外輪廓、向量比對、MCP `part_outline_reference`／`part_verify_outline` 與重建流程指引。使用者已於 2026-12-05 核准 P4 範圍，不必再問。
+日期：2026-12-06。狀態：**已實作、已推送（`b8b1e6f2`）**。本 ADR 接續 P0–P3 的精確 HLR 外輪廓、向量比對、MCP `part_outline_reference`／`part_verify_outline` 與重建流程指引。使用者已於 2026-12-05 核准 P4 範圍，不必再問。
 
 ## 1. 問題與現況
 
@@ -41,7 +41,7 @@
 ## 4. 網頁上傳比對介面
 
 - 新命令 `outline-check` 放在「評估／品質」群組。入口只在零件文件、已有本體且 Kernel 已啟動時可用。
-- `apps/web/src/components/OutlineCheckPanel.tsx` 是圖形區面板，反覆使用既有 `.measure-panel` 版型。它有Upload、候選預覽、視圖、取樣間距、容差、鏡像旗標、校正點表、勾選候選、比對與報告。
+- `apps/web/src/components/OutlineCheckPanel.tsx` 是圖形區面板，反覆使用既有 `.measure-panel` 版型。它有上傳、候選預覽、視圖、取樣間距、容差、鏡像旗標、校正點表、勾選候選、比對與報告。
 - 候選預覽以 SVG 多邊形疊在圖片上；向量 PDF 沒有點陣預覽，直接以 SVG 顯示候選輪廓。
 - 校正至少需要兩組像素／模型對應點，並可宣告鏡像。未校正不能確認；未勾選候選不能比對。
 - 報告失敗只顯示原因與量測，不修改零件；與 MCP 的語意一致。
