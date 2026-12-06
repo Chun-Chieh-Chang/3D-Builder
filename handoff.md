@@ -24,7 +24,8 @@
 
 - **已交付的程式**：MCP `part_outline_reference` 接受 PNG、JPEG 與向量 PDF；PDF 由 pdfjs 的向量路徑解析，不點陣化。Web 新增 `outline-check` 命令與 `OutlineCheckPanel`，可上傳參考、挑候選、以至少兩組像素／模型點校正、選視圖比對，並顯示 Hausdorff／Chamfer／未配對報告。
 - **共用核心**：`packages/regen/src/outlineReferenceCore.ts` 持有抽出、校正、確認、sidecar 驗證與 PDF 路徑解析；`outlineCompare.ts` 持有比對。MCP 與 Web 只各自處理解碼、SHA-256 與檔案 I/O。主執行緒不能直接執行期匯入 `@3db/regen`，因此另開 `@3db/regen/outline` 純函式子路徑，`lint:deps` 規則未放寬。設計與取捨見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。
-- **驗證**：MCP 聚焦 24/24；註冊與 i18n 回歸 80/80；`typecheck`、`prepush`、`build` 全過；`tests/e2e/outline-p4-ui.js` 1/1 PASS（100 × 50 mm 板件、PNG 校正後 Hausdorff < 0.5 mm）；整包 `npm test` 586 檔 578 通過／3 失敗，3 項皆為上述既有 fuzz（同種子同訊息），本輪零新失敗。
+- **驗證**：MCP 聚焦 24/24；註冊與 i18n 回歸 80/80；`typecheck`、`prepush`、`build` 全過；`tests/e2e/outline-p4-ui.js` 1/1 PASS（100 × 50 mm 板件、PNG 校正後 Hausdorff < 0.5 mm）；整包 `npm test` 586 檔 578 通過／3 失敗，3 項皆為上述既有 fuzz（同種子同訊息），本輪零新失敗；**完整 `verify:ui` 296/296、0 未通過**；CI run 47603129665 success。
+- **完整 verify:ui 抓到一項真回歸（已修，`dc844b34`）**：`tests/e2e/manual-feature-editor.js` 的 `assembly` 案例仍等組合件消失並按 `returnBack`（階段一契約）；階段二改就地編輯後出口是 `finishPartEdit`。上一輪 295/295 早於階段二，所以沒抓到。已改寫並補「等零件存檔完成」——就地編輯時組合件永不 dirty，共用的 `H.save` 會立刻返回而零件其實沒存。**教訓：改動互動契約後，要重跑依賴該契約的 e2e，不要只看上一輪綠燈。**
 - **推送時踩到的坑（已修，`7976573c`）**：`npm install --package-lock-only --prefix` 是從 worktree 執行，卻把 `"3d-builder": "file:../../.."` 寫進真正的根 `package.json` 與 lock 的 `node_modules/3d-builder` 連結。後果是 `npm install` 直接崩在 `Cannot read properties of undefined (reading 'extraneous')`，且主資料夾 `typecheck` 找不到 `jpeg-js`／`pdfjs-dist`，pre-push 因此擋下第一次推送。修法：移除根層自我依賴與該連結、還原 lock、在主資料夾重跑 `npm install`，再驗 `typecheck` 通過。**教訓：要在哪個資料夾安裝就在那裡執行 npm，不要用 `--prefix` 指到別處做 workspace 安裝。**
 
 **留在磁碟上的東西**
