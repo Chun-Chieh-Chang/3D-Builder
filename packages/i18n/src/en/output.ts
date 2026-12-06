@@ -201,6 +201,7 @@ export const output: Translation = {
   'assembly.partEditDirty': '(unsaved changes)',
   'assembly.editPartBusy': 'A part is already being edited; finish it before editing another.',
   'assembly.lockedWhileEditingPart': 'Editing the part: the assembly is locked — its selection, its placement and its mates are disabled.',
+  'assembly.sharedPartUsage': 'This part is also referenced by {n} assemblies in this project; editing will change them too.',
   'tree.editComponentSketch': 'Edit component sketch',
   'tree.editComponentFeature': 'Edit component feature',
   'sidebar.resize': 'Resize sidebar',

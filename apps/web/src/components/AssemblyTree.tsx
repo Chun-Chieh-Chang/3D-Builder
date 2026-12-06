@@ -139,7 +139,7 @@ export function AssemblyTree() {
       style={indent ? { paddingLeft: indent } : undefined}
       title={component ? t('tree.componentDatumTip') : undefined}
       onClick={(e) => a?.pickDatum({ component, ref: { kind: 'datum', name: id } }, additive(e))}
-      onDoubleClick={() => {if(component&&a?.buildOf(component)?.features.some(f=>f.id===id))store.openComponentPart(component,id);}}
+      onDoubleClick={() => {if(component&&a?.buildOf(component)?.features.some(f=>f.id===id)) void store.openComponentPart(component,id);}}
     >
       <Icon name={icon} />
       <span className="name">{label}</span>
@@ -168,7 +168,7 @@ export function AssemblyTree() {
               className={`tree-row component-feature ${owner ? 'owner' : ''} ${f.status === 'error' ? 'error' : ''} ${f.status === 'suppressed' ? 'suppressed' : ''}`}
               style={{ paddingLeft: 30 }}
               title={f.status === 'error' ? t('tree.componentFeatureFailed') : t('tree.componentFeatureTip')}
-              onDoubleClick={() => store.openComponentPart(c.id, f.id)}
+              onDoubleClick={() => { void store.openComponentPart(c.id, f.id); }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 if (!componentFeatureMenu(c.id, f.id).length) return;

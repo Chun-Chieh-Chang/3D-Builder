@@ -1,7 +1,7 @@
 import { entranceFeatures } from '../entrance';
 import { importCadDxf } from '@3db/drawing';
 import { importDwg, installDwgEngine } from '../dwg';
-import { activeSheetUnfold } from '@3db/model';
+import { activeSheetUnfold, normalizePath } from '@3db/model';
 import { initialLoftSections } from './loftSections';
 import * as Comlink from 'comlink';
 import { DEFAULT_LOCALE, getLocale, LOCALES, setLocale, t, type Locale } from '@3db/i18n';
@@ -74,6 +74,7 @@ import {
 } from '@3db/model';
 import { readAnyDocumentFile, collectPackage, compareWithFolder, isPackageData, PACKAGE_FILE_EXTENSION, readPackage, writePackage, ASSEMBLY_FILE_EXTENSION, assemblyName, derivedAssemblyFiles, PART_FILE_EXTENSION, partFileName, partName, readDocumentFile, sha256Hex, imageFileName, igesFileName, isStepData, safeFileName, stepAssemblyFiles, stepFileName, stlEntryNames, stlFileName, windowTitle, writePartFile, writeZip } from '@3db/io';
 import { gatherSources } from './sources';
+import { sharedPartUsageInProject } from './sharedPartUsage';
 import { DrawingStore, type DrawingSource, type DrawingState } from './drawing';
 import { dxfText, flatPatternDxf, importDxf, surveyDxf, type DxfImport, type DxfSurvey } from '@3db/drawing';
 import { calibrateOutlineReference, candidateModelContours, closeContour, compareOutlineSets, confirmOutlineReference } from '@3db/regen/outline';
@@ -4553,7 +4554,7 @@ class AppStore {
    * A sub-assembly or a STEP file is a document of its own: it opens as the open document, as before, and the assembly
    * it replaces is asked about first.
    */
-  openComponentPart(componentId: Id, featureId?: Id): void {
+  async openComponentPart(componentId: Id, featureId?: Id): Promise<void> {
     const a = this.assembly;
     const path = a?.componentPath(componentId);
     if (!a || !path) return;
@@ -4568,6 +4569,19 @@ class AppStore {
       if (!feature || feature.status === 'suppressed') return this.notify(t('assembly.editFeatureUnavailable'), 'error');
     }
     if (state.files.get(path)?.status === 'missing') return this.notify(t('file.partMissing'), 'error');
+
+    // ADR 0274 §6: before editing, tell how many *other* assemblies reference this part.
+    // The notice is information only: it never blocks editing, so a failed count is swallowed.
+    try {
+      const partRelPath = normalizePath(path);
+      const assemblyFile = a.file();
+      const assemblyRelPath = this.project && assemblyFile ? await pathIn(this.project, assemblyFile) : '';
+      const n = await sharedPartUsageInProject(this.project ?? null, partRelPath, assemblyRelPath ?? '');
+      if (n > 0) this.notify(t('assembly.sharedPartUsage', { n }), 'info');
+    } catch {
+      /* the count is a courtesy: it must never stop the part from opening */
+    }
+
     this.partComponentToOpen = componentId;
     this.partFeatureToOpen = featureId ?? null;
     this.partToOpen = path;

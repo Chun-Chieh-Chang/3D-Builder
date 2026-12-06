@@ -120,7 +120,9 @@ H.tab = (name) => {
   if (!t) throw new Error(`no tab ${want} (have: ${H.tabNames().join(', ') || 'none'})`);
   t.click();
 };
-H.hasCommand = (label) => [...document.querySelectorAll('.tools button')].some((x) => x.textContent === label);
+/** A command's button: the tab panels (`.tools`) and the quick buttons beside them (`.quick-actions` — 復原／取消復原／重新計算). */
+const commandButtons = () => [...document.querySelectorAll('.tools button, .quick-actions button')];
+H.hasCommand = (label) => commandButtons().some((x) => x.textContent === label);
 /** Opens the menu that has the command `label`: the tab named first (or the one it became), else each menu in turn. */
 H.findCommand = async (tab, label) => {
   try {
@@ -137,7 +139,7 @@ H.findCommand = async (tab, label) => {
   }
 };
 H.btn = (label) => {
-  const b = [...document.querySelectorAll('.tools button')].find((x) => x.textContent === label);
+  const b = commandButtons().find((x) => x.textContent === label);
   if (!b) throw new Error(`no button ${label}`);
   if (b.disabled) throw new Error(`button disabled: ${label}`);
   b.click();

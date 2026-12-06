@@ -92,5 +92,11 @@ X.run = async () => {
   await H.settle();
   if (state().doc.features.length !== count || state().result.cosmeticThreads.length !== 1) throw new Error('redo lost hole or annotation');
   step('M6 integrated hole', 12000 - Math.PI * 6.25 * 10);
+  // 收尾把文件清乾淨：這支腳本會留下一個未儲存的零件，批次換頁時 Chrome 會記一筆「Blocked attempt to show a 'beforeunload'
+  // confirmation panel…」的主控台錯誤（同 manual-sketch-plane.js 的收尾，工具面而非產品問題）。
+  H.ready();
+  store.newPart();
+  if (store.getState().unsaved) await store.answerUnsaved('discard');
+  await H.settle();
   return { name: 'direct hole positions, integrated annotation and atomic cancel/undo/redo', steps, failed: failed(), pass: steps.every(s => s.pass) && failed().length === 0 };
 };

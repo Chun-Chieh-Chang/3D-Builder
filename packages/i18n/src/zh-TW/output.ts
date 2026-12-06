@@ -199,6 +199,7 @@ export const output = {
   'assembly.partEditDirty': '（有未儲存的變更）',
   'assembly.editPartBusy': '已經有一個零件在編輯了；先完成它再編輯別的。',
   'assembly.lockedWhileEditingPart': '零件編輯中：組合件的選取、放置與配合都是鎖定的。',
+  'assembly.sharedPartUsage': '此零件也被本專案的 {n} 個組合件引用，編輯會同時改到它們。',
   'tree.editComponentSketch': '編輯零件草圖',
   'tree.editComponentFeature': '編輯零件特徵',
   'sidebar.resize': '調整側欄寬度',

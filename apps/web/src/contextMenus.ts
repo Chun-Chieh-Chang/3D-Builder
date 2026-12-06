@@ -153,7 +153,7 @@ export function componentFeatureMenu(component: Id, featureId: Id): MenuEntry[] 
   const features = assembly?.buildOf(component)?.features ?? [];
   const feature = features.find((f) => f.id === featureId && f.status !== 'suppressed');
   if (!feature) return [];
-  const edit = (id: Id, label: string, action: string) => entry(action, label, () => store.openComponentPart(component, id));
+  const edit = (id: Id, label: string, action: string) => entry(action, label, () => { void store.openComponentPart(component, id); });
   if (feature.type === 'sketch') return [edit(feature.id, t('tree.editComponentSketch'), 'edit-component-feature')];
   const sketches = (feature.sketches ?? []).flatMap((id) => features.filter((f) => f.id === id && f.type === 'sketch' && f.status !== 'suppressed'));
   return [
