@@ -7,7 +7,9 @@
 - **紅隊四問**：①非有限數字、空欄、非整數crop、超大檔案／像素、格式不符都明確拒絕，沒有 `Math.round` 吞掉輸入；②比較器保留輪廓有效性、`MAX_COMPARISON_WORK` 與取樣預算，不新增布林運算；③新命令 `outline-check` 補齊 action、圖示、選單、中英文說明、help-links 與人工驗證手冊；④e2e 用瀏覽器實際解碼一張程式產生的 PNG，再從 Worker 取真正 HLR 外輪廓，報告數值不 hardcode。
 - **抓到的真缺陷**：`prepush` 的 `lint:deps` 指出主執行緒不能直接執行期匯入 `@3db/regen`。新增不含 WASM 的 `@3db/regen/outline` 子路徑並讓 Web 改走該路徑，沒有放寬規則；`lint:repo` 要求更新 `docs/repository-inventory.md`，已用 `docs:sync` 同步。
 - **驗證**：MCP 聚焦 24/24（formats 4、tools 13、instructions 7）；註冊與 i18n 回歸 80/80；`npm run typecheck`、`npm run prepush`、`npm run build` 全過；`tests/e2e/outline-p4-ui.js` 1/1 PASS（100 × 50 mm 板件，PNG 校正後 Hausdorff < 0.5 mm）。
-- **整包測試**：背景執行中，完成後如實補記。
+- **整包測試（如實）**：`npm test` 4162.56 秒，**586 檔中 578 通過／3 失敗／5 略過；6890 項中 6857 通過／3 失敗／30 略過**。3 項失敗就是下一節所述的既有 fuzz（seed 18＝1.683e-6、seed 78＝3.980e-6、seed 88＝no part），與乾淨 `7651f62e` 同種子同訊息；本輪 P4 零新失敗，沒有放寬任何門檻。
+- **推送時踩到的坑（已修，`7976573c`）**：先前用 `npm install --package-lock-only --prefix <worktree>` 更新 lock，但 `--prefix` 只改解析根、不改 workspace 身分，結果把 `"3d-builder": "file:../../.."` 寫進**真正的根 `package.json`**，lock 也多出 `node_modules/3d-builder` 與 `../../..` 兩個自我指向項。後果：主資料夾 `npm install` 崩在 `Cannot read properties of undefined (reading 'extraneous')`（arborist 解析指向 workspace 根之外的連結），`typecheck` 找不到 `jpeg-js`／`pdfjs-dist`，pre-push hook 因此擋下第一次推送——**hook 擋對了**。修法：移除根層自我依賴與兩個 lock 項、刪除殘留的 `node_modules/3d-builder` 連結、在主資料夾重跑 `npm install`，確認 lock 只剩刪除、`typecheck` 通過後再推。教訓：**要裝在哪個資料夾就在那裡執行 npm，不要用 `--prefix` 對 workspace 做安裝**。
+- **交付**：`b8b1e6f2`（功能，38 檔 +2048/−596）與 `7976573c`（依賴修復）已推送 `origin/main`，pre-push 閘門 typecheck／lint:rules／deps／i18n／repo 全過。ADR 0275 狀態改為已實作已推送（`2bf04b4f`）。
 
 ## 2026-12-06 — 組合件「就地編輯零件」階段二收尾（Q2，ADR 0274 §4／§11，`7ee7b7ac`）
 
