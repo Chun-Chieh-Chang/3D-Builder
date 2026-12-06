@@ -9,6 +9,7 @@
 - **驗證（本輪實測，不採信先前紀錄）**：`node updater.mjs --once` 正常輸出 `98%  58 done / 0 active / 1 pending  verify:ui 293/297  HEAD ddf3a4d6`；`data.js` 內確實有 `"children"`（297 項）、`"childCounts"`（通過 293／已知缺陷 0／未通過 4）、`"childTotal": 297`；以 `Invoke-WebRequest http://127.0.0.1:8899/data.js` 實取回傳 `200`，且 `childTotal`／`children` 皆命中——即瀏覽器打開即看得到逐支細分。每 60 秒落盤的 `updater.mjs` 與唯讀伺服器 `server.mjs` 皆在執行。
 - **交付**：僅文件與本機工具（`out/q2-stage1-progress/` 不進版本庫）；無產品碼變更。Q2 §6 的文件提交 `ddf3a4d6` 已推送 `origin/main`，CI run **47656350165 success**（5m35s）；功能提交 `90276b2c` 的 CI run `47655660154 success`（5m24s）。
 - **待裁定（沿用，尚未取得延後同意）**：3 項既有辨識 fuzz（`recognize-multi-window-fuzz-1` seed 18 體積差 1.683e-6、`-2` seed 78 3.980e-6、`recognize-shared-blend-rebuild` seed 88「no part」）。依使用者指示，本輪就這 3 項另做一次獨立複驗，結果於複驗後補記於本節。
+- **獨立複驗（本輪，結果）**：在現行 HEAD `4957b32e`、以**單一檔各跑一次**（與 CI 分片同條件）重跑這 3 檔，**全部通過**：`recognize-multi-window-fuzz-1` 52/52（seed 18 重建、通過，133.6s）、`recognize-multi-window-fuzz-2` 52/52（seed 78 重建、通過，156.6s）、`recognize-shared-blend-rebuild` 7/7（seed 88 重建、重算次數 6→4、通過，115.3s）。關鍵變量：**本機 Node 已從先前複現失敗時的 v22 升到 v26.14.0**（與 CI runner 同大版）；`packages/regen`／`packages/kernel` 自乾淨基線 `7651f62e` 以來對辨識路徑**零改動**（`git diff 7651f62e..HEAD -- packages/` 只含 i18n／model／outline 新檔，不含辨識核心）。結論：這 3 項**在現行碼 + Node 26（CI 環境）下不重現**，先前失敗與 CI（三平台、Node 26）全綠一致，屬**環境（Node 版本）差異**而非產品碼缺陷；未改任何門檻或測試，依 §3.6 記為「複驗不重現」而非「已知缺陷略過」。輸出：`out/q2-stage1-progress/reverify-fuzz-full.log`。
 
 ## 2026-12-06 — Q2 §6：共用零件的引用數提示（ADR 0274 §6）
 
