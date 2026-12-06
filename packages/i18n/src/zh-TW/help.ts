@@ -283,6 +283,15 @@ export const help = {
 
   'help.returnAssembly.see': 'open insert-component new-assembly',
 
+  'help.finishPartEdit.summary': '完成組合件中零件的就地編輯，回到組合件並更新它。',
+
+  'help.finishPartEdit.body':
+    '完成組合件中零件的就地編輯，回到組合件。\n\n- 零件有未儲存的變更時會先問是否儲存；取消時編輯與變更都還在。\n- 回到組合件時只重建一次，而且只重新讀取剛編輯過的那個零件。\n- 因零件改動而失效的配合會列出來，組合件仍然建構得出來。\n- 編輯期間組合件的選取、放置與配合都是鎖定的。',
+
+  'help.finishPartEdit.keywords': '完成編輯零件 就地編輯 返回組合件 重建 配合',
+
+  'help.finishPartEdit.see': 'return-assembly open-component mate',
+
   // ---------------------------------------------------------------- tools
   'help.equations.summary': '定義全域變數與運算式，尺寸和特徵數值可以引用它們。',
 

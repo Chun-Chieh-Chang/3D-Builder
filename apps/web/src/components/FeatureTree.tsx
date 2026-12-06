@@ -42,6 +42,9 @@ export function FeatureTree() {
   const editing = useStore((s) => s.editing);
   const name = useDocumentName();
   const returnTo = useStore((s) => s.returnTo);
+  /** The part being edited in place in the assembly (ADR 0274 §4): the way back to the assembly is a bar of its own. */
+  const editingPart = useStore((s) => s.editingPart);
+  const partDirty = useStore((s) => s.dirty);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [bodyMenu, setBodyMenu] = useState<BodyMenu | null>(null);
   /** The body whose name is being typed. */
@@ -416,6 +419,14 @@ export function FeatureTree() {
         <button className="return-bar" data-action="returnBack" onClick={() => store.returnToAssembly()} title={t(returnTo.kind === 'drawing' ? 'tree.returnDrawingTip' : 'tree.returnTip')}>
           <Icon name="assembly" />
           {t(returnTo.kind === 'drawing' ? 'tree.returnToDrawing' : 'tree.returnTo', { name: returnTo.name })}
+        </button>
+      )}
+      {editingPart && (
+        /* the part is edited in place in the assembly (ADR 0274 §4): the assembly is locked until this is pressed */
+        <button className="return-bar" data-action="finishPartEdit" onClick={() => store.finishPartEdit()} title={t('assembly.finishPartEditTip')}>
+          <Icon name="assembly" />
+          {t('assembly.finishPartEdit')}
+          {partDirty && <span className="muted"> {t('assembly.partEditDirty')}</span>}
         </button>
       )}
       <div className="tree-part">

@@ -333,7 +333,7 @@ export interface UnpackState {
   different: { path: string; replace: boolean }[];
 }
 
-export type PendingFileAction = 'new-part' | 'new-demo' | 'new-assembly' | 'open' | 'open-part' | 'open-component-part' | 'return-assembly' | 'import-step-assembly' | 'import-cad-drawing';
+export type PendingFileAction = 'new-part' | 'new-demo' | 'new-assembly' | 'open' | 'open-part' | 'open-component-part' | 'return-assembly' | 'import-step-assembly' | 'import-cad-drawing' | 'finish-part-edit';
 
 /** One document is open at a time (2026-09-28 decision): a part or an assembly. */
 export type DocumentKind = 'part' | 'assembly' | 'drawing';
@@ -366,6 +366,13 @@ export interface UiState {
   /** What belongs to this browser and its user (D8.1). */
   options: SystemOptions;
   editing: EditSession | null;
+  /**
+   * ADR 0274 §4: the part being edited in place inside the open assembly — the component it is, its
+   * file in the project folder, and the feature opened with it (null when the whole part is opened).
+   * The assembly stays alive and on the screen while this is set; the part's own document is the one
+   * in the part slot (`doc`, `result`, `editing`, `dirty`, `fileName`, the undo history).
+   */
+  editingPart: { componentId: Id; path: string; featureId: Id | null } | null;
   /** A sketch asked for on a plane the last rebuild has no frame for yet (a plane that was just made or moved): it starts when the frame comes (ADR 0127). */
   pendingSketch: Ref | null;
   result: RebuildPayload | null;
@@ -600,7 +607,8 @@ class AppStore {
         return self.history;
       },
       blobs: () => self.blobs,
-      isPart: () => !self.assembly && !self.drawing,
+      // a part edited in place in an assembly is the document being worked on (ADR 0274 §4): the agent edits it
+      isPart: () => (!self.assembly || self.state.editingPart !== null) && !self.drawing,
       assembly: () => self.assembly?.agentHost() ?? null,
       onStatus: (status) => self.set({ ai: status }),
     }))(this);
@@ -665,16 +673,11 @@ class AppStore {
   /** 「開啟零件」: the part file to open (path in the project folder). */
   private partToOpen: string | null = null;
   private partFeatureToOpen: Id | null = null;
+  /** The component whose part is opened (ADR 0274 §4): it is the one being edited in place. */
+  private partComponentToOpen: Id | null = null;
   private pendingFeatureEdit: { id: Id; serial: number } | null = null;
   /** The assembly file 「返回組合件」 reopens. */
   private returnFile: FileSystemFileHandle | null = null;
-  /**
-   * The assembly put away while one of its parts is edited (ADR 0274 §3.1): it is kept, not closed, so its unsaved
-   * edits, its undo history and the parts it has built survive the trip to the part and back.
-   */
-  private keptAssembly: AssemblyStore | null = null;
-  /** The part that was edited while the assembly was put away; it is read again when the assembly comes back. */
-  private editedPartPath: string | null = null;
   /** The viewport registers itself so view actions (fit, standard views) can reach it. */
   viewer: Viewer | null = null;
   /** Tools of the sketch being edited (null outside sketch sessions). */
@@ -702,6 +705,7 @@ class AppStore {
       pickFilterBarVisible: loadOptions().pickFilterBar,
       options: loadOptions(),
       editing: null,
+      editingPart: null,
       pendingSketch: null,
       result: null,
       sketchSolve: null,
@@ -1488,7 +1492,7 @@ class AppStore {
     const refs = selectedFace ? [selectedFace] : selectedElements;
     const key = pickKey(selectedFace, selectedElements);
     const seq = ++this.selectionFactsSeq;
-    if (this.assembly || !result || refs.length === 0) return void this.set({ selectionFacts: null });
+    if ((this.assembly && !this.state.editingPart) || !result || refs.length === 0) return void this.set({ selectionFacts: null });
     const { targets, unresolved, keys } = measureTargetsOf(refs, result);
     if (targets.length === 0) {
       this.set({ selectionFacts: { key, keys, elements: [], unresolved, error: null } });
@@ -1542,7 +1546,7 @@ class AppStore {
   /** The copy of a part with unsaved changes, kept in the browser. */
   private autosave = new Autosaver(
     { put: keepRecovery, get: recoveryCopy, clear: dropRecovery },
-    async () => (this.assembly ? null : { bytes: await writePartFile(this.history.doc, this.blobs), fileName: this.state.fileName, untitled: this.state.untitled }),
+    async () => (this.assembly && !this.state.editingPart ? null : { bytes: await writePartFile(this.history.doc, this.blobs), fileName: this.state.fileName, untitled: this.state.untitled }),
   );
   /** What an earlier session left, until the user answers. */
   private recoveryCopy: Recovery | null = null;
@@ -1621,15 +1625,20 @@ class AppStore {
     }
   }
 
+  /**
+   * Undo acts on the document being edited (ADR 0274 §4.2): while a part is edited in place in an assembly, undo undoes the part's
+   * changes and nothing else; the assembly's own history is untouched and comes back when the edit is finished. There is no
+   * single undo across the two — the two histories are each complete and are not mixed.
+   */
   undo(): void {
     if (this.drawing) return this.drawing.undo();
-    if (this.assembly) return this.assembly.undo();
+    if (this.assembly && !this.state.editingPart) return this.assembly.undo();
     this.history.undo();
   }
 
   redo(): void {
     if (this.drawing) return this.drawing.redo();
-    if (this.assembly) return this.assembly.redo();
+    if (this.assembly && !this.state.editingPart) return this.assembly.redo();
     this.history.redo();
   }
 
@@ -1938,7 +1947,8 @@ class AppStore {
     const plane = this.state.pendingSketch;
     if (!plane) return;
     this.set({ pendingSketch: null });
-    if (this.state.editing || this.assembly) return; // something else took the graphics area meanwhile
+    // an assembly that is open takes the graphics area — unless the part being edited in place is the one that waits (ADR 0274 §4)
+    if (this.state.editing || (this.assembly && !this.state.editingPart)) return; // something else took the graphics area meanwhile
     this.newSketch(plane, true);
   }
 
@@ -1946,7 +1956,9 @@ class AppStore {
     const pending = this.pendingFeatureEdit;
     if (!pending) return;
     this.pendingFeatureEdit = null;
-    if (pending.serial !== this.state.documentSerial || this.state.active !== 'part' || this.state.editing) return;
+    // the feature is edited in the part that is open — the one edited in place in an assembly as well (ADR 0274 §4)
+    if (pending.serial !== this.state.documentSerial || this.state.editing) return;
+    if (this.state.active !== 'part' && !this.state.editingPart) return;
     const f = findFeature(this.history.doc, pending.id);
     if (!f || f.suppressed || (f.type === 'sketch' && !this.frameOf(f))) return this.notify(t('assembly.editFeatureUnavailable'), 'error');
     this.beginEdit(f.id);
@@ -1978,12 +1990,13 @@ class AppStore {
   /** One cancellable session: persistent mouth center, attached point sketch, countersink editor. */
   async newEntrance(): Promise<void> {
     const before = this.state;
-    if (before.active !== 'part' || before.editing || !before.result) return;
+    // a part edited in place in an assembly is edited as a part (ADR 0274 §4)
+    if ((before.active !== 'part' && !before.editingPart) || before.editing || !before.result) return;
     const doc = this.history.doc, result = before.result;
     const refs = [...before.selectedElements, ...(before.selectedFace ? [before.selectedFace] : [])];
     try {
       const target = await this.api.entranceTarget(refs, result.seq);
-      if (this.history.doc !== doc || this.state.result !== result || this.state.documentSerial !== before.documentSerial || this.state.active !== 'part' || this.state.editing) return;
+      if (this.history.doc !== doc || this.state.result !== result || this.state.documentSerial !== before.documentSerial || (this.state.active !== 'part' && !this.state.editingPart) || this.state.editing) return;
       const features = entranceFeatures(doc, target).map(feature => ({ ...feature, name: nextName(doc, feature.name) })), hole = features.at(-1)!;
       this.history.begin(t('entrance.title'));
       try {
@@ -2001,7 +2014,7 @@ class AppStore {
    * one step to undo. The worker checks the result against the body it replaces; when it cannot be rebuilt the same, the user is told why and nothing changes.
    */
   async recognizeFeatures(featureId: Id, options: { approximateSplines?: boolean } = {}): Promise<void> {
-    if (this.state.active !== 'part' || this.state.recognizing) return;
+    if ((this.state.active !== 'part' && !this.state.editingPart) || this.state.recognizing) return;
     // the button is in the imported body's own panel, so its edit is open: it is closed as OK closes it (keeping what was changed in it), any other edit is left alone
     if (this.state.editing) {
       if (this.state.editing.featureId !== featureId) return;
@@ -2023,7 +2036,7 @@ class AppStore {
     this.recognition = job;
     try {
       const { commands, report } = await job.answer;
-      if (this.history.doc !== doc || this.state.documentSerial !== before.documentSerial || this.state.active !== 'part' || this.state.editing) {
+      if (this.history.doc !== doc || this.state.documentSerial !== before.documentSerial || (this.state.active !== 'part' && !this.state.editingPart) || this.state.editing) {
         this.notify(t('recognize.stale'), 'error');
         return;
       }
@@ -2899,7 +2912,8 @@ class AppStore {
    * body; the first boss beside it is 「配合件1」.
    */
   async designMatingPart(bodyId: Id): Promise<void> {
-    if (this.assembly || this.drawing || this.state.editing) return;
+    // a part edited in place in an assembly is edited as a part (ADR 0274 §4)
+    if ((this.assembly && !this.state.editingPart) || this.drawing || this.state.editing) return;
     const body = this.state.result?.bodies.find((b) => b.id === bodyId);
     if (!body) return this.notify(t('mating.noBody', { name: bodyId }), 'error');
     if (body.surface || body.curve) return this.notify(t('mating.notSolid', { name: body.name }), 'error');
@@ -3644,7 +3658,8 @@ class AppStore {
 
   /** 「重新計算」; in an assembly it reads the part files again, so changed parts show as they are now. */
   rebuild(): void {
-    if (this.assembly) return this.assembly.reload();
+    // a part edited in place in an assembly is the document being worked on (ADR 0274 §4): it is what is recomputed
+    if (this.assembly && !this.state.editingPart) return this.assembly.reload();
     this.requestRebuild();
   }
 
@@ -3873,7 +3888,12 @@ class AppStore {
     this.guard('open');
   }
 
+  /**
+   * The document being worked on has changes that are not saved: the part edited in place (ADR 0274 §4.3) while a part is
+   * edited in an assembly, the drawing, the assembly, or the part.
+   */
   private activeDirty(): boolean {
+    if (this.state.editingPart) return this.state.dirty; // the part in place is what is being edited
     return this.drawing ? this.drawing.getState().dirty : this.assembly ? this.assembly.getState().dirty : this.state.dirty;
   }
 
@@ -3903,6 +3923,7 @@ class AppStore {
     }
     if (action === 'open') return this.openFile();
     if (action === 'open-part' || action === 'open-component-part') return this.openPartFile();
+    if (action === 'finish-part-edit') return this.finishPartEditNow();
     if (action === 'return-assembly') return this.returnToAssemblyNow();
     if (action === 'import-step-assembly') return this.importStepAssemblyNow();
     if (action === 'new-assembly') {
@@ -4196,7 +4217,8 @@ class AppStore {
 
   /** 「儲存檔案」: into the file the document came from; one never saved asks for a name. True when saved. */
   async save(): Promise<boolean> {
-    const saved = this.drawing ? await this.drawing.save() : this.assembly ? await this.assembly.save() : this.fileHandle ? await this.write(this.fileHandle) : await this.saveAs();
+    // while a part is edited in place in an assembly, what is saved is the part (ADR 0274 §4.3): the assembly is not the document
+    const saved = this.drawing ? await this.drawing.save() : this.assembly && !this.state.editingPart ? await this.assembly.save() : this.fileHandle ? await this.write(this.fileHandle) : await this.saveAs();
     if (saved) void this.remindExport();
     return saved;
   }
@@ -4210,7 +4232,7 @@ class AppStore {
 
   private async saveAsNow(): Promise<boolean> {
     if (this.drawing) return this.drawing.saveAs();
-    if (this.assembly) return this.assembly.saveAs();
+    if (this.assembly && !this.state.editingPart) return this.assembly.saveAs();
     const name = partFileName(this.documentName());
     try {
       const target = await pickSaveTarget(name, this.project ?? (await this.rememberedWithAccess()));
@@ -4248,16 +4270,20 @@ class AppStore {
     void this.autosave.clear();
   }
 
+  /**
+   * A document goes into the part slot. `inPlace` (ADR 0274 §4): the assembly stays the open document — it is not closed
+   * and the document kind stays 「組合件」 — and the part is edited in it.
+   */
   private load(
     doc: PartDoc,
     handle: FileSystemFileHandle | null,
     fileName: string | null,
     blobs = new Map<string, Uint8Array>(),
     untitled = this.state.untitled,
-    keepAssembly = false,
+    inPlace = false,
   ): void {
     this.pendingFeatureEdit = null;
-    if (!keepAssembly) this.closeAssembly();
+    if (!inPlace) this.closeAssembly();
     this.closeDrawing();
     if (this.state.editing) this.cancelEdit();
     this.history = new DocHistory(doc);
@@ -4271,7 +4297,7 @@ class AppStore {
     this.savedText = serializePart(doc);
     this.retainedMeasures = [];
     if (!this.state.recovery) void this.autosave.clear();
-    this.set({ active: 'part', selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, interference: null, clearance: null, check: null });
+    this.set({ active: inPlace ? 'assembly' : 'part', selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, interference: null, clearance: null, check: null });
     this.onDocChanged();
   }
 
@@ -4373,26 +4399,44 @@ class AppStore {
   // ------------------------------------------------------------ assemblies (B1.1, B9.4)
 
   /**
-   * 「開啟零件」 (from the assembly's FeatureManager): the component's part file becomes the open
-   * document, saved back into that file. The assembly is put away (one document at a time, 2026-09-28
-   * decision) — but kept, not closed (ADR 0274 §3.1): its unsaved edits and the parts it has built stay, and
-   * 「返回組合件」 brings it back as it was, with only the part that was edited read again.
+   * 「開啟零件」 (from the assembly's FeatureManager), ADR 0274 §4: the component's part file is edited **in place** —
+   * the assembly stays the open document and stays on the screen, and the part is edited in it. 「完成編輯零件」 goes back
+   * to the assembly, which is rebuilt once, and the mates the change broke are pointed out.
+   *
+   * A sub-assembly or a STEP file is a document of its own: it opens as the open document, as before, and the assembly
+   * it replaces is asked about first.
    */
   openComponentPart(componentId: Id, featureId?: Id): void {
     const a = this.assembly;
     const path = a?.componentPath(componentId);
     if (!a || !path) return;
+    const state = a.getState();
+    // a gesture in the assembly must be finished first: the assembly is locked while a part is edited in it (ADR 0274 §4.2)
+    if (state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub) return this.notify(t('assembly.editFinishOperation'), 'error');
+    if (this.state.editingPart) return this.notify(t('assembly.editPartBusy'), 'error');
+    const native = /\.3dbx$/i.test(path);
     if (featureId) {
-      const state = a.getState();
-      if (state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub) return this.notify(t('assembly.editFinishOperation'), 'error');
-      if (!/\.3dbx$/i.test(path)) return this.notify(t('assembly.editNativeOnly'), 'error');
-      const feature = a.buildOf(componentId)?.features.find(f => f.id === featureId);
+      if (!native) return this.notify(t('assembly.editNativeOnly'), 'error');
+      const feature = a.buildOf(componentId)?.features.find((f) => f.id === featureId);
       if (!feature || feature.status === 'suppressed') return this.notify(t('assembly.editFeatureUnavailable'), 'error');
     }
+    if (state.files.get(path)?.status === 'missing') return this.notify(t('file.partMissing'), 'error');
+    this.partComponentToOpen = componentId;
     this.partFeatureToOpen = featureId ?? null;
-    if (a.getState().files.get(path)?.status === 'missing') return this.notify(t('file.partMissing'), 'error');
     this.partToOpen = path;
-    this.guard('open-component-part');
+    // A native part is edited in place: nothing of the assembly is lost, so nothing is asked about.
+    if (native && !a.isSubAssembly(componentId)) this.perform('open-component-part');
+    else this.guard('open-component-part');
+  }
+
+  /**
+   * 「完成編輯零件」 (ADR 0274 §4.3): the part goes back to the assembly, which is rebuilt once — the part that was edited
+   * is read again, the other parts keep the shapes they have. A part with changes that are not saved is asked about
+   * first; answering 「取消」 leaves the edit as it is, with the changes.
+   */
+  finishPartEdit(): void {
+    if (!this.state.editingPart) return;
+    this.guard('finish-part-edit');
   }
 
   /**
@@ -4412,7 +4456,9 @@ class AppStore {
   private async openPartFile(): Promise<void> {
     const path = this.partToOpen;
     const featureToEdit = this.partFeatureToOpen;
+    const componentToEdit = this.partComponentToOpen;
     this.partFeatureToOpen = null;
+    this.partComponentToOpen = null;
     this.partToOpen = null;
     const project = this.project;
     const from = this.assembly ?? this.drawing;
@@ -4442,11 +4488,15 @@ class AppStore {
         }
         if (file.kind !== 'part') throw new Error(t('file.notPart', { name: fileName }));
         if (kind === 'assembly') {
-          // The assembly is put away, not closed (ADR 0274 §3.1): it keeps its unsaved edits and the parts it has built.
-          this.putAwayAssembly();
-          this.editedPartPath = path;
+          // The part is edited in place (ADR 0274 §4): the assembly stays the open document and stays on the screen; it is
+          // not rebuilt while the part is edited, only once, when the edit is finished.
+          this.set({ editingPart: { componentId: componentToEdit ?? '', path, featureId: featureToEdit ?? null } });
+          this.load(file.doc, file.format === '3dbx' ? handle : null, fileName, file.blobs, this.state.untitled, true);
+          if (featureToEdit) this.pendingFeatureEdit = { id: featureToEdit, serial: this.state.documentSerial };
+          this.notify(t('assembly.partEditStarted', { name: fileName }));
+          return;
         }
-        this.load(file.doc, file.format === '3dbx' ? handle : null, fileName, file.blobs, this.state.untitled, kind === 'assembly');
+        this.load(file.doc, file.format === '3dbx' ? handle : null, fileName, file.blobs, this.state.untitled);
       }
       this.returnFile = back;
       this.set({ returnTo: backTo });
@@ -4459,42 +4509,29 @@ class AppStore {
     }
   }
 
-  /** 「返回組合件」 (or 「返回工程圖」, D-I7): the assembly that was put away comes back as it was (ADR 0274 §3.1); a drawing is read again. */
+  /** 「返回組合件」 (or 「返回工程圖」, D-I7): the assembly that was opened from is read again. */
   returnToAssembly(): void {
-    if (this.keptAssembly || this.returnFile) this.guard('return-assembly');
+    if (this.returnFile) this.guard('return-assembly');
   }
 
-  /** 「返回組合件」: the assembly that was put away comes back; a drawing (or an assembly read from a file) is read again. */
+  /** 「返回組合件」: the assembly that was opened from is read again. */
   private async returnToAssemblyNow(): Promise<void> {
-    const kept = this.keptAssembly;
-    if (kept) return this.showKeptAssembly(kept, this.editedPartPath);
     return this.reopenAssembly();
   }
 
   /**
-   * The assembly that was put away comes back (ADR 0274 §3.1–§3.2): its unsaved edits and its undo history are
-   * the ones it had, and only the part that was edited is read again — the other parts keep the shapes they have.
+   * The part goes back to the assembly (ADR 0274 §4.3): the assembly is rebuilt once — the part that was edited is read
+   * again (the worker builds a part once per content, so an unchanged part is not built again), and the mates the change
+   * broke are pointed out.
    */
-  private showKeptAssembly(kept: AssemblyStore, editedPath: string | null): void {
-    // the part is put away first: the assembly is not `this.assembly` yet, so this does not close it
+  private finishPartEditNow(): void {
+    const edit = this.state.editingPart;
+    if (!edit) return;
+    // the part goes back to the empty document the assembly was opened with; the assembly stays as it is
+    this.set({ editingPart: null });
     this.load(createEmptyPart(), null, null, new Map(), this.state.untitled, true);
-    this.keptAssembly = null;
-    this.editedPartPath = null;
-    this.assembly = kept;
-    this.returnFile = null;
-    this.set({ active: 'assembly', asm: kept.getState(), returnTo: null, documentSerial: this.state.documentSerial + 1 });
-    // the AI's link listens to the assembly's history again (ADR 0253)
-    this.ai.historyReplaced();
-    if (editedPath) kept.reread(editedPath);
-  }
-
-  /** The assembly is put away while one of its parts is edited (ADR 0274 §3.1): it is kept, not closed. */
-  private putAwayAssembly(): void {
-    const a = this.assembly;
-    if (!a) return;
-    this.keptAssembly = a;
-    this.assembly = null;
-    this.set({ asm: null });
+    this.assembly?.reread(edit.path);
+    this.notify(t('assembly.partEditFinished'));
   }
 
   private async reopenAssembly(): Promise<void> {
@@ -4522,12 +4559,11 @@ class AppStore {
         partsBuilt: () => {
           this.crashesInARow = 0;
         },
-        changed: (asm) => {
-          // while the assembly is put away (ADR 0274 §3.1), its state is not the one on screen
-          if (!this.keptAssembly) this.set({ asm });
-        },
+        changed: (asm) => this.set({ asm }),
         notify: (text, kind) => this.notify(text, kind),
         projectFolder: (reason) => this.projectFolder(reason),
+        // the assembly is locked while one of its parts is edited in place (ADR 0274 §4.2)
+        locked: () => this.state.editingPart !== null,
       },
       source,
     );
@@ -4537,12 +4573,6 @@ class AppStore {
   }
 
   private closeAssembly(): void {
-    // the assembly that was put away goes with the document it was put away for
-    if (this.keptAssembly) {
-      this.keptAssembly.close();
-      this.keptAssembly = null;
-      this.editedPartPath = null;
-    }
     if (!this.assembly) return;
     this.assembly.close();
     this.assembly = null;
@@ -4777,7 +4807,10 @@ export function useDocumentName(): string {
   const untitled = useStore((s) => s.untitled);
   const asm = useStore((s) => s.asm);
   const drw = useStore((s) => s.drw);
+  const editingPart = useStore((s) => s.editingPart);
   if (drw) return page(drw.doc).title.drawingName ?? drw.fileName?.replace(/\.3dbd$/i, '') ?? drw.untitled;
+  // a part edited in place in an assembly is the document the FeatureManager shows (ADR 0274 §4)
+  if (editingPart) return partName(doc, fileName, untitled);
   return asm ? assemblyName(asm.fileName, asm.untitled) : partName(doc, fileName, untitled);
 }
 

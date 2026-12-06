@@ -40,7 +40,7 @@ const g = (id: string, ids: readonly string[]): MenuGroup => ({ id, label: `menu
 const FILE_NEW = g('new', ['new-part', 'new-part-template', 'new-assembly', 'new-drawing', 'new-demo']);
 const FILE_OPEN = g('open', ['open', 'save', 'save-as', 'pack-and-go', 'browser-projects']);
 const FILE_EXPORT = g('export', ['export-step', 'export-iges', 'export-stl', 'export-image', 'export-disassembly', 'drw-pdf', 'drw-dxf', 'drw-dxf-compat', 'drw-dwg', 'drw-dwg-setup', 'drw-svg']);
-const FILE_GO = g('go', ['return-assembly', 'open-drawing-part']);
+const FILE_GO = g('go', ['return-assembly', 'finish-part-edit', 'open-drawing-part']);
 /** What every document's 檔案 menu has; a part adds importing a STEP body (a feature of the part). */
 const fileMenu = (importStep: boolean): MenuGroup[] => [
   FILE_NEW,

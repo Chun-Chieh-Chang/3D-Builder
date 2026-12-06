@@ -7,7 +7,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { ViewControls } from './controls';
 import { geometryInRect, inSelectionRect, selectionRect, type ScreenPoint } from './boxSelection';
-import { cubeDirection, DEPTH_RANGE, fitBoxView, fitDepthRange, nearestView, orbitView, panView, restoreView, rollView, viewState, ViewHistory, zoomView } from './viewNav';
+import { cubeDirection, DEPTH_RANGE, fitBoxView, fitDepthRange, nearestView, orbitView, panView, restoreView, rollView, viewState, ViewHistory, zoomView, type ViewState } from './viewNav';
 import { circleCentre, middleOf, polylinesOf, type V3 } from './snap';
 import { buildOverlayObjects, disposeGroup, overlayFitBox, toWorld, type P2, type PlaneFrame, type SketchOverlay } from './overlay';
 
@@ -3567,6 +3567,20 @@ export class Viewer {
   }
 
   // ---------------------------------------------------------------- views
+
+  /**
+   * Where the camera is, to come back to it (ADR 0274 §4): the assembly's view survives a trip to the part being
+   * edited in it and back.
+   */
+  saveView(): ViewState {
+    return viewState(this.camera, this.controls.target);
+  }
+
+  /** The camera back where it was. */
+  applyView(state: ViewState): void {
+    restoreView(this.camera, this.controls.target, state);
+    this.requestRender();
+  }
 
   setView(view: StandardView): void {
     this.rememberView();

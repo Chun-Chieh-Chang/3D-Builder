@@ -42,6 +42,8 @@ export function App() {
   }, [locale]);
   const assembly = useStore((s) => s.active === 'assembly');
   const drawing = useStore((s) => s.active === 'drawing');
+  /** The part being edited in place in the open assembly (ADR 0274 §4): the assembly stays the document and is locked. */
+  const editingPart = useStore((s) => s.editingPart);
   const inserting = useStore((s) => !!s.asm?.insert);
   const mating = useStore((s) => !!s.asm?.mate);
   const moving = useStore((s) => !!s.asm?.move);
@@ -49,13 +51,13 @@ export function App() {
   const exploding = useStore((s) => !!s.asm?.explode);
   const forming = useStore((s) => !!s.asm?.formSub);
   const partEditing = useStore((s) => s.editing);
-  const editing = assembly ? inserting || mating || moving || patterning || exploding || forming : !!partEditing;
+  const editing = editingPart ? !!partEditing : assembly ? inserting || mating || moving || patterning || exploding || forming : !!partEditing;
   const title = useWindowTitle();
   // The part and assembly panels get the same two tabs as a drawing (ADR 0133). A session opens the PropertyManager tab by itself; the FeatureManager tab
   // stays available, so the tree can be looked at without leaving the session (this relaxes ADR 0034 決定 9, which hid the tree for the whole session).
   const [panel, setPanel] = useState<'tree' | 'properties'>('tree');
   const floatingParameters = useStore(s => s.options.floatingParameters);
-  const floating = !assembly && partEditing?.kind === 'feature' && floatingParameters;
+  const floating = (!assembly || editingPart !== null) && partEditing?.kind === 'feature' && floatingParameters;
   useEffect(() => {
     setPanel(editing && !floating ? 'properties' : 'tree');
   }, [editing, floating]);
@@ -115,10 +117,14 @@ export function App() {
               {/* Both panes stay in the page and the tab only hides one (the plan's §2.4): the fields of a session, which a script or a test reaches for, are never
                   taken away by looking at the tree. Each pane is the one a drawing lays out (ADR 0133), so the two sidebars look the same. */}
               <div className="sw-pane" hidden={panel !== 'tree'}>
-                {assembly ? <AssemblyTree /> : <FeatureTree />}
+                {/* a part edited in place in the assembly has the part's tree (ADR 0274 §4) */}
+                {editingPart ? <FeatureTree /> : assembly ? <AssemblyTree /> : <FeatureTree />}
               </div>
               <div className="sw-pane" hidden={panel !== 'properties'}>
-                {assembly ? (
+                {editingPart ? (
+                  /* the part being edited in place: its own PropertyManager and its own selection */
+                  partEditing ? <PropertyManager /> : <SelectionPanel />
+                ) : assembly ? (
                   mating ? (
                     <MatePanel />
                   ) : inserting ? (
@@ -144,7 +150,9 @@ export function App() {
             </div>
           )}
       </>}>
-        {drawing ? <DrawingViewport /> : assembly ? <AssemblyViewport /> : <Viewport />}
+        {/* the assembly stays on the screen while a part of it is edited in place; the part takes the graphics area while
+            a feature of it is being edited, because the editing needs the part's own geometry (ADR 0274 §4) */}
+        {drawing ? <DrawingViewport /> : editingPart && partEditing ? <Viewport /> : assembly ? <AssemblyViewport /> : <Viewport />}
         {drawing && <DrawingTaskPane />}
       </WorkspaceLayout>
       <StatusBar />

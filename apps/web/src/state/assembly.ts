@@ -292,6 +292,11 @@ export interface AssemblyHost {
   partsBuilt(): void;
   /** The project folder; when there is none yet the user is asked, with `reason`. Null if they cancel. */
   projectFolder(reason: string): Promise<FileSystemDirectoryHandle | null>;
+  /**
+   * The assembly is locked: a part of it is being edited in place (ADR 0274 §4.2), so nothing of the assembly may be
+   * changed — not its document, not a pose, not a mate. The app asks for this; the assembly refuses by itself too.
+   */
+  locked?: () => boolean;
 }
 
 export interface AssemblySource {
@@ -462,6 +467,7 @@ export class AssemblyStore {
   }
 
   execute(cmd: AssemblyCommand): boolean {
+    if (this.refuseLocked()) return false;
     try {
       this.history.execute(cmd);
       return true;
@@ -469,6 +475,16 @@ export class AssemblyStore {
       this.host.notify(e instanceof CommandError ? e.message : String(e), 'error');
       return false;
     }
+  }
+
+  /**
+   * The assembly is locked while one of its parts is edited in place (ADR 0274 §4.2): nothing of it may be changed.
+   * True when the change was refused (and said).
+   */
+  private refuseLocked(): boolean {
+    if (!this.host.locked?.()) return false;
+    this.host.notify(t('assembly.lockedWhileEditingPart'), 'error');
+    return true;
   }
 
   undo(): void {
@@ -501,6 +517,8 @@ export class AssemblyStore {
       history: this.history,
       busy: () => {
         const s = this.state;
+        // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2): the agent may not change it then
+        if (this.host.locked?.()) return true;
         return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.relink || s.pattern || s.explode || s.exploded || s.formSub);
       },
       sources: async (doc) => {
@@ -1101,6 +1119,7 @@ export class AssemblyStore {
 
   /** 「結合」: opens the PropertyManager; elements are then picked in the graphics area or the flyout tree. */
   startMate(): void {
+    if (this.refuseLocked()) return;
     if (this.state.insert) this.cancelInsert();
     if (this.state.move) this.closeMove();
     if (this.state.pattern) this.cancelPattern();
@@ -1113,6 +1132,7 @@ export class AssemblyStore {
 
   /** Alt-drag uses the ordinary mate preview, but commits only after a successful solve. */
   startSmartMate(source:MateRef):boolean {
+    if (this.host.locked?.()) return false;
     const c=this.history.doc.components.find(c=>c.id===source.component);
     if(!c || c.fixed || c.suppressed || this.state.mate || this.state.insert || this.state.move || this.state.pattern || this.state.exploded || !this.elementGeometry(source)) return false;
     this.set({smartMate:true,mate:{editing:null,a:source,b:null,type:null},selected:null,picks:[]});
@@ -1181,6 +1201,7 @@ export class AssemblyStore {
 
   /** 「編輯結合」: the PropertyManager with the mate's definition; ✓ replaces it. */
   editMate(id: Id): void {
+    if (this.refuseLocked()) return;
     const m = this.history.doc.mates.find((x) => x.id === id);
     if (!m) return;
     if (this.state.insert) this.cancelInsert();
@@ -1473,6 +1494,7 @@ export class AssemblyStore {
 
   /** 「線性複製排列」, 「環狀複製排列」, 「鏡射零組件」: opens the PropertyManager with the selected component (or the first) as the seed. */
   startPattern(kind: ComponentPattern['kind']): void {
+    if (this.refuseLocked()) return;
     const doc = this.history.doc;
     const seed = doc.components.find((c) => c.id === this.state.selected && !c.suppressed) ?? doc.components.find((c) => !c.suppressed);
     if (!seed) return this.host.notify(t('pattern.noComponent'), 'error');
@@ -1494,6 +1516,7 @@ export class AssemblyStore {
 
   /** 「編輯」: the PropertyManager with the pattern's definition; ✓ replaces it. */
   editPattern(id: Id): void {
+    if (this.refuseLocked()) return;
     const p = this.history.doc.patterns?.find((x) => x.id === id);
     if (!p) return;
     if (this.state.insert) this.cancelInsert();
@@ -1541,6 +1564,7 @@ export class AssemblyStore {
 
   /** 「爆炸視圖」: opens the PropertyManager with a new step, the selected component first. Opening it shows the view exploded. */
   startExplode(): void {
+    if (this.refuseLocked()) return;
     if (this.state.insert) this.cancelInsert();
     if (this.state.mate) this.cancelMate();
     if (this.state.move) this.closeMove();
@@ -1654,6 +1678,7 @@ export class AssemblyStore {
 
   /** 「形成次組合件…」: opens the PropertyManager, the selected component picked. */
   startFormSub(): void {
+    if (this.refuseLocked()) return;
     const doc = this.history.doc;
     if (doc.components.length < 2) return this.host.notify(t('subassembly.form.tooFew'), 'error');
     if (this.state.insert) this.cancelInsert();
@@ -1771,6 +1796,7 @@ export class AssemblyStore {
 
   /** 「編輯」 on a step of the list. */
   editExplodeStep(id: Id): void {
+    if (this.refuseLocked()) return;
     const s = explosionSteps(this.history.doc).find((x) => x.id === id);
     if (!s) return;
     if (!this.state.explode) this.startExplode();
@@ -1796,6 +1822,7 @@ export class AssemblyStore {
 
   /** 「確認刪除」 for components or mates. */
   requestDelete(ids: Id[] | null): void {
+    if (this.refuseLocked()) return;
     if (ids && ids.length === 0) return;
     this.set({ confirmDelete: ids });
   }
@@ -1902,6 +1929,7 @@ export class AssemblyStore {
    * assembly is fixed, the others float, as in SolidWorks.
    */
   place(at: Vec3 | null): void {
+    if (this.refuseLocked()) return;
     const insert = this.state.insert;
     if (!insert) return;
     const chosen = insert.chosen;
@@ -2047,6 +2075,7 @@ export class AssemblyStore {
    * open), the right button turns it. False when it cannot move: it is fixed or fully defined.
    */
   startDrag(componentId: Id, point: Vec3, button: 'left' | 'right'): boolean {
+    if (this.host.locked?.()) return false;
     const pose = this.poseOf(componentId);
     const solution = this.state.solution;
     if (!pose || !solution || this.state.mate || this.state.insert || this.dragging) return false;
@@ -2241,6 +2270,7 @@ export class AssemblyStore {
 
   /** 「移動零組件」 / 「旋轉零組件」: the PropertyManager for moving by numbers (dragging works with it open too). */
   startMove(tool: MoveState['tool'], mode?: MoveState['mode']): void {
+    if (this.refuseLocked()) return;
     if (this.state.insert) this.cancelInsert();
     if (this.state.mate) this.cancelMate();
     if (this.state.pattern) this.cancelPattern();
@@ -2335,6 +2365,7 @@ export class AssemblyStore {
 
   /** A handle of the triad is taken hold of: a drag like a component drag, held to the handle's motion. False when it cannot move. */
   startTriadDrag(componentId: Id, handle: TriadHandle, ray: TriadRay): boolean {
+    if (this.host.locked?.()) return false;
     const solution = this.state.solution;
     if (!solution || this.state.mate || this.state.insert || this.dragging) return false;
     if (this.state.exploded) {

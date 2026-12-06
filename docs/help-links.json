@@ -425,7 +425,8 @@
   ],
   "D11": [
     "open-component",
-    "return-assembly"
+    "return-assembly",
+    "finish-part-edit"
   ],
   "D12": [
     "delete-component"

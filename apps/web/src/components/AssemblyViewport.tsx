@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DATUM_PLANES, IDENTITY_ROTATION, isDatumPlaneName, poseMatrix, transformPoint, type MateRef, type PlaneFrame, type Pose, type Vec3 } from '@3db/model';
 import { partNameOf } from '@3db/io';
 import { ownerFeatures } from '@3db/naming';
-import { Viewer, type DatumDisplay, type InstanceElement, type PlaneDisplay, type ViewInstance, type ViewPart } from '@3db/render';
+import { Viewer, type DatumDisplay, type InstanceElement, type PlaneDisplay, type ViewInstance, type ViewPart, type ViewState } from '@3db/render';
 import { ACTIONS, shortcutOf } from '../actions';
 import { store, useStore } from '../state/store';
 import type { AssemblyStore } from '../state/assembly';
@@ -21,6 +21,12 @@ import { GraphicsMenu } from './GraphicsMenu';
 import { assemblyMenu, triadMenu, withGrid, type MenuEntry } from '../contextMenus';
 import type { TriadHandle } from '@3db/assembly';
 
+
+/**
+ * The assembly's view, kept while a part of it is edited in place (ADR 0274 §4): the graphics area is the part's
+ * while a feature of it is edited, and the assembly comes back with the view the user had.
+ */
+let keptAssemblyView: ViewState | null = null;
 
 /** A frame of a part, placed by the component's pose. */
 function placedFrame(frame: PlaneFrame, pose: Pose): PlaneFrame {
@@ -71,6 +77,8 @@ function shownElement(ref: MateRef): { element?: InstanceElement; plane?: PlaneD
 export function AssemblyViewport() {
   const host = useRef<HTMLDivElement>(null);
   const fitted = useRef<{ store: AssemblyStore | null; request: number }>({ store: null, request: 0 });
+  /** The view the assembly had when the part being edited in it took the graphics area: it is put back, not fitted again. */
+  const restored = useRef(false);
   const asm = useStore((s) => s.asm)!;
   const bootMs = useStore((s) => s.bootMs);
   const bootError = useStore((s) => s.bootError);
@@ -79,6 +87,9 @@ export function AssemblyViewport() {
   const measure = useStore((s) => s.measure);
   const interference = useStore((s) => s.interference);
   const clearance = useStore((s) => s.clearance);
+  /** A part of the assembly is being edited in place (ADR 0274 §4.2): the assembly is locked — nothing of it is picked, moved or mated. */
+  const editingPart = useStore((s) => s.editingPart);
+  const locked = editingPart !== null;
   useEffect(() => { store.viewer?.setGridVisible(gridVisible, gridSpacing); }, [gridVisible, gridSpacing, bootMs]);
   const measuring = measure !== null;
   const pickFilter = useStore((s) => s.pickFilter);
@@ -125,6 +136,7 @@ export function AssemblyViewport() {
       },
       onBoxSelect: (box, additive) => store.assembly?.selectComponents(box.components,additive),
       onComponentContextMenu: (key, x, y, face) => {
+        if (locked) return; // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2)
         setSpaceMenu(null);
         if (!key) {
           setMenu(null);
@@ -176,7 +188,16 @@ export function AssemblyViewport() {
     store.viewer = viewer;
     const gridOptions = store.getState().options;
     viewer.setGridVisible(gridOptions.showGrid, gridOptions.snap.gridSpacing);
+    // the assembly comes back with the view the user had, when a part of it was edited in place (ADR 0274 §4)
+    if (store.getState().editingPart && keptAssemblyView) {
+      viewer.applyView(keptAssemblyView);
+      restored.current = true;
+    } else {
+      keptAssemblyView = null;
+    }
     return () => {
+      // the assembly's view is kept while a part of it is edited in place: the graphics area is the part's then
+      if (store.getState().editingPart) keptAssemblyView = viewer.saveView();
       viewer.dispose();
       store.viewer = null;
     };
@@ -200,7 +221,9 @@ export function AssemblyViewport() {
     const loading = [...asm.files.values()].some((s) => s.status === 'loading');
     const f = fitted.current;
     if (instances.length > 0 && !loading && (f.store !== store.assembly || f.request !== asm.fitRequest)) {
-      v.fitAll();
+      // the view the user had is kept while a part is edited in place (ADR 0274 §4): it is not fitted again
+      if (!restored.current) v.fitAll();
+      restored.current = false;
       fitted.current = { store: store.assembly, request: asm.fitRequest };
     }
     v.setGuides(store.assembly?.explodeGuides() ?? []);
@@ -212,7 +235,7 @@ export function AssemblyViewport() {
     const v = store.viewer;
     if (!v) return;
     const refs = asm.mate ? [asm.mate.a, asm.mate.b] : selectedMate ? [selectedMate.a, selectedMate.b] : asm.picks;
-    v.setBoxSelectionEnabled(!asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !measure);
+    v.setBoxSelectionEnabled(!locked && !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !measure);
     const shown = refs.flatMap((r) => (r ? [shownElement(r)] : []));
     // while measuring, what is picked is what is shown as chosen
     v.setSelectedElements(measure ? measure.picks.flatMap((p) => (p.leaf && !p.point && !p.mesh ? [{ key: p.leaf, kind: p.kind, index: p.index }] : [])) : shown.flatMap((s) => (s.element ? [s.element] : [])));
@@ -220,8 +243,10 @@ export function AssemblyViewport() {
     v.setDatums({ axes: [], points: measure ? [] : shown.flatMap((s) => (s.point ? [s.point] : [])), systems: [] });
     const pair = interference && interference.selected !== null ? interference.pairs[interference.selected] : undefined;
     const close = clearance && clearance.selected !== null ? clearance.pairs[clearance.selected] : undefined;
-    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? asm.selectedComponents : []);
-  }, [asm.mate, asm.selected, asm.selectedComponents, asm.picks, asm.doc, asm.solution, asm.drag, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance]);
+    // the part being edited in place is marked in the view, so that it is said which one is being worked on (ADR 0274 §4.1)
+    const editing = editingPart ? [editingPart.componentId] : [];
+    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : []);
+  }, [asm.mate, asm.selected, asm.selectedComponents, asm.picks, asm.doc, asm.solution, asm.drag, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
 
   // What a dragged component has run into (A3.6): those components are red
   useEffect(() => {
@@ -306,10 +331,10 @@ export function AssemblyViewport() {
   useEffect(() => {
     const v = store.viewer;
     if (!v) return;
-    v.setComponentPicking(!mating && !pickingAxis && !measuring && !ghost && !subChosen);
-    v.setComponentDragging(!mating && !placing && !patterning && !measuring);
-    v.setElementPicking(mating || pickingAxis || measuring);
-  }, [mating, pickingAxis, patterning, measuring, ghost, placing, subChosen]);
+    v.setComponentPicking(!locked && !mating && !pickingAxis && !measuring && !ghost && !subChosen);
+    v.setComponentDragging(!locked && !mating && !placing && !patterning && !measuring);
+    v.setElementPicking(!locked && (mating || pickingAxis || measuring));
+  }, [mating, pickingAxis, patterning, measuring, ghost, placing, subChosen, locked]);
 
   // The selection filter (ADR 0145, 0148) narrows the elements picked for a mate, a pattern direction or a measurement; whole components are not elements and stay pickable.
   useEffect(() => {
@@ -325,7 +350,9 @@ export function AssemblyViewport() {
     return build && leaf ? t('asmui.elementHover', { kind: t(`measure.kind.${hoverElement.kind}`), name: names?.[hoverElement.index] ?? '?', owner: store.assembly?.ownerLabel(leaf.top, leaf.path) ?? '' }) : null;
   })();
   const dragged = asm.drag ? asm.doc.components.find((c) => c.id === asm.drag!.component) : undefined;
-  const hint = measuring
+  const hint = locked
+    ? t('assembly.lockedWhileEditingPart')
+    : measuring
     ? (elementName ?? t('measure.prompt'))
     : dragged
     ? t('asmui.dragging', { verb: t(asm.drag!.mode === 'move' ? 'movepm.move' : 'movepm.rotate'), name: componentInfo(asm, dragged).name })

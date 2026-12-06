@@ -39,7 +39,8 @@ export function searchKeyFree(): boolean {
  */
 export function CommandBar() {
   const state = useStore((s) => s);
-  const kind: DocKind = state.active === 'drawing' ? 'drawing' : state.active === 'assembly' ? 'assembly' : 'part';
+  // a part edited in place in an assembly is worked on as a part (ADR 0274 §4): the assembly's own commands are locked
+  const kind: DocKind = state.active === 'drawing' ? 'drawing' : state.active === 'assembly' && !state.editingPart ? 'assembly' : 'part';
   const [prefs, setPrefs] = useState(() => menuPrefs());
   useEffect(() => subscribeMenuPrefs(() => setPrefs(menuPrefs())), []);
   const menu = useMemo(() => applyMenuPrefs(kind, prefs), [kind, prefs]);

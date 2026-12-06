@@ -36,12 +36,18 @@ export interface UiAction {
   menuOnly?: boolean;
 }
 
-/** Nothing going on in the open assembly: no PropertyManager, no drag. */
-const assemblyFree = (s: UiState) => !s.asm?.insert && !s.asm?.mate && !s.asm?.move && !s.asm?.drag && !s.asm?.pattern && !s.asm?.explode && !s.asm?.formSub && !s.measure && !s.interference && !s.clearance;
+/**
+ * Nothing going on in the open assembly: no PropertyManager, no drag. A part of the assembly being edited in place
+ * locks it (ADR 0274 §4.2): its selection, its placement and its mates are all disabled until the edit is finished.
+ */
+const assemblyFree = (s: UiState) => !s.editingPart && !s.asm?.insert && !s.asm?.mate && !s.asm?.move && !s.asm?.drag && !s.asm?.pattern && !s.asm?.explode && !s.asm?.formSub && !s.measure && !s.interference && !s.clearance;
 /** No PropertyManager session in the open document: file commands may replace or save it. */
 const idle = (s: UiState) => (s.active === 'assembly' ? assemblyFree(s) : s.editing === null && !s.measure);
-/** A part is open and nothing is being edited in it. */
-const partIdle = (s: UiState) => s.active === 'part' && s.editing === null && !s.measure;
+/**
+ * A part is open and nothing is being edited in it — or the part being edited in place in an assembly is
+ * (ADR 0274 §4): its own modeling commands work then, and the assembly's do not.
+ */
+const partIdle = (s: UiState) => (s.active === 'part' || s.editingPart !== null) && s.editing === null && !s.measure;
 
 /** The body 「設計配合件…」 would lock (ADR 0236): the one chosen in the tree or whose face is chosen, when it is a solid that is not locked yet. */
 export function matingBody(s: UiState): Id | null {
@@ -177,21 +183,23 @@ export const ACTIONS: UiAction[] = [
   { id: 'new-assembly', get label() { return t('act.newAssembly'); }, group: 'file', enabled: idle, run: () => store.newAssembly() },
   { id: 'new-demo', get label() { return t('act.newDemo'); }, group: 'file', enabled: idle, run: () => store.newDemo() },
   { id: 'open', get label() { return t('act.open'); }, shortcut: 'Ctrl+O', group: 'file', enabled: idle, run: () => store.open() },
-  { id: 'save', get label() { return t('act.save'); }, shortcut: 'Ctrl+S', group: 'file', enabled: idle, run: () => void store.save() },
-  { id: 'save-as', get label() { return t('act.saveAs'); }, group: 'file', enabled: idle, run: () => void store.saveAs() },
+  { id: 'save', get label() { return t('act.save'); }, shortcut: 'Ctrl+S', group: 'file', enabled: (s) => (s.editingPart !== null ? s.editing === null && !s.measure : idle(s)), run: () => void store.save() },
+  { id: 'save-as', get label() { return t('act.saveAs'); }, group: 'file', enabled: (s) => s.editingPart === null && idle(s), run: () => void store.saveAs() },
   // ADR 0233: projects kept in the browser, for Firefox and Safari, which give a page no folder of the computer
   // ADR 0234: the open document with every file it uses, in one .3dbp (SolidWorks' Pack and Go); 「開啟舊檔」 unpacks one
-  { id: 'pack-and-go', get label() { return t('pack.act'); }, group: 'file', enabled: (s) => s.bootMs !== null && (s.drw ? !!s.drw.fileName : s.asm ? !!s.asm.fileName : s.fileName !== null), run: () => void store.packAndGo() },
+  { id: 'pack-and-go', get label() { return t('pack.act'); }, group: 'file', enabled: (s) => s.editingPart === null && s.bootMs !== null && (s.drw ? !!s.drw.fileName : s.asm ? !!s.asm.fileName : s.fileName !== null), run: () => void store.packAndGo() },
   { id: 'browser-projects', get label() { return t('bproj.act'); }, group: 'file', enabled: idle, run: () => store.openDialog('browserProjects') },
   { id: 'export-step', get label() { return t('export.step'); }, group: 'file', enabled: (s) => (partIdle(s) || (assemblyIdle(s) && hasComponents(s))) && s.bootMs !== null, run: () => store.exportStep() },
-  { id: 'export-iges', get label() { return t('export.iges'); }, group: 'file', enabled: (s) => partIdle(s) && hasBody(s) && s.bootMs !== null, run: () => store.exportIges() },
+  { id: 'export-iges', get label() { return t('export.iges'); }, group: 'file', enabled: (s) => s.editingPart === null && partIdle(s) && hasBody(s) && s.bootMs !== null, run: () => store.exportIges() },
   { id: 'export-stl', get label() { return t('export.stl'); }, group: 'file', enabled: (s) => (hasBody(s) || (assemblyIdle(s) && hasComponents(s))) && s.bootMs !== null, run: () => store.exportStl() },
   { id: 'export-image', get label() { return t('export.image'); }, group: 'file', enabled: (s) => (s.active === 'assembly' ? assemblyIdle(s) && hasComponents(s) : hasBody(s)), run: () => void store.exportImage() },
   { id: 'export-disassembly', get label() { return t('export.disassembly'); }, group: 'file', enabled: (s) => assemblyIdle(s) && hasComponents(s) && s.bootMs !== null, run: () => void store.exportDisassembly() },
   { id: 'new-drawing', get label() { return t('drawing.act'); }, group: 'file', enabled: (s) => s.bootMs !== null && (s.active === 'assembly' ? assemblyIdle(s) && !!s.asm?.fileName && !s.asm.dirty : partIdle(s) && s.fileName !== null && !s.dirty), run: () => void store.newDrawing() },
-  { id: 'generate-assembly', get label() { return t('derived.act'); }, group: 'file', enabled: (s) => partIdle(s) && !!s.result?.mesh && s.bootMs !== null, run: () => void store.generateAssembly() },
+  { id: 'generate-assembly', get label() { return t('derived.act'); }, group: 'file', enabled: (s) => s.editingPart === null && partIdle(s) && !!s.result?.mesh && s.bootMs !== null, run: () => void store.generateAssembly() },
   { id: 'import-step-assembly', get label() { return t('stepasm.act'); }, group: 'file', enabled: (s) => idle(s) && s.bootMs !== null, run: () => store.importStepAssembly() },
   { id: 'return-assembly', get label() { return t('act.returnAssembly'); }, group: 'file', enabled: (s) => (partIdle(s) || assemblyIdle(s)) && s.returnTo !== null, run: () => store.returnToAssembly() },
+  // ADR 0274 §4.3: the part edited in place in the assembly goes back to it; the assembly is rebuilt once, and the mates the change broke are pointed out.
+  { id: 'finish-part-edit', get label() { return t('assembly.finishPartEdit'); }, group: 'file', enabled: (s) => s.editingPart !== null && s.editing === null, run: () => store.finishPartEdit() },
   // the way from a drawing to its part (ADR 0146): in the 檔案 menu as well as on the drawing's tree and its 視圖配置 menu
   { id: 'open-drawing-part', get label() { return t('drawingUi.openPartButton'); }, group: 'file', enabled: (s) => drawingOn(s) && !!store.drawingStore?.partToOpen(), run: () => openDrawingPart() },
 
@@ -401,8 +409,9 @@ export const ACTIONS: UiAction[] = [
   { id: 'drw-dxf-compat', get label() { return t('drawingUi.exportDxfCompat'); }, group: 'file', enabled: drawingOn, run: () => store.drawingStore?.exportDxf('compat') },
   { id: 'drw-svg', get label() { return t('drawingUi.exportSvg'); }, group: 'file', enabled: drawingOn, run: () => store.drawingStore?.exportSvg() },
 
-  { id: 'undo', get label() { return t('act.undo'); }, shortcut: 'Ctrl+Z', group: 'edit', enabled: (s) => (s.drw ? s.drw.canUndo : s.asm ? s.asm.canUndo && idle(s) : s.canUndo), run: () => store.undo() },
-  { id: 'redo', get label() { return t('act.redo'); }, shortcut: 'Ctrl+Y', group: 'edit', enabled: (s) => (s.drw ? s.drw.canRedo : s.asm ? s.asm.canRedo && idle(s) : s.canRedo), run: () => store.redo() },
+  // while a part is edited in place, undo undoes the part's changes and nothing else (ADR 0274 §4.2)
+  { id: 'undo', get label() { return t('act.undo'); }, shortcut: 'Ctrl+Z', group: 'edit', enabled: (s) => (s.editingPart ? s.canUndo : s.drw ? s.drw.canUndo : s.asm ? s.asm.canUndo && idle(s) : s.canUndo), run: () => store.undo() },
+  { id: 'redo', get label() { return t('act.redo'); }, shortcut: 'Ctrl+Y', group: 'edit', enabled: (s) => (s.editingPart ? s.canRedo : s.drw ? s.drw.canRedo : s.asm ? s.asm.canRedo && idle(s) : s.canRedo), run: () => store.redo() },
   { id: 'rebuild', get label() { return t('act.rebuild'); }, shortcut: 'Ctrl+B', group: 'edit', enabled: () => true, run: () => store.rebuild() },
 
   { id: 'fit', get label() { return t('act.fit'); }, shortcut: 'F', group: 'view', enabled: () => true, run: () => store.viewer?.fitAll() },
@@ -480,7 +489,8 @@ function selectedComponentIds(): string[] {
  */
 function lookAtNormal(): void {
   const sketch = store.editedSketch();
-  const frame = sketch ? store.frameOf(sketch) : store.getState().active === 'assembly' ? (store.assembly?.normalFrame() ?? null) : normalFrame();
+  // a part edited in place in an assembly is looked at by its own normal (ADR 0274 §4)
+  const frame = sketch ? store.frameOf(sketch) : store.getState().editingPart ? normalFrame() : store.getState().active === 'assembly' ? (store.assembly?.normalFrame() ?? null) : normalFrame();
   const viewer = store.viewer;
   if (!frame) {
     // nothing to look at straight (D-I-view decision, 2026-10-15): the standard view the camera is nearest to; pressed again there, the one from the other side
@@ -574,7 +584,7 @@ export function installShortcuts(): () => void {
     if (s.check) return void (e.key === 'Escape' && store.stopCheck());
     if (s.interference && (e.key === 'Escape' || e.key === 'Delete')) return void (e.key === 'Escape' && store.stopInterference());
     if (s.clearance && (e.key === 'Escape' || e.key === 'Delete')) return void (e.key === 'Escape' && store.stopClearance());
-    if (s.asm) {
+    if (s.asm && !s.editingPart) {
       const a = store.assembly;
       const selected = s.asm.selected;
       if (s.asm.drag) {
@@ -631,7 +641,7 @@ export function installShortcuts(): () => void {
     } else if (e.key === 'Delete' && s.doc.features.some((f) => f.id === s.selected)) {
       return void store.requestDelete(s.selected); // 「確認刪除」 for the feature selected in the tree
     }
-    if (e.key === 'Enter' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !s.dialog && !s.editing && !s.drw && (!s.asm || assemblyFree(s))) {
+    if (e.key === 'Enter' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !s.dialog && !s.editing && !s.drw && (!s.asm || assemblyFree(s) || s.editingPart !== null)) {
       if (repeatLastCommand()) e.preventDefault();
       return;
     }

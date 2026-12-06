@@ -520,6 +520,7 @@
     "open-drawing-part": "open",
     "drw-open-part": "open",
     "return-assembly": "open",
+    "finish-part-edit": "open",
     "save": "save",
     "save-as": "save",
     "browser-projects": "list",

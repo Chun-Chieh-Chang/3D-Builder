@@ -276,6 +276,15 @@ export const help: Translation = {
 
   'help.returnAssembly.see': 'open insert-component new-assembly',
 
+  'help.finishPartEdit.summary': 'Finishes editing a part in place in the assembly and goes back to it.',
+
+  'help.finishPartEdit.body':
+    'Finishes editing a part in place and goes back to the assembly.\n\n- If the part has unsaved changes it asks first; cancelling keeps the edit and the changes.\n- Going back rebuilds the assembly once, and reads again only the part that was edited.\n- Mates broken by the part change are listed; the assembly still builds.\n- While the part is edited, the assembly\'s selection, placement and mates are locked.',
+
+  'help.finishPartEdit.keywords': 'finish edit part in place return to assembly rebuild mate',
+
+  'help.finishPartEdit.see': 'return-assembly open-component mate',
+
   // ---------------------------------------------------------------- tools
   'help.equations.summary': 'Defines global variables and expressions that dimensions and feature values can use.',
 
