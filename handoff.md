@@ -4,7 +4,7 @@
 
 - **交接時的狀態**
 - **2026-12-07 清理與收斂**：已完成分級清理（釋放約 6.89 GB；`out/` 4.59 GB → 36.7 MB；`target/`、`apps/web/dist`、`scratch/`、`.omo/`、`.workbuddy-ai/` 與 11 筆舊 stash 已清）、歷史紀錄封存（2026-11-30 及以前移入 [handoff-through-2026-11-30.md](docs/archive/handoff-through-2026-11-30.md) 與 [dev-log-through-2026-11-30.md](docs/archive/dev-log-through-2026-11-30.md)；根目錄 `將 3D 模型檔案自動轉為工程圖.txt` 移入 [auto-3d-to-drawing-notes.md](docs/archive/auto-3d-to-drawing-notes.md)），以及過期分支與外部 worktree 收斂（以 `git range-diff` 確認 `codex/drawing-annotations` 變更已全數包含於 `main` 的 `02dc7fbc`，所有 6 個過期本地分支與 2 個乾淨外部 worktree 已移除，本地僅留 `main`）。無產品程式碼變動；`npm run prepush` 全過。
-- `main` 與 `origin/main` 同步；補寫本段前的 HEAD 是 `eb3b3ef3`（v0.9.1 發佈紀錄），工作樹乾淨，CI run `47775439683` success。最新版本 **v0.9.1** 已公開發佈，見下方「v0.9.0／v0.9.1 發佈與空腔分布修復」一節。
+- `main` 與 `origin/main` 同步；補寫本段前的 HEAD 是 `eb3b3ef3`（v0.9.1 發佈紀錄），工作樹乾淨，CI run `47775439683` success。最新版本 **v0.9.2** 已公開發佈（2026-12-08，見下方「工程圖隱藏螺紋線」一節）。
 - **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。**ADR 0274 現已全數完成**：階段一／二、§5 外部參考（鎖住／斷開，`ASSEMBLY_SCHEMA_VERSION` 7 → 8，`ec23795a`，見 §12）、§6 共用零件引用數提示（`90276b2c`，見 §13）都已實作並推送。
 - **接手狀態更新（12-06 晚）**：沒有可自行動工的程式工作，剩餘待辦全在等使用者資源或裁定，見下方「待辦釐清」一節；3 項辨識 fuzz 已結案為不重現。
 - **Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。先前在 Node 22 環境複現失敗的 3 項辨識 fuzz（seed 18／78／88），**本輪於現行碼 + Node 26（與 CI 同大版）獨立複驗，全部通過、不重現**，屬環境（Node 版本）差異而非產品碼缺陷，詳見下一節。
@@ -24,7 +24,10 @@
 
 ## 2026-12-07 — 工程圖隱藏螺紋線（ADR 0276）
 
-移除隱藏線時內部螺紋線已不再畫出（[ADR 0276](docs/adr/0276-hidden-threads.md)）；v0.9.1 安裝版尚不含此修正。未以使用者原檔驗證。未做：顯示隱藏線時內部螺紋應為虛線（目前細實線）。
+移除隱藏線時內部螺紋線已不再畫出（[ADR 0276](docs/adr/0276-hidden-threads.md)）；已隨 **v0.9.2** 發佈（v0.9.1 以前不含）。未以使用者原檔驗證。未做：顯示隱藏線時內部螺紋應為虛線（目前細實線）。
+
+- v0.9.2：已公開並設為 `Latest`（`2026-12-07T23:32:28Z`）；`3D-Builder_0.9.2_x64-setup.exe` 53,025,623 B，SHA-256 `c70178f46d78fe6640e82005802dd85c08d7500d27fb9019ab0a5e888473fc4d`；[發佈 CI `47867737888`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737888)（`0.9.1 → 0.9.2` 原地升級、MCP 驗收 5/5、1,986 檔比對）通過。目前升級基準預設為 0.9.1，下次發佈前改為 0.9.2。
+- **待補**：升版提交的 [Repository integrity `47867737770`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737770) 中 Windows、Ubuntu 通過；macOS 兩次因 GitHub 分配不到執行器而取消（0 步驟），使用者於 2026-12-08 同意先公開、macOS 稍後補跑。補跑指令：`gh run rerun 47867737770 --failed`。
 
 ## 2026-12-07 — v0.9.0／v0.9.1 發佈與空腔分布修復
 
@@ -32,7 +35,7 @@
 
 - **v0.9.0**（`23666e4c`）：涵蓋 v0.8.0 以來 76 筆提交。發佈 CI `47749397677` 首次在升級驗證失敗（回報安裝版本仍是 0.8.0），未改程式重跑後通過；「runner 掃描造成短暫檔案鎖定」是研判，未查證。**再次出現時依 AGENTS §3.6 追根因，不得只重跑。**
 - **空腔分布修復**（ADR 0267，`6efd3839`）：匯入體外表面洩漏、相切補面外凸、錨點飄移。`3D_R1-10134.STEP` 現回報 4 個空腔、合計 `846.543 mm³`；`tests/phase3/cavity-systems.test.ts` 10/10。下方 12-03 的舊數字（三系統）已被本項取代。
-- **v0.9.1**（`246c9303`，含上述修復）：[GitHub Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.1) 已設為 Latest；CI `47766449225`、發佈 CI `47766510114` success。下次發佈的升級基準預設值見 `windows-release-package.yml`（目前為 0.9.0）。
+- **v0.9.1**（`246c9303`，含上述修復）：[GitHub Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.1) 已設為 Latest；CI `47766449225`、發佈 CI `47766510114` success。下次發佈的升級基準預設值見 `windows-release-package.yml`。
 - **同日清理與封存**：見「接手指引」第一段。
 - **待辦沒有變**：仍以下節與待辦表為準。
 
