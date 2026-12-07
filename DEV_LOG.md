@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-08 — 收尾：CI 確認、PR #16 合併，`drag` 逾時再現待查
+
+- CI：`4e2aa799`（run `47946739195`）、PR #16 合併 `2dfb1e12`（run `47945758588`）、v0.9.2 升版 `be084e3a`（run `47867737770` 補跑）三平台與網頁部署皆 success。
+- **未結**：12-07 完整 `verify:ui` 的 `manual-feature-editor` `drag` 逾時（見下方 ADR 0277 條）符合 Q7「再現即診斷」條件；診斷與乾淨 worktree 對比尚未做，未取得延後同意。當次與另一輪 `verify:ui` 同時執行，是否為成因未證實。
+- 本條只改文件。
+
 ## 2026-12-08 — 發佈 v0.9.2（ADR 0276 修正）
 
 - [GitHub Release v0.9.2](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.2) 已公開並設為 `Latest`（`2026-12-07T23:32:28Z`）；`3D-Builder_0.9.2_x64-setup.exe` 53,025,623 B，SHA-256 `c70178f46d78fe6640e82005802dd85c08d7500d27fb9019ab0a5e888473fc4d`；[發佈 CI `47867737888`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737888)（`0.9.1 → 0.9.2` 原地升級、MCP 驗收 5/5、1,986 檔比對）通過。v0.9.1 未更動。
