@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／48 |
-| ADR 文件 | 275 |
+| ADR 文件 | 276 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 241／236／297 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -642,6 +642,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0273：草圖連動陣列事後群組編輯](<adr/0273-sketch-pattern-group-editing.md>)
 - [ADR 0274：組合件就地編輯零件與外部參考（兩階段）](<adr/0274-assembly-in-place-part-edit.md>)
 - [ADR 0275：二維輪廓驗收 P4（JPEG／向量 PDF 與網頁上傳比對）](<adr/0275-outline-acceptance-p4.md>)
+- [ADR 0276：移除隱藏線時，看不到的螺紋不畫](<adr/0276-hidden-threads.md>)
 - [ADR 0277：桌面版開檔後直接使用檔案所在的資料夾](<adr/0277-desktop-open-folder.md>)
 
 ### 歷史驗證

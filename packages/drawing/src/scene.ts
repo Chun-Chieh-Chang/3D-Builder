@@ -730,7 +730,7 @@ function buildSceneIn(
         );
       }
     }
-    items.push(...threadItems(v, viewFeats ?? [], own, axesOf(allDocViews, pg.sheet.projection, v) ?? undefined).map((i) => ({ ...i, owner: ofView })));
+    items.push(...threadItems(v, viewFeats ?? [], own, axesOf(allDocViews, pg.sheet.projection, v) ?? undefined, resolved.get(v.id)).map((i) => ({ ...i, owner: ofView })));
     for (const a of (pg.annotations ?? []).filter((x) => x.view === v.id)) {
       const anchor = a.kind === 'fcf' || a.kind === 'note' || a.kind === 'revision' ? (a.leader ?? a.at) : a.kind === 'datum' ? a.at : null;
       const own_k = (a.kind === 'note' || a.kind === 'revision') && a.height !== undefined ? 1 : k;

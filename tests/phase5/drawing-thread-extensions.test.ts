@@ -118,11 +118,12 @@ it('carries tapped-hole classes to side views and keeps different classes separa
   const plainFeatures = sideFeatures.map(f => f.type === 'axis' && f.hole?.thread ? { ...f, hole: { ...f.hole, thread: undefined } } : f);
   const projection = projectDrawingView(kernel, [{ shape: body.shape, pose: { position: [0, 0, 0], rotation: [0, 0, 0, 1] }, mirrored: false }], axes);
   const lines = new Map([['v', projection]]);
-  for (const display of ['hiddenRemoved', 'shadedEdges', 'shaded'] as const) {
+  // the holes are inside the plate: their threads are drawn only where hidden lines are shown (ADR 0276)
+  for (const display of ['hiddenVisible', 'hiddenRemoved', 'shadedEdges', 'shaded'] as const) {
     const drawing = applyDrawingCommand(doc, { type: 'setView', viewId: 'v', patch: { display } });
     const items = buildScene(drawing, lines, undefined, new Map([['v', sideFeatures]])).scene.items;
     const plainItems = buildScene(drawing, lines, undefined, new Map([['v', plainFeatures]])).scene.items;
-    if (display === 'hiddenRemoved') {
+    if (display === 'hiddenVisible') {
       expect(items).toHaveLength(plainItems.length + 4);
     } else {
       expect(items).toEqual(plainItems);
