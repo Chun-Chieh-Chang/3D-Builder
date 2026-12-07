@@ -1,5 +1,16 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-07 — 正式發佈 v0.9.0（Windows 安裝檔與 GitHub Release）
+
+- **範圍**：依 [versioning.md](docs/versioning.md) 與 [desktop-release-history.md](docs/desktop-release-history.md) 升版至 `0.9.0`（涵蓋自 `v0.8.0` 以來的 76 筆提交，含零件 Schema 96→97、組合件 Schema 7→8、工程圖 Schema 46→48 與多項新功能群），透過 CI 建置並完成升級與 MCP 驗收後發布 [GitHub Release v0.9.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.0)。
+- **提交與標籤**：
+  - `c881b703`：更新 `.github/workflows/windows-release-package.yml` 預設升級基準至 `0.8.0`（SHA-256 `d6cc0e19e3061591484faeda939fb921380e6a74cf173922a54a5eb9ca180c21`）。
+  - `23666e4c`：以 `node scripts/version.mjs bump minor` 同步四處版號至 `0.9.0` 並打標籤 `v0.9.0`；本地 `npm run prepush` 全過後推送至 `origin/main` 與 `v0.9.0`。
+- **CI 驗證與首次失敗紀錄**：
+  - [Repository integrity run `47749352676`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47749352676)：三平台 integrity 與 `deploy-pages` 全綠。
+  - [Windows release package run `47749397677`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47749397677)：首次執行時 `Build Windows installer` 通過，但在 `Verify upgrade and installed MCP restart` 靜默覆蓋 `0.8.0 → 0.9.0` 後回報 `Installed version 0.8.0 does not match 0.9.0`（`apps/desktop` 與前次通過的 `46656656743` 相比僅改版號，研判為 runner 上安裝 `0.8.0` 後即時掃描造成的短暫檔案鎖定）；未修改程式直接以 `gh run rerun 47749397677 --failed` 重跑後全步驟通過（`7m39s`：升級驗證、MCP 隔離端對端驗收、`1,986` 檔 payload 比對 `ok: true`、乾淨反安裝）。
+- **發佈核對**：下載 CI 產物驗證 `3D-Builder_0.9.0_x64-setup.exe`（`53,020,780 B`）SHA-256 為 `8e110ff93a6c5406e5fb53201c479dccc9f859f83e73f650d8c68b3c88aa0239`，與 `SHA256SUMS.txt` 及發佈後的遠端 Release 資產摘要完全一致；已設為 `Latest`（`2026-12-07T04:56:03Z`）。
+
 ## 2026-12-07 — 專案分級清理、歷史紀錄封存與過期分支收斂
 
 - **範圍**：依安全與必要等級清理本機過期暫存、建置快取與 Git 過期分支／worktree，並封存 2026-11-30 及以前的歷史紀錄。**未改動任何產品程式碼**。

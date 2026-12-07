@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.8.0 | 2026-11-28 13:12 | `58383a5d` | 49,421,247 B | GitHub Release `v0.8.0`（Latest，正式公開 2026-11-28T05:53:44Z） |
+| 0.9.0 | 2026-12-07 12:47 | `23666e4c` | 53,020,780 B | GitHub Release `v0.9.0`（Latest，正式公開 2026-12-07T04:56:03Z） |
+| 0.8.0 | 2026-11-28 13:12 | `58383a5d` | 49,421,247 B | GitHub Release `v0.8.0`（正式公開 2026-11-28T05:53:44Z） |
 | 0.7.1 | 2026-11-23 11:56 | `a68e9f40` | 49,668,006 B | GitHub Release `v0.7.1`（已刪除本機舊安裝檔 2026-11-28） |
 | 0.7.0 | 2026-11-22 17:00 | `43e74d6e` | 49,350,112 B | GitHub Release `v0.7.0`（內建 MCP Sidecar；已刪除本機舊安裝檔 2026-11-28） |
 | 0.6.0 | 2026-11-15 16:16 | `0cd8b09f` | 13,177,478 B | GitHub Release `v0.6.0` |
@@ -36,6 +37,24 @@
 - 輸出方式：開啟有爆炸步驟的組合件，選「檔案 → 輸出互動拆解示意」，再用支援 WebGL 2 的瀏覽器開啟下載的 HTML。
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
+
+## 0.9.0（2026-12-07）
+
+- **升版提交**：`23666e4c`（透過 `node scripts/version.mjs bump minor` 同步 `tauri.conf.json`、`Cargo.toml`、`Cargo.lock` 之 `desktop` 項與 `apps/mcp/src/main.ts` 至 `0.9.0`，並於前驅提交 `c881b703` 將 `.github/workflows/windows-release-package.yml` 預設升級基準更新為 `0.8.0`）。
+- **重點變更**（相較 `0.8.0` 的 `58383a5d`）：
+  - **組合件就地編輯零件與外部參考管理**（`b75e3d9c`、`7ee7b7ac`、`ec23795a`、`90276b2c`，ADR 0274，組合件 Schema v8）：支援組合件內就地編輯零件、元件外部參考鎖住／斷開，以及共用零件編輯前引用數提示。
+  - **2D 輪廓驗收與 Web 上傳比對**（`ad497df8`、`af26fb64`、`b8b1e6f2`，ADR 0275）：MCP 與 Web 面板支援 PNG、JPEG 與向量 PDF（解析向量路徑，不點陣化）校正與輪廓誤差比對。
+  - **草圖連動陣列事後群組編輯**（`890a28c0`，ADR 0273，零件 Schema v97）：支援線性／環狀連動陣列建立後修改參數、單筆移出、整組解除連動與自動修剪。
+  - **選單分頁重構、`Ctrl+K` 指令搜尋與介面自訂**（`2769bb6f`、`9fbd9959`，ADR 0270）：工作分頁、檔案選單、快速按鈕釘選（上限 8 個）、分頁排序與還原預設。
+  - **3D 建模、量測與匯入體分析**：沿投影曲線掃出（`f7471b20`，ADR 0269）、STL 參考網格量測（`2df81b83`，ADR 0268）、匯入體腔體探索與 BVH 加速（`3d8b46c6`、`273b4424`）、壓花埋入毛坯攔截／安全預設／長壓花不擋操作提示（ADR 0271）。
+  - **工程圖標註與行動端適配**（ADR 0272，工程圖 Schema v48）：合併 `2x` 標註覆蓋率檢查、真實字寬重疊偵測、跨頁父子視圖、剖面投影圓直徑／半徑標註、疊字公差 1.8 mm 保底與 `trailingZeros` 選項、行動端面板適配。
+  - **版本管理與升級安裝強化**：統一版本來源與畫面建置距離標示（`a5207265`，[版本規則](versioning.md)）；NSIS 安裝前自動清除舊版 MCP payload（`65e71f18`）；內建獨立 MCP 伺服器同步升版至 `0.9.0`。
+- **格式相容性**：零件升級至 Schema 97（原 96）、組合件升級至 Schema 8（原 7）、工程圖升級至 Schema 48（原 46）；皆相容並自動升級舊版檔案，儲存含新格式欄位之檔案需以 `0.9.0` 以上版本開啟。
+- **單一安裝檔**：`3D-Builder_0.9.0_x64-setup.exe`（由 GitHub Actions `windows-release-package` 建置），**53,020,780 B**（50.56 MiB，未簽章），SHA-256 `8e110ff93a6c5406e5fb53201c479dccc9f859f83e73f650d8c68b3c88aa0239`。
+- **CI 建置、升級與 MCP Sidecar 驗收**：
+  - [Repository integrity（`23666e4c`）](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47749352676)：Ubuntu／macOS／Windows 三平台完整性檢查與 GitHub Pages 部署全數通過。
+  - [Windows release package（`23666e4c`）](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47749397677)：乾淨 `windows-latest` runner 建置 `3D-Builder_0.9.0_x64-setup.exe`、完成 `0.8.0 → 0.9.0` 靜默原地升級與 `verify-windows-release-mcp.mjs`、隔離 MCP 端對端驗收、`1,986` 檔 payload 比對（`missing: 0`、`extra: 0`、`differing: 0`）與乾淨反安裝全數通過。（註：首次嘗試曾遇 `0.8.0 → 0.9.0` 覆蓋後短暫檔案鎖定導致 `desktop.exe` 版本仍為 `0.8.0`，原狀重跑後全數通過，已記錄於 `DEV_LOG.md`。）
+- **正式發佈**：[GitHub Release v0.9.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.0) 已於 `2026-12-07T04:56:03Z` 公開並設為 `Latest`，遠端附件 `3D-Builder_0.9.0_x64-setup.exe`（`53,020,780 B`，`sha256:8e110ff93a6c5406e5fb53201c479dccc9f859f83e73f650d8c68b3c88aa0239`）與 `SHA256SUMS.txt`（`98 B`）雜湊核對一致。
 
 ## 0.8.0（2026-11-28）
 
