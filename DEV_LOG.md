@@ -13,8 +13,9 @@
   3. 新增空腔實體包圍盒包容閘門（不得凸出主體包圍盒 `max(0.5, diag * 0.01)`）。
   4. 新增實體內部錨點驗證：質心若不在主體包圍盒或空腔實體內，改取最接近質心的已驗證內部空氣取樣點。
 - **驗證**：
-  - `3D_R1-10134.STEP` 實測回報 **4 個**完整內部空腔（合計 `846.543 mm³`，耗時 42.6 s，`outsideBodyBox` 全為 `false`，錨點皆在空腔內）：主水平管 `493.986 mm³`、側管 `194.742 mm³`、垂直魯爾主孔道 `136.738 mm³`、針尖氣道 `21.077 mm³`。
+  - `3D_R1-10134.STEP` 實測回報 **4 個**完整內部空腔（合計 `846.543 mm³`，耗時 42.6 s，`outsideBodyBox` 全為 `false`，錨點皆在空腔內）：主水平管 `493.986 mm³`、側管 `194.742 mm³`、垂直魯爾主孔道 `136.738 mm³`、針尖氣道 `21.077 mm³`。並經真實 Chrome 畫面匯入實測截圖目視確認：護翼外觀無任何突出特徵、4 個標註全在空腔內、0 console error。
   - `tests/phase3/cavity-systems.test.ts` 新增淺盲孔保護與非凸外護翼防洩漏兩項回歸測試，10/10 全過（含 100 組 Fuzz 與 WASM Heap 守門）。
+- **發佈 `v0.9.1`**：提交修復（`6efd3839`）、更新 CI 基準至 `0.9.0`（`557becae`）並升版打標籤 `v0.9.1`（`246c9303`）；[Repository integrity `47766449225`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47766449225) 與 [Windows release package `47766510114`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47766510114) 一次全綠；[GitHub Release v0.9.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.1) 已於 `2026-12-07T07:49:00Z` 公開並設為 `Latest`（`3D-Builder_0.9.1_x64-setup.exe`，`52,981,897 B`，SHA-256 `1cfe34a84508cbfc279ca8b2c4478a582f2770050caaa1a8df2d38daf60f8e3f`）。
 
 ## 2026-12-07 — 正式發佈 v0.9.0（Windows 安裝檔與 GitHub Release）
 

@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.9.0 | 2026-12-07 12:47 | `23666e4c` | 53,020,780 B | GitHub Release `v0.9.0`（Latest，正式公開 2026-12-07T04:56:03Z） |
+| 0.9.1 | 2026-12-07 14:54 | `246c9303` | 52,981,897 B | GitHub Release `v0.9.1`（Latest，正式公開 2026-12-07T07:49:00Z） |
+| 0.9.0 | 2026-12-07 12:47 | `23666e4c` | 53,020,780 B | GitHub Release `v0.9.0`（正式公開 2026-12-07T04:56:03Z） |
 | 0.8.0 | 2026-11-28 13:12 | `58383a5d` | 49,421,247 B | GitHub Release `v0.8.0`（正式公開 2026-11-28T05:53:44Z） |
 | 0.7.1 | 2026-11-23 11:56 | `a68e9f40` | 49,668,006 B | GitHub Release `v0.7.1`（已刪除本機舊安裝檔 2026-11-28） |
 | 0.7.0 | 2026-11-22 17:00 | `43e74d6e` | 49,350,112 B | GitHub Release `v0.7.0`（內建 MCP Sidecar；已刪除本機舊安裝檔 2026-11-28） |
@@ -37,6 +38,19 @@
 - 輸出方式：開啟有爆炸步驟的組合件，選「檔案 → 輸出互動拆解示意」，再用支援 WebGL 2 的瀏覽器開啟下載的 HTML。
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
+
+## 0.9.1（2026-12-07）
+
+- **升版提交**：`246c9303`（透過 `node scripts/version.mjs bump patch` 同步四處版號至 `0.9.1`；前驅提交 `6efd3839` 修復匯入體空腔分布缺陷、`557becae` 將 `.github/workflows/windows-release-package.yml` 預設升級基準更新為 `0.9.0`）。
+- **重點變更**（相較 `0.9.0` 的 `23666e4c`）：
+  - **修復匯入體（STEP）空腔分布外表面洩漏、補面外凸與錨點飄移**（`6efd3839`，ADR 0267）：改以實體 BVH 64 方向半球可見度搭配非口緣外殼泛洪判定 `exteriorFaces`（保護淺盲孔與寬短通孔）；新增 `BRepFill_Filling` 分軸包圍盒過衝檢查、空腔實體包圍盒包容閘門與實體內部錨點驗證（ADR 0180）。於 `3D_R1-10134.STEP` 經實機瀏覽器畫面確認，無體外多餘特徵與飄浮標註，4 個內部空腔合計 `846.54 mm³`（`493.99`／`194.74`／`136.74`／`21.08`）。
+  - 內建獨立 MCP 伺服器同步升版至 `0.9.1`。
+- **格式相容性**：與 `0.9.0` 完全相容（零件 Schema 97、組合件 Schema 8、工程圖 Schema 48 皆無變動）。
+- **單一安裝檔**：`3D-Builder_0.9.1_x64-setup.exe`（由 GitHub Actions `windows-release-package` 建置），**52,981,897 B**（50.53 MiB，未簽章），SHA-256 `1cfe34a84508cbfc279ca8b2c4478a582f2770050caaa1a8df2d38daf60f8e3f`。
+- **CI 建置、升級與 MCP Sidecar 驗收**：
+  - [Repository integrity（`246c9303`）](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47766449225)：Ubuntu／macOS／Windows 三平台完整性檢查與 GitHub Pages 部署全數通過。
+  - [Windows release package（`246c9303`）](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47766510114)：乾淨 `windows-latest` runner 一次全數通過（`7m37s`：建置安裝檔、`0.9.0 → 0.9.1` 靜默原地升級、隔離 MCP 端對端驗收、`1,986` 檔 payload 比對 `ok: true` 與乾淨反安裝）。
+- **正式發佈**：[GitHub Release v0.9.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.1) 已於 `2026-12-07T07:49:00Z` 公開並設為 `Latest`，遠端附件 `3D-Builder_0.9.1_x64-setup.exe`（`52,981,897 B`，`sha256:1cfe34a84508cbfc279ca8b2c4478a582f2770050caaa1a8df2d38daf60f8e3f`）與 `SHA256SUMS.txt`（`98 B`）雜湊核對一致。
 
 ## 0.9.0（2026-12-07）
 
