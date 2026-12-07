@@ -1,6 +1,15 @@
 # 清理盤點與保留政策
 
-更新日期：2026-11-22。舊盤點已封存於[2026-10-07至10-20紀錄](archive/cleanup-through-2026-10-20.md)，其中當時的刪除限制、數量和本機路徑不作今天的清理判定。
+更新日期：2026-12-07。舊盤點已封存於[2026-10-07至10-20紀錄](archive/cleanup-through-2026-10-20.md)，其中當時的刪除限制、數量和本機路徑不作今天的清理判定。
+
+## 2026-12-07：分級清理本機暫存、建置快取與歷史文件封存
+
+經使用者依安全等級逐批核准（等級 1 + 2 + 3）執行，共釋放約 **6.89 GB** 本機空間並瘦身受追蹤紀錄：
+
+- **等級 1（本機過期暫存與 Git 清理）**：刪除 `out/` 內 16 個過期測試／發行目錄（含 `dwg-engine`、`mcp-client-qa`、`pages-mcp`、`windows-release-v0.7.1`、`windows-mcp-candidate*` 等）與 83 個根目錄舊檔（`out/` 由 4.59 GB 降至 36.7 MB），刪除 `dev.err`、`dev.log`、`.screenshots/`、`.claude/worktrees/p1-baseline-ci.log`；刪除 4 個已合併本地分支（`codex/open-root`、`codex/socket-set-screw`、`wip/adr-0261-phase2`、`wip/drawing-multipage-20261118`）。外部 worktree `C:/Users/USER/.codex/worktrees/*` 因實體仍存在於磁碟，依安全原則未強制移除。
+- **等級 2（可再生建置快取）**：刪除 `apps/desktop/src-tauri/target`（2.26 GB）與 `apps/web/dist`（49.7 MB）。
+- **等級 3（暫存紀錄、舊 Stash 與歷史文件封存）**：刪除 `scratch/`（29.5 MB，確認無受追蹤檔）、`.omo/`、`.workbuddy-ai/`，清除 11 筆 11/02–11/04 舊 `git stash`；將 [handoff.md](../handoff.md) 與 [DEV_LOG.md](../DEV_LOG.md) 截至 2026-11-30 的舊章節封存至 [handoff-through-2026-11-30.md](archive/handoff-through-2026-11-30.md) 與 [dev-log-through-2026-11-30.md](archive/dev-log-through-2026-11-30.md)，並將根目錄 `將 3D 模型檔案自動轉為工程圖.txt` 移入 [auto-3d-to-drawing-notes.md](archive/auto-3d-to-drawing-notes.md)。
+- **保留**：`apps/mcp/dist`、`out/agent`、`out/dashboard`、`out/section-clearance`、`out/sketch-p0-pointer-baseline.json`、`out/R1-*`、`out/27-0401-Rev09`、`out/approved-20261122`、`packages/kernel/test/zz-hlr-spike.test.ts`、`spikes/`、`sync.ffs_db` 與未合併分支 `codex/drawing-annotations`。
 
 ## 2026-11-22：封存接手文件與清理本機工作副本
 

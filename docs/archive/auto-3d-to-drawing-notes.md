@@ -1,4 +1,10 @@
-「將 3D 模型檔案自動轉為工程圖」功能由 MCP 工程圖工作階段（[drawingSession.ts](apps/mcp/src/drawingSession.ts)、[drawingTools.ts](apps/mcp/src/drawingTools.ts)）與核心繪圖／標註引擎（[dimension.ts](packages/drawing/src/dimension.ts)、[scene.ts](packages/drawing/src/scene.ts)、[overlap.ts](packages/drawing/src/overlap.ts)）協同完成，完整流程如下：
+# 將 3D 模型檔案自動轉為工程圖（歷史摘要封存）
+
+> 原位於根目錄 將 3D 模型檔案自動轉為工程圖.txt（2026-11-20 審查更正版），現封存於此作為歷史摘要參考。
+
+---
+
+「將 3D 模型檔案自動轉為工程圖」功能由 MCP 工程圖工作階段（[drawingSession.ts](../../apps/mcp/src/drawingSession.ts)、[drawingTools.ts](../../apps/mcp/src/drawingTools.ts)）與核心繪圖／標註引擎（[dimension.ts](../../packages/drawing/src/dimension.ts)、[scene.ts](../../packages/drawing/src/scene.ts)、[overlap.ts](../../packages/drawing/src/overlap.ts)）協同完成，完整流程如下：
 
 ---
 
@@ -16,7 +22,7 @@
   - 主視圖與投影視圖若隱藏線比例過高，會自動以**剖視圖（`剖面 A-A`、`剖面 B-B`）**取代對應投影視圖以揭露內部結構。
   - 只要圖上有剖視圖，主視圖或投影視圖的隱藏線比例 `>= 35%` 時即切換為 `hiddenRemoved`（隱藏虛線）。只看比例，不判斷剖面是否真的揭露了該視圖的隱藏特徵。
   - B-B 只在規劃找得到剖切位置時建立（2026-11-19 起；原本找不到時會切在座標 0）。
-- **特徵覆蓋與延伸線貼合（[dimension.ts](packages/drawing/src/dimension.ts)）**：
+- **特徵覆蓋與延伸線貼合（[dimension.ts](../../packages/drawing/src/dimension.ts)）**：
   - 自動標註 `X / Y / Z` 方向座標（`ordinate`）、線性尺寸（`linear`）、孔徑與圓角（`diameter` / `radius`），並依特徵拓樸展開全件覆蓋率檢查（`dimensionCoverage`）。
   - 透過 `contourIntervals` / `contourAttach` 追蹤可見輪廓，讓延伸線從**實際特徵輪廓外側 `1 mm`（`GAP`）** 延伸出來，而非從視圖最外框起算。`linear` 自 2026-10-26（`c1807eb9`）即如此，`56a97b3b` 延伸到 `ordinate`；此函式在共用的 `@3db/drawing`，App 的工程圖也受影響。
 - **多頁拆圖與「同特徵集中」放大詳圖（`offloadMicroDetails`）**：
