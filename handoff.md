@@ -4,11 +4,11 @@
 
 - **交接時的狀態**
 - **2026-12-07 清理與收斂**：已完成分級清理（釋放約 6.89 GB；`out/` 4.59 GB → 36.7 MB；`target/`、`apps/web/dist`、`scratch/`、`.omo/`、`.workbuddy-ai/` 與 11 筆舊 stash 已清）、歷史紀錄封存（2026-11-30 及以前移入 [handoff-through-2026-11-30.md](docs/archive/handoff-through-2026-11-30.md) 與 [dev-log-through-2026-11-30.md](docs/archive/dev-log-through-2026-11-30.md)；根目錄 `將 3D 模型檔案自動轉為工程圖.txt` 移入 [auto-3d-to-drawing-notes.md](docs/archive/auto-3d-to-drawing-notes.md)），以及過期分支與外部 worktree 收斂（以 `git range-diff` 確認 `codex/drawing-annotations` 變更已全數包含於 `main` 的 `02dc7fbc`，所有 6 個過期本地分支與 2 個乾淨外部 worktree 已移除，本地僅留 `main`）。無產品程式碼變動；`npm run prepush` 全過。
-- `main` 與 `origin/main` 同步（HEAD `ddf3a4d6`，**Q2 §6 共用零件引用數提示** 已交付；其後 `ddf3a4d6` 為 §6 的文件提交；近期依序為 `90276b2c` 的 Q2 §6、`ec23795a` 的 Q2 §5 外部參考、`91cca49a` 的 Q3 輪廓驗收 P4、`7ee7b7ac` 的 Q2 階段二、`7651f62e` 的階段一）。工作樹乾淨。CI 全數 success：`47656350165`（`ddf3a4d6`，5m35s）、`47655660154`（`90276b2c`，5m24s）、`47630353936`（`ec23795a`，4m55s）、`47603129665`（`b8b1e6f2`，4m50s）、`47603972631`（`9927e8d9`，4m27s）、`47613720299`（`dc844b34`，3m59s）、`47613751144`（`91cca49a`，4m46s）、`47614196330`（`e537c68d`），皆含 ubuntu／macos／windows integrity 與 deploy-pages；`full-suite` 與 `section-offset-cost` 依工作流程僅排程或手動觸發。
+- `main` 與 `origin/main` 同步；補寫本段前的 HEAD 是 `eb3b3ef3`（v0.9.1 發佈紀錄），工作樹乾淨，CI run `47775439683` success。最新版本 **v0.9.1** 已公開發佈，見下方「v0.9.0／v0.9.1 發佈與空腔分布修復」一節。
 - **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。**ADR 0274 現已全數完成**：階段一／二、§5 外部參考（鎖住／斷開，`ASSEMBLY_SCHEMA_VERSION` 7 → 8，`ec23795a`，見 §12）、§6 共用零件引用數提示（`90276b2c`，見 §13）都已實作並推送。
 - **接手狀態更新（12-06 晚）**：沒有可自行動工的程式工作，剩餘待辦全在等使用者資源或裁定，見下方「待辦釐清」一節；3 項辨識 fuzz 已結案為不重現。
 - **Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。先前在 Node 22 環境複現失敗的 3 項辨識 fuzz（seed 18／78／88），**本輪於現行碼 + Node 26（與 CI 同大版）獨立複驗，全部通過、不重現**，屬環境（Node 版本）差異而非產品碼缺陷，詳見下一節。
-- 交接時儀表板的唯讀伺服器（`out/q2-stage1-progress/server.mjs`，開在 **8899**）與每 60 秒落盤的 `node updater.mjs` 仍在跑（只供 `out/q2-stage1-progress/`，不影響 repo）；verify:ui 與它的 dev server 已在這一輪結束。不需要時以 `Stop-Process` 關掉即可。
+- 本機儀表板（`out/q2-stage1-progress/`，不進版本庫）：每 60 秒落盤的 `updater.mjs` 已於 12-06 依使用者要求關閉；唯讀伺服器 `server.mjs`（8899）關閉時仍開著。兩者都不影響 repo，換機不需要。
 
 **開工前**
 1. `git pull`，讀 `AGENTS.md`（硬規則）、本檔、`DEV_LOG.md` 最上面幾節。
@@ -21,6 +21,16 @@
    - 介面用圖示＋文字，不用純圖示。
    - 失敗不得標為「既有」略過（AGENTS §3.6）。
    - 不放寬門檻（§3.3）。
+
+## 2026-12-07 — v0.9.0／v0.9.1 發佈與空腔分布修復
+
+詳細紀錄在 [DEV_LOG.md](DEV_LOG.md) 的 12-07 各節；本節是依該紀錄補寫的摘要，未另行複驗。
+
+- **v0.9.0**（`23666e4c`）：涵蓋 v0.8.0 以來 76 筆提交。發佈 CI `47749397677` 首次在升級驗證失敗（回報安裝版本仍是 0.8.0），未改程式重跑後通過；「runner 掃描造成短暫檔案鎖定」是研判，未查證。**再次出現時依 AGENTS §3.6 追根因，不得只重跑。**
+- **空腔分布修復**（ADR 0267，`6efd3839`）：匯入體外表面洩漏、相切補面外凸、錨點飄移。`3D_R1-10134.STEP` 現回報 4 個空腔、合計 `846.543 mm³`；`tests/phase3/cavity-systems.test.ts` 10/10。下方 12-03 的舊數字（三系統）已被本項取代。
+- **v0.9.1**（`246c9303`，含上述修復）：[GitHub Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.1) 已設為 Latest；CI `47766449225`、發佈 CI `47766510114` success。下次發佈的升級基準預設值見 `windows-release-package.yml`（目前為 0.9.0）。
+- **同日清理與封存**：見「接手指引」第一段。
+- **待辦沒有變**：仍以下節與待辦表為準。
 
 ## 2026-12-06 — 待辦釐清（換電腦接手用）；3 項 fuzz 結案（開工前先讀本節）
 
