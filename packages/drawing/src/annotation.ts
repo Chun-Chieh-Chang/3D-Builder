@@ -4,7 +4,7 @@ import { datumPlanes } from './autoDimension';
 import type { LengthUnit, CalloutStyle } from '@3db/model';
 import { DIM_TEXT, cosmeticThreadText, formatNumber, holeNote, holeSignature, lengthNumber, threadedHoleText, threadSignature, toleranceText } from './dimension';
 import { clipToBand, clipToCircle, clipToOutline } from './geometry';
-import { toSheet, type PlacedView } from './layout';
+import { toSheet, type PlacedView, type ViewLines } from './layout';
 import type { SceneItem } from './scene';
 import { sheetMetrics, type Rect } from './sheet';
 
@@ -154,14 +154,68 @@ export function threadMajor(size: string | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Straight lines of an exact projection lie on each other to far better than this (mm, full size). */
+const ON_LINE = 1e-3;
+
+/**
+ * Where along `a`→`b` (as lengths from `a`) the view shows a line lying on it. A thread has no edges of its own: it is seen where the wall of its
+ * cylinder is (ADR 0276). `reach` closes a gap at either end that is no longer than it: a chamfer or countersink at the mouth of a hole that is seen.
+ */
+function seenSpans(seen: readonly (readonly number[])[], a: readonly [number, number], b: readonly [number, number], reach: number): [number, number][] {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ux = (b[0] - a[0]) / len;
+  const uy = (b[1] - a[1]) / len;
+  const found: [number, number][] = [];
+  for (const line of seen) {
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      const [ax, ay, bx, by] = [line[i]! - a[0], line[i + 1]! - a[1], line[i + 2]! - a[0], line[i + 3]! - a[1]];
+      if (Math.abs(ax * uy - ay * ux) > ON_LINE || Math.abs(bx * uy - by * ux) > ON_LINE) continue;
+      const s = ax * ux + ay * uy;
+      const t = bx * ux + by * uy;
+      const from = Math.max(0, Math.min(s, t));
+      const to = Math.min(len, Math.max(s, t));
+      if (to - from > ON_LINE) found.push([from, to]);
+    }
+  }
+  found.sort((p, q) => p[0] - q[0]);
+  const out: [number, number][] = [];
+  for (const [from, to] of found) {
+    const last = out[out.length - 1];
+    if (last && from <= last[1] + ON_LINE) last[1] = Math.max(last[1], to);
+    else out.push([from, to]);
+  }
+  if (out.length > 0) {
+    if (out[0]![0] <= reach) out[0]![0] = 0;
+    if (len - out[out.length - 1]![1] <= reach) out[out.length - 1]![1] = len;
+  }
+  return out;
+}
+
+/** Whether the view shows any of the circle: an end-on thread belongs to an edge that is seen, not to one behind the material. */
+function seenRound(seen: readonly (readonly number[])[], centre: readonly [number, number], radius: number): boolean {
+  let length = 0;
+  for (const line of seen) {
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      const [ax, ay, bx, by] = [line[i]!, line[i + 1]!, line[i + 2]!, line[i + 3]!];
+      const on = (x: number, y: number, within: number) => Math.abs(Math.hypot(x - centre[0], y - centre[1]) - radius) <= within;
+      // the middle of a chord of the polyline sits inside the circle by its sagitta; the middle of a line across the circle sits much further in
+      if (on(ax, ay, ON_LINE) && on(bx, by, ON_LINE) && on((ax + bx) / 2, (ay + by) / 2, ON_LINE + radius * 0.01)) length += Math.hypot(bx - ax, by - ay);
+    }
+  }
+  return length > radius * 0.05;
+}
+
 /**
  * The thread of a tapped hole or cosmetic thread (ISO 6410-1, D-I3):
  * - Seen end on (`circle`): a thin arc of three quarters of a circle at the minor (external) or major (internal) diameter, open at the upper right.
  * - Seen from the side / in section (`axis`): two parallel thin lines at ±thread radius along the threaded span, plus a thick thread-limit line across the
  *   major diameter when the thread is blind and ends before the cylinder's end.
+ * In a view with hidden lines removed or shaded, only what `lines` shows of the thread's cylinder gets one (ADR 0276); showing hidden lines, all of it.
  */
-export function threadItems(view: DrawingView, features: readonly ViewFeature[], placed: PlacedView, axes?: ViewAxes): SceneItem[] {
+export function threadItems(view: DrawingView, features: readonly ViewFeature[], placed: PlacedView, axes?: ViewAxes, lines?: ViewLines | null): SceneItem[] {
   const out: SceneItem[] = [];
+  const display = displayOf(view);
+  const seen = lines && display !== 'hiddenVisible' && display !== 'wireframe' ? [...lines.visible, ...(lines.tangent ?? []), ...(lines.cut ?? [])] : null;
   const brk = placed.break;
   const emit = (line: readonly number[], style: 'thin' | 'visible') => {
     const first = view.kind === 'detail' ? clipToCircle(line, view.centre, view.radius) : view.kind === 'crop' ? clipToOutline(line, view.outline) : [line];
@@ -172,7 +226,7 @@ export function threadItems(view: DrawingView, features: readonly ViewFeature[],
       out.push({ kind: 'polyline', points: pts, style });
     }
   };
-  const showSideThreads = !isShaded(displayOf(view));
+  const showSideThreads = !isShaded(display);
   const normAxes = axes ? normalizedViewAxes(axes) : null;
   const right = normAxes ? rightOf(normAxes) : null;
   const up = normAxes ? sheetUp(normAxes) : null;
@@ -185,7 +239,7 @@ export function threadItems(view: DrawingView, features: readonly ViewFeature[],
         const major = threadMajor(f.hole.thread.size);
         if (major !== null && major / 2 > f.radius) r = major / 2;
       }
-      if (r <= 0) continue;
+      if (r <= 0 || (seen && !seenRound(seen, f.centre, f.radius))) continue;
       const arc: number[] = [];
       for (let i = 0; i <= 54; i++) {
         const a = Math.PI / 2 + ((3 * Math.PI) / 2) * (i / 54);
@@ -229,9 +283,21 @@ export function threadItems(view: DrawingView, features: readonly ViewFeature[],
       if (segLen < 1e-6) continue;
       const nx = -(end[1] - start[1]) / segLen;
       const ny = (end[0] - start[0]) / segLen;
-      emit([start[0] + nx * r, start[1] + ny * r, end[0] + nx * r, end[1] + ny * r], 'thin');
-      emit([start[0] - nx * r, start[1] - ny * r, end[0] - nx * r, end[1] - ny * r], 'thin');
-      if (isBlindLimit) {
+      const dx = (end[0] - start[0]) / segLen;
+      const dy = (end[1] - start[1]) / segLen;
+      let limitSeen = false;
+      for (const side of [1, -1]) {
+        const wall = side * f.radius;
+        const spans: [number, number][] = seen
+          ? seenSpans(seen, [start[0] + nx * wall, start[1] + ny * wall], [end[0] + nx * wall, end[1] + ny * wall], f.radius)
+          : [[0, segLen]];
+        for (const [from, to] of spans) {
+          const at = (s: number) => [start[0] + dx * s + nx * side * r, start[1] + dy * s + ny * side * r] as const;
+          emit([...at(from), ...at(to)], 'thin');
+          if (to >= segLen - ON_LINE) limitSeen = true;
+        }
+      }
+      if (isBlindLimit && limitSeen) {
         const limitR = Math.max(f.radius, r);
         emit([end[0] - nx * limitR, end[1] - ny * limitR, end[0] + nx * limitR, end[1] + ny * limitR], 'visible');
       }
