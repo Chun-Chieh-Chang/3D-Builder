@@ -1,5 +1,21 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-07 — 修復匯入體空腔分布外表面洩漏、補面外凸與錨點飄移（ADR 0267）
+
+- **問題現象**：使用者在 `v0.9.0` 開啟 `3D_R1-10134.STEP` 檢視「空腔分布」時，模型外側護翼出現大片突出體外的異常青色特徵，空腔 2 體積錯誤顯示 `378.38 mm³`（合計 `1067.1 mm³`），且標註錨點 `(-53.16, 10.04, -0.98)` 飄浮於零件左上方空氣中。
+- **根因分析 (RCA)**：
+  1. `packages/kernel/src/cavity.ts` 原 `exteriorFaces` 僅對四捨五入到 3 位小數的頂點發射 6 軸射線並要求全部逃逸；非凸零件（如護裙、護翼與針尖外錐）的外表面幾乎無法通過，導致 BFS 從垂直針孔斜面開口洩漏到全件 199 個外表面。
+  2. `BRepFill_Filling` 的 `GeomAbs_G1` 相切補面在非共面複雜迴路上極點暴衝（包圍盒膨脹超出零件 +4.49 mm，局部甚至達 ±210 mm），將體外空氣包成 29,944 三角形的氣球殼；因包住的是空氣（不撞材料）且 `sewnUsed` 略過遠場檢查，被誤判為合法空腔。
+  3. 錨點直接使用未驗證的質心（違反 AGENTS.md §4 / ADR 0180），在異常補面上飄移至零件外 38.8 mm。
+- **修法與防禦 (CAPA)**：
+  1. 改於 `mouths`／`allRims` 建立後，以既有的實體 BVH 對每個面內三角形中心沿外法線發射 64 方向 Fibonacci 半球射線計算可見度 `openFrac`，從接觸外包圍盒且 `openFrac >= 0.45` 的外殼種子沿非口緣邊泛洪（`openFrac >= 0.38`）標記 `exteriorFaces`；在 `allRims` 處止步以保護淺盲孔與寬短通孔。
+  2. 對 `BRepFill_Filling` 補面新增分軸包圍盒過衝檢查（`max(0.25, span * 0.15)`），防止相切補面暴衝。
+  3. 新增空腔實體包圍盒包容閘門（不得凸出主體包圍盒 `max(0.5, diag * 0.01)`）。
+  4. 新增實體內部錨點驗證：質心若不在主體包圍盒或空腔實體內，改取最接近質心的已驗證內部空氣取樣點。
+- **驗證**：
+  - `3D_R1-10134.STEP` 實測回報 **4 個**完整內部空腔（合計 `846.543 mm³`，耗時 42.6 s，`outsideBodyBox` 全為 `false`，錨點皆在空腔內）：主水平管 `493.986 mm³`、側管 `194.742 mm³`、垂直魯爾主孔道 `136.738 mm³`、針尖氣道 `21.077 mm³`。
+  - `tests/phase3/cavity-systems.test.ts` 新增淺盲孔保護與非凸外護翼防洩漏兩項回歸測試，10/10 全過（含 100 組 Fuzz 與 WASM Heap 守門）。
+
 ## 2026-12-07 — 正式發佈 v0.9.0（Windows 安裝檔與 GitHub Release）
 
 - **範圍**：依 [versioning.md](docs/versioning.md) 與 [desktop-release-history.md](docs/desktop-release-history.md) 升版至 `0.9.0`（涵蓋自 `v0.8.0` 以來的 76 筆提交，含零件 Schema 96→97、組合件 Schema 7→8、工程圖 Schema 46→48 與多項新功能群），透過 CI 建置並完成升級與 MCP 驗收後發布 [GitHub Release v0.9.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.0)。

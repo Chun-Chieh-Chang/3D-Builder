@@ -27,3 +27,21 @@ Verification after optimization:
 - `3D_R1-10134` pre-meshed Web UI flow (`kernel.mesh` before `kernel.cavitySystems`): **78,935 ms (78.9 s)** with the same exact volumes, anchors, triangle counts, and `liveShapes` 0.
 - `tests/phase3/cavity-systems.test.ts`: 8/8 passed in 8.67 s (100-case fuzz 35 s → 6.0 s; 0 mismatches on certified points vs `BRepClass3d_SolidClassifier` on a curved OCCT solid).
 - `packages/kernel`: 33/33 test files passed (307 passed, 3 pre-existing skipped); `npm run prepush` passed all 5 checks.
+
+## 2026-12-07 Correction — Exterior-skin leak, G1 filling ballooning, and anchor containment
+
+Visual inspection of `3D_R1-10134.STEP` in `v0.9.0` exposed a severe defect in the original `exteriorFaces` and lid-acceptance logic: the `378.376 mm³` system (199 walls, 29,944 triangles, anchor `(-53.16, 10.04, -0.98)`) was **not** the real vertical luer/spike bore — BFS had leaked out of the spike bevel onto 199 exterior skirt/wing faces because vertex-rounded 6-axis rays (`faceAir.every`) failed on non-convex exterior faces, and `BRepFill_Filling` (`GeomAbs_G1`) ballooned 4.5 mm outside the body's bounding box while its `CentreOfMass` landed 38.8 mm outside the part in mid-air.
+
+Root causes fixed in `packages/kernel/src/cavity.ts`:
+1. **BVH hemisphere-openness exterior flood-fill**: replace the 6-axis vertex-rounding heuristic with per-face outward-normal 64-direction Fibonacci hemisphere visibility (`anyHit` against the solid BVH), computed after `mouths`/`allRims`. Exterior seeds are faces touching the solid's bounding box with `openFrac >= 0.45`, flood-filled across non-`allRims` edges through faces with `openFrac >= 0.38`. Blocking at `allRims` preserves shallow blind holes and wide short through-bores.
+2. **Per-axis `BRepFill_Filling` overshoot guard**: reject any candidate filling lid whose optimal bounding box exceeds the loop's bounding box by more than `max(0.25, span * 0.15)` along any axis (preventing `GeomAbs_G1` pole explosions).
+3. **Seal bounding-box containment gate**: reject any candidate cavity solid whose optimal bounding box protrudes outside the host body's bounding box (`max(0.5, diag * 0.01)`).
+4. **Verified interior anchor (ADR 0180 / AGENTS.md §4)**: verify `props.center` lies inside both the host bounding box and the cavity solid (`sealClassifier.one(anchor) === 'in'`), falling back to the nearest verified interior `airPts` sample when `CentreOfMass` falls outside.
+
+Verification on `3D_R1-10134.STEP` after fix:
+- Discovers **4** clean internal cavity systems in ~42.6 s (total **846.543 mm³**, all `outsideBodyBox: false`, all anchors inside their cavities):
+  - `493.986 mm³` (main horizontal tube, anchor `(7.74, 26.24, 0.00)`, 1,154 tris)
+  - `194.742 mm³` (side horizontal tube, anchor `(-3.76, 26.24, 0.00)`, 676 tris)
+  - `136.738 mm³` (vertical luer-to-spike needle bore, anchor `(-0.41, 30.49, 0.00)`, 3,126 tris)
+  - `21.077 mm³` (spike vent channel, anchor `(0.98, 8.84, 0.00)`, 2,240 tris)
+- `tests/phase3/cavity-systems.test.ts`: 10/10 passed (added shallow blind-hole protection and non-convex exterior shroud/wing regression tests).

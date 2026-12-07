@@ -1,7 +1,7 @@
 import { t } from '@3db/i18n';
 import type { TopoDS_Shape } from 'libcascade/single/init';
 import { ShapeIndex, type Arena, type OC } from './occt';
-import { buildSolidMeshBvh, classifyPointMesh, type SolidMeshBvh } from './rays';
+import { anyHit, buildSolidMeshBvh, classifyPointMesh, type Bvh, type SolidMeshBvh } from './rays';
 import { KernelError, isTrap, type Vec3 } from './types';
 
 /** Close the inner loops of the selected end faces, then follow the wall on the other side of each loop. */
@@ -226,11 +226,24 @@ function buildShapeMeshBvh(oc: OC, shape: TopoDS_Shape, diag: number, fine = fal
 }
 
 type FastClassifier = {
+  bvh: Bvh | null;
   one: (p: Vec3) => 'in' | 'out' | 'on';
   many: (pts: ReadonlyArray<Vec3>) => ('in' | 'out' | 'on')[];
   fastOne: (p: Vec3) => 'in' | 'out' | 'uncertain';
   exactOne: (p: Vec3) => 'in' | 'out' | 'on';
 };
+
+const SPHERE_DIRS_64: readonly Vec3[] = (() => {
+  const out: Vec3[] = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < 64; i++) {
+    const y = 1 - (i / 63) * 2;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = golden * i;
+    out.push([Math.cos(theta) * r, y, Math.sin(theta) * r]);
+  }
+  return out;
+})();
 
 function makeFastClassifier(oc: OC, shape: TopoDS_Shape, arena: Arena, box: Box6, diag: number, fine = false): FastClassifier {
   const solidBvh = buildShapeMeshBvh(oc, shape, diag, fine);
@@ -262,7 +275,7 @@ function makeFastClassifier(oc: OC, shape: TopoDS_Shape, arena: Arena, box: Box6
     const fast = fastOne(p);
     return fast !== 'uncertain' ? fast : exactOne(p);
   };
-  return { one, many: (pts) => pts.map(one), fastOne, exactOne };
+  return { bvh: solidBvh?.bvh ?? null, one, many: (pts) => pts.map(one), fastOne, exactOne };
 }
 
 /**
@@ -299,85 +312,6 @@ export function discoverCavitySeals(
     });
     const neighbors: number[][] = edges.keys.map(() => []);
     faceEdges.forEach((boundary, i) => boundary.forEach((edge) => neighbors[edge]!.push(i)));
-
-    // Exterior faces must be excluded from every region: where a void wall meets the part's skin, air is
-    // on BOTH sides of the rim edge and no local test can tell that junction from a through-void edge.
-    // A face is exterior iff every air ray from its vertices marches to beyond the part without hitting
-    // material. The ladder steps geometrically up to 1.0 then linearly: a doubling ladder tunnels through
-    // ~0.12 mm tube walls and ~1 mm membranes and marks void walls as exterior.
-    const exteriorFaces = new Set<number>();
-    {
-      const reach = diag + 10;
-      const scales: number[] = [];
-      for (let s = 0.06; s < 1.0; s *= 1.3) scales.push(s);
-      for (let s = 1.0; s < reach; s += 1.0) scales.push(s);
-      scales.push(reach);
-      const axes: readonly Vec3[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-      const vertexKey = (p: number[]) => p.map((v) => v.toFixed(3)).join(',');
-      const rays: { origin: Vec3; dir: Vec3; firstState: 'in' | 'out' | 'on' }[] = [];
-      const raysByVertex = new Map<string, number[]>();
-      const raysByFace: number[][] = faces.keys.map(() => []);
-      faces.keys.forEach((face, i) => {
-        const exp = arena.own(new oc.TopExp_Explorer(face, oc.TopAbs_ShapeEnum.TopAbs_VERTEX));
-        while (exp.More()) {
-          const p = arena.own(oc.BRep_Tool.Pnt(arena.own(oc.TopoDS.Vertex(exp.Current()))));
-          const key = vertexKey([p.X(), p.Y(), p.Z()]);
-          let idx = raysByVertex.get(key);
-          if (!idx) {
-            const origin = key.split(',').map((v) => Number(v)) as Vec3;
-            const firstState = material.one(origin);
-            idx = [];
-            for (const dir of axes) {
-              idx.push(rays.length);
-              rays.push({ origin, dir, firstState });
-            }
-            raysByVertex.set(key, idx);
-          }
-          for (const r of idx) if (!raysByFace[i]!.includes(r)) raysByFace[i]!.push(r);
-          exp.Next();
-        }
-      });
-      const boxPad = 1e-4;
-      const escaped = new Set<number>();
-      for (let r = 0; r < rays.length; r++) {
-        const ray = rays[r]!;
-        if (ray.firstState !== 'out') continue;
-        const [ox, oy, oz] = ray.origin;
-        const [dx, dy, dz] = ray.dir;
-        const exitDist =
-          dx === 1 ? (maxX + boxPad - ox) :
-          dx === -1 ? (ox - (minX - boxPad)) :
-          dy === 1 ? (maxY + boxPad - oy) :
-          dy === -1 ? (oy - (minY - boxPad)) :
-          dz === 1 ? (maxZ + boxPad - oz) :
-          (oz - (minZ - boxPad));
-        let hit = false;
-        const uncertainPts: Vec3[] = [];
-        for (const s of scales) {
-          if (s > exitDist) break;
-          const pt: Vec3 = [ox + s * dx, oy + s * dy, oz + s * dz];
-          const fast = material.fastOne(pt);
-          if (fast === 'in') {
-            hit = true;
-            break;
-          }
-          if (fast === 'uncertain') uncertainPts.push(pt);
-        }
-        if (!hit) {
-          for (const pt of uncertainPts) {
-            if (material.exactOne(pt) !== 'out') {
-              hit = true;
-              break;
-            }
-          }
-        }
-        if (!hit) escaped.add(r);
-      }
-      faces.keys.forEach((_, i) => {
-        const faceAir = raysByFace[i]!.filter((r) => rays[r]!.firstState === 'out');
-        if (faceAir.length > 0 && faceAir.every((r) => escaped.has(r))) exteriorFaces.add(i);
-      });
-    }
 
     const areaOf = (face: TopoDS_Shape): number => {
       const props = arena.own(new oc.GProp_GProps());
@@ -512,6 +446,134 @@ export function discoverCavitySeals(
     //    connected 'out' component (none = buried, two or more = a crack that would pinch).
     const allRims = new Set<number>();
     for (const m of mouths) for (const edge of m.rims) allRims.add(edge);
+
+    // Exterior skin discovery: sample interior triangle centroids of each face offset along the
+    // outward normal and measure hemisphere visibility to infinity against the solid BVH.
+    // Seed from faces touching the outer bounding box with high openness, then flood-fill across
+    // non-mouth edges through open faces (>= 0.38). Blocking at `allRims` protects shallow blind
+    // holes and wide short through-bores whose floors/walls can also have high sky visibility.
+    const exteriorFaces = new Set<number>();
+    if (material.bvh) {
+      const bvh = material.bvh;
+      const boxEps = Math.max(1e-2, diag * 1e-4);
+      const openFrac = new Float64Array(faces.size);
+      const touchesBox = new Uint8Array(faces.size);
+      for (let i = 0; i < faces.size; i++) {
+        const faceShape = faces.keys[i]!;
+        const f = oc.TopoDS.Face(faceShape);
+        const reversed = faceShape.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED;
+        const loc = new oc.TopLoc_Location();
+        let tri: ReturnType<typeof oc.BRep_Tool.Triangulation> | null = null;
+        try {
+          tri = oc.BRep_Tool.Triangulation(f, loc, 0);
+          if (!tri) continue;
+          const trsf = loc.Transformation();
+          try {
+            const nNodes = tri.NbNodes();
+            const coords = new Float64Array(nNodes * 3);
+            let onBox = false;
+            for (let n = 1; n <= nNodes; n++) {
+              const rawPt = tri.Node(n);
+              const pt = rawPt.Transformed(trsf);
+              try {
+                const x = pt.X(), y = pt.Y(), z = pt.Z();
+                coords[(n - 1) * 3] = x;
+                coords[(n - 1) * 3 + 1] = y;
+                coords[(n - 1) * 3 + 2] = z;
+                if (
+                  !onBox &&
+                  (x <= minX + boxEps || x >= maxX - boxEps ||
+                    y <= minY + boxEps || y >= maxY - boxEps ||
+                    z <= minZ + boxEps || z >= maxZ - boxEps)
+                ) {
+                  onBox = true;
+                }
+              } finally {
+                pt.delete();
+                rawPt.delete();
+              }
+            }
+            if (onBox) touchesBox[i] = 1;
+            const nTris = tri.NbTriangles();
+            const step = Math.max(1, Math.floor(nTris / 5));
+            let total = 0;
+            let escaped = 0;
+            let sampled = 0;
+            for (let k = 1; k <= nTris && sampled < 5; k += step) {
+              const t = tri.Triangle(k);
+              let i1: number, i2: number, i3: number;
+              try {
+                const { theN1, theN2, theN3 } = t.Get();
+                i1 = (theN1 - 1) * 3;
+                i2 = (theN2 - 1) * 3;
+                i3 = (theN3 - 1) * 3;
+              } finally {
+                t.delete();
+              }
+              const ax = coords[i1]!, ay = coords[i1 + 1]!, az = coords[i1 + 2]!;
+              const bx = coords[i2]!, by = coords[i2 + 1]!, bz = coords[i2 + 2]!;
+              const cx = coords[i3]!, cy = coords[i3 + 1]!, cz = coords[i3 + 2]!;
+              const ux = bx - ax, uy = by - ay, uz = bz - az;
+              const vx = cx - ax, vy = cy - ay, vz = cz - az;
+              let nx = uy * vz - uz * vy;
+              let ny = uz * vx - ux * vz;
+              let nz = ux * vy - uy * vx;
+              const nlen = Math.hypot(nx, ny, nz);
+              if (nlen < 1e-10) continue;
+              const sign = reversed ? -1 : 1;
+              nx = (sign * nx) / nlen;
+              ny = (sign * ny) / nlen;
+              nz = (sign * nz) / nlen;
+              const mx = (ax + bx + cx) / 3;
+              const my = (ay + by + cy) / 3;
+              const mz = (az + bz + cz) / 3;
+              let ox = mx + 0.015 * nx;
+              let oy = my + 0.015 * ny;
+              let oz = mz + 0.015 * nz;
+              if (material.fastOne([ox, oy, oz]) === 'in') {
+                nx = -nx; ny = -ny; nz = -nz;
+                ox = mx + 0.015 * nx;
+                oy = my + 0.015 * ny;
+                oz = mz + 0.015 * nz;
+              }
+              const origin: Vec3 = [ox, oy, oz];
+              sampled++;
+              for (const d of SPHERE_DIRS_64) {
+                if (d[0] * nx + d[1] * ny + d[2] * nz <= 0.05) continue;
+                total++;
+                if (!anyHit(bvh, origin, d, -1, 1e-3)) escaped++;
+              }
+            }
+            openFrac[i] = total > 0 ? escaped / total : 0;
+          } finally {
+            trsf.delete();
+          }
+        } finally {
+          if (tri) tri.delete();
+          loc.delete();
+          f.delete();
+        }
+      }
+      const extQueue: number[] = [];
+      for (let i = 0; i < faces.size; i++) {
+        if (touchesBox[i] && openFrac[i]! >= 0.45) {
+          exteriorFaces.add(i);
+          extQueue.push(i);
+        }
+      }
+      for (const cur of extQueue) {
+        for (const edge of faceEdges[cur]!) {
+          if (allRims.has(edge)) continue;
+          for (const adj of neighbors[edge]!) {
+            if (exteriorFaces.has(adj)) continue;
+            if (openFrac[adj]! >= 0.38) {
+              exteriorFaces.add(adj);
+              extQueue.push(adj);
+            }
+          }
+        }
+      }
+    }
     const dirs: number[][] = [];
     for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
       if (!x && !y && !z) continue;
@@ -743,6 +805,10 @@ export function discoverCavitySeals(
             if (free.IsDone()) lid = arena.own(free.Face());
           }
           if (!lid) {
+            const { box: loopBox } = shapeBox(oc, wire, arena, true);
+            const padX = Math.max(0.25, (loopBox[3] - loopBox[0]) * 0.15);
+            const padY = Math.max(0.25, (loopBox[4] - loopBox[1]) * 0.15);
+            const padZ = Math.max(0.25, (loopBox[5] - loopBox[2]) * 0.15);
             for (const continuity of ['tangent', 'contact'] as const) {
               try {
                 const filling = arena.own(new oc.BRepFill_Filling(3, 15, 2, false, 1e-5, 1e-4, 0.01, 0.1, 8, 9));
@@ -767,6 +833,12 @@ export function discoverCavitySeals(
                 }
                 if (!cand) cand = arena.own(filling.Face());
                 if (!(areaOf(cand) > 1e-9)) continue;
+                const { box: cb } = shapeBox(oc, cand, arena, true);
+                const overshoots =
+                  cb[0] < loopBox[0] - padX || cb[3] > loopBox[3] + padX ||
+                  cb[1] < loopBox[1] - padY || cb[4] > loopBox[4] + padY ||
+                  cb[2] < loopBox[2] - padZ || cb[5] > loopBox[5] + padZ;
+                if (overshoots) continue;
                 lid = cand;
                 break;
               } catch (e) {
@@ -879,9 +951,19 @@ export function discoverCavitySeals(
         if (sewnUsed && !(approxVol < materialVolume * 1.05)) continue;
         // material-inclusion gate: every point inside the sealed void must be outside the material; a
         // lid on the wrong side swallows material and must refuse this seal.
-        const { box: sealBox, diag: sealDiag } = shapeBox(oc, solid, arena, false);
-        const sealClassifier = makeFastClassifier(oc, solid, arena, sealBox, sealDiag);
+        const { box: sealBox, diag: sealDiag } = shapeBox(oc, solid, arena, true);
         const [bx0, by0, bz0, bx1, by1, bz1] = sealBox;
+        // Bounding-box containment gate: a real internal cavity cannot bulge outside the body's
+        // own bounding box (rejects exterior ballooning from G1 BRepFill_Filling lids).
+        const boxTol = Math.max(0.5, diag * 0.01);
+        if (
+          bx0 < minX - boxTol || bx1 > maxX + boxTol ||
+          by0 < minY - boxTol || by1 > maxY + boxTol ||
+          bz0 < minZ - boxTol || bz1 > maxZ + boxTol
+        ) {
+          continue;
+        }
+        const sealClassifier = makeFastClassifier(oc, solid, arena, sealBox, sealDiag);
         let seed = 0x2545f491;
         const rnd = () => {
           seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -958,7 +1040,29 @@ export function discoverCavitySeals(
         }
         if (!(props.volume > 0)) continue;
         if (sewnUsed && !(props.volume < materialVolume)) continue;
-        results.push({ solid: solid.Oriented(solid.Orientation()), volume: props.volume, center: props.center });
+        // Anchor must lie inside the cavity solid (and inside the body's bounding box); for
+        // curved/L-shaped cavities where CentreOfMass falls outside, pick the nearest verified
+        // interior air sample (AGENTS.md §4 / ADR 0180).
+        let anchor: Vec3 = props.center;
+        const centerInBox =
+          anchor[0] >= minX - boxTol && anchor[0] <= maxX + boxTol &&
+          anchor[1] >= minY - boxTol && anchor[1] <= maxY + boxTol &&
+          anchor[2] >= minZ - boxTol && anchor[2] <= maxZ + boxTol;
+        if (!centerInBox || sealClassifier.one(anchor) !== 'in') {
+          let bestPt: Vec3 | null = null;
+          let bestDist = Infinity;
+          for (const pt of airPts) {
+            if (sealClassifier.one(pt) !== 'in') continue;
+            const d2 = (pt[0] - anchor[0]) ** 2 + (pt[1] - anchor[1]) ** 2 + (pt[2] - anchor[2]) ** 2;
+            if (d2 < bestDist) {
+              bestDist = d2;
+              bestPt = pt;
+            }
+          }
+          if (bestPt) anchor = bestPt;
+          else if (!centerInBox) continue;
+        }
+        results.push({ solid: solid.Oriented(solid.Orientation()), volume: props.volume, center: anchor });
         break;
       }
     }

@@ -150,6 +150,56 @@ describe('cavitySystems (imported-body discovery, ADR 0267)', () => {
     }
   });
 
+  it('preserves a shallow blind hole whose floor has high sky visibility (allRims blocks exterior flood-fill)', () => {
+    const doc = add(
+      build(...slab('a', 0, 20, 20, 10)),
+      ...pin(2, 10, 10, 4, 2),
+      combine('blind', 'subtract', 'ea', 'e2'),
+    );
+    const master = new Regenerator(kernel, solver);
+    try {
+      const r = master.rebuild(doc);
+      expect(ok(r)).toEqual([]);
+      const systems = kernel.cavitySystems(r.bodies[0]!.shape);
+      expect(systems).toHaveLength(1);
+      const expected = Math.PI * 4 * 4 * 2;
+      expect(Math.abs(systems[0]!.volume - expected) / expected).toBeLessThan(1e-4);
+      expect(Math.hypot(systems[0]!.anchor[0] - 10, systems[0]!.anchor[1] - 10)).toBeLessThan(4);
+      expect(systems[0]!.anchor[2]).toBeGreaterThan(0);
+      expect(systems[0]!.anchor[2]).toBeLessThan(2);
+    } finally {
+      master.dispose();
+    }
+  });
+
+  it('does not leak onto non-convex exterior shrouds/wings flanking an internal bore', () => {
+    // Base plate + central boss with through-bore + two flanking exterior wings (non-convex pocket between wings).
+    const doc = add(
+      build(...slab('base', 0, 30, 14, 3)),
+      ...slab('center', 10, 10, 14, 15),
+      ...slab('wingL', 0, 3, 14, 15),
+      ...slab('wingR', 27, 3, 14, 15),
+      ...pin(2, 15, 7, 2, 18),
+      combine('bore', 'subtract', 'ebase', 'e2'),
+    );
+    const master = new Regenerator(kernel, solver);
+    try {
+      const r = master.rebuild(doc);
+      expect(ok(r)).toEqual([]);
+      expect(r.bodies).toHaveLength(1);
+      const shape = r.bodies[0]!.shape;
+      const systems = kernel.cavitySystems(shape);
+      expect(systems).toHaveLength(1);
+      const expected = Math.PI * 2 * 2 * 15;
+      expect(Math.abs(systems[0]!.volume - expected) / expected).toBeLessThan(1e-4);
+      expect(Math.hypot(systems[0]!.anchor[0] - 15, systems[0]!.anchor[1] - 7)).toBeLessThan(2);
+      expect(systems[0]!.anchor[2]).toBeGreaterThan(0);
+      expect(systems[0]!.anchor[2]).toBeLessThan(15);
+    } finally {
+      master.dispose();
+    }
+  });
+
   it('fuzz: 100 random blocks with a through tunnel discover exactly one void of the right volume, 0 crashes (§3.4)', () => {
     let seed = 0x2545f491;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
