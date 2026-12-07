@@ -33,7 +33,7 @@ export const storemsg: Translation = {
   'file.openedBackDrawing': 'Opened {name}: after you save your changes, press "Return to Drawing" to go back; the views will show the part as saved',
   'file.noDrawingToReturn': ' (the drawing was never saved, so there is no "Return to Drawing")',
   'file.notAssembly': '"{name}" is not an assembly',
-  'folder.askRefs': '"{name}" refers to other files. Choose the project folder that holds it and its parts.',
+  'folder.askRefs': '"{name}" refers to other files. For security the program reads only folders you point it to: choose the folder that holds "{name}" and the parts it refers to.',
   'folder.askNotIn': 'The folder "{folder}" does not contain "{name}". Choose a folder that does (it can be a higher one).',
   'folder.notAllowed': 'The browser did not allow reading "{name}"',
   'folder.useFailed': 'This folder cannot be used: {why}',

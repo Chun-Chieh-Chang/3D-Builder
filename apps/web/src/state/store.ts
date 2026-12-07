@@ -140,6 +140,7 @@ import {
   keepRecovery,
   recoveryCopy,
 } from '../files';
+import { folderOfOpened, ownFolder } from '../desktopFiles';
 import type { DraftReport, GeometryReport, MassProps, MeshData, ThicknessReport, UndercutReport } from '@3db/kernel';
 import { AssemblyStore, type AssemblySource, type AssemblyState } from './assembly';
 import { AiBridge, type AiBridgeStatus } from './aiBridge';
@@ -4500,9 +4501,15 @@ class AppStore {
       const handle = asm ? asm.fileHandle() : this.fileHandle;
       const dirty = asm ? asm.getState().dirty : this.state.dirty;
       if (this.drawing || !handle || dirty) return this.notify(t('drawing.saveFirst'), 'error');
-      const project = await this.projectFolder(t('drawing.askProject'), handle);
+      let project = await this.projectFolder(t('drawing.askProject'), handle);
       if (!project) return;
-      const path = await pathIn(project, handle);
+      let path = await pathIn(project, handle);
+      // the file was opened from elsewhere than the project: its own folder, when the shell gave it (ADR 0277)
+      const own = path === null ? folderOfOpened(handle) : null;
+      if (own) {
+        this.useProject((project = own));
+        path = await pathIn(own, handle);
+      }
       if (path === null) return this.notify(t('drawing.notInProject', { folder: project.name }), 'error');
       if (asm) {
         // an assembly: its front and isometric views, with its parts list and balloons (C16.6)
@@ -4532,6 +4539,10 @@ class AppStore {
     if (!picked.handle) return this.notify(foldersUnsupported(), 'error');
     let folder = this.project ?? (await this.rememberedWithAccess());
     let path = folder ? await pathIn(folder, picked.handle) : null;
+    if (path === null) {
+      const own = ownFolder(picked.handle, doc.pages.flatMap((p) => p.views.flatMap((v) => ('source' in v && v.source ? [v.source] : []))));
+      if (own) [folder, path] = [own, await pathIn(own, picked.handle)];
+    }
     let reason = t('folder.askRefs', { name: picked.name });
     while (path === null) {
       folder = await this.askForFolder(reason, false, picked.handle);
@@ -4748,6 +4759,10 @@ class AppStore {
     if (!picked.handle) return this.notify(foldersUnsupported(), 'error');
     let folder = this.project ?? (await this.rememberedWithAccess());
     let path = folder ? await pathIn(folder, picked.handle) : null;
+    if (path === null) {
+      const own = ownFolder(picked.handle, doc.files.map((f) => f.path));
+      if (own) [folder, path] = [own, await pathIn(own, picked.handle)];
+    }
     let reason = t('folder.askRefs', { name: picked.name });
     while (path === null) {
       folder = await this.askForFolder(reason, false, picked.handle);
@@ -4763,7 +4778,7 @@ class AppStore {
   private async projectFolder(reason: string, startIn: FileSystemHandle | null = null): Promise<FileSystemDirectoryHandle | null> {
     if (this.project) return this.project;
     const hint = startIn ?? this.drawing?.file() ?? this.assembly?.file() ?? this.fileHandle ?? null;
-    const folder = (await this.rememberedWithAccess()) ?? (await this.askForFolder(reason, false, hint));
+    const folder = (await this.rememberedWithAccess()) ?? folderOfOpened(hint) ?? (await this.askForFolder(reason, false, hint));
     if (folder) this.useProject(folder);
     return folder;
   }

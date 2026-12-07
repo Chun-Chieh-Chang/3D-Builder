@@ -5,6 +5,14 @@
 - [GitHub Release v0.9.2](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.2) 已公開並設為 `Latest`（`2026-12-07T23:32:28Z`）；`3D-Builder_0.9.2_x64-setup.exe` 53,025,623 B，SHA-256 `c70178f46d78fe6640e82005802dd85c08d7500d27fb9019ab0a5e888473fc4d`；[發佈 CI `47867737888`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737888)（`0.9.1 → 0.9.2` 原地升級、MCP 驗收 5/5、1,986 檔比對）通過。v0.9.1 未更動。
 - 升版提交的 [Repository integrity `47867737770`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737770) 中 Windows、Ubuntu 通過；macOS 兩次因 GitHub 分配不到執行器而取消（0 步驟），使用者於 2026-12-08 同意先公開、macOS 稍後補跑。
 
+## 2026-12-07 — 桌面版開檔後直接使用檔案所在資料夾（ADR 0277）
+
+- **問題**：開啟組合件、工程圖要另外選「專案資料夾」；桌面版與網頁版同一套程式，也一樣。
+- **修法**：桌面版開檔改用 `<input type="file">`，外殼回傳檔案與所在資料夾的控制代碼；引用超出該資料夾時維持原視窗。
+- **紅隊四問**：輸入破壞——非程式文件、相對路徑、空路徑、偽造的 `File`、非本程式頁面一律拒絕（Rust 測試與實驗）；幾何——不涉及；依賴鏈——組合件、工程圖、新工程圖、專案資料夾退路都接上；真值——完整 app 的 debug 建置實際開檔：同資料夾組合件與工程圖不跳視窗且載入、引用在上層時跳視窗、零件原地存檔。
+- **未驗**：安裝版、網路磁碟、磁碟根目錄、舊版 WebView2、資料夾內新增檔案時按下同意之後。
+- **完整 `verify:ui`**（`56499a43`，與另一輪同時執行）：296/297；`manual-feature-editor.js __featureEditor.drag` 逾時一次，單獨重跑 3 次皆通過，原因未證實。
+
 ## 2026-12-07 — 工程圖移除隱藏線後仍畫出內部螺紋線（ADR 0276）
 
 - **現象**：量規前視圖移除隱藏線後，M3 螺紋盲孔處仍有兩條細直線。

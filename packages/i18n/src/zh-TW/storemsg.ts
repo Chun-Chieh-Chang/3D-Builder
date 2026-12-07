@@ -31,7 +31,7 @@ export const storemsg = {
   'file.openedBackDrawing': '已開啟 {name}：改好存檔後，按「返回工程圖」回到工程圖，視圖會顯示存檔後的樣子',
   'file.noDrawingToReturn': '（工程圖沒有存檔，所以沒有「返回工程圖」）',
   'file.notAssembly': '「{name}」不是組合件',
-  'folder.askRefs': '「{name}」引用其他檔案。請選擇包含它和它的零件的專案資料夾。',
+  'folder.askRefs': '「{name}」引用其他檔案。基於安全限制，程式只能讀取您指定的資料夾：請選擇放「{name}」和它引用的零件的資料夾。',
   'folder.askNotIn': '資料夾「{folder}」不包含「{name}」。請選擇包含它的資料夾（可以是更上層的資料夾）。',
   'folder.notAllowed': '瀏覽器沒有允許讀取「{name}」',
   'folder.useFailed': '無法使用這個資料夾：{why}',

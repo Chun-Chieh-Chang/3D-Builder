@@ -3,6 +3,7 @@ import { ASSEMBLY_FILE_EXTENSION, DRAWING_FILE_EXTENSION, isIgesData, isStepData
 import { isStlData } from '@3db/model';
 import type { Recovery } from './autosave';
 import { browserProject, browserProjectName, writeBrowserFile } from './browserProjects';
+import { desktopFolders, openWithFolder, usesFolder } from './desktopFiles';
 import { askProjectFile } from './projectFileDialog';
 
 /**
@@ -184,6 +185,16 @@ async function pick(types: PickerType[], startIn: FileSystemDirectoryHandle | nu
       const file = 'handle' in answer ? await answer.handle.getFile() : answer.file;
       return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), handle: 'handle' in answer ? answer.handle : null };
     }
+  }
+  // the desktop version: picked with <input>, so the shell can give the file's folder too (ADR 0277)
+  if (id === OPEN_PICKER_ID && (await desktopFolders())) {
+    const file = await chooseFile(acceptOf(types));
+    if (!file) return null;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!usesFolder(file.name)) return { name: file.name, bytes, handle: null };
+    const opened = await openWithFolder(file);
+    if (!opened) throw new Error(t('files.noLocation', { name: file.name }));
+    return { name: file.name, bytes, handle: opened.handle };
   }
   if (window.showOpenFilePicker) {
     const location = recent ?? startIn;

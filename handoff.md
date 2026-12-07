@@ -2,6 +2,8 @@
 
 ## 接手指引（2026-12-07 更新）
 
+- **PR #16（桌面版開檔免另選資料夾，ADR 0277）**：使用者 2026-12-08 同意在 macOS 檢查未執行時合併（GitHub 沒有分配到執行機器，已重新排入）。接手時確認 `main` 的 macOS CI，失敗須當輪修掉。另未驗：安裝版、網路磁碟、舊版 WebView2。0.9.2 版號早於本功能。
+
 - **交接時的狀態**
 - **2026-12-07 清理與收斂**：已完成分級清理（釋放約 6.89 GB；`out/` 4.59 GB → 36.7 MB；`target/`、`apps/web/dist`、`scratch/`、`.omo/`、`.workbuddy-ai/` 與 11 筆舊 stash 已清）、歷史紀錄封存（2026-11-30 及以前移入 [handoff-through-2026-11-30.md](docs/archive/handoff-through-2026-11-30.md) 與 [dev-log-through-2026-11-30.md](docs/archive/dev-log-through-2026-11-30.md)；根目錄 `將 3D 模型檔案自動轉為工程圖.txt` 移入 [auto-3d-to-drawing-notes.md](docs/archive/auto-3d-to-drawing-notes.md)），以及過期分支與外部 worktree 收斂（以 `git range-diff` 確認 `codex/drawing-annotations` 變更已全數包含於 `main` 的 `02dc7fbc`，所有 6 個過期本地分支與 2 個乾淨外部 worktree 已移除，本地僅留 `main`）。無產品程式碼變動；`npm run prepush` 全過。
 - `main` 與 `origin/main` 同步；補寫本段前的 HEAD 是 `eb3b3ef3`（v0.9.1 發佈紀錄），工作樹乾淨，CI run `47775439683` success。最新版本 **v0.9.2** 已公開發佈（2026-12-08，見下方「工程圖隱藏螺紋線」一節）。

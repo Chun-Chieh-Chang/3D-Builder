@@ -162,7 +162,7 @@ export const help: Translation = {
   'help.open.summary': 'Opens a part (.3dbx) or an assembly (.3dba) file.',
 
   'help.open.body':
-    'Opens a part (.3dbx) or assembly (.3dba) file.\n\n- The browser\'s own "Open file" window appears; find the file and press "Open". Press "Allow" when the browser asks for access; when the present file has unsaved changes it asks first whether to save.\n- When opening an assembly, the first time you choose the "project folder" (the folder the .3dba is in), because an assembly finds its parts by relative paths. Firefox and Safari cannot choose folders of the computer: use File → Browser Projects… there.\n- While parts load, the bottom of the window shows progress.\n- After a crash, or when the tab was closed by accident, the program asks whether to recover the unsaved part.',
+    'Opens a part (.3dbx) or assembly (.3dba) file.\n\n- The browser\'s own "Open file" window appears; find the file and press "Open". Press "Allow" when the browser asks for access; when the present file has unsaved changes it asks first whether to save.\n- The desktop version opens an assembly or a drawing with the folder the file is in, and asks you only when a referenced file lies above or beside that folder. In a browser, the first time you choose the "project folder" (the folder the .3dba is in), because a browser does not let a program read the files beside one on its own. Firefox and Safari cannot choose folders of the computer: use File → Browser Projects… there.\n- While parts load, the bottom of the window shows progress.\n- After a crash, or when the tab was closed by accident, the program asks whether to recover the unsaved part.',
 
   'help.open.keywords': 'open file part assembly project folder',
 
