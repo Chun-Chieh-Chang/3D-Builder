@@ -1,5 +1,10 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-08 — 發佈 v0.9.2（ADR 0276 修正）
+
+- [GitHub Release v0.9.2](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.2) 已公開並設為 `Latest`（`2026-12-07T23:32:28Z`）；`3D-Builder_0.9.2_x64-setup.exe` 53,025,623 B，SHA-256 `c70178f46d78fe6640e82005802dd85c08d7500d27fb9019ab0a5e888473fc4d`；[發佈 CI `47867737888`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737888)（`0.9.1 → 0.9.2` 原地升級、MCP 驗收 5/5、1,986 檔比對）通過。v0.9.1 未更動。
+- 升版提交的 [Repository integrity `47867737770`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737770) 中 Windows、Ubuntu 通過；macOS 兩次因 GitHub 分配不到執行器而取消（0 步驟），使用者於 2026-12-08 同意先公開、macOS 稍後補跑。
+
 ## 2026-12-07 — 桌面版開檔後直接使用檔案所在資料夾（ADR 0277）
 
 - **問題**：開啟組合件、工程圖要另外選「專案資料夾」；桌面版與網頁版同一套程式，也一樣。
