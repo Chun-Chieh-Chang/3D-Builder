@@ -29,7 +29,7 @@
 移除隱藏線時內部螺紋線已不再畫出（[ADR 0276](docs/adr/0276-hidden-threads.md)）；已隨 **v0.9.2** 發佈（v0.9.1 以前不含）。未以使用者原檔驗證。未做：顯示隱藏線時內部螺紋應為虛線（目前細實線）。
 
 - v0.9.2：已公開並設為 `Latest`（`2026-12-07T23:32:28Z`）；`3D-Builder_0.9.2_x64-setup.exe` 53,025,623 B，SHA-256 `c70178f46d78fe6640e82005802dd85c08d7500d27fb9019ab0a5e888473fc4d`；[發佈 CI `47867737888`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737888)（`0.9.1 → 0.9.2` 原地升級、MCP 驗收 5/5、1,986 檔比對）通過。目前升級基準預設為 0.9.1，下次發佈前改為 0.9.2。
-- **待補**：升版提交的 [Repository integrity `47867737770`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737770) 中 Windows、Ubuntu 通過；macOS 兩次因 GitHub 分配不到執行器而取消（0 步驟），使用者於 2026-12-08 同意先公開、macOS 稍後補跑。補跑指令：`gh run rerun 47867737770 --failed`。
+- **CI**：升版提交的 [Repository integrity `47867737770`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47867737770) 中 Windows、Ubuntu 通過；macOS 兩次因 GitHub 分配不到執行器而取消（0 步驟），使用者於 2026-12-08 同意先公開、macOS 稍後補跑。公開後補跑，三平台全部通過（含網頁部署）。
 
 ## 2026-12-07 — v0.9.0／v0.9.1 發佈與空腔分布修復
 
