@@ -1,6 +1,9 @@
 // No console window behind the app in a release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod folder;
+
 use serde::Serialize;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -87,6 +90,11 @@ fn mcp_launcher_info() -> McpLauncherInfo {
 
 fn main() {
     tauri::Builder::default()
+        .setup(|_app| {
+            #[cfg(windows)]
+            folder::install(_app)?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![mcp_launcher_info, dwg_convert])
         .run(tauri::generate_context!())
         .expect("the 3D-Builder window could not be started");

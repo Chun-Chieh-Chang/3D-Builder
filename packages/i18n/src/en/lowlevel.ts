@@ -61,6 +61,7 @@ export const lowlevel: Translation = {
   'picker.partOrStep': 'Part or STEP file',
   'files.foldersUnsupported': 'This browser cannot reach folders of the computer: for assemblies and drawings use a browser project (File → Browser Projects…), or Chrome or Edge',
   'files.outside': 'Not inside the project folder: {path}',
+  'files.noLocation': 'The location of "{name}" on the computer is not available. Put the file in a folder of this computer and open it again.',
   'files.noWrite': 'No permission to write this file',
   'file.kindPart': 'part file',
   'file.kindFile': 'file',

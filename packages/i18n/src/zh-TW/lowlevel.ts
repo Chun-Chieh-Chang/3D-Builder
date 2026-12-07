@@ -59,6 +59,7 @@ export const lowlevel = {
   'picker.partOrStep': '零件或 STEP 檔',
   'files.foldersUnsupported': '這個瀏覽器不能存取電腦上的資料夾：組合件與工程圖請改用瀏覽器內專案（檔案 → 瀏覽器內專案…），或使用 Chrome、Edge',
   'files.outside': '不在專案資料夾內：{path}',
+  'files.noLocation': '無法取得「{name}」在電腦上的位置，請把檔案放在本機資料夾後再開啟。',
   'files.noWrite': '沒有寫入這個檔案的權限',
   'file.kindPart': '零件檔',
   'file.kindFile': '檔案',
