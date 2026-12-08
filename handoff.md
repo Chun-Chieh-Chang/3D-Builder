@@ -2,13 +2,13 @@
 
 ## 接手指引（2026-12-08 更新）
 
-- **2026-12-08 狀態**：`main` 在 `4e2aa799` 時三平台 CI 與網頁部署全過（run `47946739195`）。**PR #16**（桌面版開檔免另選資料夾，ADR 0277）已合併（`2dfb1e12`）；合併時未執行的 macOS 檢查其後已通過（PR 檢查與 run `47945758588`）。另未驗：安裝版、網路磁碟、舊版 WebView2。**v0.9.2 不含 ADR 0277**，要隨下一版發佈，發佈前把升級基準改為 0.9.2。
+- **2026-12-08 狀態**：`main` 在 `4e2aa799` 時三平台 CI 與網頁部署全過（run `47946739195`）。**PR #16**（桌面版開檔免另選資料夾，ADR 0277）已合併（`2dfb1e12`）；合併時未執行的 macOS 檢查其後已通過（PR 檢查與 run `47945758588`）。另未驗：安裝版、網路磁碟、舊版 WebView2。**v0.9.3 已發佈，含 ADR 0277**（見[版本履歷](docs/desktop-release-history.md)）；下次發版前把升級基準改為 0.9.3。
 - **待處理：Q7 的觸發條件已成立**——12-07 完整 `verify:ui`（`56499a43`，與另一輪同時執行）中 `manual-feature-editor` 的 `drag` 又逾時一次（296/297），單獨重跑 3 次通過，原因未證實。依 Q7 與 AGENTS §3.6，下一步是加診斷並與乾淨 worktree 對比；**尚未做，也尚未取得延後同意**。
 - 磁碟上仍有 worktree `desktop-folder`、`folder-spike`、`outline-p4`（`.claude/worktrees/`），清除前先確認無未提交變更。
 
 - **交接時的狀態**
 - **2026-12-07 清理與收斂**：已完成分級清理（釋放約 6.89 GB；`out/` 4.59 GB → 36.7 MB；`target/`、`apps/web/dist`、`scratch/`、`.omo/`、`.workbuddy-ai/` 與 11 筆舊 stash 已清）、歷史紀錄封存（2026-11-30 及以前移入 [handoff-through-2026-11-30.md](docs/archive/handoff-through-2026-11-30.md) 與 [dev-log-through-2026-11-30.md](docs/archive/dev-log-through-2026-11-30.md)；根目錄 `將 3D 模型檔案自動轉為工程圖.txt` 移入 [auto-3d-to-drawing-notes.md](docs/archive/auto-3d-to-drawing-notes.md)），以及過期分支與外部 worktree 收斂（以 `git range-diff` 確認 `codex/drawing-annotations` 變更已全數包含於 `main` 的 `02dc7fbc`，所有 6 個過期本地分支與 2 個乾淨外部 worktree 已移除，本地僅留 `main`）。無產品程式碼變動；`npm run prepush` 全過。
-- 最新版本 **v0.9.2** 已公開發佈（2026-12-08，見下方「工程圖隱藏螺紋線」一節）。
+- 最新版本 **v0.9.3** 已公開發佈（2026-12-08）。
 - **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。**ADR 0274 現已全數完成**：階段一／二、§5 外部參考（鎖住／斷開，`ASSEMBLY_SCHEMA_VERSION` 7 → 8，`ec23795a`，見 §12）、§6 共用零件引用數提示（`90276b2c`，見 §13）都已實作並推送。
 - **接手狀態更新（12-06 晚；12-08 起 `drag` 診斷除外，見上）**：沒有其他可自行動工的程式工作，剩餘待辦全在等使用者資源或裁定，見下方「待辦釐清」一節；3 項辨識 fuzz 已結案為不重現。
 - **Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。先前在 Node 22 環境複現失敗的 3 項辨識 fuzz（seed 18／78／88），**本輪於現行碼 + Node 26（與 CI 同大版）獨立複驗，全部通過、不重現**，屬環境（Node 版本）差異而非產品碼缺陷，詳見下一節。

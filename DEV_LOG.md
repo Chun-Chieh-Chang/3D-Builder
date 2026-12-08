@@ -1,5 +1,10 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-08 — 發佈 v0.9.3（ADR 0277）
+
+- [GitHub Release v0.9.3](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.3) 已公開；詳見[版本履歷](docs/desktop-release-history.md)。
+- 發佈前完整 `verify:ui`（`2dfb1e12`，單獨執行）297/297，含先前逾時的 `drag`；逾時原因仍未診斷。
+
 ## 2026-12-08 — 收尾：CI 確認、PR #16 合併，`drag` 逾時再現待查
 
 - CI：`4e2aa799`（run `47946739195`）、PR #16 合併 `2dfb1e12`（run `47945758588`）、v0.9.2 升版 `be084e3a`（run `47867737770` 補跑）三平台與網頁部署皆 success。
