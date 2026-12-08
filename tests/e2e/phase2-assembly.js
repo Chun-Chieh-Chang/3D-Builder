@@ -261,7 +261,10 @@ H.open = async (path) => {
   document.querySelector('.status-bar .notice')?.click(); // dismiss the last notice, so the next one is this open's
   H.next.open = path;
   await H.action('檔案', '開啟舊檔');
-  if (store.getState().folderRequest) await H.modalButton('選擇資料夾…'); // an assembly asks for its project folder when none is remembered
+  // an assembly asks for its project folder when none is remembered; the question comes up after the file has been read, not at once
+  const opened = () => store.getState().notice?.text === `已開啟 ${path.split('/').pop()}`;
+  await H.waitFor(() => store.getState().folderRequest || opened(), 20000, `${path} to open or to ask for its folder`);
+  if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
   await H.waitFor(() => store.getState().notice?.text === `已開啟 ${path.split('/').pop()}`, 20000, `${path} to open`);
   if (H.asm()) await H.loaded();
   else await H.settle();

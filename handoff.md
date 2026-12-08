@@ -1,10 +1,11 @@
 # 交接與接續工作
 
-## 2026-12-08 — 空腔分布「僅顯示空腔」；3 支開檔逾時待診斷（開工前先讀）
+## 2026-12-08 — 空腔分布「僅顯示空腔」；3 項 e2e 失敗待診斷（開工前先讀）
 
-- 功能已交付，詳見 [DEV_LOG.md](DEV_LOG.md) 同日條目。
-- **待診斷**（使用者 2026-12-08 同意延後）：完整 `verify:ui` 294/297，`manual-assembly-section-captions`、`manual-d2`、`manual-drawing-reference-points` 開檔逾時；單獨重跑通過。下一步：整輪重跑，再現就加診斷並與乾淨 worktree（`acecb169`）對比。紀錄檔 `out/verify-ui-cavity-only.log`（不入庫）。
-- 先前的 `manual-feature-editor` `drag` 逾時這一輪沒有出現，仍未診斷。
+- 功能已交付（`159a76c8`）。開組合件逾時已找到根因並修正（測試輔助 `H.open`），詳見 [DEV_LOG.md](DEV_LOG.md) 同日兩條。
+- **待診斷**（使用者 2026-12-08 同意延後）：`__asm.links`、`phase3-step-import`、`phase3-worker-crash`；乾淨的 `acecb169` 上也失敗。修正後尚未跑完整 `verify:ui`。
+- `phase2-assembly.js` 其他幾處仍是「立刻讀 `folderRequest`」的寫法，若再有同類逾時先查這裡。
+- 先前的 `manual-feature-editor` `drag` 逾時兩輪都沒有出現，仍未診斷。
 
 ## 接手指引（2026-12-08 更新）
 
