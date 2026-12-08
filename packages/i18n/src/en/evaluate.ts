@@ -45,6 +45,7 @@ export const evaluate: Translation = {
   'cavity.volume': 'Cavity volume',
   'cavity.total': 'Total cavity volume',
   'cavity.distribution': 'Cavity distribution',
+  'cavity.only': 'Show cavities only (hide the solid)',
   'cavity.none': 'No cavities could be displayed',
   'cavity.discovered': 'Cavity {n}',
   'cavity.computing': 'Computing ({n} s elapsed)',

@@ -1,5 +1,13 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-08 — 空腔分布可僅顯示空腔（隱藏實體）
+
+- **需求**：空腔分布時能移除實體，只看空腔。
+- **做法**：視窗加勾選框「僅顯示空腔（隱藏實體）」。`Viewer.setModelHidden` 把實體、邊線等移到圖層 1，相機與點選射線只看圖層 0，所以不繪製也點不到；取消勾選或關閉視窗即恢復。只有零件模式。中英說明已補。
+- **紅隊四問**：輸入破壞——只有布林開關；幾何——不涉及；依賴鏈——狀態在重算與錯誤路徑保留；真值——畫面腳本查圖層與 `elementsAt`，並看過帶孔板的截圖。未用使用者的 E13 零件驗。
+- **驗證**（`acecb169` 上）：`prepush` 全過；空腔與說明單元測試 59/59；完整 `verify:ui` 294/297。之後拉到 `7b8bb805`（v0.9.3 升版）未重跑整輪。
+- **未結（使用者 2026-12-08 同意延後診斷、先推送）**：3 支失敗都是開檔逾時——`manual-assembly-section-captions`（`assembly.3dba`）、`manual-d2`（`定位板.3dbx`）、`manual-drawing-reference-points`（`rounds.3dba`）。單獨重跑 3/3 通過；原因未查明，未在乾淨 worktree 對比，不能認定與本次無關。
+
 ## 2026-12-08 — 發佈 v0.9.3（ADR 0277）
 
 - [GitHub Release v0.9.3](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.3) 已公開；詳見[版本履歷](docs/desktop-release-history.md)。

@@ -247,6 +247,8 @@ export interface ThicknessState {
 }
 
 export interface CavityDistributionState {
+  /** The solid is taken out of the picture, the cavities alone are drawn. */
+  only?: boolean;
   status: 'running' | 'done' | 'error';
   graphics: CavityGraphic[];
   error: string | null;
@@ -995,6 +997,12 @@ class AppStore {
     void this.runCavityDistribution();
   }
 
+  /** Shows the cavities alone, without the solid around them. */
+  setCavityOnly(only: boolean): void {
+    const c = this.state.cavityDistribution;
+    if (c) this.set({ cavityDistribution: { ...c, only } });
+  }
+
   stopCavityDistribution(): void {
     this.cavitySeq++;
     if (this.state.cavityDistribution) this.set({ cavityDistribution: null });
@@ -1014,11 +1022,11 @@ class AppStore {
     try {
       const graphics = await this.api.cavityGraphics(resultSeq);
       if (seq === this.cavitySeq && this.state.cavityDistribution) {
-        this.set({ cavityDistribution: { status: 'done', graphics, error: null, startedAt: c.startedAt, complex: c.complex } });
+        this.set({ cavityDistribution: { status: 'done', graphics, error: null, startedAt: c.startedAt, complex: c.complex, only: this.state.cavityDistribution.only } });
       }
     } catch (e) {
       if (seq === this.cavitySeq && this.state.cavityDistribution) {
-        this.set({ cavityDistribution: { status: 'error', graphics: [], error: e instanceof Error ? e.message : String(e), startedAt: c.startedAt, complex: c.complex } });
+        this.set({ cavityDistribution: { status: 'error', graphics: [], error: e instanceof Error ? e.message : String(e), startedAt: c.startedAt, complex: c.complex, only: this.state.cavityDistribution.only } });
       }
     }
   }

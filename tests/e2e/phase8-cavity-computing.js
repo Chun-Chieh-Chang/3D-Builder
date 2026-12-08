@@ -54,6 +54,23 @@ CC.run = async (base = globalThis.__samplesOrigin ?? 'http://127.0.0.1:5393/') =
     check(store.getState().cavityDistribution?.status === 'running', `still running: ${store.getState().cavityDistribution?.status}`);
     await H.waitFor(() => store.getState().cavityDistribution?.status === 'done', 30000, 'the run to finish');
     check(computing() === null, `the computing line is gone when done: ${computing()}`);
+
+    // the solid can be taken away, leaving the cavities alone: neither drawn nor picked, and back when the box is cleared
+    const box = await H.waitFor(() => panel()?.querySelector('[data-field="only"] input'), 5000, 'the cavities-only box');
+    const v = store.viewer;
+    const layers = () => [v.body.layers.mask, v.edges.layers.mask].join();
+    check(layers() === '1,1', `the solid is drawn at first: ${layers()}`);
+    box.click();
+    await H.waitFor(() => layers() === '2,2', 5000, 'the solid to be hidden');
+    const r = v.renderer.domElement.getBoundingClientRect();
+    const hit = v.elementsAt(r.left + r.width / 2, r.top + r.height / 2);
+    check(hit.face < 0 && hit.edge < 0, `the hidden solid is not picked: ${JSON.stringify(hit)}`);
+    await window.__shot?.('cavity-only');
+    box.click();
+    await H.waitFor(() => layers() === '1,1', 5000, 'the solid to come back');
+    box.click();
+    store.stopCavityDistribution();
+    await H.waitFor(() => layers() === '1,1', 5000, 'closing the window brings the solid back');
   } finally {
     delete store.runCavityDistribution;
   }

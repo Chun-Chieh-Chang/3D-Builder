@@ -993,6 +993,8 @@ export function ViewOptions({ assembly = false }: { assembly?: boolean }) {
   const doc = useStore((s) => s.doc);
   const cavities = cavity?.graphics;
   const cavityDisplay = !!cavities?.length;
+  const cavityOnly = !assembly && cavityDisplay && !!cavity?.only;
+  useEffect(() => store.viewer?.setModelHidden(cavityOnly), [cavityOnly]);
   useEffect(() => {
     if (assembly || !cavities?.length) return;
     const viewer = store.viewer;

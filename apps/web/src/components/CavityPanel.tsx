@@ -71,6 +71,9 @@ export function CavityPanel() {
           <p data-field="totalVolume">
             {t('cavity.total')}: <strong>{Math.round(total * 100) / 100} mm³</strong>
           </p>
+          <label data-field="only">
+            <input type="checkbox" checked={!!cavity.only} onChange={(e) => store.setCavityOnly(e.target.checked)} /> {t('cavity.only')}
+          </label>
         </>
       )}
     </div>

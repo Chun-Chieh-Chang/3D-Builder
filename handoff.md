@@ -1,5 +1,11 @@
 # 交接與接續工作
 
+## 2026-12-08 — 空腔分布「僅顯示空腔」；3 支開檔逾時待診斷（開工前先讀）
+
+- 功能已交付，詳見 [DEV_LOG.md](DEV_LOG.md) 同日條目。
+- **待診斷**（使用者 2026-12-08 同意延後）：完整 `verify:ui` 294/297，`manual-assembly-section-captions`、`manual-d2`、`manual-drawing-reference-points` 開檔逾時；單獨重跑通過。下一步：整輪重跑，再現就加診斷並與乾淨 worktree（`acecb169`）對比。紀錄檔 `out/verify-ui-cavity-only.log`（不入庫）。
+- 先前的 `manual-feature-editor` `drag` 逾時這一輪沒有出現，仍未診斷。
+
 ## 接手指引（2026-12-08 更新）
 
 - **2026-12-08 狀態**：`main` 在 `4e2aa799` 時三平台 CI 與網頁部署全過（run `47946739195`）。**PR #16**（桌面版開檔免另選資料夾，ADR 0277）已合併（`2dfb1e12`）；合併時未執行的 macOS 檢查其後已通過（PR 檢查與 run `47945758588`）。另未驗：安裝版、網路磁碟、舊版 WebView2。**v0.9.3 已發佈，含 ADR 0277**（見[版本履歷](docs/desktop-release-history.md)）；下次發版前把升級基準改為 0.9.3。

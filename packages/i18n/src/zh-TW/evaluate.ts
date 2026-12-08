@@ -43,6 +43,7 @@ export const evaluate = {
   'cavity.volume': '空腔體積',
   'cavity.total': '空腔體積合計',
   'cavity.distribution': '空腔分布',
+  'cavity.only': '僅顯示空腔（隱藏實體）',
   'cavity.none': '找不到可顯示的空腔',
   'cavity.discovered': '空腔 {n}',
   'cavity.computing': '計算中（已經過 {n} 秒）',

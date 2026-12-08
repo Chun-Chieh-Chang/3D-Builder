@@ -2400,6 +2400,7 @@ export class Viewer {
       g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
       const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
       this.faceHighlight = new THREE.Mesh(g, material);
+      if (this.modelHidden) this.faceHighlight.layers.set(1);
       this.scene.add(this.faceHighlight);
     }
     this.requestRender();
@@ -3200,6 +3201,23 @@ export class Viewer {
     if (this.displayMode === 'transparent') this.applyDisplay();
   }
 
+  private modelHidden = false;
+
+  /** Takes the part's solid and its edges out of the picture and out of picking, leaving what is pointed out in it (the cavities of a distribution). */
+  setModelHidden(hidden: boolean): void {
+    if (hidden === this.modelHidden) return;
+    this.modelHidden = hidden;
+    this.applyDisplay();
+  }
+
+  /** The camera and the pickers see layer 0 only, so an object moved to layer 1 is neither drawn nor hit. */
+  private layerModel(): void {
+    const layer = this.modelHidden ? 1 : 0;
+    for (const o of [this.body, this.edges, this.hiddenEdges, this.silhouetteEdges, this.sectionEdges, this.faceHighlight]) o?.layers.set(layer);
+    this.cosmeticThreadGroup?.traverse((o) => o.layers.set(layer));
+    for (const o of this.cap?.objects ?? []) o.layers.set(layer);
+  }
+
   /** Cuts the model open at a plane, or (null) puts it back. */
   setSection(section: SectionPlane | null): void {
     this.section = section;
@@ -3364,6 +3382,7 @@ export class Viewer {
     this.updateSectionEdges();
     this.lastSilViewDir = null;
     this.updateSilhouettes();
+    this.layerModel();
     this.requestRender();
   }
 
