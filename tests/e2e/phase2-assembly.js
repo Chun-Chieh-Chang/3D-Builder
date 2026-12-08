@@ -249,7 +249,8 @@ H.insert = async (path, where = null) => {
 H.save = async (path) => {
   H.next.save = path;
   await H.action('檔案', '儲存檔案');
-  await H.waitFor(() => H.asm() ? !H.asm().dirty : !store.getState().dirty, 10000, 'the save');
+  // a part edited in place (ADR 0274) is what is saved then: the assembly stays open and was never dirty
+  await H.waitFor(() => H.asm() && !store.getState().editingPart ? !H.asm().dirty : !store.getState().dirty, 10000, 'the save');
 };
 /** Leaves nothing unsaved behind (a part with changes keeps a recovery copy in the browser, which the next load offers: 找到沒有儲存的零件): saves it into the e2e project. */
 H.tidy = async () => {

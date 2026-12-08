@@ -5,12 +5,12 @@
 - 功能已交付（`159a76c8`）。開組合件逾時已找到根因並修正（測試輔助 `H.open`），詳見 [DEV_LOG.md](DEV_LOG.md) 同日兩條。
 - **待診斷**（使用者 2026-12-08 同意延後）：`__asm.links`、`phase3-step-import`、`phase3-worker-crash`；乾淨的 `acecb169` 上也失敗。修正後尚未跑完整 `verify:ui`。
 - `phase2-assembly.js` 其他幾處仍是「立刻讀 `folderRequest`」的寫法，若再有同類逾時先查這裡。
-- 先前的 `manual-feature-editor` `drag` 逾時兩輪都沒有出現，仍未診斷。
+- 先前的 `manual-feature-editor` `drag` 逾時兩輪都沒有出現；其後另做一輪診斷仍未重現（見下方「接手指引」）。
 
 ## 接手指引（2026-12-08 更新）
 
 - **2026-12-08 狀態**：`main` 在 `4e2aa799` 時三平台 CI 與網頁部署全過（run `47946739195`）。**PR #16**（桌面版開檔免另選資料夾，ADR 0277）已合併（`2dfb1e12`）；合併時未執行的 macOS 檢查其後已通過（PR 檢查與 run `47945758588`）。另未驗：安裝版、網路磁碟、舊版 WebView2。**v0.9.3 已發佈，含 ADR 0277**（見[版本履歷](docs/desktop-release-history.md)）；下次發版前把升級基準改為 0.9.3。
-- **待處理：Q7 的觸發條件已成立**——12-07 完整 `verify:ui`（`56499a43`，與另一輪同時執行）中 `manual-feature-editor` 的 `drag` 又逾時一次（296/297），單獨重跑 3 次通過，原因未證實。依 Q7 與 AGENTS §3.6，下一步是加診斷並與乾淨 worktree 對比；**尚未做，也尚未取得延後同意**。
+- **`drag` 逾時仍未解（12-08 已診斷一輪）**：單獨 8 輪、滿載 4 輪都沒重現；逾時訊息已加診斷，再出現時依訊息內容追，並與乾淨 worktree 對比。**尚未取得延後同意**。同輪查出並修正另一個偶發失敗 `datum`（`H.save` 就地編輯時沒等零件存完）。另有兩項測試工具異常未查（滿載時全過卻 exit 1、長批次中途失去瀏覽器連線），見 DEV_LOG 12-08。
 - 磁碟上仍有 worktree `desktop-folder`、`folder-spike`、`outline-p4`（`.claude/worktrees/`），清除前先確認無未提交變更。
 
 - **交接時的狀態**

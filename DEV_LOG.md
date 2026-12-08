@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-08 — 診斷 `manual-feature-editor` 偶發逾時（只改測試）
+
+- **`datum` 逾時（本次新抓到）**：單獨跑第 3 輪出現 `timeout waiting for the datum edit to finish`。根因在測試工具：`H.save`（`tests/e2e/phase2-assembly.js`）只要組合件開著就等「組合件沒有未存」，而就地編輯零件（ADR 0274）時要存的是零件，因此未寫完就回傳，接著按「完成編輯」跳出未儲存詢問。把寫檔人為延遲 800 ms 後必然失敗、訊息相同；修正後同條件通過。`assembly` 案例原本就另加了等待，所以只有 `datum` 露出。
+- **`drag` 逾時：未重現，原因仍未知**。單獨 8 輪、8 核滿載 4 輪皆通過。逾時訊息已加診斷（送出事件前後的畫面軸、畫布尺寸、把手文字、深度、體積、是否重算中），下次可分辨事件未處理、軸不一致或重算未回。沒有重現，所以未做乾淨 worktree 對比；`datum` 的原因不能解釋它（失敗點在第一次拖曳，未經存檔）。
+- **未解**：滿載的數輪 6/6 全過但結束碼為 1；用到 `H.save` 的 137 檔整批，在 108 項全過後以 `the browser connection is not open for Runtime.evaluate` 中斷。兩者原因皆未查。
+- **驗證**：`manual-feature-editor` 6/6、exit 0；中斷後補跑 phase 腳本 66/66。未跑完整 `verify:ui`，產品程式未改。
+
 ## 2026-12-08 — e2e 開組合件逾時：`H.open` 搶在資料夾視窗前檢查
 
 - **現象**：`159a76c8` 完整 `verify:ui` 290/297；多支卡在開啟 `.3dba`，乾淨的 `acecb169` 同樣失敗。
