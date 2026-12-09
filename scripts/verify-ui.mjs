@@ -141,8 +141,24 @@ async function main() {
     chrome = spawn(
       findBrowser(),
       [`--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--headless=new', '--no-first-run', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=1280,720', 'about:blank'],
-      { stdio: 'ignore' },
+      { stdio: ['ignore', 'ignore', 'pipe'] },
     );
+    // kept for a dropped connection to say why (the pipe must be read, or a talkative browser blocks on it)
+    const child = chrome;
+    child.stderrTail = '';
+    child.stderr.on('data', (data) => (child.stderrTail = (child.stderrTail + data).slice(-4000)));
+    child.once('exit', (code, signal) => (child.ended = `code=${code} signal=${signal} at ${new Date().toISOString()}`));
+  };
+  /** Said once for a connection that drops by itself: what the socket reported and what became of the browser. */
+  let closing = false;
+  const reportDrop = (event, child) => {
+    if (closing) return;
+    const at = new Date().toISOString();
+    setTimeout(() => {
+      console.log(`DISCONNECT at ${at}: code=${event.code} reason=${JSON.stringify(event.reason)} clean=${event.wasClean}`);
+      console.log(`DISCONNECT browser pid=${child.pid} ${child.ended ? `ended ${child.ended}` : 'still running'}`);
+      console.log(`DISCONNECT browser stderr tail:\n${child.stderrTail}`);
+    }, 1000);
   };
   const countDownloads = (folder) => {
     if (!folder || countedProfiles.has(folder)) return;
@@ -195,6 +211,9 @@ async function main() {
     if (cleaned) return;
     failPending();
     if (chrome) {
+      // the diagnosis of a drop gets its second before the browser is killed
+      await sleep(1500);
+      closing = true;
       await teardownBrowser({
         socket: ws,
         child: chrome,
@@ -261,8 +280,10 @@ async function main() {
         else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__capture') takeShot(JSON.parse(d.params.payload), socket).catch((e) => errors.push(`screenshot: ${e.message}`));
       };
       // a socket that drops takes every unanswered call with it: say so at once instead of waiting out each deadline
-      socket.onclose = () => {
+      const child = chrome;
+      socket.onclose = (event) => {
         if (socket !== ws) return;
+        reportDrop(event, child);
         for (const p of pending.values()) p.fail(new Error('the browser connection closed before it answered'));
         pending.clear();
       };
@@ -342,6 +363,7 @@ window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(
     /** A fresh browser and profile: the old one is closed and killed first, its port and folder are free before the next starts. */
     const recycle = async () => {
       failPending();
+      closing = true;
       await teardownBrowser({
         socket: ws,
         child: chrome,
@@ -362,6 +384,7 @@ window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(
       profile = null;
       startChrome();
       await launch();
+      closing = false;
     };
     await launch();
     const evaluate = async (expression) => {

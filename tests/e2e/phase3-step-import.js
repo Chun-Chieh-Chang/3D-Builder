@@ -39,12 +39,13 @@ imp.run = async () => {
   await H.modalButton('選擇資料夾…');
   H.check(H.dialogs.at(-1)[2] === 'readwrite', `the picker was asked for write access: ${JSON.stringify(H.dialogs.at(-1))}`);
   await H.waitFor(() => store.getState().notice?.text?.startsWith('已輸入'), 60000, 'the import');
+  // read at once: a success notice goes by itself after 6 s (NoticeToast), which loading the parts can outlast
+  const notice = store.getState().notice.text;
+  // the notice can be longer than the status bar (a name read in a guessed code page adds a sentence): the whole of it is on hover
+  await H.waitFor(() => document.querySelector('.status-bar .notice')?.title === notice, 2000, 'the whole notice on hover');
   await H.loaded();
   await H.wait(1500);
   const ms = performance.now() - started;
-  const notice = store.getState().notice.text;
-  // the notice can be longer than the status bar (a name read in a guessed code page adds a sentence): the whole of it is on hover
-  H.check(document.querySelector('.status-bar .notice')?.title === notice, `the whole notice is on hover: ${document.querySelector('.status-bar .notice')?.title}`);
 
   // the files
   const names = [];

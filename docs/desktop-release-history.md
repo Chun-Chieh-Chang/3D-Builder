@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.9.3 | 2026-12-08 09:00 | `6fcf5fc3` | 53,006,088 B | GitHub Release `v0.9.3`（Latest，正式公開 2026-12-08T01:03:22Z） |
+| 0.9.4 | 2026-12-09 08:00 | `b06f92fc` | 52,959,637 B | GitHub Release `v0.9.4`（Latest，正式公開 2026-12-09T00:03:36Z） |
+| 0.9.3 | 2026-12-08 09:00 | `6fcf5fc3` | 53,006,088 B | GitHub Release `v0.9.3`（正式公開 2026-12-08T01:03:22Z） |
 | 0.9.2 | 2026-12-08 00:32 | `be084e3a` | 53,025,623 B | GitHub Release `v0.9.2`（正式公開 2026-12-07T23:32:28Z） |
 | 0.9.1 | 2026-12-07 14:54 | `246c9303` | 52,981,897 B | GitHub Release `v0.9.1`（正式公開 2026-12-07T07:49:00Z） |
 | 0.9.0 | 2026-12-07 12:47 | `23666e4c` | 53,020,780 B | GitHub Release `v0.9.0`（正式公開 2026-12-07T04:56:03Z） |
@@ -41,11 +42,19 @@
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
 
+## 0.9.4（2026-12-09）
+
+- **升版提交**：`b06f92fc`（前驅 `159a76c8` 功能、`ed6d21b8` 升級基準改 0.9.3）。
+- **重點變更**：空腔分布新增「僅顯示空腔（隱藏實體）」，僅零件模式；MCP 同步 0.9.4。格式版本不變。
+- **發佈**：[GitHub Release v0.9.4](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.4)（`Latest`，`2026-12-09T00:03:36Z`）；`3D-Builder_0.9.4_x64-setup.exe` 52,959,637 B（未簽章），SHA-256 `a77d9d90e65839835ff675ee6a4d03e590f4a5b6f5310a8dce239515f253fc70`；[發佈 CI `48190865434`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/48190865434)（`0.9.3 → 0.9.4` 原地升級、MCP 驗收 5/5、1,986 檔比對）與 [Repository integrity `48190865318`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/48190865318) 通過。
+- **發佈前驗收**：`0b14a9c7`（與升版提交的產品程式碼只差版本字串）完整 `verify:ui` 297/297。
+- **未驗**：安裝版的「僅顯示空腔」、網路磁碟、磁碟根目錄、舊版 WebView2、資料夾內新增檔案時按下同意之後。
+
 ## 0.9.3（2026-12-08）
 
 - **升版提交**：`6fcf5fc3`（前驅 `2dfb1e12` 合併 PR #16、`d5847059` 升級基準改 0.9.2）。
 - **重點變更**：桌面版開啟組合件、工程圖時直接使用檔案所在資料夾，不再要求另選專案資料夾（[ADR 0277](adr/0277-desktop-open-folder.md)）；MCP 同步 0.9.3。格式版本不變。
-- **發佈**：[GitHub Release v0.9.3](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.3)（`Latest`，`2026-12-08T01:03:22Z`）；`3D-Builder_0.9.3_x64-setup.exe` 53,006,088 B，SHA-256 `92beb61d43ea54cc2b6773c31ed2bcf688756e23348a1929454eeedffb403293`；[發佈 CI `47957907192`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47957907192)（`0.9.2 → 0.9.3` 原地升級、MCP 驗收 5/5、1,986 檔比對）與 [Repository integrity `47957908000`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47957908000) 通過。
+- **發佈**：[GitHub Release v0.9.3](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.3)（`2026-12-08T01:03:22Z`）；`3D-Builder_0.9.3_x64-setup.exe` 53,006,088 B，SHA-256 `92beb61d43ea54cc2b6773c31ed2bcf688756e23348a1929454eeedffb403293`；[發佈 CI `47957907192`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47957907192)（`0.9.2 → 0.9.3` 原地升級、MCP 驗收 5/5、1,986 檔比對）與 [Repository integrity `47957908000`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/47957908000) 通過。
 - **發佈前驗收**：合併後的 `2dfb1e12` 完整 `verify:ui` 297/297；本機以 `6fcf5fc3` 建置的 release 執行檔（版本 0.9.3）實開：同資料夾的組合件、工程圖不跳視窗且載入，引用在上層時跳視窗，零件原地存檔。
 - **未驗**：以安裝檔安裝後的開檔行為（上列是同一提交的本機建置，不是 CI 的安裝檔）、網路磁碟、磁碟根目錄、舊版 WebView2、資料夾內新增檔案時按下同意之後。
 

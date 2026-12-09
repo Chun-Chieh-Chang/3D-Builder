@@ -29,9 +29,26 @@ H.waitFor = async (fn, ms = 10000, what = 'condition') => {
     if (v) return v;
     await H.wait(40);
   }
-  throw new Error(`timeout waiting for ${what}`);
+  throw new Error(`timeout waiting for ${what} ${H.where()}`);
 };
-H.asm = () => store.getState().asm;
+/** What the app was doing when a wait ran out, for the failure message. */
+H.where = () => {
+  try {
+    const s = store.getState();
+    return JSON.stringify({
+      notice: s.notice?.text,
+      rebuilding: s.rebuilding,
+      boot: s.bootMs,
+      folder: s.folderRequest || undefined,
+      modal: document.querySelector('.modal')?.getAttribute('aria-label') ?? undefined,
+      pick: document.querySelector('.pick-hint')?.textContent,
+      files: s.asm && [...s.asm.files].map(([path, f]) => `${path}:${f.status}`),
+    });
+  } catch (e) {
+    return `(no state: ${e.message})`;
+  }
+};
+H.asm =() => store.getState().asm;
 H.drw = () => store.getState().drw;
 /** The active page (or page at index) of the open drawing (B2.8, ADR 0154). */
 H.page = (doc = store.getState().drw?.doc, index) => {
