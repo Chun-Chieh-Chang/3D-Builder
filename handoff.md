@@ -1,6 +1,30 @@
 # 交接與接續工作
 
-## 2026-12-08 — 空腔分布「僅顯示空腔」；3 項 e2e 的診斷結果（12-09 更新，開工前先讀）
+## 2026-12-09 — 換電腦接手（先讀本節）
+
+**現況**
+- 程式都在 `origin/main`；舊電腦主資料夾沒有未推送的程式修改，也沒有 stash。
+- 最新版本 **v0.9.4**，見[版本履歷](docs/desktop-release-history.md)。
+- 完整 `verify:ui` 最後一次為 297/297（`0b14a9c7` 加上 `1ff978d2` 的測試修改，舊電腦）。
+
+**新電腦準備**
+1. Node 用 **26**（與 CI 相同；舊電腦為 26.13.0）。
+2. `git clone`（已有就 `git pull`），再執行 `npm ci`、`npm run setup:hooks`。
+3. 要用專案的 `3d-builder` MCP：`npm run build -w @3db/mcp`（`.mcp.json` 指向不入庫的 `apps/mcp/dist/server.mjs`）。
+4. `npm run prepush` 通過再開工。
+
+**下一步**
+1. 在新電腦單獨跑一輪完整 `npm run verify:ui`（舊電腦約 70 分鐘），建立這台的基準。`__asm.links`、`phase3-worker-crash` 根因仍未知，通過一次不代表已修好。
+2. 待使用者決定：`drag` 偶發逾時是否同意延後（見「接手指引」）。
+3. 其餘待辦在等使用者的資源或裁定，見 12-06「待辦釐清」。
+
+**只在舊電腦、不進版本庫**（需要才手動拷貝）
+- `out/r18032-redraw/`（R1-8032 重畫，Q5 會用到）、`out/review-v4/`（待審閱的 v4 稿）。
+- `out/verify-ui-6e1462c3.log` 與 `.load.csv`：通過那一輪的結果與負載，只對舊電腦有比較意義。
+- 未追蹤的 `probe.txt`、`tests/kit/debug-p2.kit.ts`、`tests/kit/standard-baseline.kit.ts`：11 月工程圖工作的暫時檔，不影響接手。
+- `.claude/worktrees/` 的 `ui-baseline`（逾時診斷用，追蹤檔案無變更，探針在其 `out/diag/`）與 `p1-baseline`（舊路徑留下，內容未檢查）。都沒有刪除。
+
+## 2026-12-08 — 空腔分布「僅顯示空腔」；3 項 e2e 的診斷結果（12-09 更新）
 
 - 功能已交付（`159a76c8`）。開組合件逾時已找到根因並修正（測試輔助 `H.open`），詳見 [DEV_LOG.md](DEV_LOG.md) 同日兩條。
 - **3 項診斷結果**：`phase3-step-import` 已修（通知 6 秒後自動消失，腳本讀得太晚）；`__asm.links`、`phase3-worker-crash` **未重現、根因未知，不算修好**。整輪 `verify:ui` 已有一次跑完的 297/297（含測試修改，12-09）；長批次中途失去瀏覽器連線的原因仍未查。
