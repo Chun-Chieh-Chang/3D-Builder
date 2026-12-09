@@ -1,5 +1,14 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-09 — 重開機後整輪 `verify:ui` 297/297；3 項逾時未重現，根因未知
+
+- **結果**：12-08 16:40 重開機後在 `6e1462c3` 單獨跑完整一輪，297/297、exit 0。先前未過的 3 項：`__asm.links` 12.5 s、`phase3-step-import` 6.3 s、`phase3-worker-crash` 21 s。測試與產品程式碼和重開機前失敗時相同；重開機前修正後只跑過相關的 13 項，不是整輪。
+- **不算修好**：`phase3-step-import`、`phase3-worker-crash` 在 12-03 整輪也一起逾時，12-04 複驗全過（見 handoff「待查：`verify:ui` 整輪 3 項逾時」）。這是第二次出現後消失。重開機是否為關鍵未證實，失敗當時沒有負載紀錄可比。
+- **已查到的**：`phase3-worker-crash` 逾時當下，換上的新 Worker 會回應 `setLocale`，但啟動未完成（`bootMs` 為 null），再等 60 s 仍未完成；正常約 2 s。另外連續重啟 Worker 12 次，每次約 2 s，沒有重現。
+- **未驗證的推測**：`phase3-step-import` 固定等 1.5 s 才讀通知，通知可能已消失而讀到 null。
+- **負載對照**：本輪每 20 s 記錄 CPU、時脈、可用記憶體（本機 `out/verify-ui-6e1462c3.load.csv`，不進版本庫），供下次失敗時比較。
+- 本條只改文件。
+
 ## 2026-12-08 — 診斷 `manual-feature-editor` 偶發逾時（只改測試）
 
 - **`datum` 逾時（本次新抓到）**：單獨跑第 3 輪出現 `timeout waiting for the datum edit to finish`。根因在測試工具：`H.save`（`tests/e2e/phase2-assembly.js`）只要組合件開著就等「組合件沒有未存」，而就地編輯零件（ADR 0274）時要存的是零件，因此未寫完就回傳，接著按「完成編輯」跳出未儲存詢問。把寫檔人為延遲 800 ms 後必然失敗、訊息相同；修正後同條件通過。`assembly` 案例原本就另加了等待，所以只有 `datum` 露出。
