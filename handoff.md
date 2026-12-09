@@ -7,6 +7,12 @@
 - 最新版本 **v0.9.4**，見[版本履歷](docs/desktop-release-history.md)。
 - 完整 `verify:ui` 最後一次為 **297/297**（`4bf4b435`，新電腦，12-09，Node 26.11.1，exit 0）。前一次在舊電腦也是 297/297（`0b14a9c7` 加上 `1ff978d2` 的測試修改）。
 - **新電腦的基準**：約 75 分鐘；CPU 平均 31%、最高 83%；可用記憶體最低約 3.9 GB（共 15.4 GB）；瀏覽器沒有中途斷線。逐項結果與負載在新電腦的 `out/verify-ui-4bf4b435.log`、`.load.csv`（不進版本庫）。
+- **新電腦的 `npm test`**（`fa0db1ca`，12-09）：591 個測試檔全數跑完，586 通過、5 略過；6928 項中 6898 通過、30 略過、0 失敗；約 55 分鐘，CPU 平均 50%、可用記憶體最低約 1.4 GB。略過的 5 檔都是要用不在版本庫的實件（`SW_SAMPLE_DIR` 等）。結果與 JSON 報告在新電腦的 `out/npm-test-fa0db1ca.log`、`.json`（不進版本庫）。
+- **這台的工具注意事項**：
+  - 本機 Claude Code 有 RTK hook（`rtk hook claude`），會改寫部分 Bash 指令（例如 `ls`）。測試指令經 `rtk rewrite` 查證不會被改寫，但長測試仍應加 `--reporter=json --outputFile.json=<檔>`，以 JSON 的檔數核對，不只看 exit code。
+  - 不要寫成 `a && b=… && ( 迴圈 ) &`：結尾的 `&` 會把整串（含變數設定）送進背景，日誌於是寫到 `.log`。本次第一輪 `npm test` 的輸出就因此遺失，結果作廢重跑。
+  - Claude Code 的 PowerShell 工具在本工作階段兩度一啟動就回報「系統找不到指定的路徑」，原因未查；改用 Bash 工具即可。
+- 這台已執行 `npm run setup:hooks`（pre-push 檢查）與 `npm run build -w @3db/mcp`；新建置的 MCP 以「建模 → 存檔 → 匯出 STEP → 重開」實測，體積與範例預期一致。
 
 **新電腦準備**
 1. Node 用 **26**（與 CI 相同；舊電腦為 26.13.0）。
