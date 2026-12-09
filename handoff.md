@@ -4,8 +4,8 @@
 
 **現況**
 - 程式都在 `origin/main`；舊電腦主資料夾沒有未推送的程式修改，也沒有 stash。
-- 最新版本 **v0.9.4**，見[版本履歷](docs/desktop-release-history.md)。
-- 完整 `verify:ui` 最後一次為 **298/298**（`bdd21c90`，含 `drag` 修正，12-09，約 75 分鐘）。前一次 297/297（`4bf4b435`，新電腦，12-09，Node 26.11.1，exit 0）。前一次在舊電腦也是 297/297（`0b14a9c7` 加上 `1ff978d2` 的測試修改）。
+- 最新版本 **v0.9.5**（含 `drag` 修正），見[版本履歷](docs/desktop-release-history.md)。
+- 完整 `verify:ui` 最後一次為 **298/298**（`bdd21c90`，含 `drag` 修正，12-09，約 75 分鐘）。前一次 297/297（`4bf4b435`，新電腦，12-09，Node 26.11.1，exit 0）。更早在舊電腦也是 297/297（`0b14a9c7` 加上 `1ff978d2` 的測試修改）。
 - **新電腦的基準**：約 75 分鐘；CPU 平均 31%、最高 83%；可用記憶體最低約 3.9 GB（共 15.4 GB）；瀏覽器沒有中途斷線。逐項結果與負載在新電腦的 `out/verify-ui-4bf4b435.log`、`.load.csv`（不進版本庫）。
 - **新電腦的 `npm test`**（`fa0db1ca`，12-09）：591 個測試檔全數跑完，586 通過、5 略過；6928 項中 6898 通過、30 略過、0 失敗；約 55 分鐘，CPU 平均 50%、可用記憶體最低約 1.4 GB。略過的 5 檔都是要用不在版本庫的實件（`SW_SAMPLE_DIR` 等）。結果與 JSON 報告在新電腦的 `out/npm-test-fa0db1ca.log`、`.json`（不進版本庫）。
 - **這台的工具注意事項**：
@@ -23,7 +23,7 @@
 **下一步**
 1. **觀察，不主動動工**：`verify:ui` 整輪偶發逾時。`drag` 已修（DEV_LOG 12-09，回歸測試 `dragAfterZoom`），完整 `verify:ui` 在 `bdd21c90` 為 298/298，只證明沒有退步；`drag` 若再逾時，先比對訊息中 `sent`、`after` 的深度比例是否等於鏡頭縮放比。`__asm.links`、`phase3-worker-crash` 根因仍未知，不算修好；再出現時記下 CPU、可用記憶體與新 Worker 的 `bootMs`，並與上方基準對照，不要先重開機。
 2. **測試工具中途失去瀏覽器連線**的原因仍未查（本輪與新電腦基準都沒有出現）；滿載時「全過卻 exit 1」（`Chrome did not exit within 10000ms`）同樣未查。
-3. **下次發版**：把升級基準改為 0.9.4（`.github/workflows/windows-release-package.yml`）。`drag` 修正在 `main`，不在 v0.9.4 內。v0.9.4 尚未實機驗：安裝版的「僅顯示空腔」、網路磁碟、磁碟根目錄、舊版 WebView2。
+3. **下次發版**：把升級基準改為 0.9.5（`.github/workflows/windows-release-package.yml`）。`drag` 修正已隨 v0.9.5 發佈。尚未實機驗：安裝版的「僅顯示空腔」、網路磁碟、磁碟根目錄、舊版 WebView2。
 4. 其餘待辦在等使用者的資源或裁定，見 12-06「待辦釐清」。
 
 **只在舊電腦、不進版本庫**（需要才手動拷貝）
@@ -38,7 +38,7 @@
 - **3 項診斷結果**：`phase3-step-import` 已修（通知 6 秒後自動消失，腳本讀得太晚）；`__asm.links`、`phase3-worker-crash` **未重現、根因未知，不算修好**。整輪 `verify:ui` 已有一次跑完的 297/297（含測試修改，12-09）；長批次中途失去瀏覽器連線的原因仍未查。
 - **再出現時先不要重開機**：當場記錄 CPU、可用記憶體，以及新 Worker 停在哪個啟動階段（`bootMs` 為 null 表示啟動未完成）。已查到的見 DEV_LOG 12-09。
 - `phase2-assembly.js` 其他幾處仍是「立刻讀 `folderRequest`」的寫法，若再有同類逾時先查這裡。
-- 先前的 `manual-feature-editor` `drag` 逾時兩輪都沒有出現；其後另做一輪診斷仍未重現（見下方「接手指引」）。
+- 先前的 `manual-feature-editor` `drag` 逾時兩輪都沒有出現；12-09 已找到根因並修正，隨 v0.9.5 發佈（見下方「接手指引」）。
 
 ## 接手指引（2026-12-09 更新）
 
@@ -48,7 +48,7 @@
 
 - **交接時的狀態**
 - **2026-12-07 清理與收斂**：已完成分級清理（釋放約 6.89 GB；`out/` 4.59 GB → 36.7 MB；`target/`、`apps/web/dist`、`scratch/`、`.omo/`、`.workbuddy-ai/` 與 11 筆舊 stash 已清）、歷史紀錄封存（2026-11-30 及以前移入 [handoff-through-2026-11-30.md](docs/archive/handoff-through-2026-11-30.md) 與 [dev-log-through-2026-11-30.md](docs/archive/dev-log-through-2026-11-30.md)；根目錄 `將 3D 模型檔案自動轉為工程圖.txt` 移入 [auto-3d-to-drawing-notes.md](docs/archive/auto-3d-to-drawing-notes.md)），以及過期分支與外部 worktree 收斂（以 `git range-diff` 確認 `codex/drawing-annotations` 變更已全數包含於 `main` 的 `02dc7fbc`，所有 6 個過期本地分支與 2 個乾淨外部 worktree 已移除，本地僅留 `main`）。無產品程式碼變動；`npm run prepush` 全過。
-- 最新版本 **v0.9.4** 已公開發佈（2026-12-09）；下次發版前把升級基準改為 0.9.4。安裝版的「僅顯示空腔」尚未實機驗過。
+- 最新版本 **v0.9.5** 已公開發佈（2026-12-09）；下次發版前把升級基準改為 0.9.5。安裝版的「僅顯示空腔」尚未實機驗過。
 - **Q2 組合件「就地編輯零件」階段一（`b75e3d9c`）與階段二（`7ee7b7ac`）都已實作並推送**，設計與差異見 [ADR 0274](docs/adr/0274-assembly-in-place-part-edit.md) §3、§10、§11：階段一保留組合件、只重讀被編輯的零件、列出失效配合；階段二改為真正的就地編輯（組合件留在畫面且鎖定、零件分層 undo、完成時只重建一次、未儲存先問、視角保留）。驗證：整包 `npm test` 6853 項通過、2 項登錄缺失已修（見下一節）、`prepush` 全過、`verify:ui` 295/295。**ADR 0274 現已全數完成**：階段一／二、§5 外部參考（鎖住／斷開，`ASSEMBLY_SCHEMA_VERSION` 7 → 8，`ec23795a`，見 §12）、§6 共用零件引用數提示（`90276b2c`，見 §13）都已實作並推送。
 - **接手狀態更新（12-06 晚；12-08 起 `drag` 診斷除外，見上）**：沒有其他可自行動工的程式工作，剩餘待辦全在等使用者資源或裁定，見下方「待辦釐清」一節；3 項辨識 fuzz 已結案為不重現。
 - **Q3 輪廓驗收 P4（JPEG + PDF + Web UI）已實作、已推送（`b8b1e6f2` + `7976573c`）並確認 CI 全綠**，設計見 [ADR 0275](docs/adr/0275-outline-acceptance-p4.md)。先前在 Node 22 環境複現失敗的 3 項辨識 fuzz（seed 18／78／88），**本輪於現行碼 + Node 26（與 CI 同大版）獨立複驗，全部通過、不重現**，屬環境（Node 版本）差異而非產品碼缺陷，詳見下一節。
