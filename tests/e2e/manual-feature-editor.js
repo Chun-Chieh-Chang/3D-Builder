@@ -1,5 +1,6 @@
 // await __featureEditor.floating();
 // await __featureEditor.drag();
+// await __featureEditor.dragAfterZoom();
 // await __featureEditor.cutDrag();
 // await __featureEditor.assembly();
 // await __featureEditor.guards();
@@ -22,6 +23,21 @@ M.floating=async()=>{
  await edit();type(input('深度'),'2*');await H.wait(350);must(input('深度').getAttribute('aria-invalid')==='true','invalid expression marked');must(document.querySelector('[data-floating-parameters] .pm-ok').disabled,'invalid prevents Apply');document.querySelector('[data-floating-parameters] .pm-cancel').click();await volume(10800);must(feature().dir1.depth==='6*3','cancel restores expression');
  await edit();type(input('深度'),'12');await volume(7200);document.querySelector('[data-direction-mode="symmetric"]').click();await ready();must(feature().dir1.type==='midPlane'&&!feature().dir2,'symmetric real params');await volume(7200);document.querySelector('[data-direction-mode="two"]').click();await volume(14400);must(feature().dir2?.depth==='12','second direction');document.querySelector('[data-direction-mode="one"]').click();await volume(7200);
  document.querySelector('.parameter-dock').click();await H.waitFor(()=>!document.querySelector('[data-floating-parameters]'),5000,'docked');document.querySelector('[data-action="float-parameters"]').click();await H.waitFor(()=>document.querySelector('[data-floating-parameters]'),5000,'floating again');await window.__shot?.('floating-parameter-card');await apply();return{pass:true,liveVolume:10800,invalidRejected:true};
+};
+M.dragAfterZoom=async()=>{
+ // The camera moves and the button goes down in the same task, before React draws the handle again: the drag must use the camera of that moment (DEV_LOG 2026-12-09).
+ await setup(false);await H.treeClick('s');await H.action('特徵','伸長填料/基材');await ready();const f=state().doc.features.find(f=>f.type==='extrude');must(f,'new extrude');
+ const button=await H.waitFor(()=>document.querySelector('[data-action="drag-extrude-preview"]'),5000,'construction handle');await H.wait(400);
+ const depth=Number(f.dir1.depth),v=store.viewer,frame=state().result.frames.get('s'),center=state().result.faceFingerprints[state().result.faceNames.indexOf(`${f.id}:cap:end`)].center;
+ const r=button.getBoundingClientRect(),from=[r.x+r.width/2,r.y+r.height/2],pid=72;
+ v.zoom(1.5);
+ const a=v.screenPoint(center),b=v.screenPoint(center.map((x,i)=>x+frame.normal[i])),axis=[b[0]-a[0],b[1]-a[1]];
+ must(button.isConnected&&Math.hypot(...axis)>1e-4,'axis measurable');
+ const send=(target,event,delta)=>target.dispatchEvent(new PointerEvent(event,{bubbles:true,cancelable:true,pointerId:pid,button:0,buttons:event==='pointerup'?0:1,clientX:from[0]+axis[0]*delta,clientY:from[1]+axis[1]*delta}));
+ send(button,'pointerdown',0);send(window,'pointermove',5);
+ try{await volume(600*(depth+5));}catch(e){throw new Error(e.message+' depth='+state().doc.features.find(x=>x.id===f.id).dir1.depth);}
+ must(Number(state().doc.features.find(x=>x.id===f.id).dir1.depth)===depth+5,'five pixels-of-axis make exactly five millimetres after a zoom');
+ send(window,'pointerup',5);await apply();return{pass:true,zoomed:true};
 };
 M.drag=async()=>{
  await setup(false);await H.treeClick('s');await H.action('特徵','伸長填料/基材');await ready();const f=state().doc.features.find(f=>f.type==='extrude');must(f,'new extrude');const button=await H.waitFor(()=>document.querySelector('[data-action="drag-extrude-preview"]'),5000,'construction handle');must(!button.disabled,'numeric depth draggable');const depth=Number(f.dir1.depth),v=store.viewer,frame=state().result.frames.get('s'),center=state().result.faceFingerprints[state().result.faceNames.indexOf(`${f.id}:cap:end`)].center;

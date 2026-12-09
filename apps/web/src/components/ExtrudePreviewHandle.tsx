@@ -26,16 +26,22 @@ export function ExtrudePreviewHandle() {
   const viewer=store.viewer,host=document.querySelector('.viewport-canvas')?.getBoundingClientRect();if(!viewer||!host)return null;
   // The value is counted along the way the feature grows with a positive one: with the sketch normal for a boss, into the material against it for a cut (C4.1).
   const grow=extrusionGrowSign(f.op);
-  const at=viewer.screenPoint(place.at),one=viewer.screenPoint(place.at.map((v,i)=>v+frame.normal[i]!*grow) as [number,number,number]);
   const scaleFactor=f.dir1.type==='midPlane'?0.5:1;
-  let axis=[(one[0]!-at[0]!)*scaleFactor,(one[1]!-at[1]!)*scaleFactor];
-  if(Math.hypot(...axis)<1e-4){const scale=scaleFactor/viewer.pixelSize();axis=[0,-scale*grow];}
+  // The screen axis of one unit of depth, read from the camera as it is now. The handle is drawn from the camera of its last render, but a drag must use
+  // the camera of the moment the button goes down: the viewer moves at once, React draws a moment later (see DEV_LOG 2026-12-09, drag timeout).
+  const axisNow=():number[]=>{
+    const a=viewer.screenPoint(place.at),b=viewer.screenPoint(place.at.map((v,i)=>v+frame.normal[i]!*grow) as [number,number,number]);
+    const axis=[(b[0]!-a[0]!)*scaleFactor,(b[1]!-a[1]!)*scaleFactor];
+    return Math.hypot(...axis)<1e-4?[0,-scaleFactor/viewer.pixelSize()*grow]:axis;
+  };
+  const at=viewer.screenPoint(place.at),axis=axisNow();
   const signed=f.dir1.type==='blind'&&f.dir1.reverse?-depth:depth;
   const u=previewArrowUnit(axis,signed);
   const direct=/^\s*\d+(?:\.\d*)?(?:e[+-]?\d+)?\s*$/i.test(f.dir1.depth);
   const down=(event:React.PointerEvent<HTMLButtonElement>)=>{
     if(event.button!==0||!direct)return;
     event.preventDefault();event.stopPropagation();
+    const axis=axisNow();
     const feature=f as ExtrudeFeature,original=f.dir1,from=[event.clientX,event.clientY],session=editing.featureId;
     let value=signed,bad=false,last=0,timer:ReturnType<typeof setTimeout>|null=null;
     const apply=()=>{timer=null;if(store.getState().editing?.featureId!==session)return;const distance=value<0?-value:value;if(original.type==='midPlane')store.execute({type:'setEndCondition',featureId:feature.id,dir:'dir1',value:{type:'midPlane',depth:String(distance)}});else store.execute({type:'setEndCondition',featureId:feature.id,dir:'dir1',value:{type:'blind',depth:String(distance),...(value<0?{reverse:true}:{})}});};
