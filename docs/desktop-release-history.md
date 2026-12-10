@@ -52,7 +52,8 @@
 - **刻意不含**：發版期間另一工作階段推上 `main` 的 ADR 0279（`dd502a6b`、`30170204`，工程圖格式 v49）。**使用者 2026-12-10 裁定不納入**，留到下一版。
 - **發佈**：[GitHub Release v0.9.7](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.9.7)（`Latest`，`2026-12-10T07:12:54Z`）；`3D-Builder_0.9.7_x64-setup.exe` 53,087,756 B（未簽章），SHA-256 `2aea9cad5a45acfd511c4c81158e58d7963450a2298963ea2c9074d0708a4a92`，從 Release 重新下載核對一致；[發佈 CI `48491357529`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/48491357529)（外殼 Rust 測試 8/8、`0.9.6 → 0.9.7` 原地升級、MCP 驗收 5/5、1,986 檔比對）與合併提交的 [Repository integrity `48491346839`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/48491346839) 通過。
 - **發佈前驗收**：`d309839d` 完整 `verify:ui` 298/298（exit 0，在獨立 worktree；與升版提交只差版本字串與 CI 基準）。第一輪在主資料夾跑，另一工作階段同時改原始碼、熱更新使頁面重載而作廢。
-- **未驗**：本安裝檔未在實機重測（網路磁碟實測用的是 `617e0418` 的分支建置）；真正的 NAS 共用資料夾；舊版 WebView2。
+- **安裝後重測（2026-12-10）**：以 Release 下載的安裝檔在本機覆蓋安裝（登錄與執行檔版本 0.9.7）。Z:（`\\localhost\C$`）開組合件、工程圖、零件存檔，UNC 開組合件，本機開組合件全部正常；路徑限制全部拒絕；寫入同意按「否」不寫、按「是」寫入。主控台只有已知的 Tauri `JSON error`。
+- **未驗**：真正的 NAS 共用資料夾；舊版 WebView2。
 
 ## 0.9.6（2026-12-10）
 
