@@ -10,6 +10,7 @@ export * from './svg';
 export * from './geometry';
 export * from './dimension';
 export * from './autoDimension';
+export * from './boltCircle';
 export * from './autoDrawing';
 export * from './annotation';
 export * from './surfaceFinish';

@@ -1451,8 +1451,10 @@ export class DrawingStore {
     const doc = this.history.doc;
     const same = sameDrawingRef;
     const have = page(doc).dimensions.filter((d) => d.view === viewId);
+    // a pitch circle diameter names one hole but does not say its size, so it does not stand for that hole's diameter (ADR 0279)
+    const said = have.filter((h) => !(h.kind === 'diameter' && h.pitch));
     const isNew = (d: ReturnType<typeof autoDimensions>[number]) =>
-      !have.some(
+      !said.some(
         (h) =>
           (h.kind === d.kind || ((h.kind === 'diameter' || h.kind === 'radius') && (d.kind === 'diameter' || d.kind === 'radius'))) &&
           (h.kind === 'linear' && d.kind === 'linear'
@@ -1497,6 +1499,16 @@ export class DrawingStore {
     const doc = this.history.doc;
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     this.execute({ type: 'insertDimensions', dimensions: [{ id: ids.take('dim'), view: viewId, kind, ref, angle }] });
+  }
+
+  /**
+   * The pitch circle diameter of the bolt circle `ref` is a hole of (ADR 0279). The holes' own diameter stays a dimension of its own. The prefix is what tells
+   * the two apart on the sheet; it is an ordinary prefix the user can change.
+   */
+  addPitch(viewId: Id, ref: Ref, angle = 45): void {
+    const doc = this.history.doc;
+    const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
+    this.execute({ type: 'insertDimensions', dimensions: [{ id: ids.take('dim'), view: viewId, kind: 'diameter', ref, angle, pitch: true, prefix: 'PCD ' }] });
   }
 
   /** A model-linked specification leader on a side-view cylindrical surface. */

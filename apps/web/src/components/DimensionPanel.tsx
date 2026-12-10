@@ -1,5 +1,5 @@
 import { t } from '@3db/i18n';
-import { formatNumber, overlappingDimensions, toView } from '@3db/drawing';
+import { boltCircles, formatNumber, overlappingDimensions, toView } from '@3db/drawing';
 import { DRAWING_TEXT_WIDTH, MM_PER_INCH, allViews, axesOf, baseDimStyle, isSideDiameter, normalizedViewAxes, rightOf, sheetUp, page, resolveDimStyle, validDrawingTextWidth } from '@3db/model';
 import type { DimStyle, Dimension, DimensionOrientation, DimensionTolerance, DrawingSketchCircle, ViewFeature } from '@3db/model';
 import { ColorRow, DimStyleFields } from './DimStyleFields';
@@ -111,6 +111,7 @@ export function DimensionPanel() {
   const [b, setB] = useState(1);
   const [orientation, setOrientation] = useState<DimensionOrientation>('horizontal');
   const [round, setRound] = useState(0);
+  const [pcd, setPcd] = useState(0);
   const [threadIndex, setThreadIndex] = useState(0);
   const [sketchCircleIndex, setSketchCircleIndex] = useState(0);
   // the dimension chosen is the document's state: it is chosen on the sheet as well
@@ -127,6 +128,13 @@ export function DimensionPanel() {
   const [ang1, setAng1] = useState(0);
   const [ang2, setAng2] = useState(1);
   const mine = view ? curPage.dimensions.filter((x) => x.view === view.id) : [];
+  // the bolt circles of the view (ADR 0279), each with the hole a PCD dimension of it names, and whether it has one already
+  const pitchChoices = boltCircles(features ?? []).flatMap((b) => {
+    const names = new Set(b.members.flatMap((m) => m.names));
+    const hole = circles.find((f) => names.has(f.ref.name) && (f.ref.kind === 'face' || f.ref.kind === 'edge'));
+    return hole ? [{ b, ref: hole.ref, done: mine.some((x) => x.kind === 'diameter' && x.pitch && names.has(x.ref.name)) }] : [];
+  });
+  const pitched = pitchChoices[Math.min(pcd, pitchChoices.length - 1)];
   const outcomes = d.scene().dimensions;
   const overlapping = overlappingDimensions(d.scene().scene.items, new Set(mine.map((x) => x.id)));
   // the dimensions chosen (on any view): with more than one, the panel changes them all at once instead of showing one
@@ -310,6 +318,32 @@ export function DimensionPanel() {
               </button>
             </div>
           )}
+          {pitched && (
+            <>
+              <div className="pm-row">
+                <select data-field="dimPitch" value={Math.min(pcd, pitchChoices.length - 1)} onChange={(e) => setPcd(Number(e.target.value))}>
+                  {pitchChoices.map(({ b }, i) => (
+                    <option key={i} value={i}>
+                      {t('drawingUi.boltCircle', {
+                        pcd: formatNumber((2 * b.radius) / perUnit, 4),
+                        n: b.members.length,
+                        hole: formatNumber((2 * b.hole) / perUnit, 4),
+                        x: formatNumber(b.centre[0] / perUnit, 2),
+                        y: formatNumber(b.centre[1] / perUnit, 2),
+                      })}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {/* on its own line: beside the list it fell outside the sidebar */}
+              <div className="pm-row">
+                <button className="pm-button" data-action="addPitch" disabled={pitched.done} onClick={() => d.addPitch(view.id, pitched.ref)}>
+                  {t('drawingUi.dimPitch')}
+                </button>
+              </div>
+              <p className="muted" data-field="dimPitchHelp" style={{ maxWidth: 240 }}>{t(pitched.b.onCentreLine ? 'drawingUi.pitchHelp' : 'drawingUi.pitchNeedsAngle')}</p>
+            </>
+          )}
           </details>
           {sketchChoices.length > 0 && (
             <details className="pm-details" data-group="sketchDiameter">
@@ -356,7 +390,7 @@ export function DimensionPanel() {
                 <input type="checkbox" data-field="dimReference" checked={!!current.reference} onChange={(e) => d.setDimension(current.id, { reference: e.target.checked })} />
                 <span>{t('drawingUi.dimReference')}</span>
               </label>
-              {((current.kind === 'diameter' && !current.threadLeader) || current.kind === 'radius') && (
+              {((current.kind === 'diameter' && !current.threadLeader && !current.pitch) || current.kind === 'radius') && (
                 <label className="pm-row">
                   <span>{t('drawingUi.dimDisplayKind')}</span>
                   <select data-field="dimDisplayKind" value={current.kind} onChange={(e) => d.setDimension(current.id, { kind: e.target.value as 'diameter' | 'radius' })}>
@@ -365,7 +399,7 @@ export function DimensionPanel() {
                   </select>
                 </label>
               )}
-              {current.kind === 'diameter' && !current.threadLeader && (
+              {current.kind === 'diameter' && !current.threadLeader && !current.pitch && (
                 <label className="pm-row checkbox">
                   <input type="checkbox" data-field="dimCallout" checked={!!current.callout} onChange={(e) => d.setDimension(current.id, { callout: e.target.checked })} />
                   <span>{t('drawingUi.dimCallout')}</span>
@@ -473,10 +507,12 @@ export function DimensionPanel() {
                     <span>{t('drawingUi.dimAngle')}</span>
                     <NumberBox field="dimAngle" value={current.angle} onCommit={(v) => d.setDimension(current.id, { angle: v })} />
                   </label>
-                  <label className="pm-row">
-                    <span>{t('drawingUi.dimCount')}</span>
-                    <NumberBox field="dimCount" value={current.count ?? 1} onCommit={(v) => d.setDimension(current.id, { count: v >= 2 ? Math.round(v) : null })} />
-                  </label>
+                  {!(current.kind === 'diameter' && current.pitch) && (
+                    <label className="pm-row">
+                      <span>{t('drawingUi.dimCount')}</span>
+                      <NumberBox field="dimCount" value={current.count ?? 1} onCommit={(v) => d.setDimension(current.id, { count: v >= 2 ? Math.round(v) : null })} />
+                    </label>
+                  )}
                 </>
               )}
               <label className="pm-row">
@@ -696,7 +732,7 @@ function BatchDimensions({ dims, perUnit }: { dims: readonly Dimension[]; perUni
         />
         <span>{t('drawingUi.dimReference')}</span>
       </label>
-      {dims.every((x) => x.kind === 'diameter' || x.kind === 'radius') && (() => {
+      {dims.every((x) => (x.kind === 'diameter' && !x.pitch) || x.kind === 'radius') && (() => {
         const kinds = common(dims.map((x) => x.kind));
         return (
           <label className="pm-row">
