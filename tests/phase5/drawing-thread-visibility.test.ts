@@ -1,5 +1,6 @@
 /**
- * With hidden lines removed, a thread nobody can see is not drawn (ADR 0276). The projection is the real kernel's exact hidden-line removal.
+ * With hidden lines removed, a thread nobody can see is not drawn (ADR 0276); with hidden lines shown, it is drawn dashed (ISO 6410-1, ADR 0276). The projection is
+ * the real kernel's exact hidden-line removal.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Kernel } from '@3db/kernel';
@@ -52,10 +53,24 @@ describe('internal thread seen from the side', () => {
     expect(threadsOf(gauge(), 'top', 'hiddenRemoved').added).toEqual([]);
   });
 
-  it('stays as before where hidden lines are shown', () => {
-    for (const display of ['hiddenVisible', 'wireframe'] as const) {
-      expect(threadsOf(gauge(), 'top', display).added.filter((i) => i.kind === 'polyline' && i.style === 'thin')).toHaveLength(2);
+  it('is drawn dashed over its whole length where hidden lines are shown', () => {
+    const { added } = threadsOf(gauge(), 'top', 'hiddenVisible');
+    expect(added).toHaveLength(2);
+    for (const i of added) {
+      if (i.kind !== 'polyline') throw new Error('not a line');
+      expect(i.style).toBe('hidden');
+      expect(Math.hypot(i.points[2]! - i.points[0]!, i.points[3]! - i.points[1]!)).toBeCloseTo(5.6, 3);
     }
+  });
+
+  it('stays thin in a wireframe, which draws every edge alike', () => {
+    const { added } = threadsOf(gauge(), 'top', 'wireframe');
+    expect(added.map((i) => (i.kind === 'polyline' ? i.style : i.kind))).toEqual(['thin', 'thin']);
+  });
+
+  it('is thin, not dashed, in a section through the hole with hidden lines shown', () => {
+    const { added } = threadsOf(gauge(), 'top', 'hiddenVisible', { origin: [0, 0, 0], normal: [0, 1, 0] });
+    expect(added.map((i) => (i.kind === 'polyline' ? i.style : i.kind))).toEqual(['thin', 'thin']);
   });
 
   it('is drawn at full length in a section through the hole', () => {
@@ -74,9 +89,14 @@ describe('internal thread seen end on', () => {
     for (const display of ['hiddenRemoved', 'shadedEdges', 'hiddenVisible'] as const) expect(threadsOf(gauge(), 'front', display).added).toHaveLength(1);
   });
 
-  it('does not draw it from the far end unless hidden lines are shown', () => {
+  it('does not draw it from the far end unless hidden lines are shown, and then dashed', () => {
     for (const display of ['hiddenRemoved', 'shadedEdges', 'shaded'] as const) expect(threadsOf(gauge(), 'back', display).added).toEqual([]);
-    expect(threadsOf(gauge(), 'back', 'hiddenVisible').added).toHaveLength(1);
+    expect(threadsOf(gauge(), 'back', 'hiddenVisible').added.map((i) => (i.kind === 'polyline' ? i.style : i.kind))).toEqual(['hidden']);
+    expect(threadsOf(gauge(), 'back', 'wireframe').added.map((i) => (i.kind === 'polyline' ? i.style : i.kind))).toEqual(['thin']);
+  });
+
+  it('keeps the arc seen from the mouth thin where hidden lines are shown', () => {
+    expect(threadsOf(gauge(), 'front', 'hiddenVisible').added.map((i) => (i.kind === 'polyline' ? i.style : i.kind))).toEqual(['thin']);
   });
 });
 
@@ -105,6 +125,11 @@ describe('visible external thread', () => {
     const { added } = threadsOf(stud(), 'top', 'hiddenRemoved');
     expect(added.map((i) => (i.kind === 'polyline' ? i.style : i.kind)).sort()).toEqual(['thin', 'thin', 'visible']);
   });
+
+  it('is not dashed where hidden lines are shown', () => {
+    const { added } = threadsOf(stud(), 'top', 'hiddenVisible');
+    expect(added.map((i) => (i.kind === 'polyline' ? i.style : i.kind)).sort()).toEqual(['thin', 'thin', 'visible']);
+  });
 });
 
 describe('exports carry what the sheet shows', () => {
@@ -114,6 +139,14 @@ describe('exports carry what the sheet shows', () => {
     expect(readDxf(toDxf(scene)).entities).toHaveLength(readDxf(toDxf(without)).entities.length);
     expect(toSvg(scene)).toBe(toSvg(without));
     expect(readPdf(toPdf(scene).bytes).pages[0]).toEqual(readPdf(toPdf(without).bytes).pages[0]);
+  });
+
+  it('writes the hidden thread on the HIDDEN layer of the DXF and dashed in SVG and PDF', () => {
+    const { scene, without } = threadsOf(gauge(), 'top', 'hiddenVisible');
+    const hidden = (s: Scene) => readDxf(toDxf(s)).entities.filter((e) => e.layer === 'HIDDEN').length;
+    expect(hidden(scene)).toBe(hidden(without) + 2);
+    expect(toSvg(scene)).not.toBe(toSvg(without));
+    expect(readPdf(toPdf(scene).bytes).pages[0]).not.toEqual(readPdf(toPdf(without).bytes).pages[0]);
   });
 
   it('has them in all three of the section', () => {
@@ -141,5 +174,25 @@ describe('how much of the wall has to be seen', () => {
 
   it('draws nothing for lines that only cross or run beside the wall', () => {
     expect(spans([[0, 2, 10, 2], [3, -5, 3, 5]])).toEqual([]);
+  });
+
+  const shown = (visible: number[][], feature: ViewFeature = axis) => threadItems({ ...view, display: 'hiddenVisible' }, [feature], placed, undefined, { visible, hidden: [], box: null } satisfies ViewLines)
+    .map((i) => (i.kind === 'polyline' ? [i.style, i.points[0]!, i.points[1]!, i.points[2]!, i.points[3]!] : []));
+
+  it('with hidden lines shown, dashes the part of a wall opened half way that is not seen', () => {
+    expect(shown([[0, 1.25, 4, 1.25]])).toEqual([['thin', 0, 1.5, 4, 1.5], ['hidden', 4, 1.5, 10, 1.5], ['hidden', 0, -1.5, 10, -1.5]]);
+  });
+
+  it('with hidden lines shown, dashes the gap between two seen parts', () => {
+    expect(shown([[0, 1.25, 3, 1.25], [7, 1.25, 10, 1.25]]).filter((i) => i[2] === 1.5))
+      .toEqual([['thin', 0, 1.5, 3, 1.5], ['hidden', 3, 1.5, 7, 1.5], ['thin', 7, 1.5, 10, 1.5]]);
+  });
+
+  it('with hidden lines shown, dashes the limit of a blind thread that is not seen and keeps a seen one thick', () => {
+    const blind: ViewFeature = { type: 'axis', ref: { kind: 'face', name: 'f' }, from: [0, 0], to: [10, 0], radius: 1.25,
+      thread: { threadType: 'internal', majorDiameter: 3, minorDiameter: 2.5, endCondition: 'blind', depth: 6 } as never };
+    const limit = (visible: number[][]) => shown(visible, blind).filter((i) => i[1] === 6 && i[3] === 6).map((i) => i[0]);
+    expect(limit([])).toEqual(['hidden']);
+    expect(limit([[0, 1.25, 10, 1.25], [0, -1.25, 10, -1.25]])).toEqual(['visible']);
   });
 });

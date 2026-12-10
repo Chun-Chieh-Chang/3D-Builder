@@ -1,5 +1,13 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-10 — 工程圖顯示隱藏線時，看不到的螺紋改畫虛線（ADR 0276 補充）
+
+- **問題**：ADR 0276 留下的缺口：「隱藏線可見」的視圖中，未剖開的母螺孔螺紋線仍是細實線；ISO 6410-1 的隱藏螺紋應為虛線。
+- **根因**：`threadItems`（`packages/drawing/src/annotation.ts`）在顯示隱藏線時直接不算可見性（`seen = null`），所以一律細實線。
+- **修正**：隱藏線可見也以可見線判斷；看得到的區段細實線，其餘（含中間缺口）虛線；端視看不到的 3/4 圈弧與看不到的盲牙終止線也改虛線。線架構不變（全部細實線）。畫面、PDF、SVG、DXF 同源於 scene（DXF 落在 HIDDEN 圖層）。
+- **紅隊**：輸入——無可見線（`lines` 為 null）時退回原本全畫細實線；與無關可見邊共線的限制沿用 ADR 0276。五項突變各自讓 `drawing-thread-visibility.test.ts` 轉紅（1～6 項）。
+- **驗證**：`drawing-thread-visibility.test.ts` 20/20（真實 kernel 精確隱藏線移除）；`tests/phase5` 98 檔、1015 通過、1 略過、0 失敗；說明測試 49/49；`typecheck`、`prepush` 通過。未跑完整 `verify:ui`（e2e 沒有隱藏線可見加螺紋的腳本）；未以使用者原檔在畫面上目視。
+
 ## 2026-12-09 — 換電腦交接
 
 - [handoff.md](handoff.md) 最上面新增「換電腦接手」：現況、新電腦準備步驟、下一步，以及只在舊電腦的檔案。

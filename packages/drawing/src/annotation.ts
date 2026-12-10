@@ -210,14 +210,17 @@ function seenRound(seen: readonly (readonly number[])[], centre: readonly [numbe
  * - Seen end on (`circle`): a thin arc of three quarters of a circle at the minor (external) or major (internal) diameter, open at the upper right.
  * - Seen from the side / in section (`axis`): two parallel thin lines at ±thread radius along the threaded span, plus a thick thread-limit line across the
  *   major diameter when the thread is blind and ends before the cylinder's end.
- * In a view with hidden lines removed or shaded, only what `lines` shows of the thread's cylinder gets one (ADR 0276); showing hidden lines, all of it.
+ * In a view with hidden lines removed or shaded, only what `lines` shows of the thread's cylinder gets one (ADR 0276). Showing hidden lines (「隱藏線可見」),
+ * all of it: what is seen thin, the rest dashed as a hidden thread is (ISO 6410-1, ADR 0276). A wireframe, which draws every edge alike, draws all of it thin.
  */
 export function threadItems(view: DrawingView, features: readonly ViewFeature[], placed: PlacedView, axes?: ViewAxes, lines?: ViewLines | null): SceneItem[] {
   const out: SceneItem[] = [];
   const display = displayOf(view);
-  const seen = lines && display !== 'hiddenVisible' && display !== 'wireframe' ? [...lines.visible, ...(lines.tangent ?? []), ...(lines.cut ?? [])] : null;
+  const seen = lines && display !== 'wireframe' ? [...lines.visible, ...(lines.tangent ?? []), ...(lines.cut ?? [])] : null;
+  // showing hidden lines, what is not seen is drawn dashed instead of left out
+  const dashRest = display === 'hiddenVisible';
   const brk = placed.break;
-  const emit = (line: readonly number[], style: 'thin' | 'visible') => {
+  const emit = (line: readonly number[], style: 'thin' | 'visible' | 'hidden') => {
     const first = view.kind === 'detail' ? clipToCircle(line, view.centre, view.radius) : view.kind === 'crop' ? clipToOutline(line, view.outline) : [line];
     const pieces = brk ? first.flatMap((p) => clipToBand(p, brk.axis, brk.from, brk.to)) : first;
     for (const piece of pieces) {
@@ -239,13 +242,15 @@ export function threadItems(view: DrawingView, features: readonly ViewFeature[],
         const major = threadMajor(f.hole.thread.size);
         if (major !== null && major / 2 > f.radius) r = major / 2;
       }
-      if (r <= 0 || (seen && !seenRound(seen, f.centre, f.radius))) continue;
+      if (r <= 0) continue;
+      const hidden = seen !== null && !seenRound(seen, f.centre, f.radius);
+      if (hidden && !dashRest) continue;
       const arc: number[] = [];
       for (let i = 0; i <= 54; i++) {
         const a = Math.PI / 2 + ((3 * Math.PI) / 2) * (i / 54);
         arc.push(f.centre[0] + r * Math.cos(a), f.centre[1] + r * Math.sin(a));
       }
-      emit(arc, 'thin');
+      emit(arc, hidden ? 'hidden' : 'thin');
     } else if (showSideThreads && f.type === 'axis' && (f.thread || f.hole?.thread)) {
       let r = 0;
       if (f.thread) {
@@ -291,15 +296,19 @@ export function threadItems(view: DrawingView, features: readonly ViewFeature[],
         const spans: [number, number][] = seen
           ? seenSpans(seen, [start[0] + nx * wall, start[1] + ny * wall], [end[0] + nx * wall, end[1] + ny * wall], f.radius)
           : [[0, segLen]];
+        const at = (s: number) => [start[0] + dx * s + nx * side * r, start[1] + dy * s + ny * side * r] as const;
+        let gapFrom = 0;
         for (const [from, to] of spans) {
-          const at = (s: number) => [start[0] + dx * s + nx * side * r, start[1] + dy * s + ny * side * r] as const;
+          if (dashRest && from - gapFrom > ON_LINE) emit([...at(gapFrom), ...at(from)], 'hidden');
           emit([...at(from), ...at(to)], 'thin');
           if (to >= segLen - ON_LINE) limitSeen = true;
+          gapFrom = to;
         }
+        if (dashRest && segLen - gapFrom > ON_LINE) emit([...at(gapFrom), ...at(segLen)], 'hidden');
       }
-      if (isBlindLimit && limitSeen) {
+      if (isBlindLimit && (limitSeen || dashRest)) {
         const limitR = Math.max(f.radius, r);
-        emit([end[0] - nx * limitR, end[1] - ny * limitR, end[0] + nx * limitR, end[1] + ny * limitR], 'visible');
+        emit([end[0] - nx * limitR, end[1] - ny * limitR, end[0] + nx * limitR, end[1] + ny * limitR], limitSeen ? 'visible' : 'hidden');
       }
     }
   }
