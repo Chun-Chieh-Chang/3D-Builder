@@ -4,6 +4,7 @@ import { isStlData } from '@3db/model';
 import type { Recovery } from './autosave';
 import { browserProject, browserProjectName, writeBrowserFile } from './browserProjects';
 import { desktopFolders, openWithFolder, usesFolder } from './desktopFiles';
+import { isShellHandle } from './shellFolder';
 import { askProjectFile } from './projectFileDialog';
 
 /**
@@ -390,6 +391,8 @@ export async function dropRecovery(): Promise<void> {
 
 /** Remembers the project folder for the next session; one kept in the browser by its name (not every browser can keep a handle in IndexedDB). */
 export async function rememberFolder(folder: FileSystemDirectoryHandle): Promise<void> {
+  // a folder the desktop shell reads for the page exists only while the program runs (ADR 0278)
+  if (isShellHandle(folder)) return;
   try {
     const name = await browserProjectName(folder);
     await handles('readwrite', (s) => s.put(name !== null ? { browserProject: name } : folder, 'project'));

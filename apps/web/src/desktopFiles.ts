@@ -1,4 +1,5 @@
 import { normalizePath } from '@3db/model';
+import { shellFolder } from './shellFolder';
 
 /**
  * The desktop version (ADR 0277): a document is picked with `<input type="file">`, and the shell (apps/desktop/src-tauri/src/folder.rs)
@@ -15,7 +16,11 @@ interface WebView {
 
 export interface OpenedWithFolder {
   handle: FileSystemFileHandle;
-  folder: FileSystemDirectoryHandle;
+  /**
+   * On a network path, where the handles cannot read, the folder is one the shell reads for the page (shellFolder.ts, ADR 0278); null when
+   * the shell cannot give that either, and the folder is then asked for as before.
+   */
+  folder: FileSystemDirectoryHandle | null;
 }
 
 /** The documents that refer to other files, or are referred to by them; the shell refuses any other. */
@@ -42,24 +47,29 @@ function webview(): WebView | null {
 
 let requests = 0;
 
-/** The shell's answer to one message: its handles, or null when it refuses or does not answer. */
-function ask(view: WebView, file: File | null, ms: number): Promise<ArrayLike<unknown> | null> {
+interface Answer {
+  objects: ArrayLike<unknown>;
+  data: { root?: unknown; name?: unknown };
+}
+
+/** The shell's answer to one message (its handles, or the folder it registered), or null when it refuses or does not answer. */
+function ask(view: WebView, file: File | null, ms: number, prefix = '3db-folder'): Promise<Answer | null> {
   const id = ++requests;
   return new Promise((resolve) => {
-    const done = (answer: ArrayLike<unknown> | null) => {
+    const done = (answer: Answer | null) => {
       clearTimeout(timer);
       view.removeEventListener('message', listener);
       resolve(answer);
     };
     const listener = (e: MessageEvent & { additionalObjects?: ArrayLike<unknown> }) => {
-      const data = e.data as { threeDbFolder?: unknown; ok?: unknown } | null;
-      if (data?.threeDbFolder === id) done(data.ok === true ? (e.additionalObjects ?? []) : null);
+      const data = e.data as { threeDbFolder?: unknown; ok?: unknown; root?: unknown; name?: unknown } | null;
+      if (data?.threeDbFolder === id) done(data.ok === true ? { objects: e.additionalObjects ?? [], data } : null);
     };
     const timer = setTimeout(() => done(null), ms);
     view.addEventListener('message', listener);
     try {
-      if (file) view.postMessageWithAdditionalObjects(`3db-folder:${id}`, [file]);
-      else view.postMessage(`3db-folder:${id}`);
+      if (file) view.postMessageWithAdditionalObjects(`${prefix}:${id}`, [file]);
+      else view.postMessage(`${prefix}:${id}`);
     } catch {
       done(null); // not a file on the disk
     }
@@ -75,13 +85,37 @@ export function desktopFolders(): Promise<boolean> {
   return (supported ??= ask(view, null, 1000).then((answer) => answer !== null));
 }
 
+/**
+ * Whether files can be read through the shell's handles. WebView2 hands out handles for a file on a network path (`\\server\share`, or a
+ * drive letter mapped to one), lists the folder, and writes the file, but refuses to read any file through them (SecurityError); a folder
+ * given there would leave every part of an assembly 「無法載入」 without ever asking for the folder.
+ */
+async function readable(handle: FileSystemFileHandle): Promise<boolean> {
+  try {
+    await handle.getFile();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The handles of a document picked with `<input type="file">`, or null. */
 export async function openWithFolder(file: File): Promise<OpenedWithFolder | null> {
   const view = webview();
   const answer = view && (await ask(view, file, 5000));
-  const folder = answer?.[0] as FileSystemDirectoryHandle | undefined;
-  const handle = answer?.[1] as FileSystemFileHandle | undefined;
-  if (!folder || !handle) return null;
-  folders.set(handle, folder);
-  return { handle, folder };
+  const handles = answer?.objects;
+  const folder = handles?.[0] as FileSystemDirectoryHandle | undefined;
+  const handle = handles?.[1] as FileSystemFileHandle | undefined;
+  if (!view || !folder || !handle) return null;
+  if (await readable(handle)) {
+    folders.set(handle, folder);
+    return { handle, folder };
+  }
+  // the file's own handle still saves in place; the folder is read by the shell instead, or, if it cannot, asked for as before
+  const root = await ask(view, file, 5000, '3db-folder-root');
+  const { root: token, name } = root?.data ?? {};
+  if (typeof token !== 'string' || typeof name !== 'string') return { handle, folder: null };
+  const shell = shellFolder(token, name, handle, file.name);
+  folders.set(handle, shell);
+  return { handle, folder: shell };
 }

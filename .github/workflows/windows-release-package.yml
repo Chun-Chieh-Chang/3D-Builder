@@ -34,6 +34,9 @@ jobs:
       - run: npm ci
       - name: Build Windows installer
         run: npm run build -w @3db/desktop -- --ci
+      # after the build: tauri's context needs the web app's files (apps/web/dist)
+      - name: Test the desktop shell
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Verify upgrade and installed MCP restart
         shell: pwsh
         env:

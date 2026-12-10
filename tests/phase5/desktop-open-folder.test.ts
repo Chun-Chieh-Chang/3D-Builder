@@ -2,13 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type Listener = (e: { data: unknown; additionalObjects?: unknown[] }) => void;
 
-/** A stand-in for WebView2 and the shell: `reply` says what the shell answers to a message. */
-function shell(reply: (objects: unknown[] | null) => { ok: boolean; objects?: unknown[] } | null) {
+type Reply = { ok: boolean; objects?: unknown[]; data?: Record<string, unknown> } | null;
+
+/** A stand-in for WebView2 and the shell: `reply` says what the shell answers to a message ('3db-folder' or '3db-folder-root'). */
+function shell(reply: (objects: unknown[] | null, prefix: string) => Reply) {
   const listeners = new Set<Listener>();
   const answer = (message: string, objects: unknown[] | null) => {
-    const r = reply(objects);
-    const id = Number(message.slice('3db-folder:'.length));
-    if (r) queueMicrotask(() => listeners.forEach((l) => l({ data: { threeDbFolder: id, ok: r.ok }, additionalObjects: r.objects })));
+    const [, prefix, id] = /^(.*):(\d+)$/.exec(message)!;
+    const r = reply(objects, prefix!);
+    if (r) queueMicrotask(() => listeners.forEach((l) => l({ data: { ...r.data, threeDbFolder: Number(id), ok: r.ok }, additionalObjects: r.objects })));
   };
   const webview = {
     postMessage: (m: string) => answer(m, null),
@@ -21,8 +23,8 @@ function shell(reply: (objects: unknown[] | null) => { ok: boolean; objects?: un
 }
 
 const load = () => import('../../apps/web/src/desktopFiles');
-const file = {} as File;
-const handle = { kind: 'file' } as FileSystemFileHandle;
+const file = { name: '組.3dba' } as File;
+const handle = { kind: 'file', getFile: async () => file } as unknown as FileSystemFileHandle;
 const folder = { kind: 'directory' } as FileSystemDirectoryHandle;
 
 afterEach(() => {
@@ -49,6 +51,36 @@ describe('the folder of a file opened in the desktop version (ADR 0277)', () => 
     expect(d.ownFolder(handle, ['銷.3dbx', '../板.3dbx'])).toBeNull();
     expect(d.ownFolder(handle, ['零件/../../板.3dbx'])).toBeNull();
     expect(d.ownFolder({ kind: 'file' } as FileSystemFileHandle, [])).toBeNull();
+  });
+
+  const refused = { kind: 'file', getFile: () => Promise.reject(new DOMException('An attempt was made to break through the security policy of the user agent.', 'SecurityError')) } as unknown as FileSystemFileHandle;
+
+  it('is read by the shell where the handles cannot read (a network path, ADR 0278), keeping the file to save in place', async () => {
+    const asked: string[] = [];
+    shell((o, prefix) => {
+      asked.push(prefix);
+      if (prefix === '3db-folder-root') return o?.length === 1 && o[0] === file ? { ok: true, data: { root: 'r1', name: '專案' } } : { ok: false };
+      return { ok: true, objects: o ? [folder, refused] : [] };
+    });
+    const d = await load();
+    const opened = await d.openWithFolder(file);
+    expect(asked).toEqual(['3db-folder', '3db-folder-root']);
+    expect(opened?.handle).toBe(refused);
+    const shellFolder = opened!.folder!;
+    expect(shellFolder).not.toBe(folder);
+    expect([shellFolder.kind, shellFolder.name]).toEqual(['directory', '專案']);
+    expect(d.folderOfOpened(refused)).toBe(shellFolder);
+    expect(d.ownFolder(refused, ['銷.3dbx'])).toBe(shellFolder);
+    // the file the user picked is found in it by its name, as the handles would
+    expect(await shellFolder.resolve(refused)).toEqual(['組.3dba']);
+  });
+
+  it('is left out where neither the handles nor the shell can read it, so the folder is asked for', async () => {
+    shell((o, prefix) => (prefix === '3db-folder-root' ? { ok: false } : { ok: true, objects: o ? [folder, refused] : [] }));
+    const d = await load();
+    expect(await d.openWithFolder(file)).toEqual({ handle: refused, folder: null });
+    expect(d.folderOfOpened(refused)).toBeNull();
+    expect(d.ownFolder(refused, ['銷.3dbx'])).toBeNull();
   });
 
   it('is null when the shell refuses', async () => {

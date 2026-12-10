@@ -3,6 +3,7 @@
 
 #[cfg(windows)]
 mod folder;
+mod roots;
 
 use serde::Serialize;
 use std::io::Write;
@@ -95,7 +96,18 @@ fn main() {
             folder::install(_app)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![mcp_launcher_info, dwg_convert])
+        .invoke_handler(tauri::generate_handler![
+            mcp_launcher_info,
+            dwg_convert,
+            roots::folder_list,
+            roots::folder_kind,
+            roots::folder_read,
+            roots::folder_may_write,
+            roots::folder_allow_write,
+            roots::folder_create,
+            roots::folder_write,
+            roots::folder_remove
+        ])
         .run(tauri::generate_context!())
         .expect("the 3D-Builder window could not be started");
 }

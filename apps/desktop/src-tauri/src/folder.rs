@@ -3,6 +3,9 @@
 //! (read and write, to save in place) and the folder it is in (read; writing there still asks the user).
 //!
 //! The page cannot name a path: WebView2 gives one only for a `File` that is on the disk, which a script cannot make.
+//!
+//! Where those handles cannot read (a network path), the page posts the file again with ROOT_PREFIX, and the shell registers the folder for
+//! its own commands instead (roots.rs, ADR 0278).
 
 use std::path::Path;
 use webview2_com::{take_pwstr, Microsoft::Web::WebView2::Win32::*, WebMessageReceivedEventHandler};
@@ -11,6 +14,7 @@ use windows_core::{Interface, HSTRING, IUnknown, PWSTR};
 /// Starts every message of this exchange. The messages are strings: for any other kind, the handler wry registers before this one fails and
 /// WebView2 does not call ours.
 const PREFIX: &str = "3db-folder:";
+const ROOT_PREFIX: &str = "3db-folder-root:";
 
 /// Only the program's own pages are answered.
 fn allowed_source(source: &str, development: bool) -> bool {
@@ -50,11 +54,17 @@ unsafe fn listen(platform: tauri::webview::PlatformWebview) -> windows_core::Res
             return Ok(());
         }
         let message = take_pwstr(message);
-        let Some(id) = message.strip_prefix(PREFIX).and_then(|id| id.parse::<u32>().ok()) else { return Ok(()) };
+        let (id, root) = match (message.strip_prefix(PREFIX), message.strip_prefix(ROOT_PREFIX)) {
+            (Some(id), _) => (id, false),
+            (_, Some(id)) => (id, true),
+            _ => return Ok(()),
+        };
+        let Ok(id) = id.parse::<u32>() else { return Ok(()) };
         if !allowed_source(&take_pwstr(source), cfg!(debug_assertions)) {
             return Ok(());
         }
-        if answer(&environment, &webview, &args, id).is_err() {
+        let answered = if root { register(&webview, &args, id) } else { answer(&environment, &webview, &args, id) };
+        if answered.is_err() {
             let refusal = serde_json::json!({ "threeDbFolder": id, "ok": false }).to_string();
             webview.PostWebMessageAsJson(&HSTRING::from(refusal))?;
         }
@@ -62,6 +72,30 @@ unsafe fn listen(platform: tauri::webview::PlatformWebview) -> windows_core::Res
     }));
     let mut token = 0;
     webview.add_WebMessageReceived(&handler, &mut token)
+}
+
+/// The path of the one file a message carries, when it is a document whose folder may be handed out.
+unsafe fn picked(args: &ICoreWebView2WebMessageReceivedEventArgs) -> windows_core::Result<Option<String>> {
+    let args: ICoreWebView2WebMessageReceivedEventArgs2 = args.cast()?;
+    let mut count = 0;
+    let Ok(objects) = args.AdditionalObjects() else { return Ok(None) };
+    objects.Count(&mut count)?;
+    if count != 1 {
+        return Ok(None);
+    }
+    let file: ICoreWebView2File = objects.GetValueAtIndex(0)?.cast()?;
+    let mut path = PWSTR::null();
+    file.Path(&mut path)?;
+    Ok(Some(take_pwstr(path)))
+}
+
+/// Registers the folder of the posted document for the shell's own commands and answers with its token.
+unsafe fn register(webview: &ICoreWebView2, args: &ICoreWebView2WebMessageReceivedEventArgs, id: u32) -> windows_core::Result<()> {
+    let path = picked(args)?.ok_or_else(windows_core::Error::empty)?;
+    let folder = folder_of(Path::new(&path)).filter(|_| Path::new(&path).is_file()).ok_or_else(windows_core::Error::empty)?;
+    let (root, name) = crate::roots::register(folder).map_err(|_| windows_core::Error::empty())?;
+    let reply = serde_json::json!({ "threeDbFolder": id, "ok": true, "root": root, "name": name }).to_string();
+    webview.PostWebMessageAsJson(&HSTRING::from(reply))
 }
 
 /// A message with no file asks whether this WebView2 can do it; one with a file asks for the handles.
