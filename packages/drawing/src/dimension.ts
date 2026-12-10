@@ -468,7 +468,7 @@ function evaluateDimensionGeometry(d: Dimension, resolved: ElementsResult | unde
       const hit = drawingEdgeIntersection(project(e.ends[0]), project(e.ends[1]), project(e.crossingEnds[0]), project(e.crossingEnds[1]), ref.crossing.extended);
       if (hit) at = [right[0] * hit[0] + up[0] * hit[1], right[1] * hit[0] + up[1] * hit[1], right[2] * hit[0] + up[2] * hit[1]];
     }
-    if ((point === 'sketchPositive' || point === 'sketchNegative') && ref.kind === 'sketch' && e.type === 'circle' && e.dir && e.radius !== undefined && Math.abs(dot(e.dir, axes.dir)) <= PERPENDICULAR) {
+    if ((point === 'sketchPositive' || point === 'sketchNegative') && ref.kind === 'sketch' && e.type === 'circle' && !e.arc && e.dir && e.radius !== undefined && Math.abs(dot(e.dir, axes.dir)) <= PERPENDICULAR) {
       const right = rightOf(axes), up = sheetUp(axes);
       const x = dot(e.dir, right), y = dot(e.dir, up), length = Math.hypot(x, y);
       if (length > 1e-9) {
@@ -914,6 +914,36 @@ function circleCentre(e: ElementFacts, axes: ViewAxes, u: P): P | null {
   return [at[0] + side * across[0] * e.major, at[1] + side * across[1] * e.major];
 }
 
+/** The angle (0 to 2π) of a point of the view seen from `at`. */
+const angleFrom = (at: P, p: P): number => {
+  const a = Math.atan2(p[1] - at[1], p[0] - at[0]);
+  return a < 0 ? a + 2 * Math.PI : a;
+};
+
+/**
+ * A sketch arc as the view sees it (ADR 0279): whether the leader direction `u` lands on it, and the arc as a centre line on the sheet. The arc runs from its start
+ * through its middle to its end; which way round that is in the view depends on which side the view looks from, so it is read from the middle, not from the sketch.
+ */
+function arcCentreLine(arc: NonNullable<ElementFacts['arc']>, at: P, u: P, axes: ViewAxes, placed: PlacedView): { item: SceneItem } | { error: string } {
+  const r = rightOf(axes), up = sheetUp(axes);
+  const see = (p: readonly number[]): P => [dot(p, r), dot(p, up)];
+  const [s, m, e] = arc.map((p) => angleFrom(at, see(p)));
+  const ccw = (from: number, to: number) => { let x = to - from; while (x < 0) x += 2 * Math.PI; return x; };
+  // counter-clockwise from the start in the view, or else from the end: whichever passes the middle first
+  const [lo, sweep] = ccw(s!, m!) <= ccw(s!, e!) ? [s!, ccw(s!, e!)] : [e!, ccw(e!, s!)];
+  const leader = angleFrom([0, 0], u);
+  const tol = 1e-6;
+  if (ccw(lo, leader) > sweep + tol) return { error: t('drawing.dimOffArc') };
+  const radius = Math.hypot(see(arc[0])[0] - at[0], see(arc[0])[1] - at[1]);
+  const points: number[] = [];
+  const n = Math.max(8, Math.ceil(sweep / (Math.PI / 36)));
+  for (let i = 0; i <= n; i++) {
+    const a = lo + (sweep * i) / n;
+    points.push(...toSheet(placed, at[0] + radius * Math.cos(a), at[1] + radius * Math.sin(a)));
+  }
+  return { item: { kind: 'polyline', points, style: 'center' } };
+}
+
 function circle(d: Extract<Dimension, { kind: 'diameter' | 'radius' }>, e: ElementFacts, axes: ViewAxes, placed: PlacedView, unit: LengthUnit, st: Style, viewLines?: ViewLines | null): DimensionOutcome {
   const { line, arrowhead } = pen(st);
   const DIM_TEXT = st.text;
@@ -942,6 +972,9 @@ function circle(d: Extract<Dimension, { kind: 'diameter' | 'radius' }>, e: Eleme
   // the circle has to be seen as a circle
   const at = circleCentre(e, axes, u);
   if (!at) return { error: t('drawing.dimNotTrueShape') };
+  // a sketch arc (ADR 0279): the leader must land on the arc, and the arc is drawn as a centre line (the model has no edge on a swept path's centre line)
+  const arcLine = e.arc ? arcCentreLine(e.arc, at, u, axes, placed) : null;
+  if (arcLine && 'error' in arcLine) return arcLine;
   const value = d.kind === 'diameter' ? 2 * e.radius : e.radius;
   const { text, parts } = dimensionWords(d, value, e, unit, d.trailingZeros ?? st.trailingZeros);
   const centre = toSheet(placed, at[0], at[1]);
@@ -973,6 +1006,7 @@ function circle(d: Extract<Dimension, { kind: 'diameter' | 'radius' }>, e: Eleme
     // a small circle, a split cylinder whose far side is cut away, or a radius: the leader comes from outside and its arrow touches the arc pointing in
     items.push(line(shelfEnd, outer, near), ...arrowhead(near, [-u[0], -u[1]]));
   }
+  if (arcLine) items.push(arcLine.item);
   items.push(...label.items);
   const middle: P = [textAt[0] + (dir * label.width) / 2, textAt[1] + DIM_TEXT * (0.5 + (label.rows - 1) * 0.8)];
   return {

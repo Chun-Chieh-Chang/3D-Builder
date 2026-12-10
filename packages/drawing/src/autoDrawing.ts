@@ -1,5 +1,6 @@
 import { normalizedViewAxes, rightOf, sheetUp, type ViewAxes, type ViewFeature, type ViewName, type ViewSide } from '@3db/model';
 import type { DimensionDraft } from './autoDimension';
+import { boltCircleOf } from './boltCircle';
 import { holeSignature, threadSignature } from './dimension';
 import type { ViewLines } from './layout';
 import { projectionExtrema } from './projectionRefs';
@@ -454,12 +455,23 @@ class Union {
 /** A dimension as the graph reads it: where it is drawn and what it points at. */
 export type DimensionLike = { view: string } & DimensionDraft;
 
-/** The places a linear or an ordinate dimension ties together, as node keys; the rounds a diameter, radius or chamfer gives the size of, by name. */
-function readDimension(d: DimensionLike, views: readonly ViewToDimension[], mappers: readonly Mapper[]): { ties: string[]; sizes: string[] } {
+/**
+ * The places a linear or an ordinate dimension ties together, as node keys; the rounds a diameter, radius or chamfer gives the size of, by name. A PCD (ADR 0279)
+ * sizes nothing (it is not the hole's diameter) and ties, along each of the view's two ways, every hole of its bolt circle to the circle's middle (`groups`): the
+ * PCD, the count and one hole on a centre line through the middle fix them all. A bolt circle with no hole on a centre line ties nothing — an angle would
+ * have to say where the pattern starts.
+ */
+function readDimension(d: DimensionLike, views: readonly ViewToDimension[], mappers: readonly Mapper[]): { ties: string[]; sizes: string[]; groups?: string[][] } {
   const i = views.findIndex((v) => v.viewId === d.view);
   if (i < 0) return { ties: [], sizes: [] };
   const v = views[i]!;
   const m = mappers[i]!;
+  if (d.kind === 'diameter' && d.pitch) {
+    const b = boltCircleOf(v.features, d.ref.name);
+    if (!b || !b.onCentreLine) return { ties: [], sizes: [] };
+    const key = (k: 'x' | 'y', c: number) => `${m.way(k)}:${m.world(k, c)}`;
+    return { ties: [], sizes: [], groups: (['x', 'y'] as const).map((k, j) => [key(k, b.centre[j]!), ...b.members.map((h) => key(k, h.centre[j]!))]) };
+  }
   const place = (name: string, k: 'x' | 'y'): string | null => {
     for (const s of sourcesOf(v, i)) if (s.ref.name === name && s.along === k) return `${m.way(k)}:${m.world(k, s.coord)}`;
     return null;
@@ -494,6 +506,11 @@ export interface CoverageReport {
   rounds: { total: number; determined: number; missing: { name: string; radius: number; kind: 'hole' | 'arc' | 'fillet' }[] };
   /** Slanted faces (chamfers, bevels): each needs a chamfer or an angle dimension. */
   slants: { total: number; determined: number; missing: string[] };
+  /**
+   * The arcs of the sketches a swept path is made of (ADR 0279), as sketch references ("sk1:a1"): each needs a radius dimension on that arc. The bends of a swept
+   * body are not round faces a view can size, so without this a pipe would be called complete with no bend radius on it. Absent: no swept path was asked about.
+   */
+  paths?: { total: number; determined: number; missing: string[] };
   complete: boolean;
 }
 
@@ -566,14 +583,32 @@ function countedAxes(features: readonly ViewFeature[], name: string, count: numb
 }
 
 /** How far a drawing's dimensions determine the part its views see (ADR 0256): the self-check the agent reports, and what the planner closes. */
-export function dimensionCoverage(views: readonly ViewToDimension[], dimensions: readonly DimensionLike[], callouts = true): CoverageReport {
+/**
+ * What a drawing must say of the part beyond its views (ADR 0279): `pathArcs`, the arcs of the sketches a swept path is made of, each needing a radius; `sweeps`,
+ * the ids of the sweep features, whose side faces cut from one profile entity are one size all along the path (a sweep has no twist or scale), so one Ø on any
+ * of them sizes them all — the tube's straight ends are not two different tubes.
+ */
+export interface CoverageRequirements {
+  pathArcs?: readonly string[];
+  sweeps?: readonly string[];
+}
+
+/** A swept side face's profile, `<sweep>:side:<sketch>.<entity>` of `<sweep>:side:<sketch>.<entity>@<path piece>`, when `<sweep>` is a sweep; otherwise null. */
+function sweptProfile(name: string, sweeps: ReadonlySet<string>): string | null {
+  const m = /^([^:{}|]+):side:([^@{}|]+)@/.exec(name);
+  return m && sweeps.has(m[1]!) ? `${m[1]}:side:${m[2]}` : null;
+}
+
+export function dimensionCoverage(views: readonly ViewToDimension[], dimensions: readonly DimensionLike[], callouts = true, required: CoverageRequirements = {}): CoverageReport {
+  const sweeps = new Set(required.sweeps ?? []);
+  const sizeKey = (name: string, surface: string) => sweptProfile(name, sweeps) ?? surface;
   const { nodes, mappers } = graphOf(views);
   const u = new Union();
   const sized = new Set<string>();
   const controlling = dimensions.filter((d) => !d.reference);
   for (const d of controlling) {
     const r = readDimension(d, views, mappers);
-    for (let k = 1; k < r.ties.length; k++) u.join(r.ties[0]!, r.ties[k]!);
+    for (const g of [r.ties, ...(r.groups ?? [])]) for (let k = 1; k < g.length; k++) u.join(g[0]!, g[k]!);
     for (const s of r.sizes) sized.add(s);
   }
   // 「2×Ø6」 seen from the side sizes the other equal cylinder of that view too
@@ -594,8 +629,8 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
   const surfacesSized = new Set<string>();
   for (const v of views) {
     for (const x of v.features) {
-      if ((x.type === 'circle' || x.type === 'torus') && sized.has(x.ref.name)) surfacesSized.add(roundSurface(x));
-      else if (x.type === 'axis' && !x.cone && sized.has(x.ref.name)) surfacesSized.add(x.surface ?? x.ref.name);
+      if ((x.type === 'circle' || x.type === 'torus') && sized.has(x.ref.name)) surfacesSized.add(sizeKey(x.ref.name, roundSurface(x)));
+      else if (x.type === 'axis' && !x.cone && sized.has(x.ref.name)) surfacesSized.add(sizeKey(x.ref.name, x.surface ?? x.ref.name));
     }
   }
   for (const d of controlling) {
@@ -609,7 +644,7 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
     for (const f of v.features) {
       if (f.type !== 'circle' && f.type !== 'torus') continue;
       const key = roundKey(f, callouts)!;
-      const ok = sized.has(f.ref.name) || surfacesSized.has(roundSurface(f)) || keysGiven.has(`${v.viewId}|${key}`);
+      const ok = sized.has(f.ref.name) || surfacesSized.has(sizeKey(f.ref.name, roundSurface(f))) || keysGiven.has(`${v.viewId}|${key}`);
       const had = rounds.get(f.ref.name);
       if (had) had.ok ||= ok;
       else rounds.set(f.ref.name, { name: f.ref.name, radius: r3(f.radius), kind: f.type === 'torus' ? 'fillet' : f.full ? 'hole' : 'arc', ok });
@@ -618,7 +653,7 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
   for (const v of views)
     for (const f of v.features) {
       if (f.type !== 'axis' || f.cone || rounds.has(f.ref.name)) continue;
-      const surf = f.surface ?? f.ref.name;
+      const surf = sizeKey(f.ref.name, f.surface ?? f.ref.name);
       const ok = sized.has(f.ref.name) || surfacesSized.has(surf);
       rounds.set(f.ref.name, { name: f.ref.name, radius: r3(f.radius), kind: 'hole', ok });
     }
@@ -652,13 +687,17 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
     for (const f of planar) if (!slants.get(f.ref.name) && planar.some((g) => g !== f && slants.get(g.ref.name) && sameSlantLine(f, g))) slants.set(f.ref.name, true);
   }
   const roundList = [...rounds.values()];
+  // a swept path's arcs (ADR 0279): sized only by a radius (or diameter) pointing at that very sketch arc
+  const arcsSized = new Set(controlling.filter((d) => (d.kind === 'radius' || d.kind === 'diameter') && d.ref.kind === 'sketch').map((d) => (d as { ref: { name: string } }).ref.name));
+  const pathArcs = [...new Set(required.pathArcs ?? [])];
   const report: CoverageReport = {
     ways,
     rounds: { total: roundList.length, determined: roundList.filter((r) => r.ok).length, missing: roundList.filter((r) => !r.ok).map(({ ok: _ok, ...r }) => r) },
     slants: { total: slants.size, determined: [...slants.values()].filter(Boolean).length, missing: [...slants].filter(([, ok]) => !ok).map(([n]) => n) },
+    ...(required.pathArcs ? { paths: { total: pathArcs.length, determined: pathArcs.filter((a) => arcsSized.has(a)).length, missing: pathArcs.filter((a) => !arcsSized.has(a)) } } : {}),
     complete: false,
   };
-  report.complete = ways.every((w) => w.missing.length === 0) && report.rounds.missing.length === 0 && report.slants.missing.length === 0;
+  report.complete = ways.every((w) => w.missing.length === 0) && report.rounds.missing.length === 0 && report.slants.missing.length === 0 && (report.paths?.missing.length ?? 0) === 0;
   return report;
 }
 

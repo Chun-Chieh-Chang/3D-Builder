@@ -112,7 +112,7 @@ import {
 } from '@3db/drawing';
 import { readAnyDocumentFile, writeDrawingFile } from '@3db/io';
 import { loadControlledAttachment } from './controlledAttachment';
-import { drawingSketchFacts, elementFacts, holeFeatures, obliqueHoleAxes, projectDrawingView, sketchTextPrefixes, viewFeatures } from '@3db/regen';
+import { drawingSketchFacts, sweepSeamFeatures, sweptPaths, elementFacts, holeFeatures, obliqueHoleAxes, projectDrawingView, sketchTextPrefixes, viewFeatures } from '@3db/regen';
 import { isTrap } from '@3db/kernel';
 import { AgentError, messageOf, type CadSession } from './session';
 import { renderView } from './render';
@@ -580,7 +580,8 @@ export class DrawingSession {
         if (!targetView) continue;
         const axes = axesOf(viewsAll, pg.sheet.projection, targetView);
         if (!axes || (targetView.kind !== 'auxiliary' && !this.directionOf(axes))) continue;
-        const features = this.featuresFor(axes);
+        // the places a swept path changes piece at count too (ADR 0279), for the graph only: not on the view's own feature list
+        const features = [...this.featuresFor(axes), ...sweepSeamFeatures(this.source().body.topology, this.source().body.names, axes, sweptPaths(this.source().doc).sweeps)];
         const parentForSection = targetView.kind === 'section' ? viewById(viewsAll, targetView.parent) : undefined;
         const parentAxesForSection = parentForSection ? axesOf(viewsAll, pg.sheet.projection, parentForSection) : null;
         if (targetView.kind === 'section' && !parentAxesForSection) continue;
@@ -1691,7 +1692,7 @@ export class DrawingSession {
       mainView,
       pass: pageLayouts.every((p) => p.pass) && dominantFillOk && multiPage.pass && mainView.pass,
     };
-    const coverage = dimensionCoverage(this.dimensionViews(doc, true), allDims);
+    const coverage = dimensionCoverage(this.dimensionViews(doc, true), allDims, true, sweptPaths(this.source().doc));
     const odd = heights.filter((x) => {
       const [lo, hi] = x.caption ? TEXT_RANGE.caption : x.stacked ? TEXT_RANGE.stacked : TEXT_RANGE.text;
       return x.h < lo - 1e-9 || x.h > hi + 1e-9;

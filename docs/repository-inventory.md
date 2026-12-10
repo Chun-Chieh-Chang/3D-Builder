@@ -6,8 +6,8 @@
 
 | 項目 | 程式來源值 |
 |---|---|
-| 零件／組合件／工程圖 Schema | 97／8／48 |
-| ADR 文件 | 277 |
+| 零件／組合件／工程圖 Schema | 97／8／49 |
+| ADR 文件 | 278 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 241／236／298 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -645,6 +645,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0276：移除隱藏線時，看不到的螺紋不畫](<adr/0276-hidden-threads.md>)
 - [ADR 0277：桌面版開檔後直接使用檔案所在的資料夾](<adr/0277-desktop-open-folder.md>)
 - [ADR 0278：桌面版在網路磁碟上由外殼讀取檔案所在的資料夾](<adr/0278-desktop-network-folder.md>)
+- [ADR 0279：螺栓圓（PCD）、草圖圓弧與掃出路徑的尺寸——最精簡且完全確定](<adr/0279-bolt-circle-and-swept-path-dimensions.md>)
 
 ### 歷史驗證
 

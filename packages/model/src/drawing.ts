@@ -14,7 +14,7 @@ import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, va
  * opened (exact hidden-line removal), so a drawing can never disagree with the model it shows.
  */
 
-export const DRAWING_SCHEMA_VERSION = 48;
+export const DRAWING_SCHEMA_VERSION = 49;
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 export const SHEET_SIZES: readonly SheetSize[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
@@ -703,6 +703,12 @@ export interface DiameterDimension extends DimensionCommon {
   threadLeader?: boolean;
   /** Maximum callout text width in millimetres on the sheet. */
   wrapWidth?: number;
+  /**
+   * The pitch circle diameter (PCD) of the bolt circle `ref` is one hole of (v49, ADR 0279): equal holes equally spaced all the way round one circle, as the view
+   * sees them end-on. The value is the diameter of the circle through their centres, not of the hole; it does not size the hole (that is a counted Ø of its own).
+   * Not with `count`, `callout` or `threadLeader`.
+   */
+  pitch?: true;
 }
 
 /** The radius (R) of a cylinder or circle seen as an arc or a circle in the view. */
@@ -808,6 +814,11 @@ export interface ElementFacts {
   thread?: ThreadCallout;
   /** A face's middle (the centroid of its area): where on the plane the face is, which a plane's own `point` does not say. */
   center?: [number, number, number];
+  /**
+   * A solved sketch arc (ADR 0279): its start, its middle and its end. Absent on a whole circle. A radius dimension on it must point at the arc, and draws the
+   * arc itself as a centre line where the model has no edge there (the centre line of a swept path).
+   */
+  arc?: [[number, number, number], [number, number, number], [number, number, number]];
 }
 
 /** A solved circle in a part's sketch, offered explicitly as theoretical geometry. */
@@ -1555,6 +1566,11 @@ function checkDimension(d: Dimension, views: readonly DrawingView[]): void {
   const threadLeader = (d as DiameterDimension).threadLeader;
   if (threadLeader !== undefined && (d.kind !== 'diameter' || typeof threadLeader !== 'boolean' || (threadLeader && !d.callout))) throw new CommandError(t('drawing.badThreadLeader'));
   if (threadLeader && d.text !== undefined) throw new CommandError(t('drawing.badThreadLeader'));
+  const pitch = (d as DiameterDimension).pitch;
+  if (pitch !== undefined) {
+    const p = d as DiameterDimension;
+    if (d.kind !== 'diameter' || pitch !== true || p.count !== undefined || p.callout || p.threadLeader || (p.ref.kind !== 'face' && p.ref.kind !== 'edge')) throw new CommandError(t('drawing.badPitch'));
+  }
   if (d.precision !== undefined && !(Number.isInteger(d.precision) && d.precision >= 0 && d.precision <= 4)) throw new CommandError(t('drawing.dimBadPrecision'));
   if (d.trailingZeros !== undefined && typeof d.trailingZeros !== 'boolean') throw new CommandError(t('drawing.badDimStyle'));
   for (const k of ['prefix', 'suffix', 'text'] as const) if (d[k] !== undefined && (typeof d[k] !== 'string' || d[k]!.length > 80)) throw new CommandError(t('drawing.dimBadText'));

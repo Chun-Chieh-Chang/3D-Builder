@@ -3,8 +3,9 @@ import { cadScene } from './cadScene';
 import type { CadDrawing, CadLayer } from '@3db/model';
 import { bendTableItems } from './bendTable';
 import { getLocale, t, withLocale } from '@3db/i18n';
-import { axesOf, baseDimStyle, DIM_STYLE_DEFAULT, docViews, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, lineGroupOf, page, profileOf, DRAWING_PROFILES, type DrawingProfile, type LineGroup, resolveDimStyle, resolveTitleStyle, sectionEndDirections, sheetTemplateOf, standardOf, type HatchStyle, type CropDrawingView, type DetailDrawingView, type DimStyle, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type TitleField, type ViewFeature } from '@3db/model';
+import { axesOf, baseDimStyle, DIM_STYLE_DEFAULT, docViews, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, lineGroupOf, page, profileOf, DRAWING_PROFILES, type DrawingProfile, type LineGroup, resolveDimStyle, resolveTitleStyle, sectionEndDirections, sheetTemplateOf, standardOf, type HatchStyle, type CropDrawingView, type DetailDrawingView, type DimStyle, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type TitleField, type ViewFeature, normalizedViewAxes, rightOf, sheetUp, type ViewAxes } from '@3db/model';
 import type { ShadeImage } from './shade';
+import { boltCircleOf } from './boltCircle';
 import { centreItems, holeRows, holeTableBox, holeTableItems, threadItems, type HoleRow } from './annotation';
 import { annotationItems } from './gdt';
 import { balloonSpots, bomTableBox, bomTableItems, spotItems, type BalloonSpot, type ViewBom } from './bomTable';
@@ -664,6 +665,20 @@ function detailItems(v: DetailDrawingView, parent: PlacedView): SceneItem[] {
  * from (by view id): the centre marks and lines are drawn from it, and the hole tables are made from it (their rows are in `tables`). `boms` is what the views of
  * assemblies say of what they show (by view id): the parts lists and their balloons are drawn from it.
  */
+/**
+ * What a PCD dimension measures (ADR 0279): the pitch circle of the bolt circle the hole belongs to, as the view sees it end-on, put into the model's space so that
+ * the diameter dimension draws it like any circle. Worked out from the view's features, so it follows the model; no bolt circle there is an error, not a guess.
+ */
+function pitchElements(name: string, features: readonly ViewFeature[] | undefined, viewAxes: ViewAxes): ElementsResult {
+  if (!features) return { error: t('drawing.dimPending') };
+  const b = boltCircleOf(features, name);
+  if (!b) return { error: t('drawing.noBoltCircle') };
+  const axes = normalizedViewAxes(viewAxes);
+  const r = rightOf(axes), up = sheetUp(axes);
+  const point = [0, 1, 2].map((i) => r[i]! * b.centre[0] + up[i]! * b.centre[1]) as [number, number, number];
+  return { elements: [{ kind: 'edge', type: 'circle', point, dir: [...axes.dir] as [number, number, number], radius: b.radius }] };
+}
+
 export function buildScene(
   doc: DrawingDoc,
   lines: ReadonlyMap<Id, ViewLines | null>,
@@ -760,7 +775,7 @@ function buildSceneIn(
     const axes = view ? axesOf(allDocViews, pg.sheet.projection, view) : null;
     if (!view || !own || !axes) continue; // nothing to draw it on yet
     const effective = d.kind === 'diameter' ? { ...d, calloutStyle: d.calloutStyle ?? pg.sheet.calloutStyle ?? 'text' } : d;
-    const outcome = evaluateDimension(effective, elements.get(d.id), axes, own, pg.sheet.unit ?? 'mm', resolveDimStyle(baseDimStyle(pg.sheet), d.style), projectionReferenceLines(resolved.get(d.view), own));
+    const outcome = evaluateDimension(effective, d.kind === 'diameter' && d.pitch ? pitchElements(d.ref.name, features.get(d.view), axes) : elements.get(d.id), axes, own, pg.sheet.unit ?? 'mm', resolveDimStyle(baseDimStyle(pg.sheet), d.style), projectionReferenceLines(resolved.get(d.view), own));
     dimensions.set(d.id, outcome);
     if (!('error' in outcome)) {
       const dimColor = d.style?.color ?? pg.sheet.dimStyle?.color;

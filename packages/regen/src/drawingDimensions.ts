@@ -37,10 +37,129 @@ export function drawingSketchCircles(sketches: RebuildResult['sketches']): Drawi
   return out;
 }
 
-/** Resolve a persisted sketch reference against the latest solved model, never cached coordinates. */
+/**
+ * A solved sketch arc (ADR 0279): a circle's facts with the arc's start, middle and end. What a radius dimension needs
+ * of the centre line of a swept path, which the model has no edge for.
+ */
+export function sketchArcFacts(sketches: RebuildResult['sketches'], sketchId: string, entityId: string): ElementFacts | null {
+  const sketch = sketches.get(sketchId);
+  const arc = sketch?.solved.geometry.get(entityId);
+  if (!sketch || sketch.solved.status === 'failed' || arc?.type !== 'arc' || !Number.isFinite(arc.r) || arc.r <= 0) return null;
+  const { origin, xDir, yDir, normal } = sketch.frame;
+  const at = (u: number, v: number): V3 => [0, 1, 2].map(i => origin[i]! + u * xDir[i]! + v * yDir[i]!) as V3;
+  const point = at(arc.c[0], arc.c[1]);
+  const start = at(arc.c[0] + arc.r * Math.cos(arc.a0), arc.c[1] + arc.r * Math.sin(arc.a0));
+  const end = at(arc.c[0] + arc.r * Math.cos(arc.a1), arc.c[1] + arc.r * Math.sin(arc.a1));
+  // counter-clockwise from a0 to a1: the middle is half the sweep past a0, the sweep taken in (0, 2π]
+  let sweep = arc.a1 - arc.a0;
+  while (sweep <= 0) sweep += 2 * Math.PI;
+  while (sweep > 2 * Math.PI) sweep -= 2 * Math.PI;
+  const mid = at(arc.c[0] + arc.r * Math.cos(arc.a0 + sweep / 2), arc.c[1] + arc.r * Math.sin(arc.a0 + sweep / 2));
+  if (![...point, ...start, ...mid, ...end, ...normal].every(Number.isFinite)) return null;
+  return { kind: 'edge', type: 'circle', point, dir: normal, radius: arc.r, arc: [start, mid, end] };
+}
+
+/**
+ * The arcs a drawing must give a radius for because a swept body follows them (ADR 0279): every arc of the sketch a sweep's path is, or of the one or two sketches a
+ * projected curve used as a path is made from, as sketch references ("sk1:a1"). Construction arcs are not part of the path; suppressed sweeps make no body.
+ */
+export function sweptPathArcs(doc: Pick<PartDoc, 'features'>): string[] {
+  return sweptPaths(doc).pathArcs;
+}
+
+/** The sweeps of a part and the arcs of their paths (ADR 0279): what `dimensionCoverage` asks of a drawing of it beyond its views. */
+export function sweptPaths(doc: Pick<PartDoc, 'features'>): { pathArcs: string[]; sweeps: string[] } {
+  const sweeps = doc.features.filter((f) => f.type === 'sweep' && !f.suppressed).map((f) => f.id);
+  return { pathArcs: sweptArcs(doc), sweeps };
+}
+
+/**
+ * Where a swept path goes from one piece to the next (ADR 0279), as places a view sees edge-on: the circular edge between two side faces cut from the same profile
+ * entity of a sweep, whose plane is square to the view's x or y. A path is fixed by its arcs and these places (the 30 up to the bend), so the dimension graph must
+ * tie them; a seam on a slanted plane follows from the arcs and the tangency and is not asked for. They are planes for the graph, with no area, so never a datum.
+ */
+export function sweepSeamFeatures(topology: Topology, names: ElementNames, viewAxes: ViewAxes, sweeps: readonly string[]): ViewFeature[] {
+  if (sweeps.length === 0) return [];
+  const own = new Set(sweeps);
+  const profile = (face: number): string | null => {
+    const m = /^([^:{}|]+):side:([^@{}|]+)@(.+)$/.exec(names.faces[face] ?? '');
+    return m && own.has(m[1]!) ? `${m[1]}:side:${m[2]}` : null;
+  };
+  const axes = normalizedViewAxes(viewAxes);
+  const r = rightOf(axes), up = sheetUp(axes);
+  const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const out: ViewFeature[] = [];
+  topology.edges.forEach((e, i) => {
+    const g = e.geometry;
+    if (!g || e.faces.length !== 2 || e.faces[0] === e.faces[1]) return;
+    const [a, b] = e.faces.map(profile);
+    if (!a || a !== b) return;
+    const name = names.edges[i];
+    if (!name) return;
+    // a circle by its plane; any other curve (OCCT often makes the seam a B-spline) by its points, all of which must be on one plane square to the way
+    const points = g.type === 'circle' ? null : 'samples' in g && Array.isArray(g.samples) && g.samples.length >= 3 ? (g.samples as readonly (readonly number[])[]) : null;
+    if (g.type !== 'circle' && !points) return;
+    for (const [axis, w] of [['x', r], ['y', up]] as const) {
+      if (g.type === 'circle') {
+        if (Math.abs(Math.abs(dot(g.normal, w)) - 1) > 1e-6) continue;
+        out.push({ type: 'plane', ref: { kind: 'edge', name }, axis, coord: dot(g.center, w), area: 0 });
+        continue;
+      }
+      // the same test the dimension's own facts make of it (`planarRing`), so the place the graph asks for is one a dimension can be put on
+      const ring = planarRing(points!);
+      if (!ring || Math.abs(Math.abs(dot(ring.normal, w)) - 1) > 1e-6) continue;
+      out.push({ type: 'plane', ref: { kind: 'edge', name }, axis, coord: dot(ring.point, w), area: 0 });
+    }
+  });
+  return out;
+}
+
+function sweptArcs(doc: Pick<PartDoc, 'features'>): string[] {
+  const byId = new Map(doc.features.map((f) => [f.id, f]));
+  const out: string[] = [];
+  for (const f of doc.features) {
+    if (f.type !== 'sweep' || f.suppressed) continue;
+    const path = byId.get(f.path);
+    const sketches = path?.type === 'sketch' ? [path.id] : path?.type === 'projectedCurve' && path.mode === 'sketchOnSketch' ? [path.sketch, ...(path.secondSketch ? [path.secondSketch] : [])] : [];
+    for (const id of sketches) {
+      const sk = byId.get(id);
+      if (sk?.type !== 'sketch') continue;
+      for (const e of sk.entities) if (e.type === 'arc' && !e.construction) out.push(`${id}:${e.id}`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * Whether sampled points make a closed curve lying in one plane (ADR 0279): its mean point and the plane's normal (Newell's method), or null when it is open, too
+ * small, or leaves the plane by more than 1e-6 of its size.
+ */
+export function planarRing(samples: readonly (readonly number[])[]): { point: V3; normal: V3 } | null {
+  const n = samples.length;
+  if (n < 4) return null;
+  const first = samples[0]!, last = samples[n - 1]!;
+  const size = Math.max(...samples.map((p) => Math.hypot(p[0]! - first[0]!, p[1]! - first[1]!, p[2]! - first[2]!)));
+  if (!(size > 1e-3) || Math.hypot(last[0]! - first[0]!, last[1]! - first[1]!, last[2]! - first[2]!) > 1e-6 * size) return null;
+  const pts = samples.slice(0, n - 1);
+  const point = [0, 1, 2].map((i) => pts.reduce((s, p) => s + p[i]!, 0) / pts.length) as V3;
+  const normal: V3 = [0, 0, 0];
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length]!;
+    normal[0] += (p[1]! - q[1]!) * (p[2]! + q[2]!);
+    normal[1] += (p[2]! - q[2]!) * (p[0]! + q[0]!);
+    normal[2] += (p[0]! - q[0]!) * (p[1]! + q[1]!);
+  });
+  const l = Math.hypot(...normal);
+  if (!(l > 1e-12)) return null;
+  const u = normal.map((x) => x / l) as V3;
+  const off = Math.max(...pts.map((p) => Math.abs((p[0]! - point[0]) * u[0] + (p[1]! - point[1]) * u[1] + (p[2]! - point[2]) * u[2])));
+  return off <= 1e-6 * size ? { point, normal: u } : null;
+}
+
+/** Resolve a persisted sketch reference against the latest solved model, never cached coordinates: a whole circle, or (ADR 0279) an arc. */
 export function drawingSketchFacts(sketches: RebuildResult['sketches'], ref: Ref): ElementFacts | { error: string } {
   const match = ref.kind === 'sketch' ? /^([^:]+):([^:]+)$/.exec(ref.name) : null;
-  return (match && sketchCircleFacts(sketches, match[1]!, match[2]!)) || { error: t('drawing.refMissing', { name: ref.name }) };
+  return (match && (sketchCircleFacts(sketches, match[1]!, match[2]!) ?? sketchArcFacts(sketches, match[1]!, match[2]!))) || { error: t('drawing.refMissing', { name: ref.name }) };
 }
 
 /** The two circular edges where a cylinder face ends, whole circles of its radius about its axis, the nearer to the axis' origin first; fewer than two when it does not end that way. */
@@ -302,6 +421,10 @@ export function elementFacts(topology: Topology, names: ElementNames, ref: Drawi
       }
       return { kind: 'edge', type: 'line', point: e.mid, dir: e.dir, ...(first && last ? { ends: [first, last] } : {}) };
     }
+    // a closed edge lying in one plane (ADR 0279: the seam where a swept tube goes from straight to bent, which OCCT often makes a B-spline): a place along its
+    // plane's normal, as a plane seen edge-on is; its middle is the mean of its points
+    const ring = g?.type === 'bspline' ? planarRing(g.samples) : null;
+    if (ring) return { kind: 'edge', type: 'ring', point: ring.point, dir: ring.normal };
     return { error: t('drawing.refKind', { name: ref.name }) };
   }
   if (ref.kind === 'face') {

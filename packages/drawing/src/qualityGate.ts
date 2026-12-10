@@ -221,6 +221,8 @@ export function verifyControlledAttachment(
     return true;
   };
 
+  // a swept path's arc is a sketch's, not a face a STEP attachment can cite (ADR 0279)
+  for (const arc of coverage.paths?.missing ?? []) errors.push(`missing path arc "${arc}" has no face to cite`);
   for (const ref of coverage.slants.missing) checkFaceRef(ref, 'slant');
   for (const r of coverage.rounds.missing) checkFaceRef(r.name, 'round');
   for (const w of coverage.ways) {
@@ -368,6 +370,7 @@ export function evaluateQualityGate(input: QualityGateInput): QualityGateReport 
   for (const w of coverage.ways) if (w.missing.length) missingSummary.push(`${w.way}:${w.missing.length}`);
   if (coverage.rounds.missing.length) missingSummary.push(`rounds:${coverage.rounds.missing.length}`);
   if (coverage.slants.missing.length) missingSummary.push(`slants:${coverage.slants.missing.length}`);
+  if (coverage.paths?.missing.length) missingSummary.push(`paths:${coverage.paths.missing.length}`);
   let c7Detail: string | undefined;
   if (!c7Pass) {
     if (attachmentCheck?.cited && attachmentCheck.errors.length > 0) {
