@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # about 2 min on each platform (2026-11-14); a hung job is stopped here, not at GitHub's 6 h
+    # 2 to 7 min on each platform while the headless CAD step takes about 3 min (runs of 2026-12-05 to 12-10); a hung job is stopped here, not at GitHub's 6 h
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

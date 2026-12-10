@@ -97,7 +97,11 @@ function pipe(holes = 12, start = 0): Command[] {
   return features.map((feature, index) => ({ type: 'insertFeature', index, feature })) as unknown as Command[];
 }
 
+/** Whether the drawing in the session is already this part's front and top sheet. */
+let sheet = false;
+
 async function built(name: string, holes = 12, start = 0): Promise<void> {
+  sheet = false;
   await s.newPart();
   const r = await s.apply(pipe(holes, start));
   expect(r.committed, JSON.stringify(r.error ?? r).slice(0, 2000)).toBe(true);
@@ -106,9 +110,15 @@ async function built(name: string, holes = 12, start = 0): Promise<void> {
 
 type Coverage = { complete: boolean; ways: { way: string; missing: { at: number; refs: string[] }[] }[]; rounds: { missing: { name: string }[] }; paths?: { total: number; determined: number; missing: string[] } };
 
-/** A drawing of the front and top views with no dimension on it. */
+/**
+ * A drawing of the front and top views with no dimension on it. The sheet is made once for each part: making it runs the whole automatic dimensioning (about
+ * 15 s for this part), and a test only needs its views, so later calls take the dimensions off the same sheet.
+ */
 async function bare(): Promise<void> {
-  ok(await callTool(s, 'drawing_create', { main: 'front', projection: 'third', sheet: 'A3', orientation: 'landscape', scale: '1:1', section: false, views: ['up'], path: 'pipe.3dbd', picture: false }));
+  if (!sheet) {
+    ok(await callTool(s, 'drawing_create', { main: 'front', projection: 'third', sheet: 'A3', orientation: 'landscape', scale: '1:1', section: false, views: ['up'], path: 'pipe.3dbd', picture: false }));
+    sheet = true;
+  }
   const all = page(drawingOf(s).doc!).dimensions.map((d) => d.id);
   if (all.length) ok(await callTool(s, 'drawing_apply', { commands: [{ type: 'deleteDimensions', dimensionIds: all }], picture: false }));
 }
@@ -164,6 +174,7 @@ describe('the pipe (12 holes on each flange, one on the centre line)', () => {
 
   it('the automatic drawing is no longer called complete without the bend radii', async () => {
     const made = text(ok(await callTool(s, 'drawing_create', { path: 'auto.3dbd', picture: false })));
+    sheet = false; // the session now holds the automatic drawing, not the bare sheet
     const c = made.drawing.checks.coverage as Coverage;
     expect(c.paths).toEqual({ total: 2, determined: 0, missing: ['skF:fA', 'skT:tA'] });
     expect(c.complete).toBe(false);
