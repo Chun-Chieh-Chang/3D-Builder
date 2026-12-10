@@ -1,5 +1,10 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-10 — 發佈 v0.9.7（網路磁碟支援）
+
+- v0.9.7（`57f2c8bb`）已公開並設為 Latest；內容、雜湊、CI 與未驗項目見[版本履歷](docs/desktop-release-history.md)。依使用者裁定不含 ADR 0279。
+- **流程事故**：第一輪 `verify:ui` 在主資料夾執行時，另一工作階段同時修改工程圖原始碼，熱更新重載頁面（`manual-c14` 出現 `__manualC14 is not defined`），整輪作廢。改在 `.claude/worktrees/release-097`（`npm ci`、獨立埠 5491／9443／5493）重跑 298/298。**共用資料夾時，發版驗收一律在 worktree 跑**（AGENTS §4 2026-10-19 第 8 條）。
+
 ## 2026-12-10 — 螺栓圓（PCD）、草圖圓弧半徑與掃出路徑的完整性（ADR 0279）
 
 - **問題**：重現 SolidWorks「Pipe – Project Curve」管件的工程圖時，使用者要求「最精簡、不漏特徵尺寸、fully determined」。自我檢查有兩個錯：自動圖回報 `complete: true`，但圖上沒有 R25 與直段 20（假完整）；截圖式的「12×Ø2、PCD Ø25」則被判為缺 24 孔的位置（假缺漏）。R25 是草圖圓弧，也無法標註。
