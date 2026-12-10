@@ -465,11 +465,19 @@ export class DrawingSession {
       if (pageIndex === 0 && (o.isometric ?? true)) d = this.placeIsometric(d, mainId);
       return this.tidyFitted(d, { ...o, sheet: sheetOpt }, pageIndex);
     };
+    this.sheetsChosen.clear();
+    this.firstPageLayouts = 1;
     let best = layOutPage(doc, 0, o.sheet);
     if (!o.sheet || o.sheet === 'auto') {
       // The fit above found the sheet by way of a smaller one (the views are slid apart for their dimensions, and a sheet that held them before may not now), and what
       // it slid then is not what the views need on the sheet it ended on. Lay the page out again on that sheet, as if it had been asked for (ADR 0261): one layout per sheet.
-      best = layOutPage(doc, 0, page(best, 0).sheet.size);
+      // Asking for a sheet by name differs from 'auto' only in which size fitSheet takes. When every fit of the first layout took the size it ended on, a second
+      // layout would repeat it step for step (it cost half of a long drawing_create), so it is made only when some fit took another size.
+      const settled = page(best, 0).sheet.size;
+      if (this.layOutAlwaysTwice || [...this.sheetsChosen].some((size) => size !== settled)) {
+        best = layOutPage(doc, 0, settled);
+        this.firstPageLayouts++;
+      }
       let score = this.clutter(best, 0);
       const hasIso = (d: DrawingDoc) => page(d, 0).views.some((v) => v.display === 'shadedEdges');
       let isoOk = !(o.isometric ?? true) || hasIso(best);
@@ -611,6 +619,13 @@ export class DrawingSession {
    * The sheet and the scale of a page, with room between its views: fitted, the views slid apart for the dimensions between them (`clearViews`), and fitted again,
    * since the slides widen the arrangement and a sheet or scale that held it before may not hold it now (ADR 0261).
    */
+  /** The sheet sizes the fits took since the last clear: tells whether the first page's layout would come out the same on the size it ended on. */
+  private readonly sheetsChosen = new Set<SheetSize>();
+  /** How many times the last create laid out the first page before trying larger sheets. */
+  firstPageLayouts = 0;
+  /** For the test that holds the shortcut to the long way: lay out again even when it cannot change anything. */
+  layOutAlwaysTwice = false;
+
   private fitWithRoom(doc: DrawingDoc, o: CreateOptions, pageIndex = 0): DrawingDoc {
     const fitted = this.fitSheet(doc, o, pageIndex);
     const cleared = this.clearViews(fitted, pageIndex);
@@ -643,6 +658,7 @@ export class DrawingSession {
       }
       chosen ??= tryOn('A3');
     }
+    this.sheetsChosen.add(page(chosen.d, pageIndex).sheet.size);
     const scale = o.scale ?? chosen.fit?.scale;
     return onPage(chosen.d, pageIndex, (s) => applyDrawingCommand(s, { type: 'setSheet', sheet: { ...(scale ? { scale } : {}), shift: o.scale ? null : chosen.fit?.shift ?? null } }));
   }
