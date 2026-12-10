@@ -454,16 +454,6 @@ export function checkViewOrientation(value: unknown): asserts value is ViewOrien
   }
 }
 
-/** Standard SolidWorks-style 3D view orientation presets (degrees). */
-export const VIEW_ORIENTATION_PRESETS: Record<'isoFR' | 'isoFL' | 'isoBR' | 'isoBL' | 'dimetric' | 'trimetric', ViewOrientation> = {
-  isoFR: { azimuth: 45, elevation: 35.264, roll: 0 },
-  isoFL: { azimuth: -45, elevation: 35.264, roll: 0 },
-  isoBR: { azimuth: 135, elevation: 35.264, roll: 0 },
-  isoBL: { azimuth: -135, elevation: 35.264, roll: 0 },
-  dimetric: { azimuth: 20.7, elevation: 19.471, roll: 0 },
-  trimetric: { azimuth: 30, elevation: 25, roll: 0 },
-};
-
 /** A view of a model from one of the named directions (C16.2). */
 export interface ModelDrawingView extends ViewCommon {
   kind?: 'model';
@@ -2513,7 +2503,6 @@ export function sourceOf(views: readonly DrawingView[], view: DrawingView, depth
   return parent && depth < 64 ? sourceOf(views, parent, depth + 1) : null;
 }
 
-/** Where a view looks from (resolved through its parents); null when its chain is broken. Detail views look as their parent does. */
 /** Converts custom spherical viewing angles (degrees) into orthonormal `ViewAxes` (Y up, +Z front). */
 export function orientationAxes(o: ViewOrientation): ViewAxes {
   const az = (o.azimuth * Math.PI) / 180;
@@ -2530,7 +2519,7 @@ export function orientationAxes(o: ViewOrientation): ViewAxes {
   return { dir, up };
 }
 
-/** Extracts spherical viewing angles (degrees) from `ViewAxes` for initializing UI controls. */
+/** The spherical viewing angles (degrees) of `ViewAxes`: where a turn by hand starts from. */
 export function axesToOrientation(axes: ViewAxes): ViewOrientation {
   const d = unit(axes.dir);
   const eye = neg(d);
@@ -2551,6 +2540,39 @@ export function axesToOrientation(axes: ViewAxes): ViewOrientation {
   return { azimuth: round1(azimuth), elevation: round1(elevation), roll: round1(roll) };
 }
 
+/**
+ * Whether a view can be turned by hand on the sheet (ADR 0280): an axonometric one — the isometric model view, the isometric off a corner, and a model view that
+ * already has angles of its own. The orthographic views, and those projected, cut or enlarged from them, look where their projection says.
+ */
+export function canRotateView(v: DrawingView): boolean {
+  if (!isDerived(v)) return v.direction !== 'flat' && (v.direction === 'isometric' || !!v.orientation);
+  return v.kind === 'projected' && isCorner(v.side);
+}
+
+/** Degrees of turn for a screen pixel of the pointer's travel (ADR 0280): half a turn in 360 px. */
+export const ROTATE_DEG_PER_PX = 0.5;
+
+const turn180 = (deg: number): number => ((((deg + 180) % 360) + 360) % 360) - 180;
+const tenth = (n: number): number => Math.round(n * 10) / 10 + 0;
+
+/**
+ * The angles after the pointer has gone `dx` to the right and `dy` down (screen px) from where the turn began: the part follows the pointer, as in the 3D view.
+ * The elevation stops short of the poles, where the azimuth would have no meaning.
+ */
+export function dragOrientation(start: ViewOrientation, dx: number, dy: number): ViewOrientation {
+  return {
+    azimuth: tenth(turn180(start.azimuth - dx * ROTATE_DEG_PER_PX)),
+    elevation: tenth(Math.max(-89.9, Math.min(89.9, start.elevation + dy * ROTATE_DEG_PER_PX))),
+    roll: start.roll ?? 0,
+  };
+}
+
+/** The angles after the view has been turned in the sheet by `degrees`, counter-clockwise. */
+export function rollOrientation(start: ViewOrientation, degrees: number): ViewOrientation {
+  return { azimuth: start.azimuth, elevation: start.elevation, roll: tenth(turn180((start.roll ?? 0) + degrees)) };
+}
+
+/** Where a view looks from (resolved through its parents); null when its chain is broken. Detail views look as their parent does. */
 export function axesOf(views: readonly DrawingView[], projection: DrawingSheet['projection'], view: DrawingView, depth = 0): ViewAxes | null {
   if (!isDerived(view)) return view.orientation ? orientationAxes(view.orientation) : viewVectors(view.direction);
   const parent = viewById(views, view.parent);

@@ -145,6 +145,8 @@ export function DrawingMenu({ at, onClose }: { at: DrawingMenuAt; onClose: () =>
             ),
           ]
         : []),
+      // an axonometric view turned by hand (ADR 0280): back to the angles its direction or its corner gives it
+      ...('orientation' in view && view.orientation ? [item('menuResetOrientation', t('drawingUi.menu.resetOrientation'), () => d.setView(view.id, { orientation: null }))] : []),
       sep('sDisplay'),
       // the display style (ADR 0146), as SolidWorks's 顯示樣式; a flat pattern has no faces to shade
       ...VIEW_DISPLAYS.map((s) => item(`menuDisplay-${s}`, `${displayOf(view) === s ? '✓ ' : ''}${t(`drawingUi.display.${s}`)}`, () => d.setView(view.id, { display: s }), isShaded(s) && 'direction' in view && view.direction === 'flat')),

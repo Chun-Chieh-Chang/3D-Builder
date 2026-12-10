@@ -6,7 +6,7 @@ import gcsWasm from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
 import { type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree } from '@3db/model';
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
-import { encodeShade, flatViewLines, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
+import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
 import { findEntrance, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, type ReferenceScope, solveAssemblyTree, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
 import { exportAssemblyStep, placedParts, placeMesh, writeStl, type StlSource, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
@@ -105,6 +105,16 @@ function referenceMeshesOf(part: BuiltPart, mirrored: boolean): { featureId: str
 
 /** By content: an unchanged file is never rebuilt again, a changed one is a new entry (B9.4). */
 const parts = new Map<string, Promise<BuiltPart>>();
+
+/** What is drawn of a part is what it is made of: the reference bodies (a workpiece) are left out, unless they are all there is. A joined shape is added to `made` for the caller to release. */
+function drawnShape(bodies: BuiltPart['result']['bodies'], whole: ShapeId, made: ShapeId[]): ShapeId {
+  const own = bodies.filter((b) => !b.reference && !b.surface);
+  if (own.length === 0 || own.length === bodies.length) return whole;
+  if (own.length === 1) return own[0]!.shape;
+  const joined = kernel.join(own.map((b) => b.shape));
+  made.push(joined);
+  return joined;
+}
 
 /** The master files of derived bodies (C7.5) read into documents, so that the regenerator can ask for them one after another without waiting. */
 async function sourcesOf(data: SourceFileData[] | undefined): Promise<SourceProvider | undefined> {
@@ -655,13 +665,7 @@ const api: KernelApi = {
           const built = await parts.get(p.part)?.catch(() => null);
           const body = built?.result.body;
           if (!built || !body) throw new Error(t('drawing.noBody'));
-          // what is drawn of a part is what it is made of: the reference bodies (a workpiece) are left out, unless they are all there is
-          const own = built.result.bodies.filter((b) => !b.reference && !b.surface);
-          let shape = body.shape;
-          if (own.length > 0 && own.length < built.result.bodies.length) {
-            shape = own.length === 1 ? own[0]!.shape : kernel.join(own.map((b) => b.shape));
-            if (own.length > 1) made.push(shape);
-          }
+          const shape = drawnShape(built.result.bodies, body.shape, made);
           viewParts.push({ shape, pose: p.pose, mirrored: p.mirrored, ...(p.leaf ? { component: p.leaf } : {}) });
         }
         const { mesh, ...lines } = projectDrawingView(kernel, viewParts, r.axes, r.cut, !!r.shade);
@@ -687,6 +691,26 @@ const api: KernelApi = {
       }
     }
     return out;
+  },
+
+  async drawingPreviewMesh(requested) {
+    await api.init();
+    const made: ShapeId[] = [];
+    try {
+      const meshes = [];
+      for (const p of requested) {
+        const built = await parts.get(p.part)?.catch(() => null);
+        const body = built?.result.body;
+        if (!built || !body) throw new Error(t('drawing.noBody'));
+        const placed = kernel.transformed(drawnShape(built.result.bodies, body.shape, made), placementRows(p.pose, p.mirrored));
+        made.push(placed);
+        meshes.push(kernel.mesh(placed));
+      }
+      const mesh = mergePreviewMeshes(meshes);
+      return Comlink.transfer(mesh, [mesh.positions, mesh.normals, mesh.indices, mesh.edgePoints, mesh.edgeRanges].map((a) => a.buffer as ArrayBuffer));
+    } finally {
+      for (const id of made) kernel.release(id);
+    }
   },
 
   async drawingFeatures(requests): Promise<DrawingFeaturesResult[]> {

@@ -351,6 +351,8 @@ export interface KernelApi {
   outlineContours(dir: Vec3, up: Vec3): Promise<number[][] | null>;
   /** The lines of the views of a drawing (C16.2, A4.4): exact hidden-line removal on parts built for the app (`buildPart`); one result for each request. */
   drawingViews(requests: DrawingViewRequest[]): Promise<DrawingViewResult[]>;
+  /** The triangles and edges of what a view shows, in model coordinates: the preview of an axonometric view being turned (ADR 0280). */
+  drawingPreviewMesh(parts: DrawingViewRequest['parts']): Promise<import('@3db/drawing').PreviewMesh>;
   /** What each view can be dimensioned from (C16.4): the planes it sees edge-on and the cylinders it sees as circles, of the part built for the app. */
   drawingFeatures(requests: { part: string; axes: ViewAxes; flat?: boolean }[]): Promise<DrawingFeaturesResult[]>;
   /**

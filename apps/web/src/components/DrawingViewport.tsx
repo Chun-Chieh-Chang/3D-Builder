@@ -2,6 +2,7 @@ import { t } from '@3db/i18n';
 import { CadDrawingViewport } from './CadDrawingEditor';
 import { DrawingMenu, type DrawingMenuAt } from './DrawingViewMenu';
 import { SheetTabs } from './SheetTabs';
+import { RotatePreview } from './RotatePreview';
 import {
   chamferReferenceAt,
   roundReferenceAt,
@@ -58,8 +59,9 @@ import {
   type Pickable,
   type SceneItem,
   type ViewLines,
+  type PreviewMesh,
 } from '@3db/drawing';
-import { sameDrawingRef, allViews, axesOf, currentDrawingRevision, oppositeSide, page, drawingPageForOutput, projectedAxes, type Annotation, type Attachment, type AuxiliaryDrawingView, type ClosedOutline, sectionArrow, sectionLookAxes, type Dimension, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type SurfaceFinish, type ViewCorner, type ViewSide} from '@3db/model';
+import { sameDrawingRef, allViews, axesOf, axesToOrientation, canRotateView, dragOrientation, orientationAxes, rollOrientation, displayOf, isShaded, type ViewOrientation, currentDrawingRevision, oppositeSide, page, drawingPageForOutput, projectedAxes, type Annotation, type Attachment, type AuxiliaryDrawingView, type ClosedOutline, sectionArrow, sectionLookAxes, type Dimension, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type SurfaceFinish, type ViewCorner, type ViewSide} from '@3db/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { store, useStore } from '../state/store';
 import type { DrawingPick } from '../state/drawing';
@@ -100,7 +102,12 @@ type Drag =
   /** The last click of a section or a detail: where its view goes. `free` (Ctrl held): put where the pointer is, not in line with the parent. */
   | { kind: 'placeDraw'; placement: DrawPlacement; from: P; to: P; free: boolean }
   /** A box dragged over the paper from where nothing was (D-I1a): what it holds is chosen; with Ctrl it is added to what was. */
-  | { kind: 'box'; from: P; to: P; add: boolean };
+  | { kind: 'box'; from: P; to: P; add: boolean }
+  /**
+   * An axonometric view turned by its handle (ADR 0280): the pointer's travel turns it about the part; with Shift held when the handle was taken, the pointer's
+   * way round the view's middle turns it in the sheet. The document is changed once, when the pointer lets go.
+   */
+  | { kind: 'rotate'; id: Id; roll: boolean; start: ViewOrientation; orientation: ViewOrientation; client: P; centre: P; angle0: number; moved: boolean };
 type DrawPlacement =
   | { tool: 'section'; view: Id; line: SectionDrawingView['line']; aligned?: boolean }
   | { tool: 'detail'; view: Id; centre: P; radius: number }
@@ -121,6 +128,9 @@ function dimensionWithPatch(d: Dimension, patch: DimensionDragPatch): Dimension 
   if (patch.offset !== undefined) delete next.insideAt;
   return next as Dimension;
 }
+
+/** The way from `centre` to `p`, degrees counter-clockwise on the sheet. */
+const angleAt = (p: P, centre: P): number => (Math.atan2(p[1] - centre[1], p[0] - centre[0]) * 180) / Math.PI;
 
 /** An annotation moved by `dv` (view units): where it stands moves, the point its leader touches does not (it is on the feature). */
 function movedAnnotation(a: Annotation, dv: P): Annotation {
@@ -237,7 +247,7 @@ function ModelDrawingViewport() {
     if (!drag) return pg;
     if (drag.kind === 'draw') return pg;
     if (drag.kind === 'placeDraw') return pg;
-    if (drag.kind === 'box') return pg;
+    if (drag.kind === 'box' || drag.kind === 'rotate') return pg;
     if (drag.kind === 'caption') return { ...pg, views: pg.views.map(v => v.id === drag.id ? { ...v, caption: { ...v.caption, offset: [drag.origin[0] + drag.delta[0], drag.origin[1] + drag.delta[1]] as P } } : v) };
     if (drag.kind === 'detailLabel') return { ...pg, views: pg.views.map(v => v.id === drag.id && v.kind === 'detail' ? { ...v, labelOffset: [drag.origin[0] + drag.delta[0], drag.origin[1] + drag.delta[1]] as P } : v) };
     if (drag.kind === 'dimension') return { ...pg, dimensions: pg.dimensions.map((x) => (x.id === drag.id ? dimensionWithPatch(x, drag.patch) : x)) };
@@ -287,7 +297,40 @@ function ModelDrawingViewport() {
   const shownDoc = useMemo(() => drawingPageForOutput(drw.doc, activePageIndex, { ...shown, annotations: attached.annotations }), [drw.doc, activePageIndex, shown, attached]);
   const built = useMemo(() => buildScene(shownDoc, drw.lines, elements, drw.features, drw.boms), [shownDoc, drw.lines, elements, drw.features, drw.boms]);
   const revisionOverlap = useMemo(() => revisionTableOverlaps(shownDoc, built.scene.items), [shownDoc, built.scene.items]);
-  const svg = useMemo(() => toSvg(built.scene, { strokeScale: pan.zoom }), [built, pan.zoom]);
+  // turning an axonometric view by hand (ADR 0280): the chosen one has a handle, and its mesh is asked for as soon as it is chosen
+  const chosenView = !tool && drw.selected && drw.selection.some((x) => x.kind === 'view' && x.id === drw.selected) ? curPage.views.find((v) => v.id === drw.selected) : undefined;
+  const rotatable = chosenView && !chosenView.locked && canRotateView(chosenView) ? chosenView.id : null;
+  const [previewMesh, setPreviewMesh] = useState<{ id: Id; mesh: PreviewMesh } | null>(null);
+  useEffect(() => {
+    if (!rotatable) return;
+    let live = true;
+    void d.previewMesh(rotatable).then((mesh) => {
+      if (live && mesh) setPreviewMesh({ id: rotatable, mesh });
+    });
+    return () => {
+      live = false;
+    };
+  }, [d, rotatable, drw.lines]);
+  /** A view let go of after a turn, still shown as its preview until the exact lines of its new direction have come. */
+  const [turned, setTurned] = useState<{ id: Id; orientation: ViewOrientation; mesh: PreviewMesh } | null>(null);
+  useEffect(() => {
+    if (!turned) return;
+    const view = allViews(drw.doc).find((v) => v.id === turned.id);
+    const orientation = view && 'orientation' in view ? view.orientation : undefined;
+    // done when the lines are there; given up when the view is no longer as it was turned (an undo)
+    if (JSON.stringify(orientation) !== JSON.stringify(turned.orientation) || d.isProjected(turned.id)) setTurned(null);
+  }, [d, turned, drw.doc, drw.lines, drw.problems]);
+  const turning = drag?.kind === 'rotate' && drag.moved ? (previewMesh?.id === drag.id ? { id: drag.id, orientation: drag.orientation, mesh: previewMesh.mesh } : null) : turned;
+  const turningView = turning ? curPage.views.find((v) => v.id === turning.id) : undefined;
+  const turningId = turningView?.id ?? null;
+
+  const svg = useMemo(() => {
+    if (!turningId) return toSvg(built.scene, { strokeScale: pan.zoom });
+    // the preview stands in for the view's own lines, shading and dimensions
+    const own = new Set(curPage.dimensions.filter((x) => x.view === turningId).map((x) => x.id));
+    const items = built.scene.items.filter((i) => i.owner !== `view:${turningId}` && !(i.group && own.has(i.group)));
+    return toSvg({ ...built.scene, items, images: built.scene.images?.filter((i) => i.view !== turningId) }, { strokeScale: pan.zoom });
+  }, [built, pan.zoom, turningId, curPage.dimensions]);
   /** The items of the dimensions that are there (not the one being made): what the pointer can take hold of. */
   const captionItems = useMemo(() => built.scene.items.filter(i => i.kind === 'text' && i.viewCaption).map(i => ({ ...i, group: i.kind === 'text' ? i.viewCaption : undefined })), [built]);
   const detailLabelItems = useMemo(() => built.scene.items.filter(i => i.kind === 'text' && i.detailLabel).map(i => ({ ...i, group: i.kind === 'text' ? i.detailLabel : undefined })), [built]);
@@ -704,6 +747,18 @@ function ModelDrawingViewport() {
     if ((e.target as HTMLElement).closest('.heads-up')) return;
     const p = onSheet(e);
     // the handle at the corner of the chosen view: the scale
+    if (e.button === 0 && (e.target as HTMLElement).closest('[data-rotate-handle]') && rotatable) {
+      const view = curPage.views.find((v) => v.id === rotatable)!;
+      const placed = built.placed.get(view.id);
+      const axes = axesOf(allDocViews, curPage.sheet.projection, view);
+      if (placed && axes) {
+        capture(e);
+        const start = ('orientation' in view ? view.orientation : undefined) ?? axesToOrientation(axes);
+        const centre: P = [placed.at[0], placed.at[1]];
+        setDrag({ kind: 'rotate', id: view.id, roll: e.shiftKey, start, orientation: start, client: [e.clientX, e.clientY], centre, angle0: angleAt(p, centre), moved: false });
+        return;
+      }
+    }
     if (!tool && (e.target as HTMLElement).closest('[data-scale-handle]') && drw.selected) {
       const view = curPage.views.find((v) => v.id === drw.selected);
       const placed = view && built.placed.get(view.id);
@@ -1000,7 +1055,13 @@ function ModelDrawingViewport() {
   };
   const move = (e: React.PointerEvent) => {
     const p = onSheet(e);
-    if (drag?.kind === 'scale') {
+    if (drag?.kind === 'rotate') {
+      const dx = e.clientX - drag.client[0];
+      const dy = e.clientY - drag.client[1];
+      // a press that has not gone anywhere turns nothing
+      if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+      setDrag({ ...drag, moved: true, orientation: drag.roll ? rollOrientation(drag.start, angleAt(p, drag.centre) - drag.angle0) : dragOrientation(drag.start, dx, dy) });
+    } else if (drag?.kind === 'scale') {
       setDrag({ ...drag, scale: scaleFromRatio((drag.ratio0 * Math.hypot(p[0] - drag.centre[0], p[1] - drag.centre[1])) / drag.r0) });
     } else if (drag?.kind === 'dimension') {
       const original = curPage.dimensions.find(dimension => dimension.id === drag.id);
@@ -1144,7 +1205,12 @@ function ModelDrawingViewport() {
         return;
       }
     }
-    if (drag?.kind === 'box') {
+    if (drag?.kind === 'rotate') {
+      if (drag.moved && JSON.stringify(drag.orientation) !== JSON.stringify(drag.start)) {
+        d.setView(drag.id, { orientation: drag.orientation });
+        if (previewMesh?.id === drag.id) setTurned({ id: drag.id, orientation: drag.orientation, mesh: previewMesh.mesh });
+      }
+    } else if (drag?.kind === 'box') {
       // a press and let go without a drag (a few pixels) is a click on the paper: everything is let go of, unless Ctrl was held
       if (Math.hypot(drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]) < reach) {
         if (!drag.add) d.clearSelection();
@@ -1901,12 +1967,33 @@ function ModelDrawingViewport() {
           )}
           {placementCursor && <path d={`M ${placementCursor[0] - 2} ${sheet.height - placementCursor[1]} h 4 M ${placementCursor[0]} ${sheet.height - placementCursor[1] - 2} v 4`} fill="none" stroke="var(--accent)" strokeWidth={0.7} />}
         </svg>
+        {turning && turningView && built.placed.get(turning.id) && (
+          <RotatePreview mesh={turning.mesh} axes={orientationAxes(turning.orientation)} placed={built.placed.get(turning.id)!} sheetHeight={sheet.height} unit={PX} zoom={pan.zoom} shaded={isShaded(displayOf(turningView))} moving={drag?.kind === 'rotate'} />
+        )}
         {selected && selected.w > 0 && (
           <div
             className="drawing-selection"
             data-selection
             style={{ left: (selected.at[0] - selected.w / 2) * PX - 4, top: (sheet.height - selected.at[1] - selected.h / 2) * PX - 4, width: selected.w * PX + 8, height: selected.h * PX + 8 }}
           >
+            {rotatable && (
+              <span
+                className="drawing-rotate"
+                data-rotate-handle
+                title={t('drawingUi.rotateHandle')}
+                style={{ width: 22 / pan.zoom, height: 22 / pan.zoom, right: -11 / pan.zoom, top: -11 / pan.zoom, borderWidth: 1 / pan.zoom }}
+              >
+                <svg viewBox="0 0 24 24" width="75%" height="75%" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20 12a8 8 0 1 1-2.6-5.9" />
+                  <path d="M20 3.5V8h-4.5" />
+                </svg>
+              </span>
+            )}
+            {drag?.kind === 'rotate' && (
+              <span className="drawing-rotate-readout" data-rotate-readout style={{ transform: `scale(${1 / pan.zoom})` }}>
+                {t('drawingUi.rotateReadout', { azimuth: drag.orientation.azimuth, elevation: drag.orientation.elevation, roll: drag.orientation.roll ?? 0 })}
+              </span>
+            )}
             {/* the scale handle is not shown on a locked view (B2.1): there is no scale to drag there */}
             {!curPage.views.find((v) => v.id === selected.id)?.locked && (
               <span

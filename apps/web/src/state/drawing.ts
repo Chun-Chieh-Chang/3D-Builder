@@ -58,7 +58,7 @@ import {
   page,
   type ViewCorner } from '@3db/model';
 import { drawingFileName, writeDrawingFile } from '@3db/io';
-import { alignCollinear, arrangeDimensions, attachedAnnotations, FontError, SHADE_SHEET_PX, readTrueType, resolveLines, revisionTableOverlaps, sectionMissed, toDxf, toPdf, turnLines, visibleElements, type DxfMode, type TrueTypeFont, type VisibleElements } from '@3db/drawing';
+import { alignCollinear, arrangeDimensions, attachedAnnotations, FontError, SHADE_SHEET_PX, type PreviewMesh, readTrueType, resolveLines, revisionTableOverlaps, sectionMissed, toDxf, toPdf, turnLines, visibleElements, type DxfMode, type TrueTypeFont, type VisibleElements } from '@3db/drawing';
 import { autoDimensions, buildScene, type DimensionDraft, type DimensionMode, type Pickable, FIRST_OFFSET, OFFSET_STEP, ratio, scaleOf, STANDARD_SCALES, centreViews, fitViews, toSvg, type AutoDimensionOptions, type DimensionOutcome, type ElementsResult, type HoleRow, type PlacedView, type ViewBom, type Scene, type ViewLines } from '@3db/drawing';
 import type { Remote } from 'comlink';
 import { download, fileIn, pathIn, pickDrawingSaveTarget, pickDwgExportTarget, pickFontFile, writeFile } from '../files';
@@ -845,6 +845,34 @@ export class DrawingStore {
       });
     }
     return null;
+  }
+
+  /** The meshes the turning of axonometric views is previewed with (ADR 0280), by what they show. */
+  private readonly previews = new Map<string, Promise<PreviewMesh | null>>();
+
+  /** The mesh of what a view shows, asked of the worker once for each part (or assembly as placed); null when it cannot be made (the view then has no preview). */
+  previewMesh(viewId: Id): Promise<PreviewMesh | null> {
+    const view = viewById(allViews(this.history.doc), viewId);
+    const r = view ? this.requestOf(view) : null;
+    if (!r) return Promise.resolve(null);
+    const key = JSON.stringify(r.parts);
+    let found = this.previews.get(key);
+    if (!found) {
+      found = this.host.api.drawingPreviewMesh(r.parts).catch((e: unknown) => {
+        this.previews.delete(key);
+        this.host.notify(t('drawing.computeFailed', { why: e instanceof Error ? e.message : String(e) }), 'error');
+        return null;
+      });
+      this.previews.set(key, found);
+    }
+    return found;
+  }
+
+  /** Whether the lines of a view as the document now has it have been worked out (or refused). */
+  isProjected(viewId: Id): boolean {
+    const view = viewById(allViews(this.history.doc), viewId);
+    const r = view ? this.requestOf(view) : null;
+    return !r || this.cache.has(r.id);
   }
 
   /** The previews of a direction asked of the worker and not yet come (`linesForAxes`). */

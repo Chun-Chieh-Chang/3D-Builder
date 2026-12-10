@@ -30,6 +30,7 @@ export * from './gdt';
 export * from './viewEdges';
 export * from './arrange';
 export * from './shade';
+export * from './rotatePreview';
 export * from './fonts';
 
 export * from './projectionRefs';
