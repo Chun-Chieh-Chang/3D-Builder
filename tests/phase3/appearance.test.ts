@@ -2,7 +2,7 @@
  * Phase 3a-8b (C14.2, F1.3): colors of the part, a body, a feature or a face; the narrower one wins; they go into the STEP file (ADR 0038).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { applyCommand, type Feature, type PartDoc } from '@3db/model';
+import { applyCommand, CommandError, type Feature, type PartDoc } from '@3db/model';
 import { PlaneGcsSolver } from '@3db/sketch';
 import { Kernel } from '@3db/kernel';
 import { exportFaces, faceColors, Regenerator } from '@3db/regen';
@@ -65,6 +65,16 @@ describe('appearance (C14.2)', () => {
     const r = rebuild(gone);
     expect(faceColors(gone, r).filter(Boolean).length).toBe(r.body!.names.faces.filter((n) => n.startsWith('e2:')).length);
     expect(paint(gone, { type: 'setAppearance', target: { kind: 'feature', id: 'e2' }, color: null }).appearances).toEqual([{ target: { kind: 'body', id: 'nope' }, color: RED }]);
+  });
+
+  it('a face without a name is refused, and one already in a file colors nothing and can be taken away', () => {
+    const bad = [{ kind: 'face' }, { kind: 'face', name: '' }, { kind: 'face', name: 3 }, undefined] as never[];
+    for (const ref of bad) expect(() => paint(build(...parts()), { type: 'setAppearance', target: { kind: 'face', ref }, color: RED })).toThrow(CommandError);
+    // what an older version let into a file: the part still colors and exports
+    const doc: PartDoc = { ...build(...parts()), appearances: [{ target: { kind: 'face', ref: { kind: 'face' } as never }, color: RED }] };
+    const r = rebuild(doc);
+    expect(faceColors(doc, r).every((c) => c === null)).toBe(true);
+    expect(paint(doc, { type: 'setAppearance', target: { kind: 'face', ref: { kind: 'face' } as never }, color: null }).appearances).toEqual([]);
   });
 
   it('the color of a feature goes to the faces its patterns and mirrors make too', () => {

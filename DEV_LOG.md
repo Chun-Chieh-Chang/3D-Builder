@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-11 — `setAppearance` 接受缺少名稱的面
+
+- **根因**：命令層只檢查 `ref.kind`。缺 `name` 的參照回報成功並可存進檔案，`faceColors` 解析名稱時才以 `Cannot read properties of undefined` 失敗。
+- **修正**：上色時 `name` 必須是非空字串，否則拒絕；取消顏色不要求名稱，讓舊檔的壞資料移得掉。`faceColors` 略過沒有名稱的舊資料。
+- **驗證**：`appearance.test.ts` 新增一項，修正前失敗（沒有拋錯）、修正後通過；連同 MCP、i18n、網格匯出共 208 項通過。完整測試未跑。
+
 ## 2026-12-11 — OBJ 與 GLB 輸出（ADR 0281）
 
 - **內容**：零件與組合件可輸出 OBJ（mm／inch，有顏色時附 `.mtl` 打包 ZIP）與 GLB（公尺、Y 朝上）；MCP `export_file` 支援兩種格式。

@@ -8,7 +8,7 @@
   - 沒有用 Blender、Windows 3D 檢視器等外部程式開啟匯出檔。
   - 沒有跑完整 `npm test` 與完整 `verify:ui`；推送的 CI 略過 `full-suite`，以排程結果為準（紅燈依 AGENTS §3.6）。
 - **未做**：OBJ／GLB 匯入；MCP `assembly_export` 仍只有 STEP 與零件表。
-- **發現、未修**：`setAppearance` 接受缺少 `name` 的面參照（`packages/model/src/commands.ts`，只檢查 `ref.kind`），指令回報成功，之後匯出時才以 `Cannot read properties of undefined` 失敗。需要在命令層拒絕。
+- **已修（同日）**：`setAppearance` 原本接受缺少名稱的面參照，之後上色或匯出才失敗。命令層現在拒絕（取消顏色不受限，舊檔裡的壞資料仍可移除），上色時略過沒有名稱的舊資料。
 
 ## 2026-12-11 — 使用者對待辦的裁定
 

@@ -2116,7 +2116,11 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
       if (cmd.color !== null && !colorOk(cmd.color)) throw new CommandError(t('cmd.colorInvalid'));
       const target = cmd.target;
       if (target.kind === 'feature' && !draft.features.some((f) => f.id === target.id)) throw new CommandError(t('cmd.appearanceFeatureGone'));
-      if (target.kind === 'face' && target.ref.kind !== 'face') throw new CommandError(t('cmd.appearanceNeedsFace'));
+      if (target.kind === 'face') {
+        if (target.ref?.kind !== 'face') throw new CommandError(t('cmd.appearanceNeedsFace'));
+        // taking a color away is let through without a name: an older file may hold such a choice
+        if (cmd.color !== null && (typeof target.ref.name !== 'string' || target.ref.name === '')) throw new CommandError(t('cmd.appearanceFaceNoName'));
+      }
       const rest = draft.appearances.filter((a) => !sameTarget(a.target, target));
       draft.appearances = cmd.color === null ? rest : [...rest, { target, color: cmd.color.toLowerCase() }];
       return;

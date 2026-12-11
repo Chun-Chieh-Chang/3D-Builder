@@ -22,7 +22,7 @@ export function faceColors(doc: Pick<PartDoc, 'appearances'>, result: Pick<Rebui
     }
   }
   for (const a of doc.appearances) {
-    if (a.target.kind !== 'face') continue;
+    if (a.target.kind !== 'face' || typeof a.target.ref?.name !== 'string') continue; // a choice without a name (let in before it was refused) reaches nothing
     const found = resolveRef(a.target.ref, view.names, view.topology);
     if (found.ok && found.index >= 0 && found.index < colors.length) colors[found.index] = a.color;
   }

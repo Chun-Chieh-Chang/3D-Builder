@@ -140,6 +140,7 @@ export const model: Translation = {
   'cmd.colorInvalid': 'A color is written #rrggbb (for example #3366cc)',
   'cmd.appearanceFeatureGone': 'The feature to color does not exist',
   'cmd.appearanceNeedsFace': 'The face to color must be a face of the model',
+  'cmd.appearanceFaceNoName': 'The face to color has no name (ref.name): use a face reference read from the model',
   'cmd.arrangeNotAll': 'The new order must place every feature exactly once',
   'cmd.arrangeAcrossBar': 'A feature cannot cross the rollback bar: move the bar to the end first',
   'cmd.folderApart': 'The features in folder "{folder}" must follow one another',

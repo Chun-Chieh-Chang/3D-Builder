@@ -138,6 +138,7 @@ export const model = {
   'cmd.colorInvalid': '顏色要寫成 #rrggbb（例如 #3366cc）',
   'cmd.appearanceFeatureGone': '要上色的特徵不存在',
   'cmd.appearanceNeedsFace': '要上色的面必須是模型的面',
+  'cmd.appearanceFaceNoName': '要上色的面沒有名稱（ref.name）：請用模型上查到的面參照',
   'cmd.arrangeNotAll': '新的順序要把每個特徵恰好放一次',
   'cmd.arrangeAcrossBar': '特徵不能越過回溯控制棒：先把回溯控制棒推進到最後',
   'cmd.folderApart': '資料夾「{folder}」裡的特徵要一個接著一個',
