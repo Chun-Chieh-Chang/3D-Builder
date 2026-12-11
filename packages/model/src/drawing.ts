@@ -863,6 +863,12 @@ export function placeElementFacts(f: ElementFacts, rows: readonly number[]): Ele
     ...(f.thread ? { thread: { ...f.thread, ...(f.thread.origin ? { origin: put(f.thread.origin) } : {}), ...(f.thread.axis ? { axis: turn(f.thread.axis) } : {}) } } : {}) };
 }
 
+/** A cone that is written as a chamfer (「C0.5」): short, and between 15° and 75° to its axis. A longer or flatter one is a taper, given by its diameters (ADR 0282). */
+export function isChamferCone(axial: number, radial: number): boolean {
+  const degrees = (Math.atan2(radial, axial) * 180) / Math.PI;
+  return axial <= 2 + 1e-6 && degrees >= 15 - 1e-6 && degrees <= 75 + 1e-6;
+}
+
 /** What a dimension can be attached to in a view (the elements the view sees edge-on or as circles), found in the worker; the material of the automatic dimensions and of the choice in the panel. */
 export type ViewFeature =
   /** A plane seen edge-on: a line across the view's x (`axis: 'x'`, at x = `coord`) or its y. */

@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 280 |
+| ADR 文件 | 281 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 244／239／301 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -648,6 +648,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0279：螺栓圓（PCD）、草圖圓弧與掃出路徑的尺寸——最精簡且完全確定](<adr/0279-bolt-circle-and-swept-path-dimensions.md>)
 - [ADR 0280：工程圖的軸測視圖以滑鼠拖拽改視角](<adr/0280-turn-axonometric-views-by-hand.md>)
 - [ADR 0281：OBJ 與 GLB 輸出](<adr/0281-obj-and-glb-export.md>)
+- [ADR 0282：自動出圖補上只能用文字表達的標註](<adr/0282-drawing-feature-callouts.md>)
 
 ### 歷史驗證
 

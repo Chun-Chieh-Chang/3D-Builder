@@ -204,7 +204,7 @@ function neighbour(topology: Topology, g: { origin: readonly number[]; axis: rea
 }
 
 /** Full coaxial circular ends of a native conical frustum; trimmed cones and drill tips are not chamfer profiles. */
-function coneEnds(topology: Topology, face: number) {
+export function coneEnds(topology: Topology, face: number) {
   const g = topology.faces[face]!.geometry;
   if (g?.type !== 'cone') return [];
   const ends = topology.edges.flatMap(e => {

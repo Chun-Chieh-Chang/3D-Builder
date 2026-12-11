@@ -1,4 +1,4 @@
-import { normalizedViewAxes, rightOf, sheetUp, type ViewAxes, type ViewFeature, type ViewName, type ViewSide } from '@3db/model';
+import { isChamferCone, normalizedViewAxes, rightOf, sheetUp, type ViewAxes, type ViewFeature, type ViewName, type ViewSide } from '@3db/model';
 import type { DimensionDraft } from './autoDimension';
 import { boltCircleOf } from './boltCircle';
 import { holeSignature, threadSignature } from './dimension';
@@ -511,13 +511,13 @@ export interface CoverageReport {
    * body are not round faces a view can size, so without this a pipe would be called complete with no bend radius on it. Absent: no swept path was asked about.
    */
   paths?: { total: number; determined: number; missing: string[] };
+  /** What has to be said in words (ADR 0282: a modelled thread, a tapped or chamfered edge no view feature carries, a taper). Absent: nothing of the kind asked. */
+  callouts?: { total: number; determined: number; missing: string[] };
   complete: boolean;
 }
 
 function isAutoChamferCone(f: Extract<ViewFeature, { type: 'slant' }>): boolean {
-  if (!f.cone) return true;
-  const degrees = (Math.atan2(f.cone.radial, f.cone.axial) * 180) / Math.PI;
-  return f.cone.axial <= 2 + 1e-6 && degrees >= 15 - 1e-6 && degrees <= 75 + 1e-6;
+  return !f.cone || isChamferCone(f.cone.axial, f.cone.radial);
 }
 
 /**
@@ -591,6 +591,9 @@ function countedAxes(features: readonly ViewFeature[], name: string, count: numb
 export interface CoverageRequirements {
   pathArcs?: readonly string[];
   sweeps?: readonly string[];
+  /** The texts the drawing must carry (ADR 0282), and what it says: its dimensions' own words and its notes. */
+  texts?: readonly string[];
+  said?: readonly string[];
 }
 
 /** A swept side face's profile, `<sweep>:side:<sketch>.<entity>` of `<sweep>:side:<sketch>.<entity>@<path piece>`, when `<sweep>` is a sweep; otherwise null. */
@@ -690,14 +693,17 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
   // a swept path's arcs (ADR 0279): sized only by a radius (or diameter) pointing at that very sketch arc
   const arcsSized = new Set(controlling.filter((d) => (d.kind === 'radius' || d.kind === 'diameter') && d.ref.kind === 'sketch').map((d) => (d as { ref: { name: string } }).ref.name));
   const pathArcs = [...new Set(required.pathArcs ?? [])];
+  const texts = [...new Set(required.texts ?? [])];
+  const unsaid = texts.filter((x) => !(required.said ?? []).some((s) => s.includes(x)));
   const report: CoverageReport = {
     ways,
     rounds: { total: roundList.length, determined: roundList.filter((r) => r.ok).length, missing: roundList.filter((r) => !r.ok).map(({ ok: _ok, ...r }) => r) },
     slants: { total: slants.size, determined: [...slants.values()].filter(Boolean).length, missing: [...slants].filter(([, ok]) => !ok).map(([n]) => n) },
     ...(required.pathArcs ? { paths: { total: pathArcs.length, determined: pathArcs.filter((a) => arcsSized.has(a)).length, missing: pathArcs.filter((a) => !arcsSized.has(a)) } } : {}),
+    ...(texts.length ? { callouts: { total: texts.length, determined: texts.length - unsaid.length, missing: unsaid } } : {}),
     complete: false,
   };
-  report.complete = ways.every((w) => w.missing.length === 0) && report.rounds.missing.length === 0 && report.slants.missing.length === 0 && (report.paths?.missing.length ?? 0) === 0;
+  report.complete = unsaid.length === 0 && ways.every((w) => w.missing.length === 0) && report.rounds.missing.length === 0 && report.slants.missing.length === 0 && (report.paths?.missing.length ?? 0) === 0;
   return report;
 }
 

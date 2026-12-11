@@ -114,7 +114,7 @@ import {
 } from '@3db/drawing';
 import { readAnyDocumentFile, writeDrawingFile } from '@3db/io';
 import { loadControlledAttachment } from './controlledAttachment';
-import { drawingSketchFacts, sweepSeamFeatures, sweptPaths, elementFacts, holeFeatures, obliqueHoleAxes, projectDrawingView, sketchTextPrefixes, viewFeatures } from '@3db/regen';
+import { drawingSketchFacts, sweepSeamFeatures, sweptPaths, elementFacts, featureCallouts, holeFeatures, obliqueHoleAxes, projectDrawingView, sketchTextPrefixes, viewFeatures } from '@3db/regen';
 import { isTrap } from '@3db/kernel';
 import { AgentError, messageOf, type CadSession } from './session';
 import { renderView } from './render';
@@ -468,6 +468,8 @@ export class DrawingSession {
 
     // the dimensions that determine the part, main view first, then the sections, then the others
     doc = this.dimensionAll(doc, o.ordinateAbove);
+    // what no dimension of the graph says (a modelled thread, a tap or a chamfer on a curved face): after the diameter it belongs to (ADR 0282)
+    doc = this.writeCallouts(doc);
 
     // Hide interfering dashed hidden lines on views whose internal geometry is already exposed by sections (or when hiddenRatio >= 0.35)
     if (sectionIds.length > 0) {
@@ -599,6 +601,8 @@ export class DrawingSession {
     this.undoStack.length = 0;
     this.doc = doc;
     this.path = full;
+    this.noteCallouts();
+    this.undoStack.length = 0;
     await this.save();
     return { report: this.report(), plan: rec };
   }
@@ -643,6 +647,53 @@ export class DrawingSession {
     const dimensions = planned.map((p) => ({ ...p.draft, id: alloc.take('dim'), view: p.view }) as Dimension);
     const draft = applyDrawingCommand(doc, { type: 'insertDimensions', dimensions });
     return this.settleAngles(draft, dimensions, 0);
+  }
+
+  /** What the part needs said in words (ADR 0282). */
+  private callouts() {
+    const s = this.source();
+    return featureCallouts(s.doc, s.body.topology, s.body.names, s.built.sketches);
+  }
+
+  /** Every word the drawing says of its own: what is written around its dimensions, and its notes. */
+  private said(doc: DrawingDoc): string[] {
+    return doc.pages.flatMap((p) => [
+      ...p.dimensions.map((d) => `${d.prefix ?? ''} ${d.text ?? ''} ${d.suffix ?? ''}`),
+      ...(p.annotations ?? []).flatMap((a) => (a.kind === 'note' ? [a.text] : [])),
+    ]);
+  }
+
+  /** Writes each missing callout after the diameter or radius of the face it belongs to, where the drawing has one. */
+  private writeCallouts(doc: DrawingDoc): DrawingDoc {
+    let next = doc;
+    for (const c of this.callouts()) {
+      if (this.said(next).some((x) => x.includes(c.text))) continue;
+      const on = (d: Dimension) =>
+        (d.kind === 'diameter' || d.kind === 'radius') ? c.hosts.includes(d.ref.name) : d.kind === 'linear' && d.a.name === d.b.name && c.hosts.includes(d.a.name);
+      const pi = next.pages.findIndex((p) => p.dimensions.some(on));
+      if (pi < 0) continue;
+      const d = page(next, pi).dimensions.find(on)!;
+      const suffix = `${d.suffix ?? ''} ${c.text}`;
+      next = onPage(next, pi, (single) => applyDrawingCommand(single, { type: 'setDimension', dimensionId: d.id, patch: { suffix } }));
+    }
+    return next;
+  }
+
+  /** What has no diameter to go after is written as a note: with a leader to its face where a view can point at it, else as a general note. */
+  private noteCallouts(): void {
+    for (const c of this.callouts()) {
+      if (this.said(this.need()).some((x) => x.includes(c.text))) continue;
+      const pointed = c.hosts.some((target) => {
+        try {
+          this.annotate({ kind: 'note', text: c.text, target });
+          return true;
+        } catch (e) {
+          if (e instanceof AgentError) return false; // no view shows the face
+          throw e;
+        }
+      });
+      if (!pointed) this.annotate({ kind: 'note', text: c.text });
+    }
   }
 
   /**
@@ -1738,7 +1789,7 @@ export class DrawingSession {
       mainView,
       pass: pageLayouts.every((p) => p.pass) && dominantFillOk && multiPage.pass && mainView.pass,
     };
-    const coverage = dimensionCoverage(this.dimensionViews(doc, true), allDims, true, sweptPaths(this.source().doc));
+    const coverage = dimensionCoverage(this.dimensionViews(doc, true), allDims, true, { ...sweptPaths(this.source().doc), texts: this.callouts().map((c) => c.text), said: this.said(doc) });
     const odd = heights.filter((x) => {
       const [lo, hi] = x.caption ? TEXT_RANGE.caption : x.stacked ? TEXT_RANGE.stacked : TEXT_RANGE.text;
       return x.h < lo - 1e-9 || x.h > hi + 1e-9;
@@ -2259,10 +2310,15 @@ export class DrawingSession {
       for (const [pi, dimensions] of byPage) next = this.settleAngles(onPage(next, pi, (single) => applyDrawingCommand(single, { type: 'insertDimensions', dimensions })), dimensions, pi);
       for (const pi of byPage.keys()) if (pi !== 0) next = this.tidy(next, pi, 'keep');
     }
+    next = this.writeCallouts(next);
     next = this.tidy(next, 0, 'keep'); // as before: the first page is always arranged again
-    this.undoStack.push(doc);
     this.doc = next;
-    return count(next) - count(doc);
+    const depth = this.undoStack.length;
+    this.noteCallouts();
+    // the whole completion is one step back
+    this.undoStack.length = depth;
+    this.undoStack.push(doc);
+    return count(this.doc) - count(doc);
   }
 
   async open(path: string): Promise<void> {

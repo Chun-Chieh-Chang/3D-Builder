@@ -13,6 +13,7 @@ export * from './interference';
 export * from './clearance';
 export * from './drawingViews';
 export * from './drawingDimensions';
+export * from './featureCallouts';
 export * from './drawingEdges';
 export * from './outlineMath';
 export * from './outlineCompare';
