@@ -60,7 +60,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'command_reference',
-    description: "The TypeScript source of what commands take. topic 'commands': the Command union; 'types': the named types (Feature, SketchEntity, ExtrudeFeature, ...); 'example': a worked example.",
+    description: "The TypeScript source of what commands take. topic 'commands': the Command union; 'types': the named types (Feature, SketchEntity, ExtrudeFeature, DrawingCommand, Dimension, DrawingRef, ...); 'example': a worked example.",
     inputSchema: { type: 'object', properties: { topic: { type: 'string', enum: ['commands', 'types', 'example'] }, names: { type: 'array', items: { type: 'string' }, description: "Type names, for topic 'types'." } }, required: ['topic'] },
   },
   {

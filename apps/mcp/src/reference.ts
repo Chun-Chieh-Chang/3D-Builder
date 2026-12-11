@@ -1,18 +1,25 @@
 /**
- * What the agent reads to write commands (ADR 0237): the TypeScript source of the command union and of the document types, taken from the source files
- * when the server is built. There is no second description to keep in step with the code: the reference is the code. (A JSON Schema made from the types
+ * What the agent reads to write commands (ADR 0237): the TypeScript source of the command union, of the document types and of the drawing types, taken from the source
+ * files when the server is built. There is no second description to keep in step with the code: the reference is the code. (A JSON Schema made from the types
  * would need the compiler's API, which TypeScript 7 does not offer to JavaScript.)
  */
 import commandsSource from '../../../packages/model/src/commands.ts?raw';
+import drawingSource from '../../../packages/model/src/drawing.ts?raw';
+import annotationsSource from '../../../packages/model/src/drawingAnnotations.ts?raw';
+import cadSource from '../../../packages/model/src/drawingCad.ts?raw';
+import idsSource from '../../../packages/model/src/ids.ts?raw';
 import schemaSource from '../../../packages/model/src/schema.ts?raw';
+import i18nSource from '../../../packages/i18n/src/index.ts?raw';
 import { PLATE_WITH_HOLE, PLATE_WITH_HOLE_VOLUME } from './examples';
 
-const SOURCES = [schemaSource, commandsSource];
+const SOURCES = [schemaSource, commandsSource, drawingSource, annotationsSource, cadSource, idsSource,
+  // of the translations only the one type a drawing command uses
+  declaration('Locale', i18nSource) ?? ''];
 
-/** The declaration `export interface name` or `export type name` with the comment above it, or null. */
+/** The declaration `interface name` or `type name`, exported or not (`DimensionCommon` is not), with the comment above it, or null. */
 export function declaration(name: string, source: string): string | null {
   const lines = source.split('\n');
-  const head = new RegExp(`^export (interface|type) ${name.replace(/[^A-Za-z0-9_]/g, '')}\\b`);
+  const head = new RegExp(`^(export )?(interface|type) ${name.replace(/[^A-Za-z0-9_]/g, '')}\\b`);
   const at = lines.findIndex((l) => head.test(l));
   if (at < 0) return null;
   let from = at;
@@ -20,6 +27,8 @@ export function declaration(name: string, source: string): string | null {
     while (from > 0 && !lines[from - 1]!.trim().startsWith('/**')) from--;
     from--;
   }
+  // an interface ends where its braces close (it may be one line); a type alias at its semicolon
+  const braced = /^(export )?interface /.test(lines[at]!);
   let depth = 0;
   for (let i = at; i < lines.length; i++) {
     // a comment's words do not count: its brackets and its full stops are prose
@@ -29,13 +38,13 @@ export function declaration(name: string, source: string): string | null {
       else if ('})]'.includes(ch)) depth--;
     }
     const end = code.trimEnd();
-    if (depth <= 0 && (end.endsWith(';') || end === '}')) return lines.slice(from, i + 1).join('\n');
+    if (depth <= 0 && end.endsWith(braced ? '}' : ';')) return lines.slice(from, i + 1).join('\n');
   }
   return lines.slice(from).join('\n');
 }
 
-/** The names of every type the two files declare: what `typeNames` may ask for. */
-export const TYPE_NAMES: string[] = SOURCES.flatMap((s) => [...s.matchAll(/^export (?:interface|type) ([A-Za-z0-9_]+)/gm)].map((m) => m[1]!)).sort();
+/** The names of every type these files declare: what `typeNames` may ask for. */
+export const TYPE_NAMES: string[] = SOURCES.flatMap((s) => [...s.matchAll(/^(?:export )?(?:interface|type) ([A-Za-z0-9_]+)/gm)].map((m) => m[1]!)).sort();
 
 export function commandReference(): string {
   return declaration('Command', commandsSource) ?? 'Command union not found';
