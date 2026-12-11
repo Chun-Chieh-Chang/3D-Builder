@@ -41,16 +41,24 @@ M.run = async () => {
     const m = state().result.mass;
     return { pass: S.near(m.volume, 360, 1e-3) && S.near(m.center[2], 28, 1e-3), volume: m.volume, center: m.center };
   });
-  await step('3 a plane clicked in the graphics area becomes the selection, and 「草圖」 opens on it', async () => {
+  await step('3 the plane with a sketch on it is hidden (ADR 0018); shown by its eye, a click in the graphics area selects it and 「草圖」 opens on it', async () => {
     await H.key('f');
     await H.wait(150);
+    await store.select(null);
     await H.at([9, 7, 25]); // on the plane, clear of the block
+    const hidden = state().selected !== plane;
+    const eye = [...document.querySelectorAll('.tree-row')].find((r) => r.textContent.includes(nameOf(plane)) && r.querySelector('.vis-toggle'))?.querySelector('.vis-toggle');
+    if (!eye) throw new Error(`no eye on the row of ${nameOf(plane)}`);
+    eye.click();
+    await H.settle();
+    await H.wait(150);
+    await H.at([9, 7, 25]);
     const selected = state().selected;
     await H.action('草圖', '草圖');
     const sketch = store.editedSketch();
     const opened = !!sketch && sketch.plane.name === plane;
     if (opened) await H.exitSketch();
-    return { pass: selected === plane && opened, selected, plane };
+    return { pass: hidden && selected === plane && opened, hidden, selected, plane };
   });
   await step('4 「座標系統」 can be sketched on: at the corner of the block picked for its origin', async () => {
     await H.action('檢視', '等角'); // separate the top vertex from its projection on the support plane

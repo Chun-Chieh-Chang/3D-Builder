@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-11 — 上面有草圖的基準面預設隱藏（ADR 0018 補充）
+
+- **內容**：使用者要求「草圖平面預設開啟時隱藏」，並在兩案中選定：只有草圖畫在其上的基準面隱藏，沒有草圖的照舊顯示；使用者自己的顯示／隱藏選擇優先，檔案格式不變。
+- **紅隊四問**：①輸入：不新增輸入。②幾何：只改顯示，不做幾何運算。③依賴鏈：只有 `refPlane` 的預設值改變；畫在面上的草圖不影響任何基準面。④真值：單元測試加瀏覽器實際點選（隱藏時點不到、按眼睛後點得到）。
+- **驗證**：`sketch-visibility`、`thread-feature`、`bodies` 單元測試 58 項、`prepush` 通過。完整 `verify:ui` 299／301：`manual-sketch-plane.js` 因前提過期失敗（它點的基準面現在隱藏），改腳本後通過；`manual-contour-pick.js` 出現一次 `beforeunload` console 錯誤，兩支一起單獨重跑 2／2 通過，該錯誤的原因未追查。完整 `npm test` 未跑。
+- **副作用**：隱藏的基準面在 3D 畫面點不到，要從設計樹選取。
+
 ## 2026-12-11 — `setAppearance` 接受缺少名稱的面
 
 - **根因**：命令層只檢查 `ref.kind`。缺 `name` 的參照回報成功並可存進檔案，`faceColors` 解析名稱時才以 `Cannot read properties of undefined` 失敗。

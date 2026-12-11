@@ -70,3 +70,25 @@ describe('a sketch used only through a reference stays shown', () => {
     expect(isShown({ ...doc, visibility: { sk: false } }, 'sk')).toBe(false);
   });
 });
+
+describe('a reference plane a sketch lies on is hidden by default', () => {
+  const doc = {
+    features: [
+      { id: 'used', type: 'refPlane' },
+      { id: 'free', type: 'refPlane' },
+      { id: 'sk', type: 'sketch', plane: { kind: 'datum', name: 'used' } },
+      { id: 'onFace', type: 'sketch', plane: { kind: 'face', name: 'free' } },
+    ],
+    visibility: {},
+  } as unknown as PartDoc;
+
+  it('hidden with a sketch on it, shown with none', () => {
+    expect(isShown(doc, 'used')).toBe(false);
+    expect(isShown(doc, 'free')).toBe(true);
+  });
+
+  it('what the user chose wins either way', () => {
+    expect(isShown({ ...doc, visibility: { used: true } }, 'used')).toBe(true);
+    expect(isShown({ ...doc, visibility: { free: false } }, 'free')).toBe(false);
+  });
+});

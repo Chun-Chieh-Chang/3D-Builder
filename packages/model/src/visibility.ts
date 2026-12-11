@@ -103,13 +103,15 @@ export function absorbedSketches(f: Feature): Id[] {
 
 /**
  * Where nothing was chosen. As in SolidWorks: a sketch a feature has absorbed is hidden (it is now part of
- * the feature), any other one is shown; reference planes and the origin are shown; the three default
- * planes are hidden, and appear only while selected or referenced.
+ * the feature), any other one is shown. A reference plane a sketch lies on is hidden for the same reason
+ * (ADR 0018, 2026-12-11; SolidWorks keeps it shown), one with no sketch on it is shown, and so is the origin; the
+ * three default planes are hidden, and appear only while selected or referenced.
  */
 export function shownByDefault(doc: PartDoc, key: string): boolean {
   if (isDatumPlaneName(key)) return false;
   const f = doc.features.find((x) => x.id === key);
   if (f?.type === 'sketch') return !doc.features.some((g) => absorbedSketches(g).includes(key));
+  if (f?.type === 'refPlane') return !doc.features.some((g) => g.type === 'sketch' && g.plane.kind === 'datum' && g.plane.name === key);
   return true;
 }
 
