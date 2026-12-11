@@ -5,7 +5,11 @@
 - **內容**：零件與組合件可輸出 OBJ（mm／inch，有顏色時附 `.mtl` 打包 ZIP）與 GLB（公尺、Y 朝上）；MCP `export_file` 支援兩種格式。
 - **紅隊四問**：①輸入：單位、顏色不合法與空場景拋錯，不默默改值；零法向量寫成單位向量（glTF 要求）。②幾何：只做網格化，不做布林；鏡像零件仍朝外。③依賴鏈：寫出器、Worker、store、對話框、選單、圖示清單、說明中英、`help-links.json`、MCP；沒有新特徵，格式版本不變。④真值：以 three.js 的讀取器驗證，不用本程式讀自己寫的檔。
 - **驗證**：`mesh-export.test.ts`、`apps/mcp`、說明／選單／i18n 測試、`prepush`、`phase8-mesh.js` 與 `phase8-stl.js` 瀏覽器測試通過。完整 `npm test` 與完整 `verify:ui` 未跑。
+- **交付**：`c7ab2014` 已推送；Repository integrity 三平台與網頁部署成功，`full-suite` 在推送時略過。
+- **測試踩到的坑**：`phase8-mesh.js` 第一版 `await store.answerUnsaved('discard')` 之後才按「選擇資料夾」，而被喚回的開檔流程正在等那個按鈕，兩邊互等，`verify:ui` 660 秒無回應。開組合件的腳本不要 await 它。另外匯出對話框會記住上次選的單位，腳本要明確指定。
+- **改過的舊測試**：`script.test.ts` 原以 `obj` 當「不支援的格式」，改用 `iges`。
 - **未做**：沒有在外部檢視器實際開啟；沒有匯入。
+- **發現、未修**：`setAppearance` 接受缺少 `name` 的面參照，匯出時才失敗（見 [handoff](handoff.md)）。
 
 ## 2026-12-11 — 安裝到不可寫入的資料夾，只看到「無法開啟 desktop.exe」
 

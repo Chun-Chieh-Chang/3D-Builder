@@ -1,5 +1,15 @@
 # 交接與接續工作
 
+## 2026-12-11 — OBJ 與 GLB 輸出交付（ADR 0281，`c7ab2014`）
+
+- **狀態**：已推送；[ADR 0281](docs/adr/0281-obj-and-glb-export.md)。零件、組合件與 MCP `export_file` 可輸出 OBJ、GLB，帶面顏色。該提交的 Repository integrity 三平台與網頁部署成功，所以**網頁版已有，v0.10.0 安裝版沒有**（下次發版才包含）。
+- **使用者裁定**：兩種格式都帶顏色；範圍為零件＋組合件＋MCP。
+- **尚未驗證**：
+  - 沒有用 Blender、Windows 3D 檢視器等外部程式開啟匯出檔。
+  - 沒有跑完整 `npm test` 與完整 `verify:ui`；推送的 CI 略過 `full-suite`，以排程結果為準（紅燈依 AGENTS §3.6）。
+- **未做**：OBJ／GLB 匯入；MCP `assembly_export` 仍只有 STEP 與零件表。
+- **發現、未修**：`setAppearance` 接受缺少 `name` 的面參照（`packages/model/src/commands.ts`，只檢查 `ref.kind`），指令回報成功，之後匯出時才以 `Cannot read properties of undefined` 失敗。需要在命令層拒絕。
+
 ## 2026-12-11 — 使用者對待辦的裁定
 
 - **發版**：**v0.10.0 已發佈**（`bfa0f575`，見[版本履歷](docs/desktop-release-history.md)）；發版前完整 `verify:ui` 300/300（`ec4ca091`）。下次發版前把升級基準改為 0.10.0。本版安裝檔尚未在實機安裝重測。
