@@ -620,6 +620,73 @@ export function StlOptionsDialog() {
   );
 }
 
+/** 輸出 OBJ／輸出 GLB (ADR 0281): how fine the mesh is, for a part the coordinate system, and for OBJ the unit (glTF is always in metres). */
+export function MeshOptionsDialog() {
+  const format = useStore((s) => (s.dialog === 'objOptions' ? 'obj' : s.dialog === 'glbOptions' ? 'glb' : null));
+  const doc = useStore((s) => s.doc);
+  const assembly = useStore((s) => s.active === 'assembly');
+  const [unit, setUnit] = useState<'mm' | 'inch'>('mm');
+  const [quality, setQuality] = useState<'' | DocSettings['meshQuality']>('');
+  const [coordSys, setCoordSys] = useState('');
+  if (!format) return null;
+  const systems = assembly ? [] : doc.features.filter((f) => f.type === 'coordSys' && !f.suppressed);
+  const close = () => store.openDialog(null);
+  const docQuality = assembly ? 'normal' : settingsOf(doc).meshQuality;
+  const title = t(format === 'obj' ? 'export.obj' : 'export.glb');
+  return (
+    <div className="modal-backdrop" onPointerDown={close}>
+      <div className="modal parameters" role="dialog" aria-label={title} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && close()}>
+        <h3>{title}</h3>
+        <p className="hint">{t(format === 'obj' ? 'export.objHint' : 'export.glbHint')}</p>
+        {format === 'obj' && (
+          <label className="pm-row">
+            <span>{t('export.unit')}</span>
+            <select value={unit} onChange={(e) => setUnit(e.target.value as 'mm' | 'inch')}>
+              <option value="mm">mm</option>
+              <option value="inch">inch</option>
+            </select>
+          </label>
+        )}
+        <label className="pm-row">
+          <span>{t('export.stlQuality')}</span>
+          <select value={quality} onChange={(e) => setQuality(e.target.value as '' | DocSettings['meshQuality'])}>
+            <option value="">{t('export.stlQualityDoc', { quality: t(`settings.mesh.${docQuality}`) })}</option>
+            {(['coarse', 'normal', 'fine'] as const).map((q) => (
+              <option key={q} value={q}>
+                {t(`settings.mesh.${q}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!assembly && (
+          <label className="pm-row">
+            <span>{t('export.coordSys')}</span>
+            <select value={coordSys} onChange={(e) => setCoordSys(e.target.value)}>
+              <option value="">{t('export.partOrigin')}</option>
+              {systems.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="modal-actions">
+          <button
+            onClick={() => {
+              close();
+              void store.writeMesh(format, { ...(format === 'obj' ? { unit } : {}), ...(quality ? { quality } : {}), coordSys: coordSys || null });
+            }}
+          >
+            {t('export.go')}
+          </button>
+          <button onClick={close}>{t('export.cancel')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** 輸入 STL (F2.3, ADR 0221): the file does not say its unit, so it is asked, with how large the mesh is either way. */
 export function StlImportDialog() {
   const open = useStore((s) => s.stlImport);

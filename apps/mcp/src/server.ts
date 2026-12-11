@@ -88,7 +88,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'export_file',
-    description: "Writes the part's own bodies to the workspace folder: STEP AP214 with colors, binary STL in mm, or 3MF for 3D printing (y up in the model is z up in the file).",
+    description: "Writes the part's own bodies to the workspace folder: STEP AP214 with colors, binary STL in mm, 3MF for 3D printing (y up in the model is z up in the file), OBJ in mm (face colors in an .mtl beside it) or GLB (metres, y up, face colors).",
     inputSchema: { type: 'object', properties: { path, format: { type: 'string', enum: [...EXPORT_FORMATS] } }, required: ['path', 'format'] },
   },
   {

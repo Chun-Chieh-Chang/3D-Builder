@@ -528,6 +528,8 @@
     "export-step": "export",
     "export-iges": "export",
     "export-stl": "export",
+    "export-obj": "export",
+    "export-glb": "export",
     "export-image": "export",
     "export-disassembly": "export",
     "drw-pdf": "export",

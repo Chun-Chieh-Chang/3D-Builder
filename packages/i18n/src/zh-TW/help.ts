@@ -230,6 +230,22 @@ export const help = {
   'help.exportStl.keywords': '輸出 STL 三角網格 列印 精細度 二進位 ASCII 單位 英制 組合件 ZIP 本體',
 
   'help.exportStl.see': 'export-step properties export-image',
+  'help.exportObj.summary': '把零件或組合件輸出成 OBJ（帶顏色的三角網格）檔，給算圖、動畫與看圖軟體用。',
+
+  'help.exportObj.body':
+    '把零件或組合件輸出成 OBJ 檔。\n\n- 按下後先出現對話框：單位（OBJ 不記錄單位，讀的一方要選同樣的單位）、網格細緻度、座標系統（零件）。\n- 零件的每個本體是檔案裡的一個物件；組合件的每個零組件是一個物件，放在它所在的位置；壓縮的零組件不輸出。\n- 有用「外觀」指定顏色時，瀏覽器下載一個 ZIP，裡面是 .obj 與 .mtl（顏色），兩個檔要放在同一個資料夾。沒有指定任何顏色時只下載 .obj。\n- 沒有指定顏色的面，在有顏色的檔裡是灰色。\n- 參考本體與輸入的網格不會輸出。\n- OBJ 只能匯出，不能匯入。',
+
+  'help.exportObj.keywords': '輸出 OBJ MTL 三角網格 顏色 算圖 單位 英制 組合件',
+
+  'help.exportObj.see': 'export-glb export-stl export-step',
+  'help.exportGlb.summary': '把零件或組合件輸出成 GLB（glTF 2.0）檔：一個檔含網格與顏色，給網頁 3D 檢視器與 AR 用。',
+
+  'help.exportGlb.body':
+    '把零件或組合件輸出成 GLB 檔（glTF 2.0 的單檔格式）。\n\n- 按下後先出現對話框：網格細緻度、座標系統（零件）。\n- 依 glTF 規格，檔案以公尺為單位、Y 軸朝上，所以 40 mm 在檔案裡是 0.04。\n- 用「外觀」指定的面顏色寫在同一個檔裡；沒有指定的面是灰色。\n- 零件的每個本體是一個物件；組合件的每個零組件是一個物件，同一個零件的多個零組件共用一份網格；壓縮的零組件不輸出。\n- 參考本體與輸入的網格不會輸出。\n- GLB 只能匯出，不能匯入。',
+
+  'help.exportGlb.keywords': '輸出 GLB glTF 三角網格 顏色 網頁 AR 組合件',
+
+  'help.exportGlb.see': 'export-obj export-stl export-step',
   'help.exportImage.summary': '把圖形區現在看到的畫面存成 PNG 圖片。',
 
   'help.exportImage.body':

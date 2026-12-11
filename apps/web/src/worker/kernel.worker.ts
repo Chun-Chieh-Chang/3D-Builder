@@ -9,14 +9,14 @@ import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
 import { findEntrance, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, type ReferenceScope, solveAssemblyTree, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
-import { exportAssemblyStep, placedParts, placeMesh, writeStl, type StlSource, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
+import { exportAssemblyStep, placedParts, placeMesh, writeStl, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
 import type { SnapItem, SourcePart, SourceProvider } from '@3db/regen';
 import { subtractionVolumes, type SubtractionVolume } from '@3db/regen';
 import { mergeMeshes } from './mergeMesh';
 import { reportingCrashes } from './crash';
 import { heapOf } from './heap';
 import { partFeatures } from './partOutline';
-import type { AssemblyStepRequest, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
+import type { AssemblyStepRequest, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -189,6 +189,15 @@ function stlOutput(files: { name: string; meshes: StlSource[] }[], options: StlE
     files: files.map((f) => ({ name: f.name, data: writeStl(f.meshes, f.name, write) })),
     triangles: files.reduce((n, f) => n + f.meshes.reduce((k, m) => k + m.indices.length / 3, 0), 0),
   };
+}
+
+/** The OBJ or GLB files of a scene (ADR 0281). */
+function meshOutput(scene: MeshScene, base: string, format: 'obj' | 'glb', options: MeshExportOptions): MeshOutput {
+  const triangles = sceneTriangles(scene);
+  if (format === 'glb') return { files: [{ name: `${base}.glb`, data: writeGlb(scene) }], triangles };
+  const name = objName(base);
+  const { obj, mtl } = writeObj(scene, { unit: options.unit ?? 'mm', mtlFile: `${name}.mtl` });
+  return { files: [{ name: `${name}.obj`, data: obj }, ...(mtl ? [{ name: `${name}.mtl`, data: mtl }] : [])], triangles };
 }
 
 /** The motion that writes the part in the coordinate system chosen (C3.4), or nothing. */
@@ -489,6 +498,56 @@ const api: KernelApi = {
       ? placedAll.map((p) => ({ name: p.path.join('-'), meshes: [placeMesh(meshes[p.part]!, p.pose)] }))
       : [{ name, meshes: placedAll.map((p) => placeMesh(meshes[p.part]!, p.pose)) }];
     return stlOutput(files, options);
+  },
+
+  async exportMesh(doc: PartDoc, base: string, format: 'obj' | 'glb', options: MeshExportOptions = {}): Promise<MeshOutput> {
+    await api.init();
+    await solver.fresh();
+    const r = regen.rebuild(doc);
+    lastResult = r; // the regenerator lets go of what it made before (the shapes measuring reads)
+    const { colors } = ownBodies(doc, r); // the colors, body after body; says why when there is nothing to write
+    const place = placing(r, options).place;
+    const quality = MESH_QUALITY[options.quality ?? settingsOf(doc).meshQuality];
+    let face0 = 0;
+    const meshes = r.bodies
+      .filter((b) => !b.reference)
+      .map((b) => {
+        const moved = place ? kernel.transformed(b.shape, place) : b.shape; // a rigid motion keeps the order of the faces
+        try {
+          return { name: b.name, mesh: modelMesh([{ mesh: kernel.mesh(moved, quality), colors: colors.slice(face0, (face0 += b.faces)) }]) };
+        } finally {
+          if (moved !== b.shape) kernel.release(moved);
+        }
+      });
+    return meshOutput({ meshes: meshes.map((m) => m.mesh), nodes: meshes.map((m, i) => ({ name: m.name, mesh: i })) }, base, format, options);
+  },
+
+  async exportAssemblyMesh({ parts: used, subs, instances }: AssemblyStepRequest, base: string, format: 'obj' | 'glb', options: MeshExportOptions = {}): Promise<MeshOutput> {
+    await api.init();
+    const quality = MESH_QUALITY[options.quality ?? 'normal'];
+    const meshes: MeshScene['meshes'] = [];
+    for (const u of used) {
+      // a mirrored part (C15.13): mirrored in its own x = 0 plane; the faces keep their order, so the same colors
+      const mirrored = u.key.endsWith(mirrorKey(''));
+      const part = await parts.get(mirrored ? u.key.slice(0, -mirrorKey('').length) : u.key)?.catch(() => null);
+      const own = part?.result.bodies.filter((b) => !b.reference) ?? [];
+      if (!part || own.length === 0) throw new Error(t('worker.noBodyForPart', { name: u.name }));
+      meshes.push(
+        modelMesh(
+          own.map((b) => {
+            const placed = mirrored ? kernel.transformed(b.shape, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]) : b.shape;
+            try {
+              return { mesh: kernel.mesh(placed, quality), colors: part.colors.slice(b.face0, b.face0 + b.faces) };
+            } finally {
+              if (placed !== b.shape) kernel.release(placed);
+            }
+          }),
+        ),
+      );
+    }
+    const placedAll = placedParts(instances, subs);
+    if (placedAll.length === 0) throw new Error(t('export.stlNoComponents'));
+    return meshOutput({ meshes, nodes: placedAll.map((p) => ({ name: p.path.join('/'), mesh: p.part, pose: p.pose })) }, base, format, options);
   },
 
   async buildPart(key: string, bytes: Uint8Array, onStage?: (stage: PartStage) => void, sources?: SourceFileData[]): Promise<PartBuildPayload> {

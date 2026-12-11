@@ -88,7 +88,7 @@ import type { UnresolvedRef } from '../sketcher/sketch-references';
 import type { PickFilter, ReferenceMeshHit, ReferenceMeshMark, Snap, Viewer } from '@3db/render';
 import { meshMarkOf, meshRefOfHit } from '../meshPicking';
 import { captureVertexAnchor, resolveVertexAnchor } from './measureAnchors';
-import type { CavityGraphic, JobApi, KernelApi, PartExportOptions, PartIgesOptions, StlExportOptions, ProbeApi, RebuildPayload, SketchSolvePayload, SketchSolveRequest, SourceFileData } from '../worker/protocol';
+import type { CavityGraphic, JobApi, KernelApi, PartExportOptions, PartIgesOptions, StlExportOptions, MeshExportOptions, ProbeApi, RebuildPayload, SketchSolvePayload, SketchSolveRequest, SourceFileData } from '../worker/protocol';
 import { isWorkerCrash } from '../worker/crash';
 import { shouldRestartHeap } from '../worker/heap';
 import { JobStopped, startJob, type RunningJob } from '../worker/job';
@@ -440,7 +440,7 @@ export interface UiState {
  /** The live link to an AI agent's MCP server (ADR 0238): off, connecting, on (with the number of batches it applied) or why it ended. */
   ai: AiBridgeStatus;
   /** The equations or file-properties dialog (B5.2, B8.3), when open. */
-  dialog: 'equations' | 'properties' | 'appearance' | 'stepOptions' | 'igesOptions' | 'stlOptions' | 'template' | 'shortcuts' | 'options' | 'bom' | 'physical' | 'viewOrientation' | 'browserProjects' | 'aiControl' | null;
+  dialog: 'equations' | 'properties' | 'appearance' | 'stepOptions' | 'igesOptions' | 'stlOptions' | 'objOptions' | 'glbOptions' | 'template' | 'shortcuts' | 'options' | 'bom' | 'physical' | 'viewOrientation' | 'browserProjects' | 'aiControl' | null;
   /** The file the part was opened from or last saved to (F7.1); null for a part never saved. */
   fileName: string | null;
   /** The document differs from what was last opened or saved (the title shows 「*」). */
@@ -3991,6 +3991,26 @@ class AppStore {
       this.notify(t('export.stlDone', { file, files: out.files.length, triangles: out.triangles }));
     } catch (e) {
       this.notify(t('export.failed', { what: t('export.stlWhat'), why: e instanceof Error ? e.message : String(e) }), 'error');
+    }
+  }
+
+  /** 「輸出 OBJ」「輸出 GLB」 (ADR 0281): a part or an assembly; they first ask how (how fine, and for OBJ the unit). */
+  exportMesh(format: 'obj' | 'glb'): void {
+    this.openDialog(format === 'obj' ? 'objOptions' : 'glbOptions');
+  }
+
+  async writeMesh(format: 'obj' | 'glb', options: MeshExportOptions = {}): Promise<void> {
+    try {
+      const base = safeFileName(this.documentName());
+      const out = this.assembly ? await this.api.exportAssemblyMesh(this.assembly.stepRequest(), base, format, options) : await this.api.exportMesh(this.history.doc, base, format, options);
+      // an OBJ with colors is two files that belong together: one ZIP
+      const only = out.files.length === 1 ? out.files[0]! : null;
+      const file = only ? only.name : `${base}.zip`;
+      const data = only ? only.data : await writeZip(out.files);
+      download(file, data as Uint8Array<ArrayBuffer>, only ? (format === 'glb' ? 'model/gltf-binary' : 'model/obj') : 'application/zip');
+      this.notify(t('export.meshDone', { file, triangles: out.triangles }));
+    } catch (e) {
+      this.notify(t('export.failed', { what: format.toUpperCase(), why: e instanceof Error ? e.message : String(e) }), 'error');
     }
   }
 

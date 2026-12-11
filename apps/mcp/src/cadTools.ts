@@ -10,13 +10,13 @@ import { messageOf, MIN_MESH_TOLERANCE, type CadSession } from './session';
 const vec = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const cameraSchema = z.strictObject({ camera: z.enum(['isometric', 'top', 'front', 'right', 'custom']).default('isometric'), dir: vec.optional(), up: vec.optional(), size: z.number().int().min(64).max(2048).optional() });
 const inspectSchema = z.strictObject({ body: z.string().min(1).optional() });
-const exportSchema = z.strictObject({ path: z.string().min(1), format: z.enum(['step', 'stl', '3mf']), meshTolerance: z.number().finite().min(MIN_MESH_TOLERANCE).optional() });
+const exportSchema = z.strictObject({ path: z.string().min(1), format: z.enum(['step', 'stl', '3mf', 'obj', 'glb']), meshTolerance: z.number().finite().min(MIN_MESH_TOLERANCE).optional() });
 const schemas = { cad_execute_feature: executeSchema, cad_get_viewport_screenshot: cameraSchema, cad_inspect_geometry: inspectSchema, cad_export_manufacturing: exportSchema };
 export const CAD_TOOLS: Tool[] = Object.entries(schemas).map(([name, schema]) => ({ name, description: {
   cad_execute_feature: 'Apply a structured parametric feature transaction. Optional bounded repair only shrinks fillet/chamfer values and records each attempt. Returns retained-state diagnostics and PNG.',
   cad_get_viewport_screenshot: 'Render actual geometry without a GUI; return retained-state diagnostics and a PNG image.',
   cad_inspect_geometry: 'Inspect exact mass properties and body bounds, including reference bodies. Cylinder faces are geometric candidates, not certified mounting holes.',
-  cad_export_manufacturing: 'Export STEP/STL/3MF. meshTolerance is an absolute distance in mm for mesh formats; STEP remains exact BRep.',
+  cad_export_manufacturing: 'Export STEP/STL/3MF/OBJ/GLB. meshTolerance is an absolute distance in mm for mesh formats; STEP remains exact BRep.',
 }[name], inputSchema: z.toJSONSchema(schema) as Tool['inputSchema'] }));
 
 async function feedback(session: CadSession, detail: object, error = false, options: RenderOptions = {}, requireImage = false): Promise<CallToolResult> {

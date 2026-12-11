@@ -201,6 +201,20 @@ it('builds, previews, checks, looks at and writes a part', async () => {
   await new Promise((r) => setTimeout(r, 50));
   expect(logs.length).toBeGreaterThanOrEqual(2);
   expect(json(await call('session_status')).heapBytes).toBeGreaterThan(0);
+
+  // GLB and OBJ (ADR 0281): a plain part is one file; with a face colored the OBJ has an .mtl beside it, and someone else's .mtl is not written over
+  json(await call('export_file', { path: 'plate.glb', format: 'glb' }));
+  json(await call('export_file', { path: 'plain.obj', format: 'obj' }));
+  expect(existsSync(join(root, 'plate.glb')) && existsSync(join(root, 'plain.obj')) && !existsSync(join(root, 'plain.mtl'))).toBe(true);
+  json(await call('apply_commands', { commands: [{ type: 'setAppearance', target: { kind: 'face', ref: top[0].ref }, color: '#ff0000' }] }));
+  writeFileSync(join(root, 'taken.mtl'), 'newmtl theirs');
+  expect((await call('export_file', { path: 'taken.obj', format: 'obj' })).isError).toBe(true);
+  expect(readFileSync(join(root, 'taken.mtl'), 'utf8')).toBe('newmtl theirs');
+  expect(existsSync(join(root, 'taken.obj'))).toBe(false);
+  for (let again = 0; again < 2; again++) json(await call('export_file', { path: 'plate.obj', format: 'obj' }));
+  expect(readFileSync(join(root, 'plate.mtl'), 'utf8')).toContain('newmtl color_ff0000');
+  expect(readFileSync(join(root, 'plate.obj'), 'utf8')).toContain('mtllib plate.mtl');
+  json(await call('undo'));
 }, 120_000);
 
 /** As in script.test.ts: a disc with a hole and an equal-distance chamfer on its top rim (Pappus for the chamfer). */

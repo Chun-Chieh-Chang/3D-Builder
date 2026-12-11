@@ -81,6 +81,18 @@ export interface StlOutput {
   triangles: number;
 }
 
+/** What the user chose for an OBJ or GLB file (ADR 0281): `unit` is for OBJ only (glTF is in metres). */
+export interface MeshExportOptions extends Pick<PartExportOptions, 'coordSys'> {
+  unit?: 'mm' | 'inch';
+  quality?: 'coarse' | 'normal' | 'fine';
+}
+
+/** The files written: the GLB, or the OBJ and, when faces have colors, its material file (names with their extension). */
+export interface MeshOutput {
+  files: { name: string; data: Uint8Array }[];
+  triangles: number;
+}
+
 /** A part file a derived body reads (C7.5), read by the app from the project folder, with the files it reads in turn. */
 export interface SourceFileData {
   /** The path as the derived body writes it (relative to the file that reads it). */
@@ -332,6 +344,10 @@ export interface KernelApi {
   exportStl(doc: PartDoc, name: string, options?: StlExportOptions): Promise<StlOutput>;
   /** STL of an assembly (ADR 0221): each part meshed once, placed where each of its components is, down through the sub-assemblies. */
   exportAssemblyStl(request: AssemblyStepRequest, options?: StlExportOptions): Promise<StlOutput>;
+  /** OBJ or GLB of a part (ADR 0281): an object for each body but the reference ones, with the colors of its faces. `base` is the file name without extension. */
+  exportMesh(doc: PartDoc, base: string, format: 'obj' | 'glb', options?: MeshExportOptions): Promise<MeshOutput>;
+  /** OBJ or GLB of an assembly (ADR 0281): each part meshed once, an object for each component where it is. */
+  exportAssemblyMesh(request: AssemblyStepRequest, base: string, format: 'obj' | 'glb', options?: MeshExportOptions): Promise<MeshOutput>;
   /** Rebuilds a part file of an assembly, once per content (`key` = SHA-256 of `bytes`). */
   buildPart(key: string, bytes: Uint8Array, onStage?: (stage: PartStage) => void, sources?: SourceFileData[]): Promise<PartBuildPayload>;
   /** STEP of an assembly (F1.2) as the components are placed in `req`; parts are the ones rebuilt for it (`buildPart`). */

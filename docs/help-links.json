@@ -130,6 +130,8 @@
     "physical-part",
     "export-step",
     "export-stl",
+    "export-obj",
+    "export-glb",
     "export-image"
   ],
   "C18": [

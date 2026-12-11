@@ -26,7 +26,7 @@
 
 - `cad_get_viewport_screenshot`: `camera` 為 `isometric/top/front/right/custom`；custom 必須提供三維 `dir` 與 `up`。選填 `size`（64–2048）。回傳診斷及 Base64 PNG 的 MCP image block。
 - `cad_inspect_geometry`: 選填 `body` ID。每個本體回傳體積、面積、質心、包絡盒、凹圓柱孔壁軸線及圓形孔口中心；包含參考本體。幾何孔位不代表已判定安裝用途。
-- `cad_export_manufacturing`: `path`, `format: "step"/"stl"/"3mf"`，選填有限 `meshTolerance`（mm，至少 0.0001；過密網格的資源防護下限，越界明確拒絕）；STEP 不使用網格容差。
+- `cad_export_manufacturing`: `path`, `format: "step"/"stl"/"3mf"/"obj"/"glb"`（OBJ 以 mm 寫出，面有顏色時旁邊多一個同名 `.mtl`；GLB 依規格以公尺、Y 軸朝上），選填有限 `meshTolerance`（mm，至少 0.0001；過密網格的資源防護下限，越界明確拒絕）；STEP 不使用網格容差。
 
 ## 透過 Agent 組裝零件
 
@@ -124,7 +124,7 @@ Claude 會依照片與實測尺寸提出特徵，遇到無法判定的尺寸會�
 3. 確認後，不加 `dry_run` 再送一次。整批全部成功才保留。
 4. 讀回答中的 `broken`、`after.mass`、`after.box`，與預期值比較。
 5. 要選面或邊時，用 `query_elements` 查詢，再把 `ref` 原樣放進命令。
-6. 用 `render_view` 看結果。用 `part_save` 存成 `.3dbx`，或用 `export_file` 輸出 STEP、STL、3MF。
+6. 用 `render_view` 看結果。用 `part_save` 存成 `.3dbx`，或用 `export_file` 輸出 STEP、STL、3MF、OBJ、GLB。
 
 ## 連到開啟中的零件（S3）
 

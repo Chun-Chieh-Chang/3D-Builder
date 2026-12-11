@@ -48,7 +48,7 @@ describe('a modelling script', () => {
     await expect(runScript(s, { ...disc, extra: 1 })).rejects.toThrow(/no field extra/);
     await expect(runScript(s, { commands: [] })).rejects.toThrow(/non-empty array/);
     await expect(runScript(s, { ...disc, variables: { R: 30 } })).rejects.toThrow(/expressions/);
-    await expect(runScript(s, { ...disc, outputs: { exports: [{ format: 'obj', path: 'x.obj' }] } })).rejects.toThrow(/export format/);
+    await expect(runScript(s, { ...disc, outputs: { exports: [{ format: 'iges', path: 'x.igs' }] } })).rejects.toThrow(/export format/);
     // a chamfer as large as the disc is thick cannot be made: the script is refused, nothing is written
     const r = await runScript(s, { ...disc, outputs: { save: 'never.3dbx' } }, parseSets(['C=11']));
     expect(r.committed).toBe(false);

@@ -22,7 +22,7 @@ export async function headless(argv: string[]): Promise<number> {
   const camera = options.get('--camera') ?? 'isometric';
   if (verb === 'render' && !(RENDER_VIEWS as readonly string[]).includes(camera)) throw new Error(`unsupported camera ${camera}`);
   const format = options.get('--format');
-  if (verb === 'export' && !['step', 'stl', '3mf'].includes(format ?? '')) throw new Error('--format must be step, stl or 3mf');
+  if (verb === 'export' && !['step', 'stl', '3mf', 'obj', 'glb'].includes(format ?? '')) throw new Error('--format must be step, stl, 3mf, obj or glb');
   const tolerance = options.has('--meshTolerance') ? Number(options.get('--meshTolerance')) : undefined;
   if (tolerance !== undefined && !(Number.isFinite(tolerance) && tolerance >= MIN_MESH_TOLERANCE)) throw new Error(`--meshTolerance must be finite and at least ${MIN_MESH_TOLERANCE} mm`);
   const raw = JSON.parse(await readFile(resolve(options.get('--input')!), 'utf8'));

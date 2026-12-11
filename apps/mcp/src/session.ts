@@ -12,7 +12,7 @@ import { Kernel, isTrap, type MassProps, type ShapeId } from '@3db/kernel';
 import { PlaneGcsSolver } from '@3db/sketch';
 import { BudgetError, exportFaces, reconstructImported, RecognizeError, Regenerator, type FeatureResult, type RebuildResult, type ReconstructReport } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint } from '@3db/naming';
-import { exportPartStep, readPartFile, writePartFile, writeStl, writeThreeMf } from '@3db/io';
+import { exportPartStep, readPartFile, writePartFile, writeStl, writeThreeMf, isOwnMtl, modelMesh, objName, writeGlb, writeObj } from '@3db/io';
 import { heapOf, shouldRestartHeap, HEAP_GROWTH_LIMIT } from '../../web/src/worker/heap';
 import { isCommandType } from './commandTypes';
 
@@ -115,8 +115,8 @@ export interface RebuildEvent {
   ms: number;
 }
 
-export type ExportFormat = 'step' | 'stl' | '3mf';
-export const EXPORT_FORMATS: readonly ExportFormat[] = ['step', 'stl', '3mf'];
+export type ExportFormat = 'step' | 'stl' | '3mf' | 'obj' | 'glb';
+export const EXPORT_FORMATS: readonly ExportFormat[] = ['step', 'stl', '3mf', 'obj', 'glb'];
 /** Public export budget: sub-0.1-micron tessellation is not accepted through agent tools. */
 export const MIN_MESH_TOLERANCE = 0.0001;
 
@@ -334,7 +334,7 @@ export class CadSession {
     return { path: full, bytes: bytes.length };
   }
 
-  /** Writes the part's own bodies (not the reference bodies, C7.1) as STEP AP214 with colors, binary STL in mm, or 3MF (one object a body). */
+  /** Writes the part's own bodies (not the reference bodies, C7.1) as STEP AP214 with colors, binary STL in mm, 3MF (one object a body), OBJ in mm (with an .mtl beside it when faces have colors) or GLB (ADR 0281). */
   async exportFile(path: string, format: ExportFormat, meshTolerance?: number): Promise<{ path: string; bytes: number; warnings: string[] }> {
     if (meshTolerance !== undefined && !(Number.isFinite(meshTolerance) && meshTolerance >= MIN_MESH_TOLERANCE)) throw new AgentError(`meshTolerance must be finite and at least ${MIN_MESH_TOLERANCE} mm (agent tessellation budget), not ${meshTolerance}`);
     if (!EXPORT_FORMATS.includes(format)) throw new AgentError(`format must be ${EXPORT_FORMATS.join(', ')}, not ${JSON.stringify(format)}`);
@@ -351,7 +351,31 @@ export class CadSession {
     } else {
       const meshes = own.shapes.map((shape) => this.kernel.mesh(shape, meshTolerance === undefined ? { relative: 0.001, angular: 0.25 } : { tolerance: meshTolerance, angular: 0.25 }));
       const name = this.partName(full);
-      data = format === 'stl' ? writeStl(meshes, name, { format: 'binary', unit: 'mm' }) : await writeThreeMf(meshes.map((mesh, i) => ({ name: meshes.length > 1 ? `${name}-${i + 1}` : name, mesh })));
+      const objects = meshes.map((mesh, i) => ({ name: meshes.length > 1 ? `${name}-${i + 1}` : name, mesh }));
+      if (format === 'stl') data = writeStl(meshes, name, { format: 'binary', unit: 'mm' });
+      else if (format === '3mf') data = await writeThreeMf(objects);
+      else {
+        let face0 = 0;
+        const bodies = this.result.bodies.filter((b) => !b.reference);
+        const scene = {
+          meshes: meshes.map((mesh, i) => modelMesh([{ mesh, colors: own.colors.slice(face0, (face0 += bodies[i]!.faces)) }])),
+          nodes: objects.map((o, i) => ({ name: o.name, mesh: i })),
+        };
+        if (format === 'glb') data = writeGlb(scene);
+        else {
+          const mtlName = `${objName(name)}.mtl`;
+          const written = writeObj(scene, { unit: 'mm', mtlFile: mtlName });
+          data = written.obj;
+          if (written.mtl) {
+            const mtlPath = await this.inside(join(dirname(full), mtlName));
+            const there = await readFile(mtlPath, 'utf8').catch(() => null);
+            if (there !== null && !isOwnMtl(there)) throw new AgentError(`${mtlName} already exists and was not written by 3D-Builder: export to another name`);
+            await mkdir(dirname(full), { recursive: true });
+            await writeFile(mtlPath, written.mtl);
+            warnings.push(`the colors are in ${mtlName}, beside the OBJ`);
+          }
+        }
+      }
     }
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, data);

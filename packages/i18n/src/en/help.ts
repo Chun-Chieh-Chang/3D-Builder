@@ -223,6 +223,22 @@ export const help: Translation = {
   'help.exportStl.keywords': 'export stl mesh printing fineness quality binary ascii unit inch assembly zip body',
 
   'help.exportStl.see': 'export-step properties export-image',
+  'help.exportObj.summary': 'Writes a part or an assembly as an OBJ file (a triangle mesh with colors), for rendering, animation and viewer programs.',
+
+  'help.exportObj.body':
+    'Exports the part or the assembly as an OBJ file.\n\n- A dialog comes first: the unit (OBJ does not record one, so whoever reads it must choose the same), the mesh quality and, for a part, the coordinate system.\n- Each body of a part is an object in the file; in an assembly each component is an object, where it is; suppressed components are not written.\n- Where colors were chosen with "Appearance", you download a ZIP holding the .obj and the .mtl (the colors); keep the two in one folder. With no color chosen you download the .obj alone.\n- Faces without a color are grey in a file that has colors.\n- Reference bodies and imported meshes are not written.\n- OBJ is export only; it cannot be imported.',
+
+  'help.exportObj.keywords': 'export obj mtl mesh color rendering unit inch assembly',
+
+  'help.exportObj.see': 'export-glb export-stl export-step',
+  'help.exportGlb.summary': 'Writes a part or an assembly as a GLB (glTF 2.0) file: one file with the mesh and the colors, for web 3D viewers and AR.',
+
+  'help.exportGlb.body':
+    'Exports the part or the assembly as a GLB file (the single-file form of glTF 2.0).\n\n- A dialog comes first: the mesh quality and, for a part, the coordinate system.\n- As glTF requires, the file is in metres with y up, so 40 mm is 0.04 in it.\n- The face colors chosen with "Appearance" are in the same file; faces without one are grey.\n- Each body of a part is an object; in an assembly each component is an object, and components of the same part share one mesh; suppressed components are not written.\n- Reference bodies and imported meshes are not written.\n- GLB is export only; it cannot be imported.',
+
+  'help.exportGlb.keywords': 'export glb gltf mesh color web ar assembly',
+
+  'help.exportGlb.see': 'export-obj export-stl export-step',
   'help.exportImage.summary': 'Saves what the graphics area shows as a PNG image.',
 
   'help.exportImage.body':
