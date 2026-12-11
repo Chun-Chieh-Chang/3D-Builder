@@ -47,6 +47,7 @@ import {
   type ViewFeature,
   type ViewName,
   type ViewSide,
+  isCorner,
 } from '@3db/model';
 import {
   adviseAuxiliary,
@@ -81,6 +82,7 @@ import {
   sheetItems,
   sheetMetrics,
   slideAxis,
+  arrangementBase,
   STACK_MIN_HEIGHT,
   stampPreliminary,
   toDxf,
@@ -122,6 +124,34 @@ import { dxfText, importCadDxf } from '@3db/drawing';
 const ORTHO: ViewName[] = ['front', 'back', 'top', 'bottom', 'left', 'right'];
 const AUTO_SHEETS: SheetSize[] = ['A4', 'A3'];
 const SIDES: ViewSide[] = ['up', 'down', 'left', 'right'];
+/**
+ * A warning for each view that has an `at` now and had none before, where that `at` takes it out of line: dragged in the app it moves alone, and it no
+ * longer follows. A detail, a view off a corner (the isometric) and the one view the others hang on lose nothing by having a place of their own.
+ */
+function unaligned(before: DrawingDoc, after: DrawingDoc): string[] {
+  const placed = new Set(before.pages.flatMap((p) => p.views.filter((v) => v.at).map((v) => v.id)));
+  return after.pages.flatMap((pg) =>
+    pg.views.flatMap((v) => {
+      if (!v.at || placed.has(v.id)) return [];
+      // the page as it would be with this view still in line
+      const free: DrawingView = { ...v };
+      delete free.at;
+      const single: DrawingDoc = { ...after, pages: [{ ...pg, views: pg.views.map((x) => (x.id === v.id ? free : x)) }] };
+      const who = `${v.id} (${v.name})`;
+      const parent = (free.kind === 'projected' && !isCorner(free.side)) || free.kind === 'section' || free.kind === 'auxiliary' ? free.parent : null;
+      if (parent !== null) {
+        if (!pg.views.some((x) => x.id === parent)) return [];
+        return [`${who} is out of line with ${parent}: \`at\` fixes it on the sheet, so it no longer follows its parent. To change only the spacing: setView patch { at: null, slide: <mm along its line> }.`];
+      }
+      if (free.kind !== undefined && free.kind !== 'model') return [];
+      const arranged = arrangementBase(single)?.id === v.id
+        ? pg.views.some((x) => x.id !== v.id && (x.kind === undefined || x.kind === 'model') && !x.at && slideAxis(single, x) !== null)
+        : slideAxis(single, free) !== null;
+      return arranged ? [`${who} is out of the orthographic arrangement: \`at\` fixes it on the sheet, so the views no longer move together. To move them all: setSheet sheet { shift: [x, y] }; to put it back: setView patch { at: null }.`] : [];
+    }),
+  );
+}
+
 /** The leader of an angle dimension written with one (ADR 0266), mm on the sheet: a chamfer's. */
 const LEADER_ANGLE_LENGTH = 8;
 const IDENTITY = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number] };
@@ -1867,8 +1897,11 @@ export class DrawingSession {
     return i < 0 ? null : i;
   }
 
-  /** Applies drawing commands to the document (supporting both page-scoped and cross-page/document-wide commands): all or nothing. */
-  apply(commands: DrawingCommand[], pageIndex = 0): void {
+  /**
+   * Applies drawing commands to the document (supporting both page-scoped and cross-page/document-wide commands): all or nothing.
+   * Returns a warning for each view the commands took out of line (`unaligned`).
+   */
+  apply(commands: DrawingCommand[], pageIndex = 0): string[] {
     const doc = this.need();
     if (!(Number.isInteger(pageIndex) && pageIndex >= 0 && pageIndex < doc.pages.length)) throw new AgentError(`the drawing has pages 0 to ${doc.pages.length - 1}, not ${pageIndex}`);
     const pageScopedWithIndex = new Set([
@@ -1887,7 +1920,7 @@ export class DrawingSession {
       const next = onPage(doc, pageIndex, (single) => commands.reduce((d, c) => applyDrawingCommand(d, c), single));
       this.undoStack.push(doc);
       this.doc = next;
-      return;
+      return unaligned(doc, next);
     }
     const applyOne = (cur: DrawingDoc, c: DrawingCommand): DrawingDoc => {
       if (c.type === 'batch') return c.commands.reduce(applyOne, cur);
@@ -1902,6 +1935,7 @@ export class DrawingSession {
     const next = commands.reduce(applyOne, doc);
     this.undoStack.push(doc);
     this.doc = next;
+    return unaligned(doc, next);
   }
 
   undo(): void {

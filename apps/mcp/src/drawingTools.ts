@@ -91,7 +91,7 @@ const DESCRIPTIONS: Record<keyof typeof schemas, string> = {
   drawing_annotate: 'Adds a note, a surface finish, a datum or a geometric tolerance on an element of a view (by its ref name or by a dimension of it), placed beside it with its leader on it.',
   drawing_text_size: 'Text heights: one size for the whole drawing (all), or one dimension, note or view caption on its own (item, size). Sizes outside what reads well (2.5–5 mm, captions 3.5–7) are refused. The rows are laid out again.',
   drawing_complete: 'Adds the dimensions the self-check finds missing (after dimensions were deleted or the part changed), and arranges them again.',
-  drawing_apply: 'Applies DrawingCommand objects as one step (move a dimension, moveViewToPage, insertPage/deletePage/setPage, change the sheet, the title block, delete, …): all or nothing.',
+  drawing_apply: 'Applies DrawingCommand objects as one step (move a dimension, moveViewToPage, insertPage/deletePage/setPage, change the sheet, the title block, delete, …): all or nothing. A projected, section or auxiliary view stays in line with its parent only while it has no `at`: change its spacing with setView patch { slide } (mm along its line) and move the arrangement with setSheet sheet { shift }. Use patch { at } only to take a view out of line on purpose; the reply warns when a view leaves it.',
   drawing_undo: 'Takes back the last change to the drawing.',
   drawing_picture: 'A PNG of the sheet, or of one view enlarged.',
   drawing_save: 'Saves the drawing (it is saved after every change already; a path saves a copy in the same folder).',
@@ -193,9 +193,9 @@ export async function callDrawingTool(session: CadSession, name: string, raw: un
     }
     case 'drawing_apply': {
       const a = parse('drawing_apply');
-      d.apply(a.commands as unknown as DrawingCommand[], a.pageIndex ?? 0);
+      const warnings = d.apply(a.commands as unknown as DrawingCommand[], a.pageIndex ?? 0);
       await d.saveIfNamed();
-      return answer(d, { applied: a.commands.length }, a.picture ?? true);
+      return answer(d, { applied: a.commands.length, ...(warnings.length ? { warnings } : {}) }, a.picture ?? true);
     }
     case 'drawing_undo': {
       const a = parse('drawing_undo');
