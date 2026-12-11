@@ -37,6 +37,23 @@ jobs:
       # after the build: tauri's context needs the web app's files (apps/web/dist)
       - name: Test the desktop shell
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+      # installer.nsh must refuse such a folder with exit code 2, before it writes anything
+      - name: Refuse an installation folder that cannot be written to
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -LiteralPath 'apps/desktop/src-tauri/tauri.conf.json' -Raw | ConvertFrom-Json).version
+          $installer = Get-Item -LiteralPath "apps/desktop/src-tauri/target/release/bundle/nsis/3D-Builder_${version}_x64-setup.exe"
+          $locked = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'locked-install') -Force).FullName
+          icacls $locked /deny "$($env:USERNAME):(OI)(CI)(WD,AD)" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'icacls failed' }
+          $canWrite = $true
+          try { [IO.File]::WriteAllText((Join-Path $locked 'probe'), 'x') } catch { $canWrite = $false }
+          if ($canWrite) { throw 'The test folder is still writable, so this step would prove nothing' }
+          # /D must be the last argument and unquoted
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$locked" -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 2) { throw "Expected exit code 2, got $($install.ExitCode)" }
+          if (Get-ChildItem -LiteralPath $locked -Force) { throw 'The refused install left files behind' }
       - name: Verify upgrade and installed MCP restart
         shell: pwsh
         env:
