@@ -9,6 +9,7 @@ import { store, useStore } from '../state/store';
 import type { AssemblyStore } from '../state/assembly';
 import { componentInfo } from './AssemblyTree';
 import { dragHint } from '../state/movability';
+import { partColors } from '../state/partColors';
 import { LoadProgress } from './LoadProgress';
 import { MateFlyout } from './MatePanel';
 import { InterferencePanel } from './InterferencePanel';
@@ -84,6 +85,7 @@ export function AssemblyViewport() {
   const bootError = useStore((s) => s.bootError);
   const gridVisible = useStore(s => s.options.showGrid);
   const gridSpacing = useStore(s => s.options.snap.gridSpacing);
+  const colorByPart = useStore((s) => s.options.colorByPart);
   const measure = useStore((s) => s.measure);
   const interference = useStore((s) => s.interference);
   const clearance = useStore((s) => s.clearance);
@@ -215,7 +217,9 @@ export function AssemblyViewport() {
     v.setParts(parts);
     // every part to draw: a component that is a part, and the parts inside a sub-assembly, which belong to the component they are in (C15.4)
     // hidden ones are solved but not drawn, so they cannot be picked either (C15.5)
-    const instances: ViewInstance[] = (store.assembly?.leaves() ?? []).flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, transparent: l.transparent }] : []));
+    const leaves = store.assembly?.leaves() ?? [];
+    const colors = colorByPart ? partColors(leaves) : null;
+    const instances: ViewInstance[] = leaves.flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, transparent: l.transparent, color: colors?.get(l.id) }] : []));
     v.setInstances(instances);
     // Fit once per open (or first insert), when every part that can be shown is shown.
     const loading = [...asm.files.values()].some((s) => s.status === 'loading');
@@ -227,7 +231,7 @@ export function AssemblyViewport() {
       fitted.current = { store: store.assembly, request: asm.fitRequest };
     }
     v.setGuides(store.assembly?.explodeGuides() ?? []);
-  }, [asm.doc, asm.files, asm.folder, asm.fitRequest, asm.solution, asm.drag, asm.pattern, asm.explodeT, asm.explodeLines, parts]);
+  }, [asm.doc, asm.files, asm.folder, asm.fitRequest, asm.solution, asm.drag, asm.pattern, asm.explodeT, asm.explodeLines, parts, colorByPart]);
 
   // What is shown as chosen: the mate being defined, else the mate or component selected in the tree, or the datums picked there.
   const selectedMate = asm.selected ? asm.doc.mates.find((m) => m.id === asm.selected) : undefined;

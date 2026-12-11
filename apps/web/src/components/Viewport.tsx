@@ -984,6 +984,7 @@ const ASSEMBLY_DISPLAY_MODES = DISPLAY_MODES.filter((m) => m !== 'hiddenVisible'
 export function ViewOptions({ assembly = false }: { assembly?: boolean }) {
   const filter = useStore((s) => s.pickFilter);
   const filterBar = useStore((s) => s.pickFilterBarVisible);
+  const colorByPart = useStore((s) => s.options.colorByPart);
   const [mode, setMode] = useState<DisplayMode>('shadedEdges');
   const [opacity,setOpacity]=useState(35);
   const [cut, setCut] = useState<{ axis: 0 | 1 | 2; at: number; flip: boolean } | null>(null);
@@ -1078,6 +1079,11 @@ export function ViewOptions({ assembly = false }: { assembly?: boolean }) {
           </option>
         ))}
       </select>
+      {assembly && (
+        <button type="button" className={`view-chip${colorByPart ? ' active' : ''}`} data-action="color-by-part" data-help="concept.view" aria-pressed={colorByPart} title={t('view.colorByPartTip')} onClick={() => store.setOptions({ colorByPart: !colorByPart })}>
+          {t('view.colorByPart')}
+        </button>
+      )}
       {mode==='transparent'&&<label className="view-opacity" title={t('view.opacityTip')}><span>{t('view.opacity')}</span><input aria-label={t('view.opacity')} type="range" min="10" max="90" step="5" value={opacity} onChange={e=>setOpacity(Number(e.target.value))}/><output>{opacity}%</output></label>}
       {filterBar && (
       <span className="pick-filter" title={t('select.filterTitle')}>

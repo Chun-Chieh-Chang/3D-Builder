@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 282 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 245／240／302 |
+| ADR 文件 | 283 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 246／241／303 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -651,6 +651,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0281：OBJ 與 GLB 輸出](<adr/0281-obj-and-glb-export.md>)
 - [ADR 0282：自動出圖補上只能用文字表達的標註](<adr/0282-drawing-feature-callouts.md>)
 - [ADR 0283：App 的「自動產生工程圖」](<adr/0283-auto-drawing-in-the-app.md>)
+- [ADR 0284：組合件「依零件配色」顯示開關](<adr/0284-color-by-part.md>)
 
 ### 歷史驗證
 

@@ -160,6 +160,8 @@ export const output = {
   'view.mode.transparent': '透明塗彩',
   'view.opacity': '不透明度',
   'view.opacityTip': '數值越低越透明，可透視內部結構；只改顯示，不改模型。',
+  'view.colorByPart': '依零件配色',
+  'view.colorByPartTip': '每種零件用一種顏色顯示，方便分辨；會蓋過零件檔的外觀顏色。只改顯示，不改任何檔案。',
   'view.mode.shaded': '塗彩',
   'view.mode.hiddenRemoved': '移除隱藏線',
   'view.mode.hiddenVisible': '顯示隱藏線',

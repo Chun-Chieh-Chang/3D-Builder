@@ -151,6 +151,8 @@ export interface ViewInstance {
   owner?: string;
   /** Drawn see-through (C15.5). */
   transparent?: boolean;
+  /** The color the component is drawn in ("#rrggbb") when it is not selected, hovered or run into. Default: the body's. */
+  color?: string;
 }
 
 /** A part mesh instances can show, and its vertices (xyz each, in the order of its vertex names). */
@@ -204,6 +206,8 @@ interface Instance {
   owner: string;
   /** Made see-through by the user (ViewInstance.transparent), whatever the focus does to it. */
   userTransparent: boolean;
+  /** `ViewInstance.color`. */
+  color: string | null;
   group: THREE.Group;
   body: THREE.Mesh;
   edges: THREE.LineSegments | null;
@@ -1135,6 +1139,7 @@ export class Viewer {
       }
       inst.owner = i.owner ?? i.key;
       inst.userTransparent = !!i.transparent;
+      inst.color = i.color ?? null;
       this.styleInstance(inst);
       setMatrix(inst.group, i.matrix);
     }
@@ -1215,7 +1220,7 @@ export class Viewer {
           group.add(m);
           return m;
         });
-    return { part, owner: '', userTransparent: false, group, body, edges, marks, references };
+    return { part, owner: '', userTransparent: false, color: null, group, body, edges, marks, references };
   }
 
   private removeInstance(key: string): void {
@@ -1438,10 +1443,18 @@ export class Viewer {
   }
 
   private paintInstances(): void {
+    // 移除隱藏線 draws the bodies as paper: a component's own color is not shown there
+    const own = this.displayMode !== 'hiddenRemoved';
+    let colored = false;
     for (const inst of this.instances.values()) {
-      const color = this.collidedInstances.has(inst.owner) ? COLORS.componentCollided : inst.owner === this.hoveredInstance ? COLORS.componentHover : this.selectedInstances.has(inst.owner) ? COLORS.componentSelected : COLORS.body;
-      (inst.body.material as THREE.MeshStandardMaterial).color.setHex(color);
+      const state = this.collidedInstances.has(inst.owner) ? COLORS.componentCollided : inst.owner === this.hoveredInstance ? COLORS.componentHover : this.selectedInstances.has(inst.owner) ? COLORS.componentSelected : null;
+      const color = own ? inst.color : null;
+      colored ||= color !== null;
+      (inst.body.material as THREE.MeshStandardMaterial).color.set(state ?? color ?? COLORS.body);
+      for (const r of inst.references) (r.material as THREE.MeshStandardMaterial).color.set(color ?? COLORS.referenceMesh);
     }
+    // 塗彩 draws the edges in the body's grey to hide them; over colored components they would show, so they are not drawn (still picked)
+    this.instanceEdges.visible = this.fadedEdges.visible = !(this.displayMode === 'shaded' && colored);
     this.requestRender();
   }
 
@@ -3361,6 +3374,7 @@ export class Viewer {
       if ((edges.clippingPlanes?.length ?? 0) !== this.clip.length) edges.needsUpdate = true;
       edges.clippingPlanes = this.clip;
     }
+    this.paintInstances();
     if (mode === 'hiddenVisible' && this.edges && !this.hiddenEdges) {
       const g = this.edges.geometry.clone();
       const line = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color: COLORS.ghost, dashSize: 1, gapSize: 1, depthFunc: THREE.GreaterDepth, depthWrite: false }));

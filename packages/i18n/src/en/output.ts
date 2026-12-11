@@ -162,6 +162,8 @@ export const output: Translation = {
   'view.mode.transparent': 'Transparent Shaded',
   'view.opacity': 'Opacity',
   'view.opacityTip': 'Lower values reveal more internal structure. This changes the view only, not model geometry.',
+  'view.colorByPart': 'Color by part',
+  'view.colorByPartTip': 'Shows each part in its own color, over any appearance color of the part file. Display only: no file is changed.',
   'view.mode.shaded': 'Shaded',
   'view.mode.hiddenRemoved': 'Hidden Lines Removed',
   'view.mode.hiddenVisible': 'Hidden Lines Visible',
