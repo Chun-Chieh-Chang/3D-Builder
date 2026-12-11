@@ -5,7 +5,7 @@ import { join } from 'node:path';
 // @ts-expect-error Node maintenance scripts expose plain ESM without declaration files.
 import { uiJobs } from '../../scripts/ui-jobs.mjs';
 // @ts-expect-error Node maintenance scripts expose plain ESM without declaration files.
-import { documentRole, inventoryMarkdown, localLinkProblems, markdownLinks, repositoryLinkTargets } from '../../scripts/check-repository.mjs';
+import { documentRole, inventoryMarkdown, localLinkProblems, markdownLinks, repositoryLinkTargets, workflowTestPathProblems } from '../../scripts/check-repository.mjs';
 const temporary:string[]=[];
 afterEach(()=>{for(const path of temporary.splice(0))rmSync(path,{recursive:true,force:true});});
 function directory(){const p=mkdtempSync(join(tmpdir(),'3db-repo-audit-'));temporary.push(p);return p;}
@@ -32,6 +32,15 @@ it('rejects a link that only a generated build artifact satisfies, as a clean ch
  expect(localLinkProblems(root,'docs/source.md','[artifact](../apps/desktop/target/setup.exe)',targets)).toHaveLength(1);
  expect(localLinkProblems(root,'docs/source.md','[doc](source.md)',targets)).toEqual([]);
  expect(localLinkProblems(root,'docs/source.md','[folder](../apps/desktop)',targets)).toEqual([]);
+});
+it('names a mistyped test path of a workflow, which vitest would skip without failing',()=>{
+ const targets=repositoryLinkTargets(['apps/mcp/test/a.test.ts','tests/b.test.ts']);
+ const check=(line:string)=>workflowTestPathProblems('w.yml',line,targets);
+ expect(check('        run: npm test -- apps/mcp/test --maxWorkers 1')).toEqual([]);
+ expect(check('        run: npm test -- --maxWorkers 2 --shard=${{ matrix.shard }}/${{ env.SHARDS }} --exclude tests/b.test.ts')).toEqual([]);
+ expect(check('      # npm test -- tests/gone.test.ts')).toEqual([]);
+ expect(check('name: x\n        run: npm test -- tests/b.test.tsapps/mcp/test/a.test.ts')).toEqual(['w.yml:2: test path is not in the repository: tests/b.test.tsapps/mcp/test/a.test.ts']);
+ expect(check('        run: npm test -- tests/B.test.ts tests/gone.test.ts')).toHaveLength(2);
 });
 it('requires a single explicit role for new documents and distinguishes proposals from current claims',()=>{
  expect(documentRole('docs/project-state.md')).toBe('產品現況');expect(documentRole('docs/adr/0203-example.md')).toBe('架構決策');expect(documentRole('docs/design/menu-redesign/plan.md')).toBe('設計提案');expect(documentRole('docs/phase3-plan.md')).toBe('階段計畫快照');expect(documentRole('.claude/agents/test-runner.md')).toBe('代理定義');expect(()=>documentRole('.claude/agents/nested/x.md')).toThrow(/owner\/role/);expect(()=>documentRole('wiki/unreviewed.md')).toThrow(/owner\/role/);

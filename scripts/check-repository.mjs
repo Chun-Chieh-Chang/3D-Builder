@@ -79,10 +79,25 @@ export function localLinkProblems(root, file, text, targets = null) {
     return [];
   });
 }
+/**
+ * vitest takes its arguments as filters: a mistyped path in a workflow's test list matches nothing and the step stays green.
+ * Every path given to `npm test --` there must be a repository file or folder (2026-12-11: a missing space dropped two files).
+ */
+export function workflowTestPathProblems(file, text, targets) {
+  return text.split('\n').flatMap((line, index) => {
+    if (line.trim().startsWith('#')) return [];
+    const args = line.split('npm test -- ')[1];
+    if (!args) return [];
+    return args.replace(/\$\{\{.*?\}\}/g, 'x').trim().split(/\s+/)
+      .filter(arg => !arg.startsWith('-') && /\/.*[a-z]/i.test(arg) && !targets.paths.has(arg) && !targets.directories.has(arg))
+      .map(arg => `${file}:${index + 1}: test path is not in the repository: ${arg}`);
+  });
+}
 export function auditRepository(root = ROOT) {
   const files = repositoryFiles(root), targets = repositoryLinkTargets(files), markdown = files.filter(file => file.endsWith('.md'));
   const documents = markdown.map(file => ({ file, title: read(root, file).match(/^#\s+(.+)$/m)?.[1] ?? file, role: documentRole(file) }));
   const problems = markdown.flatMap(file => localLinkProblems(root, file, read(root, file), targets));
+  for (const file of files.filter(file => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file))) problems.push(...workflowTestPathProblems(file, read(root, file), targets));
   const schema = (file, constant) => {
     const value = read(root, file).match(new RegExp(`export const ${constant} = (\\d+);`));
     if (!value) throw new Error(`Cannot find schema source ${file}:${constant}`);
