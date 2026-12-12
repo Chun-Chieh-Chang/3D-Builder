@@ -8,7 +8,7 @@ import { ASSEMBLY_TOOLS, assemblyOf, callAssemblyTool, isAssemblyTool } from './
 import type { LiveAssembly } from './assemblySession';
 import { AgentError, EXPORT_FORMATS, messageOf, type CadSession, type ElementQuery, type ExportFormat } from './session';
 import { RENDER_VIEWS, renderView, type RenderOptions } from './render';
-import { commandReference, exampleReference, INSTRUCTIONS, typeReference } from './reference';
+import { commandReference, exampleReference, INSTRUCTIONS, MACHINING_RULE, TOPIC_GUIDES, typeReference } from './reference';
 import { isTrap } from '@3db/kernel';
 import type { LiveBridge } from './bridge';
 import { CAD_TOOLS, callCadTool } from './cadTools';
@@ -60,8 +60,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'command_reference',
-    description: "The TypeScript source of what commands take. topic 'commands': the Command union; 'types': the named types (Feature, SketchEntity, ExtrudeFeature, DrawingCommand, Dimension, DrawingRef, ...); 'example': a worked example.",
-    inputSchema: { type: 'object', properties: { topic: { type: 'string', enum: ['commands', 'types', 'example'] }, names: { type: 'array', items: { type: 'string' }, description: "Type names, for topic 'types'." } }, required: ['topic'] },
+    description: "The TypeScript source of what commands take. topic 'commands': the Command union; 'types': the named types (Feature, SketchEntity, ExtrudeFeature, DrawingCommand, Dimension, DrawingRef, ...); 'example': a worked example; 'drawing', 'rebuild', 'assembly': the rules to read before that kind of task.",
+    inputSchema: { type: 'object', properties: { topic: { type: 'string', enum: ['commands', 'types', 'example', ...Object.keys(TOPIC_GUIDES)] }, names: { type: 'array', items: { type: 'string' }, description: "Type names, for topic 'types'." } }, required: ['topic'] },
   },
   {
     name: 'apply_commands',
@@ -182,7 +182,7 @@ export async function callTool(session: CadSession, name: string, raw: unknown, 
     switch (name) {
       case 'part_new':
         if (linked) throw new AgentError('the app is connected: you work on the part open in it. The user opens another part there, or ends the link.');
-        return json(await session.newPart());
+        return json({ ...(await session.newPart()), machining: MACHINING_RULE });
       case 'part_open':
         if (linked) throw new AgentError('the app is connected: you work on the part open in it. The user opens another part there, or ends the link.');
         return json(await session.open(a.path as string));
@@ -198,7 +198,8 @@ export async function callTool(session: CadSession, name: string, raw: unknown, 
           if (!Array.isArray(names) || names.length === 0 || !names.every((n) => typeof n === 'string')) throw new AgentError("topic 'types' needs names: a list of type names");
           return { content: [{ type: 'text', text: typeReference(names as string[]) }] };
         }
-        throw new AgentError(`topic must be commands, types or example, not ${JSON.stringify(a.topic)}`);
+        if (typeof a.topic === 'string' && Object.hasOwn(TOPIC_GUIDES, a.topic)) return { content: [{ type: 'text', text: TOPIC_GUIDES[a.topic as keyof typeof TOPIC_GUIDES] }] };
+        throw new AgentError(`topic must be commands, types, example, ${Object.keys(TOPIC_GUIDES).join(', ')}, not ${JSON.stringify(a.topic)}`);
       }
       case 'apply_commands': {
         if (a.dry_run !== undefined && typeof a.dry_run !== 'boolean') throw new AgentError('dry_run must be true or false');

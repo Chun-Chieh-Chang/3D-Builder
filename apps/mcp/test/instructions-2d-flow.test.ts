@@ -1,23 +1,23 @@
 /**
- * The "Rebuilding a part from a 2D drawing" section of INSTRUCTIONS (outline acceptance P3) promises things about tools and their inputs. Each promise is
+ * The "Rebuilding a part from a 2D drawing" rules (command_reference topic 'rebuild') (outline acceptance P3) promises things about tools and their inputs. Each promise is
  * tied here to the code that keeps it, so that a renamed tool, a changed default or a new input format cannot leave the text saying something false
  * (AGENTS.md §4, 2026-10-19: a capability written in a help text must trace to a code path).
  */
 import { describe, expect, it } from 'vitest';
-import { INSTRUCTIONS } from '../src/reference';
+import { INSTRUCTIONS, MACHINING_RULE, TOPIC_GUIDES } from '../src/reference';
 import { OUTLINE_TOOLS } from '../src/outlineTools';
-import { TOOLS } from '../src/server';
+import { callTool, TOOLS } from '../src/server';
 
-const section = INSTRUCTIONS.slice(INSTRUCTIONS.indexOf('Rebuilding a part from a 2D drawing'));
+const section = TOPIC_GUIDES.rebuild;
 const tool = (name: string) => TOOLS.find((t) => t.name === name);
 const props = (name: string): Record<string, any> => {
   const schema = tool(name)!.inputSchema as { properties?: Record<string, any>; anyOf?: { properties?: Record<string, any> }[] };
   return schema.properties ?? Object.assign({}, ...(schema.anyOf ?? []).map((s) => s.properties ?? {}));
 };
 
-describe('INSTRUCTIONS: rebuilding a part from a 2D drawing', () => {
-  it('has the section, after the drawing section', () => {
-    expect(INSTRUCTIONS.indexOf('Rebuilding a part from a 2D drawing')).toBeGreaterThan(INSTRUCTIONS.indexOf('Engineering drawings of the open part'));
+describe('topic rebuild: rebuilding a part from a 2D drawing', () => {
+  it('has the rules', () => {
+    expect(section.startsWith('Rebuilding a part from a 2D drawing')).toBe(true);
     expect(section.length).toBeGreaterThan(200);
   });
 
@@ -71,5 +71,34 @@ describe('INSTRUCTIONS: rebuilding a part from a 2D drawing', () => {
 
   it('keeps the two checks apart in the tool text too', () => {
     expect(tool('part_verify_against_2d')!.description).toContain('part_verify_outline');
+  });
+});
+
+describe('INSTRUCTIONS: machining advice', () => {
+  it('is inside what a client that cuts long instructions still reads', () => {
+    const line = INSTRUCTIONS.split('\n').find((l) => l.startsWith('- Machining ('))!;
+    // Claude Code shows about the first 4096 characters
+    expect(INSTRUCTIONS.indexOf(line) + line.length).toBeLessThan(4096);
+    for (const part of ['you recommend', 'Hand-offs to another agent']) expect(line).toContain(part);
+  });
+
+  it('asks the agent to recommend, to brief other agents, and to claim no check the program does not make', () => {
+    for (const part of ['recommend how to make it', 'at least one alternative', 'in its brief', 'never report a part as verified']) expect(MACHINING_RULE).toContain(part);
+  });
+});
+
+describe('INSTRUCTIONS: fit what a client reads', () => {
+  it('is not cut: Claude Code shows about the first 4096 characters', () => {
+    expect(INSTRUCTIONS.length).toBeLessThan(4096);
+  });
+
+  it('points to every rule topic, and command_reference serves each one', async () => {
+    const enumerated = props('command_reference').topic.enum as string[];
+    for (const [topic, guide] of Object.entries(TOPIC_GUIDES)) {
+      expect(INSTRUCTIONS).toContain(`topic '${topic}'`);
+      expect(enumerated).toContain(topic);
+      const answer = await callTool({} as never, 'command_reference', { topic });
+      expect((answer.content[0] as { text: string }).text).toBe(guide);
+    }
   });
 });
