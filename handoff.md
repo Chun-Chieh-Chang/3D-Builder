@@ -1,5 +1,39 @@
 # 交接與接續工作
 
+## 2026-12-12 — 自動出工程圖 ADR 0282～0293（先讀本節）
+
+**狀態**：全部已在 `origin/main`（程式最後一個提交 `1f64d09f`，該次 Repository integrity 成功）。網頁版已有；**v0.10.0 安裝版沒有**。
+
+| ADR | 內容 |
+| --- | --- |
+| [0282](docs/adr/0282-drawing-feature-callouts.md) | 只能用文字表達的標註（螺紋、牙型等） |
+| [0283](docs/adr/0283-auto-drawing-in-the-app.md) | App 的「自動產生工程圖」（含「檔案」選單入口） |
+| [0284](docs/adr/0284-color-by-part.md) | 組合件「依零件配色」顯示開關 |
+| [0285](docs/adr/0285-no-repeated-diameter.md) | 直徑不再用線性尺寸重複標 |
+| [0286](docs/adr/0286-equal-slants-counted.md) | 相等斜面合成帶個數的角度 |
+| [0287](docs/adr/0287-section-letter-beyond-the-end.md) | 剖面線字母放在線端外側 |
+| [0288](docs/adr/0288-general-tolerance-option.md) | 通則公差選項；第二頁沿用標題欄 |
+| [0289](docs/adr/0289-landscape-first-and-lay-flat.md) | 橫向優先、細長件橫擺 |
+| [0290](docs/adr/0290-model-dimensions-first.md) | 先帶入設計者的尺寸；延伸線從特徵起始 |
+| [0291](docs/adr/0291-overall-reference-and-layout-checks.md) | 總長以括號參考尺寸補上 |
+| [0292](docs/adr/0292-choose-main-view.md) | 出圖前選主視圖與零件擺放（MCP `turn`） |
+| [0293](docs/adr/0293-dimension-source.md) | 尺寸顯示來自哪個模型值 |
+
+**與 SolidWorks 比照的現況**：主視圖由使用者選、尺寸看得出來源、圖面數值跟著模型。**沒有**的是在圖上改值回寫模型（使用者 2026-12-12 選擇不做）。
+
+**驗證結果（2026-12-12，`1f64d09f`）**
+- 完整 `verify:ui`：**303/303**。
+- sds-plus-bit 零件測試 7/7。
+- sds-plus-bit 出圖版面退步（ADR 0289 引入）已由 [ADR 0294](docs/adr/0294-failed-checks-before-clutter.md) 修正（使用者選定）：先比失敗檢查、再比干擾。黃金零件版面檢查全部通過；sds-plus-bit 第 1 頁 A3 1:1、干擾 13（指定直立＋橫向紙張可得 1:2、干擾 3，自動模式依「先求 1:1」不選）。
+- 完整 `npm test`：排程最後一次在 `18f08085` 成功，之後的提交尚未涵蓋。
+- 實件只量過零件2、零件3、diamond-pin、定位板與 sds-plus-bit。
+
+- ADR 0294 之後的完整 `verify:ui`：**303/303**（2026-12-12）。
+
+**下一個任務**：下一次發版（升級基準改為 0.10.0）。
+
+**其他待辦**：R1-8032 仍待使用者另存 STEP（見 12-11 裁定）；12-12 未改變其他待辦。
+
 ## 2026-12-11 — OBJ 與 GLB 輸出交付（ADR 0281，`c7ab2014`）
 
 - **狀態**：已推送；[ADR 0281](docs/adr/0281-obj-and-glb-export.md)。零件、組合件與 MCP `export_file` 可輸出 OBJ、GLB，帶面顏色。該提交的 Repository integrity 三平台與網頁部署成功，所以**網頁版已有，v0.10.0 安裝版沒有**（下次發版才包含）。

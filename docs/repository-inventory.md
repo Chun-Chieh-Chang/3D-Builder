@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 292 |
+| ADR 文件 | 293 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 246／241／303 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -661,6 +661,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0291：鏈決定的總長以參考尺寸補上；版面選擇比照自我檢查](<adr/0291-overall-reference-and-layout-checks.md>)
 - [ADR 0292：自動產生工程圖先讓使用者選主視圖](<adr/0292-choose-main-view.md>)
 - [ADR 0293：自動出圖的尺寸記下它取自哪個模型值](<adr/0293-dimension-source.md>)
+- [ADR 0294：橫擺與直立的取捨先比失敗檢查，再比干擾](<adr/0294-failed-checks-before-clutter.md>)
 
 ### 歷史驗證
 

@@ -77,3 +77,22 @@ it("flat as asked even when the flat drawing has a fault: 'auto' would keep the 
     d.layoutFaults = own;
   }
 }, 240_000);
+
+it("'auto' weighs a failed layout check above any amount of clutter: the passing upright drawing beats the failing flat one (ADR 0294)", async () => {
+  await part('tall-failing', 10, 60);
+  type Probe = { layoutFaults: (doc: unknown, i: number) => number; clutter: (doc: unknown, i?: number) => number; layFlat: unknown };
+  const d = drawingOf(s) as unknown as Probe;
+  const { layoutFaults, clutter } = d;
+  // flat: one failed check and no clutter; upright: passes, with more clutter than that
+  d.layoutFaults = function (this: Probe) {
+    return this.layFlat ? 1 : 0;
+  };
+  d.clutter = function (this: Probe) {
+    return this.layFlat ? 0 : 5;
+  };
+  try {
+    expect(await main({ main: 'front' })).toEqual({ direction: 'front', turned: false });
+  } finally {
+    Object.assign(d, { layoutFaults, clutter });
+  }
+}, 240_000);

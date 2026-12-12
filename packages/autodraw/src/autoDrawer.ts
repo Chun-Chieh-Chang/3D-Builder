@@ -381,12 +381,14 @@ export class AutoDrawer {
     const flat = this.composeOnce(o, from, true);
     if (!this.layFlat) return flat;
     // Lying flat must not cost a clean layout (ADR 0289): a part turned a quarter can leave two views closer than their dimensions need, or a crossing the upright one
-    // does not have. When the flat drawing has any fault the part is drawn upright as well, and the upright one is kept if it has fewer; otherwise the flat one stands.
-    const faults = () => this.doc!.pages.reduce((n, _, i) => n + this.layoutFaults(this.doc!, i) + this.clutter(this.doc!, i), 0);
-    const flatFaults = faults();
-    if (flatFaults === 0) return flat;
+    // does not have. When the flat drawing has any fault the part is drawn upright as well, and the upright one is kept if it is better; otherwise the flat one stands.
+    // Better is failed layout checks first, clutter only between two that fail as many (ADR 0294): added up, a failing sheet with less clutter beat a passing one.
+    const faults = () => this.doc!.pages.reduce<[number, number]>(([failed, clutter], _, i) => [failed + this.layoutFaults(this.doc!, i), clutter + this.clutter(this.doc!, i)], [0, 0]);
+    const [flatFailed, flatClutter] = faults();
+    if (flatFailed === 0 && flatClutter === 0) return flat;
     const upright = this.composeOnce(o, from, false);
-    if (faults() < flatFaults) return upright;
+    const [failed, clutter] = faults();
+    if (failed < flatFailed || (failed === flatFailed && clutter < flatClutter)) return upright;
     return this.composeOnce(o, from, true);
   }
 
