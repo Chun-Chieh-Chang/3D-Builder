@@ -4,7 +4,7 @@
 
 - [v0.11.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.11.0) 已公開並設為 Latest，含 ADR 0281～0294；檔案資訊與驗收見[版本履歷](docs/desktop-release-history.md)。下節提到「v0.10.0 安裝版沒有」的功能，0.11.0 都有了。
 - **尚未驗證**：安裝檔未在實機安裝重測；OBJ／GLB 未以外部程式開啟。
-- **下次發版前**：把 `windows-release-package.yml` 的升級基準改為 0.11.0（SHA-256 見版本履歷）。
+- **升級基準**：`windows-release-package.yml` 已改為 0.11.0（2026-12-12）。
 - **待使用者**：R1-8032 另存 STEP，並確認 `rev 3.1` 是否對應圖面 Rev.08。
 
 ## 2026-12-12 — 自動出工程圖 ADR 0282～0293
