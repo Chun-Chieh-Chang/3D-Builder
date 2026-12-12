@@ -17,7 +17,7 @@ import { mergeMeshes } from './mergeMesh';
 import { reportingCrashes } from './crash';
 import { heapOf } from './heap';
 import { partFeatures } from './partOutline';
-import type { AssemblyStepRequest, AutoDrawingResult, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
+import type { AssemblyStepRequest, AutoDrawingResult, MainViewChoice, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -850,11 +850,20 @@ const api: KernelApi = {
     if (!built || !body) throw new Error(t('drawing.noBody'));
     const drawer = new AutoDrawer({ drawingSource: () => ({ kernel, body, doc: built.doc, path: null, built: built.result }) });
     const base = createEmptyDrawing(request.standard).pages[0]!.sheet;
-    drawer.compose({ standard: request.standard, projection: base.projection, ...(request.material || request.generalTolerance ? { title: { ...(request.material ? { material: request.material } : {}), ...(request.generalTolerance ? { generalTolerance: request.generalTolerance } : {}) } } : {}) }, { ref: request.source, name: request.name });
+    drawer.compose({ standard: request.standard, projection: base.projection, ...(request.main ? { main: request.main } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(request.material || request.generalTolerance ? { title: { ...(request.material ? { material: request.material } : {}), ...(request.generalTolerance ? { generalTolerance: request.generalTolerance } : {}) } } : {}) }, { ref: request.source, name: request.name });
     const { coverage } = drawer.checks();
     const missing =
       coverage.ways.reduce((n, w) => n + w.missing.length, 0) + coverage.rounds.missing.length + coverage.slants.missing.length + (coverage.paths?.missing.length ?? 0) + (coverage.callouts?.missing.length ?? 0);
     return { doc: drawer.doc!, complete: coverage.complete, missing };
+  },
+
+  async mainViewChoices(part): Promise<MainViewChoice[]> {
+    await api.init();
+    const built = await parts.get(part)?.catch(() => null);
+    const body = built?.result.body;
+    if (!built || !body) throw new Error(t('drawing.noBody'));
+    const drawer = new AutoDrawer({ drawingSource: () => ({ kernel, body, doc: built.doc, path: null, built: built.result }) });
+    return drawer.plan().main.map((c) => ({ direction: c.direction, score: c.score, trueShapes: c.metrics.trueShapes, hiddenRatio: c.metrics.hiddenRatio, turnsFlat: drawer.turnsFlat(c.direction) }));
   },
 
   async drawingElements(requests): Promise<DrawingElementsResult[]> {

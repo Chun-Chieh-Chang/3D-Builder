@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 290 |
+| ADR 文件 | 291 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 246／241／303 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -659,6 +659,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0289：自動出圖橫向優先、細長件橫擺，等值圓角與斜面標在左上](<adr/0289-landscape-first-and-lay-flat.md>)
 - [ADR 0290：自動出圖先帶入設計者的尺寸；延伸線從特徵起始](<adr/0290-model-dimensions-first.md>)
 - [ADR 0291：鏈決定的總長以參考尺寸補上；版面選擇比照自我檢查](<adr/0291-overall-reference-and-layout-checks.md>)
+- [ADR 0292：自動產生工程圖先讓使用者選主視圖](<adr/0292-choose-main-view.md>)
 
 ### 歷史驗證
 

@@ -2,7 +2,7 @@ import { ANGLE_STEP, GRID_SPACING, SNAP_ITEMS } from '@3db/sketch/snaps';
 import { useEffect, useMemo, useState } from 'react';
 import { getLocale, LOCALES, t, type Locale } from '@3db/i18n';
 import { PICK_FILTER_LABEL } from '../strings';
-import { dimensionName, formatMass, formatQuantity, isDimension, massGrams, MATERIALS, materialById, Parameters, PART_TEMPLATES, settingsOf, DRAWING_STANDARDS, type DrawingStandard, type AppearanceTarget, type Command, type DocSettings, type SketchFeature } from '@3db/model';
+import { dimensionName, formatMass, formatQuantity, isDimension, massGrams, MATERIALS, materialById, Parameters, PART_TEMPLATES, settingsOf, DRAWING_STANDARDS, type DrawingStandard, type AppearanceTarget, type Command, type DocSettings, type SketchFeature, type ViewName } from '@3db/model';
 import { ACTIONS, shortcutOf } from '../actions';
 import { conflictWith, formatEvent, overrides, resetOverrides, setOverride, subscribeShortcuts } from '../shortcuts';
 import { AUTOSAVE_SECONDS, GENERAL_TOLERANCE_MAX, VIEW_ARROW_STEP } from '../options';
@@ -535,6 +535,66 @@ export function IgesOptionsDialog() {
           <button onClick={close}>{t('export.cancel')}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 「自動產生工程圖」's main view (ADR 0292): the directions the part can be drawn from, best first as the maker ranks them, with what each shows; the suggested
+ * one is chosen, so 「產生工程圖」 (or Enter) keeps it. And how the part lies: automatic (flat when it is clearly taller than wide there), flat, or upright.
+ */
+export function AutoDrawingDialog() {
+  const choices = useStore((s) => (s.dialog === 'autoDrawing' ? s.mainViewChoices : null));
+  const [main, setMain] = useState<ViewName | null>(null);
+  const [turn, setTurn] = useState<'auto' | 'flat' | 'upright'>('auto');
+  if (!choices || choices.length === 0) return null;
+  const chosen = choices.find((c) => c.direction === main) ?? choices[0]!;
+  const finish = (go: boolean) => {
+    setMain(null);
+    setTurn('auto');
+    void store.makeAutoDrawing(go ? { main: chosen.direction, turn } : null);
+  };
+  return (
+    <div className="modal-backdrop" onPointerDown={() => finish(false)}>
+      <form
+        className="modal parameters"
+        role="dialog"
+        aria-label={t('drawing.auto.mainTitle')}
+        data-dialog="auto-drawing"
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.key === 'Escape' && finish(false)}
+        onSubmit={(e) => {
+          e.preventDefault();
+          finish(true);
+        }}
+      >
+        <h3>{t('drawing.auto.mainTitle')}</h3>
+        <p className="hint">{t('drawing.auto.mainHint')}</p>
+        {choices.map((c, i) => (
+          <label key={c.direction} className="pm-row checkbox" data-main={c.direction}>
+            <input type="radio" name="auto-drawing-main" checked={c === chosen} autoFocus={c === chosen} onChange={() => setMain(c.direction)} />
+            <span>
+              {t(`drawing.view.${c.direction}`)}
+              {i === 0 ? t('drawing.auto.recommended') : ''}
+              <span className="hint"> {t('drawing.auto.why', { shapes: c.trueShapes, hidden: Math.round(c.hiddenRatio * 100) })}</span>
+            </span>
+          </label>
+        ))}
+        <label className="pm-row">
+          <span>{t('drawing.auto.turn')}</span>
+          <select value={turn} data-option="auto-drawing-turn" onChange={(e) => setTurn(e.target.value as 'auto' | 'flat' | 'upright')}>
+            <option value="auto">{t('drawing.auto.turnAuto', { how: t(chosen.turnsFlat ? 'drawing.auto.turnFlat' : 'drawing.auto.turnUpright') })}</option>
+            <option value="flat">{t('drawing.auto.turnFlat')}</option>
+            <option value="upright">{t('drawing.auto.turnUpright')}</option>
+          </select>
+        </label>
+        <div className="modal-actions">
+          <button type="submit">{t('drawing.auto.go')}</button>
+          <button type="button" onClick={() => finish(false)}>
+            {t('drawing.auto.cancel')}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

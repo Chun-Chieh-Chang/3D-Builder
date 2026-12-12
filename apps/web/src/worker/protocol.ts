@@ -1,5 +1,5 @@
 import type { Locale } from '@3db/i18n';
-import type { DrawingDoc, DrawingStandard, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle } from '@3db/model';
+import type { DrawingDoc, DrawingStandard, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
 import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
 import type { DraftReport, ThicknessReport, UndercutReport, GeometryReport, MassProps, MeshData } from '@3db/kernel';
 import type { AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
@@ -330,6 +330,21 @@ export interface AutoDrawingRequest {
   material?: string;
   /** The general tolerance for the title block (ADR 0288); absent leaves it blank. */
   generalTolerance?: string;
+  /** The direction the main view looks from, and how it is turned (ADR 0292); absent: as the maker ranks them. */
+  main?: ViewName;
+  turn?: 'auto' | 'flat' | 'upright';
+}
+
+/** The directions a part's main view can look from, best first, as the automatic drawing ranks them (ADR 0292): for the user to choose from. */
+export interface MainViewChoice {
+  direction: ViewName;
+  /** 0 to 1, the higher the better. */
+  score: number;
+  /** Round elements seen in their true shape, and the share of the lines that are hidden. */
+  trueShapes: number;
+  hiddenRatio: number;
+  /** Whether 'auto' lays the part flat in this view (it is clearly taller than wide there). */
+  turnsFlat: boolean;
 }
 
 export interface AutoDrawingResult {
@@ -397,6 +412,8 @@ export interface KernelApi {
   drawingAssemblyEdges(requests: { parts: { part: string; mirrored: boolean; pose: Pose; leaf: string }[]; axes: ViewAxes }[]): Promise<({ edges: ViewEdgeSet; features?: ViewFeature[] } | { error: string })[]>;
   /** What the elements of a part that dimensions point at are (C16.4), by persistent name. */
   autoDrawing(request: AutoDrawingRequest): Promise<AutoDrawingResult>;
+  /** The main views a built part can have, best first (ADR 0292). */
+  mainViewChoices(part: string): Promise<MainViewChoice[]>;
   drawingElements(requests: { part: string; refs: DrawingRef[] }[]): Promise<DrawingElementsResult[]>;
   /** The clearance between components (E2.2): the pairs closer than `least` mm, the closest first; with `only`, just those with one of these components. */
   clearance(components: InterferenceComponent[], least: number, only?: string[]): Promise<ClearanceResult>;

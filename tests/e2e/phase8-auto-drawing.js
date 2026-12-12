@@ -1,5 +1,6 @@
 // ADR 0283: 「自動產生工程圖」 in the File menu makes a whole drawing of the saved part in the kernel worker and opens it unsaved: views with their lines, dimensions that
-// draw, a section where the plan wants one; saved, it opens again as any drawing. Grayed for a part with changes. Replayed in the app's page
+// draw, a section where the plan wants one; saved, it opens again as any drawing. Grayed for a part with changes. It first asks which way the main view looks
+// (ADR 0292): the directions best first, the suggestion chosen; a chosen direction and turn are what the drawing is made with, and Cancel makes none. Replayed in the app's page
 // (http://127.0.0.1:5391, 1280×720; `npm run verify:ui` does it). Not a Vitest test.
 //
 //   await import('/@fs/<checkout>/tests/e2e/phase8-auto-drawing.js?' + Date.now());   // in a freshly loaded page
@@ -33,6 +34,26 @@ const drawn = () => {
   return page?.views.length > 0 && page.views.every((v) => drw().lines.get(v.id));
 };
 
+/**
+ * ADR 0292: answers the main view dialog — keeps the suggestion, or first picks the direction `main` and the turn `turn` — and gives the choices it listed.
+ */
+const answerMain = async (pick) => {
+  await H.waitFor(() => store.getState().dialog === 'autoDrawing' && document.querySelector('[data-dialog="auto-drawing"]'), 60000, 'the main view dialog');
+  const choices = store.getState().mainViewChoices;
+  if (pick?.main) document.querySelector(`[data-dialog="auto-drawing"] [data-main="${pick.main}"] input`).click();
+  if (pick?.turn) {
+    const select = document.querySelector('[data-option="auto-drawing-turn"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, pick.turn);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  await H.wait(100);
+  await window.__shot?.(pick ? 'main view dialog, chosen' : 'main view dialog');
+  await H.modalButton(pick?.cancel ? '取消' : '產生工程圖');
+  return choices;
+};
+/** The main view: the first model view (the isometric is a model view too, inserted after it). */
+const mainView = () => views().find((v) => !v.kind);
+
 M.run = async () => {
   await step('1 the saved plate: 檔案 → 自動產生工程圖 opens an unsaved drawing with views, lines and dimensions', async () => {
     H.ready();
@@ -42,12 +63,14 @@ M.run = async () => {
     await H.action('檔案', '自動產生工程圖');
     // without a project folder remembered from an earlier run the app asks for it, and the stand-in answers
     if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
+    const choices = await answerMain();
     await H.waitFor(() => drw(), 120000, 'the drawing');
     await H.waitFor(drawn, 30000, 'the lines of its views');
     await H.waitFor(() => store.drawingStore.scene().dimensions.size > 0, 20000, 'the dimensions drawn');
     const failed = [...store.drawingStore.scene().dimensions.values()].filter((o) => 'error' in o);
-    const facts = { views: views().length, dimensions: dimensions().length, failed, dirty: drw().dirty, file: drw().fileName };
-    return { pass: facts.views >= 3 && facts.dimensions >= 6 && failed.length === 0 && facts.dirty && facts.file === null, ...facts };
+    // the suggestion kept: the main view looks from the first of the six directions listed
+    const facts = { views: views().length, dimensions: dimensions().length, failed, dirty: drw().dirty, file: drw().fileName, choices: choices.map((c) => c.direction), main: mainView()?.direction };
+    return { pass: facts.views >= 3 && facts.dimensions >= 6 && failed.length === 0 && facts.dirty && facts.file === null && choices.length === 6 && facts.main === choices[0].direction, ...facts };
   });
   await step('2 saved as 定位板.3dbd it is clean', async () => {
     H.next.save = '定位板.3dbd';
@@ -61,6 +84,7 @@ M.run = async () => {
     await H.waitFor(() => !drw() && store.getState().result?.mesh, 20000, 'the part again');
     await H.action('檔案', '自動產生工程圖');
     if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
+    await answerMain();
     await H.waitFor(() => drw(), 120000, 'the drawing');
     await H.waitFor(drawn, 30000, 'the lines of its views');
     const title = { ...(H.page(drw().doc).title ?? {}) };
@@ -78,6 +102,32 @@ M.run = async () => {
     store.setOptions({ drawingGeneralTolerance: '' });
     const title = await made('定位板-空白.3dbd');
     return { pass: !title.generalTolerance, title };
+  });
+  await step('2d the second direction listed, upright: the drawing is made from it, not turned', async () => {
+    await H.open('定位板.3dbx');
+    await H.waitFor(() => !drw() && store.getState().result?.mesh, 20000, 'the part again');
+    await H.action('檔案', '自動產生工程圖');
+    if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
+    const listed = store.getState().mainViewChoices ?? (await H.waitFor(() => store.getState().mainViewChoices, 60000, 'the choices'));
+    const second = listed[1].direction;
+    await answerMain({ main: second, turn: 'upright' });
+    await H.waitFor(() => drw(), 120000, 'the drawing');
+    await H.waitFor(drawn, 30000, 'the lines of its views');
+    const v = mainView();
+    const facts = { second, main: v?.direction, orientation: v?.orientation ?? null };
+    H.next.save = '定位板-主視.3dbd';
+    await H.action('檔案', '儲存檔案');
+    await H.waitFor(() => !drw().dirty && drw().fileName === '定位板-主視.3dbd', 10000, 'the save');
+    return { pass: facts.main === second && facts.orientation === null, ...facts };
+  });
+  await step('2e Cancel makes no drawing', async () => {
+    await H.open('定位板.3dbx');
+    await H.waitFor(() => !drw() && store.getState().result?.mesh, 20000, 'the part again');
+    await H.action('檔案', '自動產生工程圖');
+    if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
+    await answerMain({ cancel: true });
+    await H.wait(1500);
+    return { pass: !drw() && store.getState().dialog === null && store.getState().mainViewChoices === null };
   });
   await step('3 the saved part back with a change: the command is grayed, and says nothing was made', async () => {
     await H.open('定位板.3dbx');

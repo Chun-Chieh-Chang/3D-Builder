@@ -89,7 +89,7 @@ import type { UnresolvedRef } from '../sketcher/sketch-references';
 import type { PickFilter, ReferenceMeshHit, ReferenceMeshMark, Snap, Viewer } from '@3db/render';
 import { meshMarkOf, meshRefOfHit } from '../meshPicking';
 import { captureVertexAnchor, resolveVertexAnchor } from './measureAnchors';
-import type { CavityGraphic, JobApi, KernelApi, PartExportOptions, PartIgesOptions, StlExportOptions, MeshExportOptions, ProbeApi, RebuildPayload, SketchSolvePayload, SketchSolveRequest, SourceFileData } from '../worker/protocol';
+import type { CavityGraphic, JobApi, KernelApi, MainViewChoice, PartExportOptions, PartIgesOptions, StlExportOptions, MeshExportOptions, ProbeApi, RebuildPayload, SketchSolvePayload, SketchSolveRequest, SourceFileData } from '../worker/protocol';
 import { isWorkerCrash } from '../worker/crash';
 import { shouldRestartHeap } from '../worker/heap';
 import { JobStopped, startJob, type RunningJob } from '../worker/job';
@@ -441,7 +441,9 @@ export interface UiState {
  /** The live link to an AI agent's MCP server (ADR 0238): off, connecting, on (with the number of batches it applied) or why it ended. */
   ai: AiBridgeStatus;
   /** The equations or file-properties dialog (B5.2, B8.3), when open. */
-  dialog: 'equations' | 'properties' | 'appearance' | 'stepOptions' | 'igesOptions' | 'stlOptions' | 'objOptions' | 'glbOptions' | 'template' | 'shortcuts' | 'options' | 'bom' | 'physical' | 'viewOrientation' | 'browserProjects' | 'aiControl' | null;
+  dialog: 'equations' | 'properties' | 'appearance' | 'stepOptions' | 'igesOptions' | 'stlOptions' | 'objOptions' | 'glbOptions' | 'template' | 'shortcuts' | 'options' | 'bom' | 'physical' | 'viewOrientation' | 'browserProjects' | 'aiControl' | 'autoDrawing' | null;
+  /** 「自動產生工程圖」's main views to choose from, best first (ADR 0292), while its dialog is open. */
+  mainViewChoices: MainViewChoice[] | null;
   /** The file the part was opened from or last saved to (F7.1); null for a part never saved. */
   fileName: string | null;
   /** The document differs from what was last opened or saved (the title shows 「*」). */
@@ -759,6 +761,7 @@ class AppStore {
       whatsWrong: false,
       ai: { state: 'off' },
       dialog: null,
+      mainViewChoices: null,
       fileName: null,
       dirty: false,
       unsaved: null,
@@ -4578,10 +4581,13 @@ class AppStore {
   }
 
   private makingDrawing = false;
+  /** The part 「自動產生工程圖」 built, while the user chooses its main view (ADR 0292). */
+  private autoDrawingSource: { key: string; project: NonNullable<Awaited<ReturnType<AppStore['drawingPlace']>>>['project']; path: string; part: PartDoc; serial: number; name: string } | null = null;
 
   /**
    * 「自動產生工程圖」 (ADR 0283): the views, the section, the dimensions and the sheet of the saved part in one step, opened as an unsaved drawing for the user to
-   * look over and save. A part only; the page stays usable while the worker works, and a document changed meanwhile is not replaced.
+   * look over and save. A part only; the page stays usable while the worker works, and a document changed meanwhile is not replaced. It first asks which way the
+   * main view looks (ADR 0292): the directions ranked as the maker ranks them, the best chosen, so OK keeps the suggestion.
    */
   async autoDrawing(): Promise<void> {
     if (this.makingDrawing) return;
@@ -4593,10 +4599,31 @@ class AppStore {
       const part = this.history.doc;
       const serial = this.state.documentSerial;
       const name = partName(part, this.state.fileName, this.state.untitled);
-      this.notify(t('drawing.auto.working', { name }));
       const built = await buildSource(this.api, project, path, { missing: (p) => t('drawing.sourceMissing', { path: p }), assembly: (p) => t('drawing.sourceAssembly', { path: p }), cycle: (p) => t('drawing.sourceCycle', { path: p }), notAssembly: (p) => t('drawing.sourceNotAssembly', { path: p }) });
       if (built.status !== 'ok') throw new Error(built.status === 'loading' ? path : built.message);
-      const made = await this.api.autoDrawing({ part: built.key, source: baseName(path), name, standard: this.state.options.drawingStandard, ...(part.material ? { material: part.material.name } : {}), ...(this.state.options.drawingGeneralTolerance.trim() ? { generalTolerance: this.state.options.drawingGeneralTolerance.trim() } : {}) });
+      const choices = await this.api.mainViewChoices(built.key);
+      if (this.drawing || this.state.documentSerial !== serial || this.history.doc !== part) return this.notify(t('drawing.auto.stale'), 'error');
+      this.autoDrawingSource = { key: built.key, project, path, part, serial, name };
+      this.set({ mainViewChoices: choices, dialog: 'autoDrawing' });
+    } catch (e) {
+      this.notify(t('drawing.newFailed', { why: e instanceof Error ? e.message : String(e) }), 'error');
+    } finally {
+      this.makingDrawing = false;
+    }
+  }
+
+  /** Makes the drawing with the main view the user chose in 「自動產生工程圖」's dialog (ADR 0292); `null` closes the dialog and makes none. */
+  async makeAutoDrawing(choice: { main: ViewName; turn: 'auto' | 'flat' | 'upright' } | null): Promise<void> {
+    const source = this.autoDrawingSource;
+    this.autoDrawingSource = null;
+    this.set({ dialog: null, mainViewChoices: null });
+    if (!choice || !source || this.makingDrawing) return;
+    this.makingDrawing = true;
+    try {
+      const { key, project, path, part, serial, name } = source;
+      if (this.drawing || this.state.documentSerial !== serial || this.history.doc !== part) return this.notify(t('drawing.auto.stale'), 'error');
+      this.notify(t('drawing.auto.working', { name }));
+      const made = await this.api.autoDrawing({ part: key, source: baseName(path), name, standard: this.state.options.drawingStandard, main: choice.main, turn: choice.turn, ...(part.material ? { material: part.material.name } : {}), ...(this.state.options.drawingGeneralTolerance.trim() ? { generalTolerance: this.state.options.drawingGeneralTolerance.trim() } : {}) });
       if (this.drawing || this.state.documentSerial !== serial || this.history.doc !== part) return this.notify(t('drawing.auto.stale'), 'error');
       this.showDrawing({ doc: made.doc, handle: null, fileName: null, folder: dirName(path), untitled: t('drawing.untitled', { name }), project });
       this.notify(made.complete ? t('drawing.auto.done') : t('drawing.auto.incomplete', { n: made.missing }));

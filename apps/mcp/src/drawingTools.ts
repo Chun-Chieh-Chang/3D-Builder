@@ -20,6 +20,7 @@ const schemas = {
   }),
   drawing_create: z.strictObject({
     main: z.enum(ORTHO).optional().describe('The direction the main view looks from; default the best of drawing_plan.'),
+    turn: z.enum(['auto', 'flat', 'upright']).optional().describe("How the main view is turned: 'auto' (default) lays a part clearly taller than wide flat unless upright leaves a cleaner sheet; 'flat' always turns it a quarter; 'upright' never."),
     views: z.array(SIDE).max(4).optional().describe('The sides of the main view to project views to; default as planned.'),
     section: z.union([z.boolean(), z.literal('auto')]).optional().describe("'auto' (default): a section A-A when the main view hides too much."),
     isometric: z.boolean().optional().describe('A shaded isometric in a free corner (default true).'),
@@ -148,6 +149,7 @@ export async function callDrawingTool(session: CadSession, name: string, raw: un
       const a = parse('drawing_create');
       const options: CreateOptions = {
         ...(a.main ? { main: a.main } : {}),
+        ...(a.turn ? { turn: a.turn } : {}),
         ...(a.views ? { views: a.views } : {}),
         ...(a.section !== undefined ? { section: a.section } : {}),
         ...(a.isometric !== undefined ? { isometric: a.isometric } : {}),

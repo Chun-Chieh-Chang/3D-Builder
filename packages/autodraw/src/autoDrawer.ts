@@ -160,6 +160,11 @@ export interface DrawingPlan {
 
 export interface CreateOptions {
   main?: ViewName;
+  /**
+   * How the main view is turned (ADR 0292): 'auto' (the default) lays a part clearly taller than wide flat, and keeps it upright when that leaves a cleaner
+   * sheet (ADR 0289); 'flat' always turns it a quarter, 'upright' never.
+   */
+  turn?: 'auto' | 'flat' | 'upright';
   /** The sides to project views to; absent: as planned. */
   views?: ViewSide[];
   /** 'auto' (the default): a section when the main view hides too much; true: always one; false: none. */
@@ -320,6 +325,11 @@ export class AutoDrawer {
     return '';
   }
 
+  /** Whether 'auto' would lay a main view from `main` flat to begin with (ADR 0289): a part clearly taller than wide there. For the App's choice of main view (ADR 0292). */
+  turnsFlat(main: ViewName): boolean {
+    return this.flatFor(main, {}) !== undefined;
+  }
+
   /** The plan the agent puts to the user (ADR 0256): the main views ranked, with the numbers, and the views, the section and the sheet for the best. */
   plan(projection: 'first' | 'third' = 'third'): DrawingPlan {
     const axis = revolutionAxis(this.source().body.topology.faces);
@@ -343,9 +353,12 @@ export class AutoDrawer {
     return this.layFlat ? orientationAxes(this.layFlat) : viewVectors(main);
   }
   protected flatFor(main: ViewName, o: CreateOptions): ViewOrientation | undefined {
-    if (o.orientation === 'portrait') return undefined;
-    const st = this.stats(main);
-    if (!(st.width > 0) || st.height < FLAT_RATIO * st.width) return undefined;
+    if (o.turn === 'upright') return undefined;
+    if (o.turn !== 'flat') {
+      if (o.orientation === 'portrait') return undefined;
+      const st = this.stats(main);
+      if (!(st.width > 0) || st.height < FLAT_RATIO * st.width) return undefined;
+    }
     const axes = viewVectors(main);
     return axesToOrientation({ dir: axes.dir, up: rightOf(axes) });
   }
@@ -362,6 +375,8 @@ export class AutoDrawer {
 
   /** Makes the drawing in one step (ADR 0256): views, section, isometric, the dimensions that determine the part, the sheet and the scale. */
   compose(o: CreateOptions, from: { ref: string; name: string }): { plan: ReturnType<AutoDrawer['recommend']> } {
+    // turned as the user asked (ADR 0292): that drawing, and no other tried
+    if (o.turn === 'flat' || o.turn === 'upright') return this.composeOnce(o, from, o.turn === 'flat');
     const flat = this.composeOnce(o, from, true);
     if (!this.layFlat) return flat;
     // Lying flat must not cost a clean layout (ADR 0289): a part turned a quarter can leave two views closer than their dimensions need, or a crossing the upright one
