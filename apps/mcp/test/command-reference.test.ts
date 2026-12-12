@@ -3,7 +3,7 @@
  * serve leaves the agent to read the source, which it may not have.
  */
 import { describe, expect, it } from 'vitest';
-import { INSTRUCTIONS, TYPE_NAMES, typeReference } from '../src/reference';
+import { INSTRUCTIONS, TYPE_NAMES, commandReference, typeReference } from '../src/reference';
 import { TOOLS } from '../src/server';
 
 /** What the tool descriptions, their argument descriptions and the instructions point to: `names ["X"]` and `named types (X, Y, ...)`. */
@@ -46,6 +46,27 @@ describe('the type names the tools point to', () => {
     }
     expect(gaps).toEqual([]);
     expect([...seen]).toEqual(expect.arrayContaining(['Dimension', 'LinearDimension', 'DimensionCommon', 'DrawingRef', 'Annotation', 'Ref', 'Id', 'Locale']));
+  });
+
+  it('lead from Command to every type a part command is written with, an import alias such as WallDraft included', () => {
+    const builtIn = new Set(['Array', 'K', 'Exclude', 'Extract', 'NonNullable', 'Omit', 'Partial', 'Pick', 'Readonly', 'Record', 'Required']);
+    const isType = (n: string) => !builtIn.has(n) && !/^[A-Z0-9_]{2,}$/.test(n);
+    const seen = new Set<string>();
+    const gaps: string[] = [];
+    // `Command` is served by command_reference topic 'commands', not by typeReference
+    const queue = used(commandReference()).filter(isType);
+    while (queue.length) {
+      const name = queue.pop()!;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      if (missing(name)) gaps.push(name);
+      else queue.push(...used(typeReference([name])).filter(isType));
+    }
+    expect(gaps).toEqual([]);
+    expect([...seen]).toEqual(expect.arrayContaining(['WallDraft', 'Feature', 'Ref']));
+    // the alias answers with the declaration it stands for, and the name asked for is the one an unknown name is reported under
+    expect(typeReference(['WallDraft'])).toMatch(/^(export )?(interface|type) Draft\b/m);
+    expect(typeReference(['NoSuchThing'])).toMatch(/^\/\/ NoSuchThing: no such type/);
   });
 
   it('give one declaration each', () => {

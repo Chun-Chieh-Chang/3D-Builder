@@ -50,14 +50,20 @@ export function commandReference(): string {
   return declaration('Command', commandsSource) ?? 'Command union not found';
 }
 
+/** The names `commands.ts` imports under another name (`Draft as WallDraft`): a command is written with the local name, the source declares the other. */
+const ALIASES = new Map<string, string>(
+  [...commandsSource.matchAll(/^import [^;]*?;/gm)].flatMap((i) => [...i[0].matchAll(/\b([A-Za-z0-9_]+) as ([A-Za-z0-9_]+)\b/g)]).map((m) => [m[2]!, m[1]!] as [string, string]),
+);
+
 export function typeReference(names: readonly string[]): string {
   return names
-    .map((n) => {
+    .map((asked) => {
+      const n = ALIASES.get(asked) ?? asked;
       for (const s of SOURCES) {
         const d = declaration(n, s);
         if (d) return d;
       }
-      return `// ${n}: no such type. Known types: ${TYPE_NAMES.join(', ')}`;
+      return `// ${asked}: no such type. Known types: ${TYPE_NAMES.join(', ')}`;
     })
     .join('\n\n');
 }
