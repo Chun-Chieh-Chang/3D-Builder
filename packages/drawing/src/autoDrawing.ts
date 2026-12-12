@@ -720,8 +720,8 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
 export interface PlannedDimension {
   view: string;
   draft: DimensionDraft;
-  /** What it determines, for the agent's list. */
-  role: 'place' | 'size' | 'ordinate';
+  /** What it determines, for the agent's list; a reference dimension (in brackets) determines nothing, it repeats what a chain decides (ADR 0291). */
+  role: 'place' | 'size' | 'ordinate' | 'reference';
 }
 
 /**
@@ -765,9 +765,13 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
   const { nodes, mappers } = graphOf(views);
   const u = new Union();
   const sized = new Set<string>();
+  /** Two places a dimension of the drawing spans directly (either kind), as "key|key". */
+  const spanned = new Set<string>();
   for (const d of existing) {
-    if (d.reference) continue;
     const r = readDimension(d, views, mappers);
+    // a linear dimension spans its two places; an ordinate row, its origin and each of its places
+    for (let k = 1; k < r.ties.length && (k === 1 || d.kind === 'ordinate'); k++) spanned.add(`${r.ties[0]}|${r.ties[k]}`).add(`${r.ties[k]}|${r.ties[0]}`);
+    if (d.reference) continue;
     for (let k = 1; k < r.ties.length; k++) u.join(r.ties[0]!, r.ties[k]!);
     for (const s of r.sizes) sized.add(s);
     // 「4×Ø6」 gives the size of every equal round of its view, not only the one it points at
@@ -778,7 +782,7 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
       if (v && key) for (const g of v.features) if (roundKey(g, callouts) === key) sized.add(g.ref.name);
     }
   }
-  const placeDrafts: { view: number; along: 'x' | 'y'; datum: Source; to: Source; span: number }[] = [];
+  const placeDrafts: { view: number; along: 'x' | 'y'; datum: Source; to: Source; span: number; reference?: true }[] = [];
   /** How well a view shows a place: true shape first, then edge-on on an unsectioned view (so extension lines do not cross hatching, rule D1), then inside a section. */
   // a section helps only what is inside: a hole's axis is drawn solid there, while a plane edge-on is better dimensioned on a regular view so its extension lines do not cross hatching
   const merit = (s: Source) => (s.kind === 'centre' ? 3 : 0) + (s.kind === 'plane' ? (views[s.view]!.section ? 1.2 : 2) : 0) + (s.kind === 'axis' ? (views[s.view]!.section ? 2.5 : 0.5) : 0) + (s.view === 0 ? 0.5 : 0) - (views[s.view]!.hidden?.has(s.ref.name) ? 4 : 0);
@@ -860,6 +864,33 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
         pending.splice(i, 1);
       }
     }
+  }
+  // The overall length (ADR 0291): where a chain of dimensions decides how far apart the part's two end planes are along a way, that length is written once more,
+  // in brackets, as a reference dimension (ISO 129-1's auxiliary dimension, SolidWorks' reference dimension), so the reader does not add the chain up. Only
+  // when both ends of what the view draws along that way are those planes: a round reaching further, or a freeform outline, makes the envelope something else.
+  for (const list of byWay.values()) {
+    const byAt = [...list].sort((a, b) => a.at - b.at);
+    const lo = byAt[0];
+    const hi = byAt.at(-1);
+    if (!lo || !hi || lo === hi || u.find(lo.key) !== u.find(hi.key) || spanned.has(`${lo.key}|${hi.key}`)) continue;
+    const direct = (p: (typeof placeDrafts)[number]) =>
+      (lo.sources.includes(p.datum) && hi.sources.includes(p.to)) || (hi.sources.includes(p.datum) && lo.sources.includes(p.to));
+    if (placeDrafts.some(direct)) continue;
+    let best: { a: Source; b: Source; score: number } | null = null;
+    for (const a of lo.sources)
+      for (const b of hi.sources) {
+        if (a.kind !== 'plane' || b.kind !== 'plane' || a.view !== b.view || a.along !== b.along) continue;
+        const from = Math.min(a.coord, b.coord);
+        const to = Math.max(a.coord, b.coord);
+        const further = list.some((n) => n.sources.some((s) => s.view === a.view && s.along === a.along && (s.coord - s.radius < from - 1e-6 || s.coord + s.radius > to + 1e-6)));
+        const lines = views[a.view]!.lines;
+        const ext = lines ? projectionExtrema(lines) : null;
+        const outline = ext && (a.along === 'x' ? ext.minX.coord < from - 0.5 || ext.maxX.coord > to + 0.5 : ext.minY.coord < from - 0.5 || ext.maxY.coord > to + 0.5);
+        if (further || outline) continue;
+        const score = merit(a) + merit(b);
+        if (!best || score > best.score) best = { a, b, score };
+      }
+    if (best) placeDrafts.push({ view: best.a.view, along: best.a.along, datum: best.a, to: best.b, span: Math.abs(best.b.coord - best.a.coord), reference: true });
   }
 
   const out: PlannedDimension[] = [];
@@ -1056,8 +1087,8 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
     const row = all.filter((p) => sideOf(p) === sign);
     if (row.length === 0) continue;
     const fromSame = new Map<string, typeof row>();
-    for (const p of row) fromSame.set(p.datum.ref.name, [...(fromSame.get(p.datum.ref.name) ?? []), p]);
-    const linear: typeof row = [];
+    const linear: typeof row = row.filter((p) => p.reference);
+    for (const p of row) if (!p.reference) fromSame.set(p.datum.ref.name, [...(fromSame.get(p.datum.ref.name) ?? []), p]);
     let stacked = 0;
     for (const [, same] of fromSame) {
       const { datum } = same[0]!;
@@ -1078,7 +1109,7 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
     }
     linear.sort((a, b) => a.span - b.span);
     for (const p of linear) {
-      out.push({ view, draft: { kind: 'linear', a: p.datum.ref, b: p.to.ref, orientation: along === 'x' ? 'horizontal' : 'vertical', offset: sign * (FIRST + stacked * STEP) }, role: 'place' });
+      out.push({ view, draft: { kind: 'linear', a: p.datum.ref, b: p.to.ref, orientation: along === 'x' ? 'horizontal' : 'vertical', offset: sign * (FIRST + stacked * STEP), ...(p.reference ? { reference: true } : {}) }, role: p.reference ? 'reference' : 'place' });
       stacked++;
     }
     }

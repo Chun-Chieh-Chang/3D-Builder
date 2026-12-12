@@ -518,9 +518,12 @@ export class AutoDrawer {
       const hasIso = (d: DrawingDoc) => page(d, 0).views.some((v) => v.display === 'shadedEdges');
       let isoOk = !(o.isometric ?? true) || hasIso(best);
       const order = AUTO_SHEETS;
+      // too full for rule 2-2, or two views closer than V1 lets them be (a tapped bar's callout took its top view into the isometric's room on A4: -12.6 mm, where
+      // A3 holds it): either is a reason to try the next size, and a size without it is taken
       const overfull = (d: DrawingDoc) => {
         const m = this.layout(d, 0);
-        return Math.max(m.fillW, m.fillH) > FILL_RANGE[1] + 1e-9;
+        const need = minViewClearance(resolveDimStyle(baseDimStyle(page(d, 0).sheet)).text);
+        return Math.max(m.fillW, m.fillH) > FILL_RANGE[1] + 1e-9 || (m.minClearance !== null && m.minClearance < need - 1e-6);
       };
       for (let i = order.indexOf(page(best, 0).sheet.size) + 1; (score > 0 || !isoOk || overfull(best)) && i > 0 && i < order.length; i++) {
         const next = layOutPage(doc, 0, order[i]);
@@ -1003,8 +1006,13 @@ export class AutoDrawer {
     return doc;
   }
 
-  /** How far `doc` is from a clean sheet: what `clutterOf` counts, plus a penalty for out-of-frame items or broken dimensions. */
-  protected clutterInfo(doc: DrawingDoc, pageIndex = 0, built?: Built): { score: number; groups: Set<string>; failed: number } {
+  /**
+   * How far `doc` is from a clean sheet: what `clutterOf` counts, plus a penalty for out-of-frame items or broken dimensions; with `fill`, also for a drawing wider
+   * or taller than rule 2-2 lets it be (FILL_RANGE) — for steering a leader only, which can make a page that full alone: 零件3's tapped-hole callout ran its
+   * text to the frame (0.992), where turned the other way it fits. Not when whole arrangements are compared (the sheet, flat or upright): counted there it
+   * took 零件2 from 2:1 to a cramped 1:1.
+   */
+  protected clutterInfo(doc: DrawingDoc, pageIndex = 0, built?: Built, fill = false): { score: number; groups: Set<string>; failed: number } {
     const b = built ?? this.build(doc, pageIndex);
     const failed = [...b.outcomes.values()].filter((o) => 'error' in o).length;
     const pg = page(doc, pageIndex);
@@ -1016,7 +1024,9 @@ export class AutoDrawer {
     const c = clutterOf(items, CLEARANCE, viewsOfDimensions(single));
     const dimIds = new Set(pg.dimensions.map((d) => d.id));
     const overlaps = overlappingDimensions(items, dimIds);
-    return { score: c.count + overlaps * 10 + (outside > 0.05 ? 100 : 0), groups: new Set(c.groups ?? []), failed };
+    const area = sheetMetrics(pg.sheet).area;
+    const overfull = fill && drawn ? Math.max((drawn.x1 - drawn.x0) / area.w, (drawn.y1 - drawn.y0) / area.h) > FILL_RANGE[1] + 1e-9 : false;
+    return { score: c.count + overlaps * 10 + (outside > 0.05 ? 100 : 0) + (overfull ? 5 : 0), groups: new Set(c.groups ?? []), failed };
   }
 
   protected clutter(doc: DrawingDoc, pageIndex = 0): number {
@@ -1247,7 +1257,7 @@ export class AutoDrawer {
       }
     }
 
-    let info = this.clutterInfo(doc, pageIndex, this.build(doc, pageIndex));
+    let info = this.clutterInfo(doc, pageIndex, this.build(doc, pageIndex), true);
     if (info.score === 0) return doc;
     const baseFailed = info.failed;
     const try_ = (patch: Extract<DrawingCommand, { type: 'setDimension' }>['patch'], id: Id, requireHit: boolean, onMiss?: () => void): boolean => {
@@ -1258,7 +1268,7 @@ export class AutoDrawer {
           onMiss?.();
           return false;
         }
-        const next = this.clutterInfo(trial, pageIndex, bt);
+        const next = this.clutterInfo(trial, pageIndex, bt, true);
         if (next.failed > baseFailed) return false;
         if (next.score < info.score) {
           doc = trial;

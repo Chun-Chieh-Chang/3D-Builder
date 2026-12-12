@@ -84,14 +84,20 @@ export function modelDimensions(doc: PartDoc, faceNames: readonly string[]): Mod
     }
     const facesOf = (line: string) => users.flatMap((f) => pieces(`${f.id}:side:${sk.id}.${line}`));
     // the points on the axis a profile of this sketch is revolved about: a length from one of them is a radius, which the part's diameter says
-    const axisPoints = new Set(
-      users
-        .filter((f) => f.type === 'revolve')
-        .flatMap((f) => {
-          const axis = entities.get((f as unknown as { axis?: string }).axis ?? '');
-          return axis?.p1 && axis.p2 ? [root(axis.p1), root(axis.p2)] : [];
-        }),
-    );
+    // — its ends, and the points held on it by a relation (point on curve, midpoint): 零件2's top line starts on the axis that way
+    const axisLines = new Set(users.filter((f) => f.type === 'revolve').map((f) => (f as unknown as { axis?: string }).axis ?? ''));
+    const axisPoints = new Set([
+      ...[...axisLines].flatMap((id) => {
+        const axis = entities.get(id);
+        return axis?.p1 && axis.p2 ? [root(axis.p1), root(axis.p2)] : [];
+      }),
+      ...sketch.constraints.flatMap((c) => {
+        const on = c as unknown as { type: string; point?: string; curve?: string; line?: string };
+        if (on.type === 'pointOnCurve' && on.point && axisLines.has(on.curve ?? '')) return [root(on.point)];
+        if (on.type === 'midpoint' && on.point && axisLines.has(on.line ?? '')) return [root(on.point)];
+        return [];
+      }),
+    ]);
     const onAxis = (p: string | undefined) => p !== undefined && axisPoints.has(root(p));
     // the faces of the lines that meet `line` at its end `p`
     const facesAt = (line: string, p: string) =>
