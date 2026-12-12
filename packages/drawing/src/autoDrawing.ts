@@ -809,7 +809,10 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
         groups.set(key, [...(groups.get(key) ?? []), f]);
       }
       for (const g of groups.values()) {
-        const first = g[0]!;
+        // Of equal rounds any one stands for the group (ADR 0289): the one at the upper left, because the rows of linear dimensions go to the right and below a view, where a
+        // leader to a round would cross their extension lines (which run along the outline the leader ends on).
+        const upperLeft = (f: ViewFeature) => (f.type === 'torus' ? f.at : f.type === 'circle' ? f.centre : [0, 0]);
+        const first = g.some((f) => f.type === 'circle' && f.full) ? g[0]! : [...g].sort((a, b) => upperLeft(a)[0]! - upperLeft(a)[1]! - (upperLeft(b)[0]! - upperLeft(b)[1]!))[0]!;
         const count = g.length > 1 ? { count: g.length } : {};
         let draft: DimensionDraft;
         if (first.type === 'circle' && first.full) draft = { kind: 'diameter', ref: first.ref, angle: first.outward, ...count, ...(callouts && (first.hole || first.thread) ? { callout: true } : {}) };
@@ -912,7 +915,9 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
         if (k !== null) planarByKey.set(k, [...(planarByKey.get(k) ?? []), f]);
       }
       for (const group of planarByKey.values()) {
-        const rep = [...group].sort((a, b) => b.area - a.area)[0]!;
+        // the largest slant stands for the group; of slants as large (equal ones, to within the noise of the area) the one at the upper left, clear of the rows of dimensions (ADR 0289)
+        const biggest = Math.max(...group.map((g) => g.area));
+        const rep = group.filter((g) => g.area >= biggest * (1 - 1e-6)).sort((a, b) => a.at[0] - a.at[1] - (b.at[0] - b.at[1]))[0]!;
         const distToPlane = (p: Extract<ViewFeature, { type: 'plane' }>) =>
           Math.abs(p.coord - (p.axis === 'x' ? rep.at[0] : rep.at[1]));
         // Where the slant's line meets the plane's line in this view. An angle whose arc centre lands more than 8 mm outside the view box is

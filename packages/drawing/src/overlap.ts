@@ -328,3 +328,26 @@ function properCrossRaw(ax: number, ay: number, bx: number, by: number, cx: numb
   const d4 = cdx * (by - cy) - cdy * (bx - cx);
   return (d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps);
 }
+
+/**
+ * How many of the texts drawn for `owner` (a note's, by the annotation id) have a line of a view through them (ADR 0289). A note that points at a face with a leader
+ * should stand clear of the part's outline: a callout whose text sits on the outline reads badly. Each text's box is shrunk by `slack` mm, so touching is not crossing;
+ * the lines counted are the views' own (not a dimension's, which `clutterOf` has).
+ */
+export function textsOnPart(items: readonly SceneItem[], owner: string, slack = 0.3): number {
+  const lines = items.filter((i): i is Extract<SceneItem, { kind: 'polyline' }> => i.kind === 'polyline' && !i.filled && i.group === undefined && (i.owner?.startsWith('view:') ?? false));
+  let n = 0;
+  for (const t of items) {
+    if (t.kind !== 'text' || t.owner !== owner || t.text.trim() === '') continue;
+    const b = boxOf(t);
+    const [x0, y0, x1, y1] = [b[0] + slack, b[1] + slack, b[2] - slack, b[3] - slack];
+    if (x1 <= x0 || y1 <= y0) continue;
+    const hit = lines.some((l) => {
+      const p = l.points;
+      for (let k = 0; k + 3 < p.length; k += 2) if (crossesBox(p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, x0, y0, x1, y1)) return true;
+      return false;
+    });
+    if (hit) n++;
+  }
+  return n;
+}

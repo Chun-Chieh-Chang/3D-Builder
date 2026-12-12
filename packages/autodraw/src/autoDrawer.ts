@@ -8,6 +8,9 @@ import {
   allViews,
   applyDrawingCommand,
   axesOf,
+  axesToOrientation,
+  orientationAxes,
+  type ViewOrientation,
   baseDimStyle,
   createEmptyDrawing,
   currentDrawingRevision,
@@ -72,6 +75,7 @@ import {
   sheetItems,
   sheetMetrics,
   slideAxis,
+  textsOnPart,
   arrangementBase,
   STACK_MIN_HEIGHT,
   toPdf,
@@ -103,6 +107,8 @@ import { AgentError } from './errors';
 
 const ORTHO: ViewName[] = ['front', 'back', 'top', 'bottom', 'left', 'right'];
 const AUTO_SHEETS: SheetSize[] = ['A4', 'A3'];
+/** How much taller than wide a main view is before the part is turned to lie flat on a landscape sheet (ADR 0289). */
+const FLAT_RATIO = 1.5;
 const SIDES: ViewSide[] = ['up', 'down', 'left', 'right'];
 /**
  * A warning for each view that has an `at` now and had none before, where that `at` takes it out of line: dragged in the app it moves alone, and it no
@@ -289,7 +295,7 @@ export class AutoDrawer {
 
   /** The sides of a main view looking from `main`, with what each would see. */
   protected sidesOf(main: ViewName, projection: 'first' | 'third') {
-    const views: DrawingView[] = [{ id: 'm', name: '', source: 'probe', direction: main }, ...SIDES.map((side): DrawingView => ({ id: `p-${side}`, name: '', kind: 'projected', parent: 'm', side }))];
+    const views: DrawingView[] = [{ id: 'm', name: '', source: 'probe', direction: main, ...(this.layFlat ? { orientation: this.layFlat } : {}) }, ...SIDES.map((side): DrawingView => ({ id: `p-${side}`, name: '', kind: 'projected', parent: 'm', side }))];
     return SIDES.map((side) => {
       const axes = axesOf(views, projection, views.find((v) => v.id === `p-${side}`)!)!;
       return { side, stats: this.stats(this.directionOf(axes) ?? main, axes) };
@@ -315,8 +321,24 @@ export class AutoDrawer {
     };
   }
 
+  /**
+   * How the main view is turned to lie flat (ADR 0289), or none: a part clearly taller than wide in its main view is turned a quarter, as a shaft is drawn, so its long side
+   * runs along the sheet's long side (landscape first). Set by `compose` for the drawing it makes; `mainAxes` is the view's axes with it.
+   */
+  protected layFlat: ViewOrientation | undefined;
+  protected mainAxes(main: ViewName): ViewAxes {
+    return this.layFlat ? orientationAxes(this.layFlat) : viewVectors(main);
+  }
+  protected flatFor(main: ViewName, o: CreateOptions): ViewOrientation | undefined {
+    if (o.orientation === 'portrait') return undefined;
+    const st = this.stats(main);
+    if (!(st.width > 0) || st.height < FLAT_RATIO * st.width) return undefined;
+    const axes = viewVectors(main);
+    return axesToOrientation({ dir: axes.dir, up: rightOf(axes) });
+  }
+
   protected recommend(main: ViewName, projection: 'first' | 'third') {
-    const mainStats = this.stats(main);
+    const mainStats = this.stats(main, this.mainAxes(main));
     const sides = this.sidesOf(main, projection);
     const views = chooseProjections(mainStats, sides);
     // the section runs along the hidden bores; it looks the way the projected view on that side looks, and takes its place (a vertical line looks sideways)
@@ -327,6 +349,19 @@ export class AutoDrawer {
 
   /** Makes the drawing in one step (ADR 0256): views, section, isometric, the dimensions that determine the part, the sheet and the scale. */
   compose(o: CreateOptions, from: { ref: string; name: string }): { plan: ReturnType<AutoDrawer['recommend']> } {
+    const flat = this.composeOnce(o, from, true);
+    if (!this.layFlat) return flat;
+    // Lying flat must not cost a clean layout (ADR 0289): a part turned a quarter can leave two views closer than their dimensions need, or a crossing the upright one
+    // does not have. When the flat drawing has any fault the part is drawn upright as well, and the upright one is kept if it has fewer; otherwise the flat one stands.
+    const faults = () => this.doc!.pages.reduce((n, _, i) => n + this.layoutFaults(this.doc!, i) + this.clutter(this.doc!, i), 0);
+    const flatFaults = faults();
+    if (flatFaults === 0) return flat;
+    const upright = this.composeOnce(o, from, false);
+    if (faults() < flatFaults) return upright;
+    return this.composeOnce(o, from, true);
+  }
+
+  protected composeOnce(o: CreateOptions, from: { ref: string; name: string }, flat: boolean): { plan: ReturnType<AutoDrawer['recommend']> } {
     const s = this.source();
     const projection = o.projection ?? 'third';
     const axis = revolutionAxis(s.body.topology.faces);
@@ -334,12 +369,13 @@ export class AutoDrawer {
     const main = o.main ?? ranked[0]?.direction;
     if (!main || !ORTHO.includes(main)) throw new AgentError(`main must be one of ${ORTHO.join(', ')}`);
     if (o.views) for (const v of o.views) if (!SIDES.includes(v)) throw new AgentError(`views are sides of the main view: ${SIDES.join(', ')}, not ${JSON.stringify(v)}`);
+    this.layFlat = flat ? this.flatFor(main, o) : undefined;
     const rec = this.recommend(main, projection);
     let doc = createEmptyDrawing();
     doc = applyDrawingCommand(doc, { type: 'setSheet', sheet: { projection, orientation: o.orientation ?? 'landscape', dimStyle: { text: 3 }, ...(o.standard ? { standard: o.standard } : {}) } });
     const ids = () => new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const mainId = ids().take('view');
-    doc = applyDrawingCommand(doc, { type: 'insertViews', views: [{ id: mainId, name: t(`drawing.view.${main}`), source: from.ref, direction: main }] });
+    doc = applyDrawingCommand(doc, { type: 'insertViews', views: [{ id: mainId, name: t(`drawing.view.${main}`), source: from.ref, direction: main, ...(this.layFlat ? { orientation: this.layFlat } : {}) }] });
     const sides = o.views ?? rec.views.map((v) => v.side);
     const sideIds = new Map<ViewSide, Id>();
     for (const side of sides) {
@@ -356,9 +392,9 @@ export class AutoDrawer {
     const wantSection = o.section === true || ((o.section ?? 'auto') === 'auto' && rec.section !== null);
     const sectionIds: Id[] = [];
     if (wantSection) {
-      const mainStats = this.stats(main);
+      const mainStats = this.stats(main, this.mainAxes(main));
       const advice = rec.section ?? adviseSection({ ...mainStats, hidden: Math.max(mainStats.hidden, mainStats.visible) }, mainStats.width >= mainStats.height ? 'horizontal' : 'vertical')!;
-      const box = this.project(viewVectors(main)).box!;
+      const box = this.project(this.mainAxes(main)).box!;
       const pad = 2;
       const makeSection = (label: string, orientation: 'horizontal' | 'vertical', at: number, replaced?: Id) => {
         const line: [[number, number], [number, number]] =
@@ -428,7 +464,7 @@ export class AutoDrawer {
 
     // Hide interfering dashed hidden lines on views whose internal geometry is already exposed by sections (or when hiddenRatio >= 0.35)
     if (sectionIds.length > 0) {
-      const mainSt = this.stats(main);
+      const mainSt = this.stats(main, this.mainAxes(main));
       const mainHr = mainSt.visible + mainSt.hidden > 0 ? mainSt.hidden / (mainSt.visible + mainSt.hidden) : 0;
       if (mainHr >= 0.35) {
         doc = applyDrawingCommand(doc, { type: 'setView', viewId: mainId, patch: { display: 'hiddenRemoved' } });
@@ -492,12 +528,12 @@ export class AutoDrawer {
     for (let pi = 1; pi < doc.pages.length; pi++) {
       const hasDetails = page(doc, pi).views.some((v) => v.kind === 'detail');
       const layOut = (sheet: CreateOptions['sheet']): DrawingDoc => {
-        let d = this.fitWithRoom(doc, { ...o, sheet }, pi);
+        let d = this.fitWithRoom(doc, { ...o, sheet, orientation: o.orientation ?? page(doc, 0).sheet.orientation }, pi);
         d = enlargeDetails(d, pi);
         // a detail with nothing in it is not made (its dimensions go back), the others go beside the view they enlarge (ADR 0261, rules V4 and V6)
         d = this.dropEmptyDetails(d, pi);
         d = this.placeDetails(d, pi);
-        d = this.tidyFitted(d, { ...o, sheet }, pi);
+        d = this.tidyFitted(d, { ...o, sheet, orientation: o.orientation ?? page(doc, 0).sheet.orientation }, pi);
         // the leaders and numbers of the details are only final after tidy and may reach further than the room kept for them: place the details once more with that known
         if (this.layoutFaults(d, pi) > 0) d = this.tidy(this.placeDetails(d, pi), pi, 'keep');
         return d;
@@ -668,8 +704,7 @@ export class AutoDrawer {
   }
 
   protected fitSheet(doc: DrawingDoc, o: CreateOptions, pageIndex = 0): DrawingDoc {
-    const orientation = o.orientation ?? 'landscape';
-    const tryOn = (size: SheetSize) => {
+    const tryOn = (size: SheetSize, orientation: 'landscape' | 'portrait') => {
       const d = onPage(doc, pageIndex, (s) => applyDrawingCommand(s, { type: 'setSheet', sheet: { size, orientation } }));
       const b = this.build(d, pageIndex);
       const single = drawingPageForOutput(d, pageIndex);
@@ -681,17 +716,34 @@ export class AutoDrawer {
       const maxRatio = spans.some((span) => span >= 35) ? 2 : Infinity;
       return { d, fit: fitViews(single, b.lines, b.elements, b.features, undefined, maxRatio) };
     };
+    // Landscape first, portrait as the fallback (ADR 0289): a sheet size is used landscape unless the caller named an orientation, and portrait is tried only
+    // where no landscape size reaches 1:1, on the sizes in the same order. Of the two at the last size the larger scale is kept, landscape when they tie.
+    const fits = (c: { fit: ReturnType<typeof fitViews> }) => Boolean(c.fit && ratio(c.fit.scale) >= 1);
     let chosen: { d: DrawingDoc; fit: ReturnType<typeof fitViews> } | null = null;
-    if (o.sheet && o.sheet !== 'auto') chosen = tryOn(o.sheet);
-    else {
-      for (const size of AUTO_SHEETS) {
-        const c = tryOn(size);
-        if (c.fit && ratio(c.fit.scale) >= 1) {
-          chosen = c;
-          break;
+    if (o.sheet && o.sheet !== 'auto') {
+      chosen = tryOn(o.sheet, o.orientation ?? 'landscape');
+      if (!o.orientation && !fits(chosen)) {
+        const p = tryOn(o.sheet, 'portrait');
+        if (p.fit && (!chosen.fit || ratio(p.fit.scale) > ratio(chosen.fit.scale) + 1e-9)) chosen = p;
+      }
+    } else {
+      const ways: ('landscape' | 'portrait')[] = o.orientation ? [o.orientation] : ['landscape', 'portrait'];
+      search: for (const way of ways) {
+        for (const size of AUTO_SHEETS) {
+          const c = tryOn(size, way);
+          if (fits(c)) {
+            chosen = c;
+            break search;
+          }
         }
       }
-      chosen ??= tryOn('A3');
+      if (!chosen) {
+        chosen = tryOn('A3', ways[0]!);
+        for (const way of ways.slice(1)) {
+          const c = tryOn('A3', way);
+          if (c.fit && (!chosen.fit || ratio(c.fit.scale) > ratio(chosen.fit.scale) + 1e-9)) chosen = c;
+        }
+      }
     }
     this.sheetsChosen.add(page(chosen.d, pageIndex).sheet.size);
     const scale = o.scale ?? chosen.fit?.scale;
@@ -1293,7 +1345,7 @@ export class AutoDrawer {
     const alloc = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const base2Id = alloc.take('view');
     // the main view drawn again as the parent of what was moved here: its caption says it is the first page's view (ADR 0261, rule 2-6)
-    const base2: DrawingView = { id: base2Id, name: t('drawing.view.reference', { name: mainView.name }), source: mainView.source, direction: mainView.direction, ...(mainView.display ? { display: mainView.display } : {}) };
+    const base2: DrawingView = { id: base2Id, name: t('drawing.view.reference', { name: mainView.name }), source: mainView.source, direction: mainView.direction, ...(mainView.orientation ? { orientation: mainView.orientation } : {}), ...(mainView.display ? { display: mainView.display } : {}) };
     doc = onPage(doc, 1, (st) => applyDrawingCommand(st, { type: 'insertViews', views: [base2] }));
 
     // Move B-B to Page 2 (re-parented to base2Id)
@@ -2136,7 +2188,9 @@ export class AutoDrawer {
         const drawn = itemsBounds(items);
         const frame = sheetMetrics(pg.sheet).frame;
         const outside = drawn ? Math.max(0, frame.x - drawn.x0, drawn.x1 - (frame.x + frame.w), frame.y - drawn.y0, drawn.y1 - (frame.y + frame.h)) : 0;
-        const score = clutterOf(items, CLEARANCE, viewsOfDimensions(trialPage)).count + (outside > 0 ? 100 : 0);
+        // a note with a leader stands clear of the part's outline (ADR 0289): text on it counts as a clutter, so the next place and reach is tried
+        const onPart = a.kind === 'note' && feature ? textsOnPart(items, id) : 0;
+        const score = clutterOf(items, CLEARANCE, viewsOfDimensions(trialPage)).count + onPart + (outside > 0 ? 100 : 0);
         if (!best || score < best.score) best = { doc: trial, score };
         if (best.score === 0) break search;
       }
