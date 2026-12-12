@@ -252,7 +252,7 @@ describe('slanted face auto-dimensioning (coverage.slants)', () => {
     expect(feats.map((f) => f.ref.name)).toEqual(['exPlate:side:skPlate.m3']);
   });
 
-  it('groups repeated <=5deg draft slants into one counted angle callout while keeping 45deg slants individual', () => {
+  it('groups equal slants into counted angle callouts: three drafts as 3×, and the two equal 45° V-groove sides as 2× (ADR 0286)', () => {
     const rad = (deg: number) => (deg * Math.PI) / 180;
     const views: ViewToDimension[] = [
       {
@@ -270,9 +270,8 @@ describe('slanted face auto-dimensioning (coverage.slants)', () => {
     ];
     const plan = planDrawingDimensions(views, []);
     const angles = plan.filter((p) => p.draft.kind === 'angle');
-    expect(angles).toHaveLength(3);
-    const grouped = angles.find((p) => p.draft.kind === 'angle' && p.draft.count === 3);
-    expect(grouped).toBeTruthy();
+    expect(angles).toHaveLength(2);
+    expect(angles.map((p) => (p.draft.kind === 'angle' ? p.draft.count : undefined)).sort()).toEqual([2, 3]);
     const cov = dimensionCoverage(
       views,
       plan.map((p) => ({ view: p.view, ...p.draft })),

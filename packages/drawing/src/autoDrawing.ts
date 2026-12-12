@@ -896,9 +896,20 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
           lines.push({ host: f, pieces: [] });
         }
       }
+      // Slants past the draft range that are equal (the same tilt and size: the sides of a hexagon) are one counted angle, but only where exactly that many are equal in
+      // the whole view — the count is what the self-check holds the callout to (countedSlants), so a group the view does not bear out is written one by one.
+      const counts = slantGroups(v.features);
+      const own = (l: (typeof lines)[number]) => ({ first: l.host, area: l.host.area + l.pieces.reduce((n, p) => n + p.area, 0) });
+      const loose = lines.filter((l) => slantAngleKey(l.host) === null);
+      for (const l of loose) {
+        const same = loose.filter((m) => equalSlants(own(l), own(m)));
+        const inView = counts.filter((g) => equalSlants(own(l), g)).length;
+        const k = same.length > 1 && same.length === inView ? `e:${loose.indexOf(same[0]!)}` : `u:${l.host.ref.name}`;
+        planarByKey.set(k, [...(planarByKey.get(k) ?? []), l.host]);
+      }
       for (const { host: f } of lines) {
-        const k = slantAngleKey(f) ?? `u:${f.ref.name}`;
-        planarByKey.set(k, [...(planarByKey.get(k) ?? []), f]);
+        const k = slantAngleKey(f);
+        if (k !== null) planarByKey.set(k, [...(planarByKey.get(k) ?? []), f]);
       }
       for (const group of planarByKey.values()) {
         const rep = [...group].sort((a, b) => b.area - a.area)[0]!;

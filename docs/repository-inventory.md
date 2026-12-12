@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 284 |
+| ADR 文件 | 285 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 246／241／303 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -653,6 +653,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0283：App 的「自動產生工程圖」](<adr/0283-auto-drawing-in-the-app.md>)
 - [ADR 0284：組合件「依零件配色」顯示開關](<adr/0284-color-by-part.md>)
 - [ADR 0285：直徑不再用線性尺寸重複標一次](<adr/0285-no-repeated-diameter.md>)
+- [ADR 0286：相等的斜面合成一個帶個數的角度](<adr/0286-equal-slants-counted.md>)
 
 ### 歷史驗證
 
