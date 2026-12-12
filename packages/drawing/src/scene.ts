@@ -571,7 +571,7 @@ export function viewImage(view: DrawingView, lines: ViewLines | null | undefined
  * The line of a section or the fold line of an auxiliary view on its parent view, with the arrows at its ends and the letter beside each.
  * A section's line is where it cuts the part (C16.3); an auxiliary view's (B2.7) is the fold it is turned about, drawn the same way (ISO 128-30).
  */
-function sectionItems(v: Pick<SectionDrawingView, 'line' | 'label' | 'flip'>, parent: PlacedView): SceneItem[] {
+export function sectionItems(v: Pick<SectionDrawingView, 'line' | 'label' | 'flip'>, parent: PlacedView): SceneItem[] {
   // the whole line (a stepped or aligned one bends, D-I5), an arrow at each end square to its own segment
   const pts = v.line.map(([x, y]) => toSheet(parent, x, y));
   const a = pts[0]!;
@@ -597,13 +597,30 @@ function sectionItems(v: Pick<SectionDrawingView, 'line' | 'label' | 'flip'>, pa
       addThick(pts[i]!, pts[i + 1]!, 4);
     }
   }
-  for (const [end, dir] of [[a, ends[0]], [b, ends[1]]] as const) {
+  // which way the line runs out of the part at each end: from its neighbouring point to the end
+  const outward = (end: [number, number], neighbour: [number, number]): [number, number] => {
+    const dx = end[0] - neighbour[0];
+    const dy = end[1] - neighbour[1];
+    const l = Math.hypot(dx, dy);
+    return l < 1e-9 ? [0, 0] : [dx / l, dy / l];
+  };
+  const outs: [number, number][] = pts.length >= 2 ? [outward(a, pts[1]!), outward(b, pts[pts.length - 2]!)] : [[0, 0], [0, 0]];
+  for (const [index, [end, dir]] of ([[a, ends[0]], [b, ends[1]]] as const).entries()) {
     const tip: [number, number] = [end[0] + dir[0] * shaft, end[1] + dir[1] * shaft];
     // the arrow: a shaft from the end of the line, and a V head turned 20 degrees either way
     const back = (turn: number): [number, number] => [tip[0] - head * (dir[0] * Math.cos(turn) - dir[1] * Math.sin(turn)), tip[1] - head * (dir[0] * Math.sin(turn) + dir[1] * Math.cos(turn))];
     items.push({ kind: 'polyline', points: [...end, ...tip], style: 'visible' });
     items.push({ kind: 'polyline', points: [...back(0.35), ...tip, ...back(-0.35)], style: 'visible' });
-    items.push({ kind: 'text', at: [tip[0] + dir[0] * 2 - (dir[0] < 0 ? 3 : 0), tip[1] + dir[1] * 2 - (dir[1] < 0 ? 5 : 0)], text: v.label, height: 5 });
+    // The letter sits beside the arrowhead, clear of the line's end on the side it runs out: the part's own edges and the extension lines of its dimensions run
+    // up to the part, and a letter beside the arrow at the line's end level is crossed by them (zero-part-2 trial: four height dimensions through the A).
+    const out = outs[index]!;
+    const w = textWidthMm(v.label, 5);
+    const gap = 1;
+    let x = tip[0] + dir[0] * 2 - (dir[0] < 0 ? 3 : 0);
+    let y = tip[1] + dir[1] * 2 - (dir[1] < 0 ? 5 : 0);
+    if (Math.abs(out[1]) > 0.99) y = out[1] > 0 ? end[1] + gap : end[1] - gap - 5;
+    else if (Math.abs(out[0]) > 0.99) x = out[0] > 0 ? end[0] + gap : end[0] - gap - w;
+    items.push({ kind: 'text', at: [x, y], text: v.label, height: 5 });
   }
   return items;
 }
