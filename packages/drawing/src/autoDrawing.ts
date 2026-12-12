@@ -1004,10 +1004,12 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
       const projMin = along === 'x' ? ext.minX : ext.minY;
       const projMax = along === 'x' ? ext.maxX : ext.maxY;
       if (projMax.coord - projMin.coord <= 1e-3) continue;
-      const anaCoords = srcs.filter((s) => s.along === along).map((s) => s.coord);
-      const anaMin = anaCoords.length ? Math.min(...anaCoords) : Infinity;
-      const anaMax = anaCoords.length ? Math.max(...anaCoords) : -Infinity;
-      const sticksOut = anaCoords.length === 0 || projMin.coord < anaMin - 0.5 || projMax.coord > anaMax + 0.5;
+      // An axis or a circle's centre says where the round element is, and its radius (the diameter dimension) how far it reaches: the silhouette a cylinder makes is
+      // known to that extent, so it needs no overall dimension of its own (it repeated the diameter: Ø20 and "20" on the side views, ADR 0285).
+      const reach = srcs.filter((s) => s.along === along).flatMap((s) => [s.coord - s.radius, s.coord + s.radius]);
+      const anaMin = reach.length ? Math.min(...reach) : Infinity;
+      const anaMax = reach.length ? Math.max(...reach) : -Infinity;
+      const sticksOut = reach.length === 0 || projMin.coord < anaMin - 0.5 || projMax.coord > anaMax + 0.5;
       if (!sticksOut) continue;
       const orientation = along === 'x' ? 'horizontal' : 'vertical';
       const alreadyHas = existing.some(
