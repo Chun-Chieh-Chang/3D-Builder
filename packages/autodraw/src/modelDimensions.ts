@@ -13,6 +13,8 @@ import type { IntentDimension } from '@3db/drawing';
 export interface ModelDimension extends IntentDimension {
   /** What the designer gave, as the part's tree names it: 「伸長2 depth 30」, 「草圖4 d21 = 5」. */
   what: string;
+  /** Which model value it is (ADR 0293): the extrusion, or the sketch and its dimension. */
+  source: { feature: string; constraint?: string };
 }
 
 export interface ModelDimensionsResult {
@@ -58,7 +60,8 @@ export function modelDimensions(doc: PartDoc, faceNames: readonly string[]): Mod
       skipped.push({ what, reason: 'neither end of the extrusion is a face of the part' });
       continue;
     }
-    intents.push(start.length ? { what, a: start, b: end, value } : { what, a: end, b: [], value });
+    const source = { feature: f.id };
+    intents.push(start.length ? { what, source, a: start, b: end, value } : { what, source, a: end, b: [], value });
   }
 
   // the sketches' distances
@@ -140,7 +143,8 @@ export function modelDimensions(doc: PartDoc, faceNames: readonly string[]): Mod
           skipped.push({ what, reason: 'neither line makes a face of the part' });
           continue;
         }
-        intents.push(a.length ? { what, a, b, value } : { what, a: b, b: [], value });
+        const source = { feature: sk.id, constraint: c.id };
+        intents.push(a.length ? { what, source, a, b, value } : { what, source, a: b, b: [], value });
       } else if (ea?.type === 'line' && !eb && ea.p1 && ea.p2) {
         // a line's length: between the faces of the lines that meet its two ends
         if (onAxis(ea.p1) || onAxis(ea.p2)) {
@@ -153,7 +157,8 @@ export function modelDimensions(doc: PartDoc, faceNames: readonly string[]): Mod
           skipped.push({ what, reason: 'neither end of the line meets a line that makes a face of the part' });
           continue;
         }
-        intents.push(a.length ? { what, a, b, value } : { what, a: b, b: [], value });
+        const source = { feature: sk.id, constraint: c.id };
+        intents.push(a.length ? { what, source, a, b, value } : { what, source, a: b, b: [], value });
       } else {
         skipped.push({ what, reason: 'from a point or the sketch origin, which the drawing does not show' });
       }

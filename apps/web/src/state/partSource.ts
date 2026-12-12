@@ -1,4 +1,6 @@
 import type { Remote } from 'comlink';
+import { readDocumentFile } from '@3db/io';
+import type { PartDoc } from '@3db/model';
 import { fileIn } from '../files';
 import type { KernelApi } from '../worker/protocol';
 import { buildAssemblySource, type AssemblyData } from './assemblySource';
@@ -9,6 +11,20 @@ export interface PartInfo {
   properties: Record<string, string>;
   referenceOnly: boolean;
   empty: boolean;
+  /**
+   * The part's values a drawing's dimension can have come from (ADR 0293): an extrusion's depth by its feature id, a sketch's dimension by `sketchId/constraintId`,
+   * each as the tree names it. Absent for a file that is not a part (a STEP file).
+   */
+  values?: Record<string, { name: string; label?: string }>;
+}
+
+function dimensionValues(doc: PartDoc): NonNullable<PartInfo['values']> {
+  const out: NonNullable<PartInfo['values']> = {};
+  for (const f of doc.features) {
+    if (f.type === 'extrude') out[f.id] = { name: f.name };
+    else if (f.type === 'sketch') for (const c of f.constraints as { id: string; label?: string }[]) out[`${f.id}/${c.id}`] = { name: f.name, label: c.label ?? c.id };
+  }
+  return out;
 }
 
 /**
@@ -43,7 +59,16 @@ export async function buildSource(api: Remote<KernelApi>, project: FileSystemDir
     const key = await contentKey(bytes, masters.sources);
     const build = await api.buildPart(key, bytes, undefined, masters.sources.length > 0 ? masters.sources : undefined);
     if (!build.mesh && build.problems.length > 0) return { status: 'error', message: build.problems.join('; ') };
-    return { status: 'ok', key, stamps, info: { properties: build.properties, referenceOnly: build.referenceOnly, empty: !build.mesh } };
+    let values: PartInfo['values'];
+    if (/\.3dbx$/i.test(path)) {
+      try {
+        const opened = await readDocumentFile(bytes);
+        if (opened.kind === 'part') values = dimensionValues(opened.doc);
+      } catch {
+        /* the worker built it; only the names of its values are missing */
+      }
+    }
+    return { status: 'ok', key, stamps, info: { properties: build.properties, referenceOnly: build.referenceOnly, empty: !build.mesh, ...(values ? { values } : {}) } };
   } catch (e) {
     if (e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return { status: 'missing', message: messages.missing(path) };
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };

@@ -619,8 +619,25 @@ export function validDrawingPointRef(r: DrawingRef): boolean {
  */
 export type DimensionTolerance = { type: 'bilateral'; upper: number; lower: number } | { type: 'fit'; fit: string } | { type: 'max' } | { type: 'min' };
 
+/**
+ * Where an automatically made dimension's value came from (ADR 0293): an extrusion's depth, or the dimension `constraint` of the sketch `feature`. `refs` are the
+ * two elements it was made between: a dimension pointed elsewhere since is no longer the model's, and `sourceHolds` says so.
+ */
+export interface DimensionSource {
+  feature: Id;
+  constraint?: Id;
+  refs: [string, string];
+}
+
+/** Whether the recorded source still speaks of this dimension: a linear one between the same two elements. */
+export function sourceHolds(d: Dimension): d is LinearDimension & { source: DimensionSource } {
+  return d.kind === 'linear' && d.source !== undefined && d.source.refs[0] === d.a.name && d.source.refs[1] === d.b.name;
+}
+
 interface DimensionCommon {
   id: Id;
+  /** The model value it was made from, when the automatic drawing took it from the part (ADR 0293). */
+  source?: DimensionSource;
   /** The view it is drawn on; the numbers are the model's, seen in that view. */
   view: Id;
   /** A reference dimension, written in parentheses: it is for information and is not what the part is made to. */

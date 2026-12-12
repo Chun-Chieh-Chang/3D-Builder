@@ -72,6 +72,17 @@ M.run = async () => {
     const facts = { views: views().length, dimensions: dimensions().length, failed, dirty: drw().dirty, file: drw().fileName, choices: choices.map((c) => c.direction), main: mainView()?.direction };
     return { pass: facts.views >= 3 && facts.dimensions >= 6 && failed.length === 0 && facts.dirty && facts.file === null && choices.length === 6 && facts.main === choices[0].direction, ...facts };
   });
+  await step('1b a dimension taken from the part says which value it came from when selected (ADR 0293)', async () => {
+    const d = store.drawingStore;
+    const dim = dimensions().find((x) => x.source && !x.source.constraint);
+    if (!dim) return { pass: false, error: 'no dimension records an extrusion depth', sources: dimensions().map((x) => x.source) };
+    d.select(dim.view);
+    d.selectDimension(dim.id);
+    const line = await H.waitFor(() => document.querySelector('[data-field="dimSource"]'), 10000, 'the source line');
+    await window.__shot?.('dimension source');
+    const text = line.textContent;
+    return { pass: text.startsWith('來自模型：') && text.endsWith('的深度') && d.dimensionSource(dim)?.name !== undefined, text };
+  });
   await step('2 saved as 定位板.3dbd it is clean', async () => {
     H.next.save = '定位板.3dbd';
     await H.action('檔案', '儲存檔案');

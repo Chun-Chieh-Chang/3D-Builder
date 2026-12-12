@@ -28,6 +28,7 @@ import {
   viewVectors,
   type Annotation,
   type Dimension,
+  sourceHolds,
   type DimensionTolerance,
   type DrawingCommand,
   type DrawingDoc,
@@ -686,7 +687,12 @@ export class AutoDrawer {
     this.modelDims = report;
     if (planned.length === 0) return doc;
     const alloc = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
-    const dimensions = planned.map((p) => ({ ...p.draft, id: alloc.take('dim'), view: p.view }) as Dimension);
+    const dimensions = planned.map((p) => {
+      const d = { ...p.draft, id: alloc.take('dim'), view: p.view } as Dimension;
+      // where its value came from (ADR 0293), with the two elements it was made between
+      const from = p.intent === undefined ? undefined : model.intents[p.intent]?.source;
+      return from && d.kind === 'linear' ? { ...d, source: { ...from, refs: [d.a.name, d.b.name] as [string, string] } } : d;
+    });
     const draft = applyDrawingCommand(doc, { type: 'insertDimensions', dimensions });
     return this.settleAngles(draft, dimensions, 0);
   }
@@ -1959,7 +1965,7 @@ export class AutoDrawer {
     const pg = page(doc, pageIndex);
     const dims = pg.dimensions.map((d) => {
       const o = b.outcomes.get(d.id);
-      return { id: d.id, page: pageIndex, view: d.view, kind: d.kind, text: o && 'text' in o ? o.text : null, ...(o && 'error' in o ? { error: o.error } : {}), refs: dimensionRefs(d).map((r) => r.name), ...(d.tolerance ? { tolerance: d.tolerance } : {}), ...(d.reference ? { reference: true } : {}) };
+      return { id: d.id, page: pageIndex, view: d.view, kind: d.kind, text: o && 'text' in o ? o.text : null, ...(o && 'error' in o ? { error: o.error } : {}), refs: dimensionRefs(d).map((r) => r.name), ...(d.tolerance ? { tolerance: d.tolerance } : {}), ...(d.reference ? { reference: true } : {}), ...(sourceHolds(d) ? { source: { feature: d.source.feature, ...(d.source.constraint ? { constraint: d.source.constraint } : {}) } } : {}) };
     });
     const views = pg.views.map((v) => {
       const placed = b.placed.get(v.id);

@@ -1,5 +1,15 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-12 — 自動出圖的尺寸記下來自哪個模型值（ADR 0293）
+
+接續 SolidWorks 比照的第三項。先量測後發現數值本來就跟著模型（改深度與草圖長度後重開圖即更新），所以先前向使用者描述的「改模型就更新圖」其實已存在；缺的是來源顯示與回寫模型。使用者選只做來源顯示。
+
+1. **輸入破壞：**讀檔時 `source` 格式不對就丟棄；特徵或拘束已刪除時顯示「零件已沒有這個值」。
+2. **幾何相交：**無新幾何。
+3. **依賴鏈：**`modelDimensions` → `planDrawingDimensions`（`PlannedDimension.intent`）→ `AutoDrawer.dimensionAll` 寫入 `source` → `parseDrawing` → `PartInfo.values` → `DrawingStore.dimensionSource` → `DimensionPanel`；MCP `drawing_inspect`；中英文字串與說明已更新。
+4. **零 Mock：**真實建模的板出圖，改值後存檔重開；App 中選取尺寸讀面板文字。兩個突變各使測試轉紅。
+- **驗證：**工程圖、MCP、crash-no-swallow、phase5、phase1 與說明測試共 177 檔、1574 項通過（1 項略過）；`verify:ui --only phase8-auto-drawing` 通過。完整 `npm test` 與完整 `verify:ui` 未跑。未提交。
+
 ## 2026-12-12 — 自動產生工程圖先讓使用者選主視圖（ADR 0292）
 
 使用者要求主視圖方向比照 SolidWorks，並選定「對話框列出候選」：依程式排名列出、建議的已選好，另可選零件擺放（自動、橫擺、直立）。

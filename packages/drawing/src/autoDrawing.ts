@@ -722,6 +722,8 @@ export interface PlannedDimension {
   draft: DimensionDraft;
   /** What it determines, for the agent's list; a reference dimension (in brackets) determines nothing, it repeats what a chain decides (ADR 0291). */
   role: 'place' | 'size' | 'ordinate' | 'reference';
+  /** The index of the designer's dimension (`PlanDimensionOptions.intent`) it was written for (ADR 0293). */
+  intent?: number;
 }
 
 /**
@@ -782,7 +784,7 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
       if (v && key) for (const g of v.features) if (roundKey(g, callouts) === key) sized.add(g.ref.name);
     }
   }
-  const placeDrafts: { view: number; along: 'x' | 'y'; datum: Source; to: Source; span: number; reference?: true }[] = [];
+  const placeDrafts: { view: number; along: 'x' | 'y'; datum: Source; to: Source; span: number; reference?: true; intent?: number }[] = [];
   /** How well a view shows a place: true shape first, then edge-on on an unsectioned view (so extension lines do not cross hatching, rule D1), then inside a section. */
   // a section helps only what is inside: a hole's axis is drawn solid there, while a plane edge-on is better dimensioned on a regular view so its extension lines do not cross hatching
   const merit = (s: Source) => (s.kind === 'centre' ? 3 : 0) + (s.kind === 'plane' ? (views[s.view]!.section ? 1.2 : 2) : 0) + (s.kind === 'axis' ? (views[s.view]!.section ? 2.5 : 0.5) : 0) + (s.view === 0 ? 0.5 : 0) - (views[s.view]!.hidden?.has(s.ref.name) ? 4 : 0);
@@ -825,7 +827,7 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
       options.onIntent?.(index, { placed: false, reason: 'tied' });
       return;
     }
-    placeDrafts.push({ view: found.sa.view, along: found.sa.along, datum: found.sa, to: found.sb, span: Math.abs(found.sb.coord - found.sa.coord) });
+    placeDrafts.push({ view: found.sa.view, along: found.sa.along, datum: found.sa, to: found.sb, span: Math.abs(found.sb.coord - found.sa.coord), intent: index });
     u.join(found.na.key, found.nb.key);
     options.onIntent?.(index, { placed: true });
   });
@@ -1109,7 +1111,7 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
     }
     linear.sort((a, b) => a.span - b.span);
     for (const p of linear) {
-      out.push({ view, draft: { kind: 'linear', a: p.datum.ref, b: p.to.ref, orientation: along === 'x' ? 'horizontal' : 'vertical', offset: sign * (FIRST + stacked * STEP), ...(p.reference ? { reference: true } : {}) }, role: p.reference ? 'reference' : 'place' });
+      out.push({ view, draft: { kind: 'linear', a: p.datum.ref, b: p.to.ref, orientation: along === 'x' ? 'horizontal' : 'vertical', offset: sign * (FIRST + stacked * STEP), ...(p.reference ? { reference: true } : {}) }, role: p.reference ? 'reference' : 'place', ...(p.intent !== undefined ? { intent: p.intent } : {}) });
       stacked++;
     }
     }

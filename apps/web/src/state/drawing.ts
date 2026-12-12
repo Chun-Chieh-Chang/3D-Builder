@@ -17,6 +17,7 @@ import {
   sectionCut,
   type SectionCut,
   sourceOf,
+  sourceHolds,
   viewById,
   serializeDrawing,
   type DrawingCommand,
@@ -626,6 +627,21 @@ export class DrawingStore {
   private pathOf(view: DrawingView, views: readonly DrawingView[] = page(this.history.doc, this.state.activePageIndex).views): string | null {
     const source = sourceOf(views, view);
     return source === null ? null : joinPath(this.folder, source);
+  }
+
+  /**
+   * What the model value a dimension was made from is called in its part (ADR 0293): null when it records none, was pointed elsewhere since, or the part's names are
+   * not at hand; `gone` when the part no longer has it.
+   */
+  dimensionSource(dim: Dimension): { name: string; label?: string } | 'gone' | null {
+    if (!sourceHolds(dim)) return null;
+    const views = allViews(this.history.doc);
+    const view = views.find((v) => v.id === dim.view);
+    const path = view ? this.pathOf(view, views) : null;
+    const status = path === null ? undefined : this.state.sources.get(path);
+    const values = status?.status === 'ok' ? status.info?.values : undefined;
+    if (!values) return null;
+    return values[dim.source.constraint ? `${dim.source.feature}/${dim.source.constraint}` : dim.source.feature] ?? 'gone';
   }
 
   private loadSources(): void {

@@ -550,6 +550,8 @@ export function parseDrawing(text: string): DrawingDoc {
     for (const dim of p.dimensions as Json[]) {
       if (dim?.textOffset !== undefined && !validDimensionTextOffset(dim.kind, dim.textOffset)) throw new FormatError(t('drawing.badPosition'));
       if (dim?.trailingZeros !== undefined && typeof dim.trailingZeros !== 'boolean') throw new FormatError(t('drawing.badDimStyle'));
+      const src = dim?.source as Json | undefined;
+      if (src !== undefined && !(typeof src === 'object' && src !== null && typeof src.feature === 'string' && (src.constraint === undefined || typeof src.constraint === 'string') && Array.isArray(src.refs) && src.refs.length === 2 && src.refs.every((r) => typeof r === 'string'))) delete dim.source;
     }
     p.tables ??= [];
     p.surfaceFinishes ??= [];

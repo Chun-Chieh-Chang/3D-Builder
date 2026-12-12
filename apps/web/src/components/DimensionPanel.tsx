@@ -386,6 +386,16 @@ export function DimensionPanel() {
                   d.setDimension(current.id, { style: Object.keys(rest).length > 0 ? rest : null });
                 }}
               />
+              {(() => {
+                const from = d.dimensionSource(current);
+                if (!from) return null;
+                const text = from === 'gone' ? t('drawingUi.dimSourceGone') : current.kind === 'linear' && current.source && !current.source.constraint ? t('drawingUi.dimSourceDepth', { name: from.name }) : t('drawingUi.dimSourceSketch', { name: from.name, label: from.label ?? '' });
+                return (
+                  <p className="hint" data-field="dimSource">
+                    {t('drawingUi.dimSource', { source: text })}
+                  </p>
+                );
+              })()}
               <label className="pm-row checkbox">
                 <input type="checkbox" data-field="dimReference" checked={!!current.reference} onChange={(e) => d.setDimension(current.id, { reference: e.target.checked })} />
                 <span>{t('drawingUi.dimReference')}</span>
