@@ -111,7 +111,9 @@ describe('section extension lines and ordinate spacing (rules D1, D3)', () => {
   const placed: PlacedView = { id: 'v1', at: [100, 100], scale: 1, w: 40, h: 40, centre: [20, 20] };
   const axes = viewVectors('front');
 
-  it('extension line in a section view starts outside the cut hatch polygon', () => {
+  // ADR 0290 reverses ADR 0262's D1 here: an extension line starts at the feature it measures (ISO 129-1), across the hatching if it must, not past the
+  // hatching and the outline, where it started nowhere near the feature
+  it('an extension line in a section view starts at the feature, across the hatching', () => {
     const dim: Dimension = { id: 'd1', view: 'v1', kind: 'linear', a: ref('a'), b: ref('b'), orientation: 'horizontal', offset: -10 };
     const ea: ElementFacts = { kind: 'face', type: 'plane', point: [10, 20, 0], dir: [1, 0, 0], center: [10, 20, 0] };
     const eb: ElementFacts = { kind: 'face', type: 'plane', point: [30, 20, 0], dir: [1, 0, 0], center: [30, 20, 0] };
@@ -125,14 +127,30 @@ describe('section extension lines and ordinate spacing (rules D1, D3)', () => {
     const out = evaluateDimension(dim, { elements: [ea, eb] }, axes, placed, 'mm', undefined, lines);
     expect('error' in out).toBe(false);
     if (!('error' in out)) {
-      // Every extension line point must have sheet y <= 80 (which is view y = 0, the bottom of the cut polygon)
-      const extYs = out.items.flatMap((i) => (i.kind === 'polyline' && !i.filled && i.points[0] === i.points[2] ? [i.points[1]!, i.points[3]!] : []));
-      expect(extYs.length).toBeGreaterThanOrEqual(4);
-      expect(Math.max(...extYs)).toBeLessThanOrEqual(80);
+      // the step's lower end is view y = 15, sheet y = 95; the line starts the 1 mm gap below it (sheet 94), not below the hatching (sheet 80)
+      const tops = out.items.flatMap((i) => (i.kind === 'polyline' && !i.filled && i.points[0] === i.points[2] ? [Math.max(i.points[1]!, i.points[3]!)] : []));
+      expect(tops.length).toBe(2);
+      for (const y of tops) expect(y).toBeCloseTo(94, 9);
     }
   });
 
-  it.each([-10, 10])('starts ordinate witnesses for planes on the selected outer contour at offset %s', (offset) => {
+  it.each([-10, 10])('a ring face seen edge-on (its two sides as near its middle) starts on the side toward the row, at offset %s (ADR 0290)', (offset) => {
+    const dim: Dimension = { id: 'd1', view: 'v1', kind: 'linear', a: ref('a'), b: ref('b'), orientation: 'horizontal', offset };
+    // the ring's middle is on the axis, view y = 20; its two sides are y 5..10 and 30..35, both 10 from it
+    const ring: ElementFacts = { kind: 'face', type: 'plane', point: [10, 20, 0], dir: [1, 0, 0], center: [10, 20, 0] };
+    const end: ElementFacts = { kind: 'face', type: 'plane', point: [0, 20, 0], dir: [1, 0, 0], center: [0, 20, 0] };
+    const lines: ViewLines = { visible: [[10, 5, 10, 10], [10, 30, 10, 35], [0, 0, 0, 40]], hidden: [], box: { min: [0, 0], max: [40, 40] } };
+    const out = evaluateDimension(dim, { elements: [ring, end] }, axes, placed, 'mm', undefined, lines);
+    expect(out).not.toHaveProperty('error');
+    if ('error' in out) return;
+    const ext = out.items.filter((i) => i.kind === 'polyline' && !i.filled && i.points[0] === i.points[2] && Math.abs(i.points[0]! - 90) < 1e-9);
+    expect(ext.length).toBe(1);
+    const p = ext[0]!.kind === 'polyline' ? ext[0]!.points : [];
+    // below: from the lower side's lower end (view 5, sheet 85) 1 mm down; above: from the upper side's upper end (view 35, sheet 115) 1 mm up
+    expect(offset < 0 ? Math.max(p[1]!, p[3]!) : Math.min(p[1]!, p[3]!)).toBeCloseTo(offset < 0 ? 84 : 116, 9);
+  });
+
+  it.each([-10, 10])('starts ordinate witnesses at the planes themselves, not the outline beyond them, at offset %s (ADR 0290)', (offset) => {
     const dim: Dimension = { id: 'd1', view: 'v1', kind: 'ordinate', axis: 'x', origin: ref('p0'), refs: [ref('p1')], offset };
     const elements: ElementFacts[] = [10, 30].map((x) => ({ kind: 'face', type: 'plane', point: [x, 20, 0], dir: [1, 0, 0], center: [x, 20, 0] }));
     const lines: ViewLines = {
@@ -144,7 +162,8 @@ describe('section extension lines and ordinate spacing (rules D1, D3)', () => {
     expect(out).not.toHaveProperty('error');
     if ('error' in out) return;
     const starts = out.items.flatMap((i) => i.kind === 'polyline' ? [i.points[1]] : []);
-    expect(starts).toEqual(offset < 0 ? [79, 79] : [121, 121]);
+    // the steps run from view y 17 to 23 (sheet 97 to 103): each witness starts 1 mm off the step's end toward the row, not at the outline (sheet 79 / 121)
+    expect(starts).toEqual(offset < 0 ? [96, 96] : [104, 104]);
     expect(out.text).toBe('0 / 20');
   });
 

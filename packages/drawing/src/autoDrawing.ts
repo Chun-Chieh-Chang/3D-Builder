@@ -28,6 +28,8 @@ export interface DirectionStats {
   hidden: number;
   /** What the view sees, as `viewFeatures` gives it. */
   features: readonly ViewFeature[];
+  /** The features of `features` it draws only with hidden lines (ADR 0290). Absent: none known to be hidden. */
+  hiddenNames?: ReadonlySet<string>;
 }
 
 export interface MainViewCandidate {
@@ -159,8 +161,8 @@ export interface SideCandidate {
 export interface ViewChoice {
   side: ViewSide;
   direction: ViewName;
-  /** Why it is on the sheet. */
-  why: 'depth' | 'shapes';
+  /** Why it is on the sheet: the third size, a true shape no view before shows, or faces no view before shows edge-on except with hidden lines (ADR 0290). */
+  why: 'depth' | 'shapes' | 'places';
   /** The true shapes it shows that no view before it shows. */
   adds: number;
 }
@@ -174,6 +176,12 @@ export interface ViewChoice {
 export function chooseProjections(main: DirectionStats, sides: readonly SideCandidate[]): ViewChoice[] {
   const seen = new Set(main.features.map(shapeKey).filter((k): k is string => k !== null));
   const novel = (s: DirectionStats) => new Set(s.features.map(shapeKey).filter((k): k is string => k !== null && !seen.has(k))).size;
+  // the faces a view shows edge-on with a visible line, so that a dimension to one starts at the face (ADR 0290): a face the views taken so far show edge-on only
+  // with hidden lines, or not edge-on at all, is dimensioned from a hidden place — across the part, to nothing drawn (diamond-pin's flats, hidden behind its collar
+  // in the view below)
+  const placesOf = (s: DirectionStats) => s.features.filter((f) => f.type === 'plane' && !s.hiddenNames?.has(f.ref.name)).map((f) => f.ref.name);
+  const placed = new Set(placesOf(main));
+  const newPlaces = (s: DirectionStats) => new Set(placesOf(s).filter((n) => !placed.has(n))).size;
   const order: ViewSide[] = ['up', 'right', 'down', 'left'];
   const better = (a: SideCandidate, b: SideCandidate) => hiddenRatio(a.stats) - hiddenRatio(b.stats) || novel(b.stats) - novel(a.stats) || order.indexOf(a.side) - order.indexOf(b.side);
   const pick = (pair: readonly ViewSide[]) => sides.filter((s) => pair.includes(s.side) && s.stats.visible > 0).sort(better)[0];
@@ -189,10 +197,12 @@ export function chooseProjections(main: DirectionStats, sides: readonly SideCand
       const k = shapeKey(f);
       if (k) seen.add(k);
     }
+    for (const n of placesOf(c.stats)) placed.add(n);
   };
   take(pairs[0]!, 'depth');
   const second = pairs[1];
   if (second && novel(second.stats) > 0) take(second, 'shapes');
+  else if (second && newPlaces(second.stats) > 0) take(second, 'places');
   return out;
 }
 
@@ -714,7 +724,27 @@ export interface PlannedDimension {
   role: 'place' | 'size' | 'ordinate';
 }
 
+/**
+ * A dimension the part's own designer gave (ADR 0290): a sketch distance or a feature's depth, as the faces it lies between. Any face of `a` and any of `b` will do
+ * (a face cut into pieces is several faces); the two must be seen edge-on along the same way of one view, and as far apart there as `value` says. An empty `b` is a
+ * face the part no longer has (a cut starts on the face it cuts into, a sketch line's face was merged with its neighbour's): the other end is then the one plane
+ * of that view `value` from `a`, and none when there is one on each side.
+ */
+export interface IntentDimension {
+  a: readonly string[];
+  b: readonly string[];
+  /** mm, as the model says it. */
+  value: number;
+}
+/** What became of an intent dimension: written; already said by a dimension the drawing has; no view sees both faces edge-on; or they are not `value` apart. */
+export type IntentOutcome = { placed: true } | { placed: false; reason: 'tied' | 'noView' | 'mismatch' | 'ambiguous'; measured?: number };
+/** How far a measured span may be from the model's value (mm) for the dimension to be the model's: only the error of the kernel's geometry. */
+const INTENT_TOL = 1e-4;
+
 export interface PlanDimensionOptions {
+  /** The designer's dimensions (ADR 0290), placed before any the planner finds itself; each place they tie is not dimensioned again. */
+  intent?: readonly IntentDimension[];
+  onIntent?: (index: number, outcome: IntentOutcome) => void;
   /** Hole callouts (through, depth, counterbore, thread) after a hole's diameter. Absent: true. */
   callouts?: boolean;
   /** More places than this along one way of one view are written as one ordinate dimension from the datum (AutoCAD's QDIM Ordinate). By default, 6 with a visible plane as the datum. */
@@ -752,6 +782,49 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
   /** How well a view shows a place: true shape first, then edge-on on an unsectioned view (so extension lines do not cross hatching, rule D1), then inside a section. */
   // a section helps only what is inside: a hole's axis is drawn solid there, while a plane edge-on is better dimensioned on a regular view so its extension lines do not cross hatching
   const merit = (s: Source) => (s.kind === 'centre' ? 3 : 0) + (s.kind === 'plane' ? (views[s.view]!.section ? 1.2 : 2) : 0) + (s.kind === 'axis' ? (views[s.view]!.section ? 2.5 : 0.5) : 0) + (s.view === 0 ? 0.5 : 0) - (views[s.view]!.hidden?.has(s.ref.name) ? 4 : 0);
+  // the designer's dimensions first (ADR 0290): each ties its two places, so the planner below does not tie them another way
+  (options.intent ?? []).forEach((it, index) => {
+    const as = new Set(it.a);
+    const bs = new Set(it.b);
+    let found: { na: Node; nb: Node; sa: Source; sb: Source } | null = null;
+    let measured: number | undefined;
+    const oneSided = bs.size === 0;
+    // the sides the one plane was found on, per view (a view may be the mirror of another)
+    const sides = new Map<number, Set<number>>();
+    for (const na of nodes.values())
+      for (const sa of na.sources) {
+        if (!as.has(sa.ref.name)) continue;
+        for (const nb of nodes.values()) {
+          if (nb === na || nb.way !== na.way) continue;
+          for (const sb of nb.sources) {
+            if (sb.view !== sa.view || sb.along !== sa.along) continue;
+            if (oneSided ? sb.kind !== 'plane' || Math.abs(Math.abs(sb.coord - sa.coord) - it.value) > INTENT_TOL : !bs.has(sb.ref.name)) continue;
+            if (oneSided) sides.set(sa.view, (sides.get(sa.view) ?? new Set<number>()).add(Math.sign(sb.coord - sa.coord)));
+            const span = Math.abs(sb.coord - sa.coord);
+            if (Math.abs(span - it.value) > INTENT_TOL) {
+              measured = span;
+              continue;
+            }
+            if (!found || merit(sa) + merit(sb) > merit(found.sa) + merit(found.sb)) found = { na, nb, sa, sb };
+          }
+        }
+      }
+    if (!found) {
+      options.onIntent?.(index, { placed: false, reason: measured === undefined ? 'noView' : 'mismatch', ...(measured === undefined ? {} : { measured }) });
+      return;
+    }
+    if ([...sides.values()].some((s) => s.size > 1)) {
+      options.onIntent?.(index, { placed: false, reason: 'ambiguous' });
+      return;
+    }
+    if (u.find(found.na.key) === u.find(found.nb.key)) {
+      options.onIntent?.(index, { placed: false, reason: 'tied' });
+      return;
+    }
+    placeDrafts.push({ view: found.sa.view, along: found.sa.along, datum: found.sa, to: found.sb, span: Math.abs(found.sb.coord - found.sa.coord) });
+    u.join(found.na.key, found.nb.key);
+    options.onIntent?.(index, { placed: true });
+  });
   const byWay = new Map<string, Node[]>();
   for (const n of nodes.values()) byWay.set(n.way, [...(byWay.get(n.way) ?? []), n]);
   for (const list of byWay.values()) {
@@ -761,6 +834,11 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
     for (let pass = 0; pass < 3 && pending.length > 0; pass++) {
       for (let i = 0; i < pending.length; ) {
         const n = pending[i]!;
+        // tied already, through a place tied after the list was made (a designer's dimension, or one the drawing has, ties two places at once)
+        if (u.find(n.key) === u.find(datum.key)) {
+          pending.splice(i, 1);
+          continue;
+        }
         // from the datum if a view sees both, else from the nearest place already tied
         const anchors = [datum, ...tied().filter((t) => t !== datum).sort((a, b) => Math.abs(a.at - n.at) - Math.abs(b.at - n.at))];
         let best = null as { to: Source; from: Source; score: number } | null;

@@ -151,6 +151,24 @@ describe('the main view, the projections and the section', () => {
     expect(adviseSection(stats('front', {}))).toBeNull();
   });
 
+  it('a second projection when it shows edge-on, with visible lines, faces the views before it show only hidden or not edge-on (ADR 0290)', () => {
+    const plane = (name: string, coord: number): ViewFeature => ({ type: 'plane', ref: { kind: 'face', name }, axis: 'x', coord, area: 10 });
+    const main = stats('right', { features: [plane('end', 0)] });
+    // the view below shows the collar's circle in its true shape (so it is the first projection) and the flats edge-on only as hidden lines (behind the collar);
+    // the side view shows the flats with visible lines and no new true shape
+    const collar: ViewFeature = { type: 'circle', ref: { kind: 'face', name: 'collar' }, centre: [0, 0], radius: 8, convex: true, full: true, outward: 0 };
+    const below = stats('bottom', { features: [collar, plane('flatA', -3), plane('flatB', 3)], hiddenNames: new Set(['flatA', 'flatB']) });
+    const side = stats('back', { features: [plane('flatA', -3), plane('flatB', 3)] });
+    const views = chooseProjections(main, [{ side: 'down', stats: below }, { side: 'right', stats: side }]);
+    expect(views.map((v) => [v.side, v.why])).toEqual([['down', 'depth'], ['right', 'places']]);
+    // seen with visible lines already: no second view
+    const seenBelow = stats('bottom', { features: [collar, plane('flatA', -3), plane('flatB', 3)] });
+    expect(chooseProjections(main, [{ side: 'down', stats: seenBelow }, { side: 'right', stats: side }]).length).toBe(1);
+    // hidden in the side view too: it does not help, no second view
+    const hiddenSide = stats('back', { features: [plane('flatA', -3), plane('flatB', 3)], hiddenNames: new Set(['flatA', 'flatB']) });
+    expect(chooseProjections(main, [{ side: 'down', stats: below }, { side: 'right', stats: hiddenSide }]).length).toBe(1);
+  });
+
   it('a turned part (>= 50% coaxial surfaces of revolution) puts side-on views ahead of end views (rule 2-8)', () => {
     const circle = (n: string): ViewFeature => ({ type: 'circle', ref: { kind: 'face', name: n }, centre: [0, 0], radius: 5, convex: true, full: true, outward: 0 });
     // coaxial cylinder + cone + torus along Y make up 600 of 1000 mm² (60% >= 50%)

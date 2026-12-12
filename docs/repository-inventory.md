@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 288 |
+| ADR 文件 | 289 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 246／241／303 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -657,6 +657,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0287：剖面線的字母放在線端的外側](<adr/0287-section-letter-beyond-the-end.md>)
 - [ADR 0288：自動出圖的通則公差選項，且第二頁沿用第一頁的標題欄](<adr/0288-general-tolerance-option.md>)
 - [ADR 0289：自動出圖橫向優先、細長件橫擺，等值圓角與斜面標在左上](<adr/0289-landscape-first-and-lay-flat.md>)
+- [ADR 0290：自動出圖先帶入設計者的尺寸；延伸線從特徵起始](<adr/0290-model-dimensions-first.md>)
 
 ### 歷史驗證
 

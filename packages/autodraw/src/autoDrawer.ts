@@ -104,6 +104,7 @@ import { rethrowTrap, type Kernel } from '@3db/kernel';
 import type { PartDoc } from '@3db/model';
 import type { RebuildResult } from '@3db/regen';
 import { AgentError } from './errors';
+import { modelDimensions } from './modelDimensions';
 
 const ORTHO: ViewName[] = ['front', 'back', 'top', 'bottom', 'left', 'right'];
 const AUTO_SHEETS: SheetSize[] = ['A4', 'A3'];
@@ -185,7 +186,18 @@ export interface DrawingReport {
   dimensions: number;
   annotations: number;
   surfaceFinishes: number;
+  /**
+   * The designer's dimensions (ADR 0290): those written as the part gives them, those another dimension of the drawing already says, and those left out, each
+   * with why. Absent when the drawing was not made by drawing_create.
+   */
+  modelDimensions?: ModelDimensionsReport;
   checks: Checks;
+}
+
+export interface ModelDimensionsReport {
+  imported: string[];
+  covered: string[];
+  skipped: { what: string; reason: string }[];
 }
 
 export interface Checks {
@@ -283,7 +295,8 @@ export class AutoDrawer {
     const lines = this.project(axes);
     const length = (ls: number[][]) => ls.reduce((n, l) => { let s = 0; for (let i = 0; i + 3 < l.length; i += 2) s += Math.hypot(l[i + 2]! - l[i]!, l[i + 3]! - l[i + 1]!); return n + s; }, 0);
     const box = lines.box;
-    return { direction, axes, width: box ? box.max[0] - box.min[0] : 0, height: box ? box.max[1] - box.min[1] : 0, visible: length(lines.visible), hidden: length(lines.hidden), features: this.featuresFor(axes) };
+    const features = this.featuresFor(axes);
+    return { direction, axes, width: box ? box.max[0] - box.min[0] : 0, height: box ? box.max[1] - box.min[1] : 0, visible: length(lines.visible), hidden: length(lines.hidden), features, hiddenNames: hiddenFeatures(features, lines) };
   }
 
   /** Which direction a view of `doc` looks from, of the six, or null for a slanted one. */
@@ -627,11 +640,32 @@ export class AutoDrawer {
     return [...out].sort((a, b) => rank(a) - rank(b));
   }
 
+  /** The designer's dimensions of the last drawing made (ADR 0290). */
+  protected modelDims: ModelDimensionsReport | null = null;
+
   /** Adds what the dimension graph says is missing, as one step. */
   protected dimensionAll(doc: DrawingDoc, ordinateAbove?: number): DrawingDoc {
     const views = this.dimensionViews(doc);
     const existing = page(doc).dimensions as DimensionLike[];
-    const planned = planDrawingDimensions(views, existing, { ...(ordinateAbove !== undefined ? { ordinateAbove } : {}) });
+    // the designer's dimensions first, as SolidWorks' model items (ADR 0290); what the part does not say this way the planner finds from the part
+    const s = this.source();
+    const faceNames = (s.body.names.faces as readonly unknown[]).map((f) => (typeof f === 'string' ? f : ''));
+    const model = modelDimensions(s.doc, faceNames);
+    const report: ModelDimensionsReport = { imported: [], covered: [], skipped: [...model.skipped] };
+    const planned = planDrawingDimensions(views, existing, {
+      ...(ordinateAbove !== undefined ? { ordinateAbove } : {}),
+      intent: model.intents,
+      onIntent: (i, r) => {
+        const what = model.intents[i]!.what;
+        if (r.placed) report.imported.push(what);
+        else if (r.reason === 'tied') report.covered.push(what);
+        else if (r.reason === 'noView')
+          report.skipped.push({ what, reason: model.intents[i]!.b.length ? 'no view shows both of its faces edge-on' : 'no view shows a plane that far from its one face left' });
+        else if (r.reason === 'ambiguous') report.skipped.push({ what, reason: 'one of its faces is gone, and a plane lies that far on each side of the other' });
+        else report.skipped.push({ what, reason: `its faces are ${Math.round((r.measured ?? 0) * 1e4) / 1e4} apart on the drawing, not the model's value` });
+      },
+    });
+    this.modelDims = report;
     if (planned.length === 0) return doc;
     const alloc = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const dimensions = planned.map((p) => ({ ...p.draft, id: alloc.take('dim'), view: p.view }) as Dimension);
@@ -1865,6 +1899,7 @@ export class AutoDrawer {
       dimensions: pg.dimensions.length,
       annotations: (pg.annotations ?? []).length,
       surfaceFinishes: pg.surfaceFinishes.length,
+      ...(this.modelDims ? { modelDimensions: this.modelDims } : {}),
       checks: this.checks(doc),
     };
   }
@@ -2117,6 +2152,19 @@ export class AutoDrawer {
         const on: [number, number] = [feature.from[0] + (feature.to[0] - feature.from[0]) * t, feature.from[1] + (feature.to[1] - feature.from[1]) * t + feature.radius];
         for (const out of ways([0.6, 1])) spots.push({ on, out });
       }
+      // then either side of the axis, the leader slanting either way along it (ADR 0290): a part lying flat has its rows of dimensions above or below it, and the
+      // side the first spots are on can be the one taken
+      const dx = feature.to[0] - feature.from[0];
+      const dy = feature.to[1] - feature.from[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const u: [number, number] = [dx / len, dy / len];
+      const n: [number, number] = [-u[1], u[0]];
+      for (const side of [1, -1])
+        for (const along of [0.6, -0.6])
+          for (const t of [0.5, 0.25, 0.75]) {
+            const on: [number, number] = [feature.from[0] + dx * t + n[0] * side * feature.radius, feature.from[1] + dy * t + n[1] * side * feature.radius];
+            spots.push({ on, out: [n[0] * side + u[0] * along, n[1] * side + u[1] * along] });
+          }
     }
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const attach = refName && feature ? { attach: { ref: { kind: feature.ref.kind, name: feature.ref.name } as never, u: 0.5 } } : {};
@@ -2173,7 +2221,7 @@ export class AutoDrawer {
       }
     }
     let best: { doc: DrawingDoc; score: number } | null = null;
-    search: for (const reach of [14, 22, 32])
+    search: for (const reach of [14, 22, 32, 44, 58])
       for (const spot of spots) {
         let trial: DrawingDoc;
         try {

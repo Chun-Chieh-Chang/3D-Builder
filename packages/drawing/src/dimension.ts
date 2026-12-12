@@ -521,49 +521,27 @@ function contourIntervals(p: P, across: 0 | 1, viewLines?: ViewLines | null): [n
   return merged;
 }
 
-/** Moves an extension's start out to the last contour crossing on its chosen side. */
-function outerWitness(p: P, lines: readonly number[][], across: 0 | 1, outward: 1 | -1): P {
-  const along = across === 0 ? 1 : 0;
-  const x = p[across];
-  const result: P = [...p];
-  for (const line of lines) {
-    for (let i = 0; i + 3 < line.length; i += 2) {
-      const a = line[i + across]!;
-      const b = line[i + 2 + across]!;
-      if (x < Math.min(a, b) - 1e-6 || x > Math.max(a, b) + 1e-6) continue;
-      const lo = line[i + along]!;
-      const hi = line[i + 2 + along]!;
-      const t = b - a;
-      const y = Math.abs(t) > 1e-12 ? lo + Math.max(0, Math.min(1, (x - a) / t)) * (hi - lo) : outward > 0 ? Math.max(lo, hi) : Math.min(lo, hi);
-      if (outward * y > outward * result[along]) result[along] = y;
-    }
-  }
-  return result;
-}
-
-/** Finds the end of the referenced visible contour nearest the dimension row so extension lines start near the contour and never cross section hatching (ADR 0262 rule D1). */
+/**
+ * Where an extension line starts: at the feature it measures (ISO 129-1), on the end of the feature's own contour nearest the dimension row — the contour through
+ * the feature nearest its middle, and of two as near (the two sides of a ring) the one toward the row. A point starts at the point. In a section the line crosses
+ * the hatching to get there (ADR 0290): ADR 0262 (rule D1) moved it out past the hatching and the outline instead, so it started nowhere near what it measured
+ * and, with several in one place, which feature each one meant could not be told. The planner still prefers an unsectioned view for a place (`merit`).
+ */
 function contourAttach(p: P, e: ElementFacts, axes: ViewAxes, across: 0 | 1, outward: 1 | -1, viewLines?: ViewLines | null): P {
   const along = across === 0 ? 1 : 0;
-  const clearCut = (q: P): P => viewLines?.cut?.length ? outerWitness(q, viewLines.cut, across, outward) : q;
-  if (!isBound(e)) return clearCut(p);
+  if (!isBound(e)) return p;
   const centre = e.center ? inView({ ...e, point: e.center }, axes) : p;
   const merged = contourIntervals(p, across, viewLines);
   const q: P = [...p];
   if (merged.length) {
-    if (viewLines?.cut && viewLines.cut.length > 0) {
-      // In a section view, start from the outermost contour interval on the `outward` side so the extension line never drags through interior section hatching.
-      const interval = outward > 0 ? merged.reduce((a, b) => (b[1] > a[1] ? b : a)) : merged.reduce((a, b) => (b[0] < a[0] ? b : a));
-      q[along] = interval[outward > 0 ? 1 : 0];
-    } else {
-      const distance = (range: P) => Math.max(range[0] - centre[along], centre[along] - range[1], 0);
-      merged.sort((a, b) => distance(a) - distance(b));
-      const interval = merged[0]!;
-      q[along] = interval[outward > 0 ? 1 : 0];
-    }
-  } else if (viewLines?.cut && viewLines.cut.length > 0 && viewLines.box) {
-    q[along] = outward > 0 ? viewLines.box.max[along]! : viewLines.box.min[along]!;
+    const distance = (range: P) => Math.max(range[0] - centre[along], centre[along] - range[1], 0);
+    const toward = (range: P) => outward * range[outward > 0 ? 1 : 0];
+    merged.sort((a, b) => distance(a) - distance(b) || toward(b) - toward(a));
+    const nearest = merged.filter((m) => distance(m) <= distance(merged[0]!) + 1e-6);
+    const interval = nearest.reduce((a, b) => (toward(b) > toward(a) ? b : a));
+    q[along] = interval[outward > 0 ? 1 : 0];
   } else q[along] = centre[along];
-  return clearCut(q);
+  return q;
 }
 
 /**
@@ -587,8 +565,8 @@ function ordinate(d: Extract<Dimension, { kind: 'ordinate' }>, els: readonly Ele
   const entries = at.map((p, i) => {
     const e = els[i]!;
     const attached = viewLines ? contourAttach(p, e, axes, k, outward, viewLines) : p;
-    // The projected position of a plane has the same coordinate anywhere along its witness.
-    const witness = e.type === 'plane' && viewLines ? outerWitness(attached, viewLines.visible, k, outward) : attached;
+    // the witness starts at the feature, as a linear dimension's extension line does (ADR 0290), not at the outline beyond it
+    const witness = attached;
     const s = toSheet(placed, witness[0], witness[1]);
     const value = Math.abs(p[k] - origin);
     const words = i === 0 ? { text: '0', parts: ['0'] } : dimensionWords(d, value, undefined, unit, d.trailingZeros ?? st.trailingZeros);
