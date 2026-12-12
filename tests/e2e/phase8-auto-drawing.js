@@ -55,6 +55,30 @@ M.run = async () => {
     await H.waitFor(() => !drw().dirty && drw().fileName === '定位板.3dbd', 10000, 'the save');
     return { pass: true };
   });
+  // ADR 0288: the general tolerance of the options goes into the title block; blank leaves it blank
+  const made = async (saveAs) => {
+    await H.open('定位板.3dbx');
+    await H.waitFor(() => !drw() && store.getState().result?.mesh, 20000, 'the part again');
+    await H.action('檔案', '自動產生工程圖');
+    if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
+    await H.waitFor(() => drw(), 120000, 'the drawing');
+    await H.waitFor(drawn, 30000, 'the lines of its views');
+    const title = { ...(H.page(drw().doc).title ?? {}) };
+    H.next.save = saveAs;
+    await H.action('檔案', '儲存檔案');
+    await H.waitFor(() => !drw().dirty && drw().fileName === saveAs, 10000, 'the save');
+    return title;
+  };
+  await step('2b with 通則公差 set in 選項, the drawing\'s title block has it', async () => {
+    store.setOptions({ drawingGeneralTolerance: '  ISO 2768-m  ' });
+    const title = await made('定位板-公差.3dbd');
+    return { pass: title.generalTolerance === 'ISO 2768-m', title };
+  });
+  await step('2c with it blank, the title block field stays empty', async () => {
+    store.setOptions({ drawingGeneralTolerance: '' });
+    const title = await made('定位板-空白.3dbd');
+    return { pass: !title.generalTolerance, title };
+  });
   await step('3 the saved part back with a change: the command is grayed, and says nothing was made', async () => {
     await H.open('定位板.3dbx');
     await H.waitFor(() => !drw() && store.getState().result?.mesh, 20000, 'the part again');

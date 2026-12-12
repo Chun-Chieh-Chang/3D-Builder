@@ -14,6 +14,8 @@ export interface SystemOptions {
   defaultTemplate: PartTemplateId;
   /** The drafting standard a new drawing is made to (ADR 0260); at first the system's (`DEFAULT_DRAWING_STANDARD`). */
   drawingStandard: DrawingStandard;
+  /** The general tolerance an automatic drawing writes in its title block (ADR 0288), for example `ISO 2768-m`. Blank leaves the field empty, which the drawing's self-check reports. */
+  drawingGeneralTolerance: string;
   /** Which kinds of element the graphics area lets be picked (D5.4): model faces, edges and vertices, and the reference planes (ADR 0127). What 「選項」 sets takes effect at once and is kept for the next page. */
   pickFilter: { faces: boolean; edges: boolean; vertices: boolean; planes: boolean };
   /** Whether the graphics area shows the selection filter bar (ADR 0145; SolidWorks hides its Selection Filter toolbar until asked). */
@@ -34,6 +36,8 @@ export interface SystemOptions {
   viewCubeStep: number;
 }
 
+/** The longest general tolerance the title block's cell is asked to hold. The text is kept as typed (a trim here would eat the space typed between two words); the drawing writes it trimmed. */
+export const GENERAL_TOLERANCE_MAX = 80;
 export const AUTOSAVE_SECONDS = { min: 2, max: 600 } as const;
 export const VIEW_ARROW_STEP = { min: 1, max: 90 } as const;
 
@@ -42,6 +46,7 @@ export const DEFAULT_OPTIONS: SystemOptions = {
   autosaveSeconds: 5,
   defaultTemplate: 'blank',
   drawingStandard: DEFAULT_DRAWING_STANDARD,
+  drawingGeneralTolerance: '',
   pickFilter: { faces: true, edges: true, vertices: true, planes: true },
   pickFilterBar: false,
   datumOffset: '10',
@@ -70,6 +75,7 @@ export function parseOptions(raw: unknown): SystemOptions {
     autosaveSeconds: Math.min(AUTOSAVE_SECONDS.max, Math.max(AUTOSAVE_SECONDS.min, Math.round(seconds))),
     defaultTemplate: PART_TEMPLATES.some((x) => x.id === o.defaultTemplate) ? (o.defaultTemplate as PartTemplateId) : DEFAULT_OPTIONS.defaultTemplate,
     drawingStandard: DRAWING_STANDARDS.includes(o.drawingStandard as DrawingStandard) ? (o.drawingStandard as DrawingStandard) : DEFAULT_OPTIONS.drawingStandard,
+    drawingGeneralTolerance: typeof o.drawingGeneralTolerance === 'string' ? o.drawingGeneralTolerance.slice(0, GENERAL_TOLERANCE_MAX) : DEFAULT_OPTIONS.drawingGeneralTolerance,
     pickFilter: { faces: on(filter.faces), edges: on(filter.edges), vertices: on(filter.vertices), planes: on(filter.planes) },
     pickFilterBar: typeof o.pickFilterBar === 'boolean' ? o.pickFilterBar : DEFAULT_OPTIONS.pickFilterBar,
     datumOffset: typeof o.datumOffset === 'string' && Number.isFinite(Number(o.datumOffset)) && o.datumOffset.trim() !== '' ? o.datumOffset.trim() : DEFAULT_OPTIONS.datumOffset,

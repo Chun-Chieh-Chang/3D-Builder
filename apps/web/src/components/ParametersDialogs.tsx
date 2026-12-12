@@ -5,7 +5,7 @@ import { PICK_FILTER_LABEL } from '../strings';
 import { dimensionName, formatMass, formatQuantity, isDimension, massGrams, MATERIALS, materialById, Parameters, PART_TEMPLATES, settingsOf, DRAWING_STANDARDS, type DrawingStandard, type AppearanceTarget, type Command, type DocSettings, type SketchFeature } from '@3db/model';
 import { ACTIONS, shortcutOf } from '../actions';
 import { conflictWith, formatEvent, overrides, resetOverrides, setOverride, subscribeShortcuts } from '../shortcuts';
-import { AUTOSAVE_SECONDS, VIEW_ARROW_STEP } from '../options';
+import { AUTOSAVE_SECONDS, GENERAL_TOLERANCE_MAX, VIEW_ARROW_STEP } from '../options';
 import { store, useStore } from '../state/store';
 
 /** Runs a command; the reason it was refused (as the store worded it), or null when it went through. */
@@ -883,6 +883,8 @@ export function OptionsDialog() {
               </option>
             ))}
           </select>
+          <label htmlFor="option-drawing-general-tolerance" title={t('options.drawingGeneralToleranceTip')}>{t('options.drawingGeneralTolerance')}</label>
+          <input id="option-drawing-general-tolerance" data-option="drawingGeneralTolerance" type="text" maxLength={GENERAL_TOLERANCE_MAX} placeholder="ISO 2768-m" value={options.drawingGeneralTolerance} onChange={(e) => store.setOptions({ drawingGeneralTolerance: e.target.value })} />
           <label>{t('sketch.automaticRelations')}</label><input type="checkbox" checked={options.automaticRelations} onChange={e=>store.setOptions({automaticRelations:e.target.checked})} />
           <label>{t('snap.title')}</label>
           <span className="snap-options">

@@ -328,6 +328,8 @@ export interface AutoDrawingRequest {
   name: string;
   standard: DrawingStandard;
   material?: string;
+  /** The general tolerance for the title block (ADR 0288); absent leaves it blank. */
+  generalTolerance?: string;
 }
 
 export interface AutoDrawingResult {

@@ -850,7 +850,7 @@ const api: KernelApi = {
     if (!built || !body) throw new Error(t('drawing.noBody'));
     const drawer = new AutoDrawer({ drawingSource: () => ({ kernel, body, doc: built.doc, path: null, built: built.result }) });
     const base = createEmptyDrawing(request.standard).pages[0]!.sheet;
-    drawer.compose({ standard: request.standard, projection: base.projection, ...(request.material ? { title: { material: request.material } } : {}) }, { ref: request.source, name: request.name });
+    drawer.compose({ standard: request.standard, projection: base.projection, ...(request.material || request.generalTolerance ? { title: { ...(request.material ? { material: request.material } : {}), ...(request.generalTolerance ? { generalTolerance: request.generalTolerance } : {}) } } : {}) }, { ref: request.source, name: request.name });
     const { coverage } = drawer.checks();
     const missing =
       coverage.ways.reduce((n, w) => n + w.missing.length, 0) + coverage.rounds.missing.length + coverage.slants.missing.length + (coverage.paths?.missing.length ?? 0) + (coverage.callouts?.missing.length ?? 0);

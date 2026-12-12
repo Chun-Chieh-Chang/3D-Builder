@@ -1286,7 +1286,10 @@ export class AutoDrawer {
     if (!mainView || isDerived(mainView)) return doc;
 
     // Add Page 2
-    doc = applyDrawingCommand(doc, { type: 'insertPage', page: { name: t('drawing.page.sectionsAndDetails') } });
+    // The sheets of one drawing carry the same title block (a new page starts with none): the name, number, material, tolerance, drafter and date of the first. The
+    // revision is kept out: it is the drawing's revision log, which `setTitle` keeps and a copy of its letter would not.
+    const { revision: _revision, ...shared } = pg0.title;
+    doc = applyDrawingCommand(doc, { type: 'insertPage', page: { name: t('drawing.page.sectionsAndDetails'), title: shared } });
     const alloc = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const base2Id = alloc.take('view');
     // the main view drawn again as the parent of what was moved here: its caption says it is the first page's view (ADR 0261, rule 2-6)

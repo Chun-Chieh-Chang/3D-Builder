@@ -4596,7 +4596,7 @@ class AppStore {
       this.notify(t('drawing.auto.working', { name }));
       const built = await buildSource(this.api, project, path, { missing: (p) => t('drawing.sourceMissing', { path: p }), assembly: (p) => t('drawing.sourceAssembly', { path: p }), cycle: (p) => t('drawing.sourceCycle', { path: p }), notAssembly: (p) => t('drawing.sourceNotAssembly', { path: p }) });
       if (built.status !== 'ok') throw new Error(built.status === 'loading' ? path : built.message);
-      const made = await this.api.autoDrawing({ part: built.key, source: baseName(path), name, standard: this.state.options.drawingStandard, ...(part.material ? { material: part.material.name } : {}) });
+      const made = await this.api.autoDrawing({ part: built.key, source: baseName(path), name, standard: this.state.options.drawingStandard, ...(part.material ? { material: part.material.name } : {}), ...(this.state.options.drawingGeneralTolerance.trim() ? { generalTolerance: this.state.options.drawingGeneralTolerance.trim() } : {}) });
       if (this.drawing || this.state.documentSerial !== serial || this.history.doc !== part) return this.notify(t('drawing.auto.stale'), 'error');
       this.showDrawing({ doc: made.doc, handle: null, fileName: null, folder: dirName(path), untitled: t('drawing.untitled', { name }), project });
       this.notify(made.complete ? t('drawing.auto.done') : t('drawing.auto.incomplete', { n: made.missing }));
