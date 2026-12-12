@@ -542,6 +542,7 @@
     "import-step": "import",
     "import-step-assembly": "import",
     "new-drawing": "configuration_table",
+    "auto-drawing": "configuration_table",
     "generate-assembly": "component",
     "equations": "params",
     "appearance": "appearance",

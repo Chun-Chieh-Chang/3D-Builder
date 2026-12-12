@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
 import { setLocale as setWorkerLocale, t } from '@3db/i18n';
+import { AutoDrawer } from '@3db/autodraw';
 import occtWasm from 'libcascade/single/wasm?url';
 import gcsWasm from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
-import { type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree } from '@3db/model';
+import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree } from '@3db/model';
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
@@ -16,7 +17,7 @@ import { mergeMeshes } from './mergeMesh';
 import { reportingCrashes } from './crash';
 import { heapOf } from './heap';
 import { partFeatures } from './partOutline';
-import type { AssemblyStepRequest, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
+import type { AssemblyStepRequest, AutoDrawingResult, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -71,6 +72,7 @@ let heapBase: number | null = null;
 /** A part file of the open assembly, rebuilt once: its own regenerator keeps the model alive. */
 interface BuiltPart {
   regen: Regenerator;
+  doc: PartDoc;
   result: RebuildResult;
   problems: string[];
   planes: PartBuildPayload['planes'];
@@ -145,7 +147,7 @@ async function build(bytes: Uint8Array, sources?: SourceFileData[]): Promise<Bui
     const system = f.type === 'coordSys' ? result.systems.get(f.id) : undefined;
     return system ? [{ id: f.id, name: f.name, system }] : [];
   });
-  return { regen, result, problems: [...file.warnings, ...failed], planes, systems, features: partFeatures(file.doc, result), colors: faceColors(file.doc, result), shownMeshes: result.meshes.filter((m) => isShown(file.doc, m.featureId)).map((m) => m.featureId), properties: { ...file.doc.properties }, density: file.doc.material?.density ?? null, holes: holeFeatures(file.doc, provider) };
+  return { regen, doc: file.doc, result, problems: [...file.warnings, ...failed], planes, systems, features: partFeatures(file.doc, result), colors: faceColors(file.doc, result), shownMeshes: result.meshes.filter((m) => isShown(file.doc, m.featureId)).map((m) => m.featureId), properties: { ...file.doc.properties }, density: file.doc.material?.density ?? null, holes: holeFeatures(file.doc, provider) };
 }
 
 /**
@@ -838,6 +840,21 @@ const api: KernelApi = {
       }
     }
     return out;
+  },
+
+  /** A whole drawing of a built part in one step (ADR 0283): the same maker as the MCP server's drawing_create. */
+  async autoDrawing(request): Promise<AutoDrawingResult> {
+    await api.init();
+    const built = await parts.get(request.part)?.catch(() => null);
+    const body = built?.result.body;
+    if (!built || !body) throw new Error(t('drawing.noBody'));
+    const drawer = new AutoDrawer({ drawingSource: () => ({ kernel, body, doc: built.doc, path: null, built: built.result }) });
+    const base = createEmptyDrawing(request.standard).pages[0]!.sheet;
+    drawer.compose({ standard: request.standard, projection: base.projection, ...(request.material ? { title: { material: request.material } } : {}) }, { ref: request.source, name: request.name });
+    const { coverage } = drawer.checks();
+    const missing =
+      coverage.ways.reduce((n, w) => n + w.missing.length, 0) + coverage.rounds.missing.length + coverage.slants.missing.length + (coverage.paths?.missing.length ?? 0) + (coverage.callouts?.missing.length ?? 0);
+    return { doc: drawer.doc!, complete: coverage.complete, missing };
   },
 
   async drawingElements(requests): Promise<DrawingElementsResult[]> {

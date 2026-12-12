@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@3db/autodraw": "*",
     "@3db/assembly": "*",
     "@3db/drawing": "*",
     "@3db/i18n": "*",

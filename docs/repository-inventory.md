@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 281 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 244／239／301 |
+| ADR 文件 | 282 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 245／240／302 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -20,6 +20,7 @@
 | @3db/mcp | [apps/mcp/package.json](../apps/mcp/package.json) |
 | @3db/web | [apps/web/package.json](../apps/web/package.json) |
 | @3db/assembly | [packages/assembly/package.json](../packages/assembly/package.json) |
+| @3db/autodraw | [packages/autodraw/package.json](../packages/autodraw/package.json) |
 | @3db/cli | [packages/cli/package.json](../packages/cli/package.json) |
 | @3db/drawing | [packages/drawing/package.json](../packages/drawing/package.json) |
 | @3db/i18n | [packages/i18n/package.json](../packages/i18n/package.json) |
@@ -649,6 +650,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0280：工程圖的軸測視圖以滑鼠拖拽改視角](<adr/0280-turn-axonometric-views-by-hand.md>)
 - [ADR 0281：OBJ 與 GLB 輸出](<adr/0281-obj-and-glb-export.md>)
 - [ADR 0282：自動出圖補上只能用文字表達的標註](<adr/0282-drawing-feature-callouts.md>)
+- [ADR 0283：App 的「自動產生工程圖」](<adr/0283-auto-drawing-in-the-app.md>)
 
 ### 歷史驗證
 

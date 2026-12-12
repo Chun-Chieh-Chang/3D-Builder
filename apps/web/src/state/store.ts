@@ -76,6 +76,7 @@ import { readAnyDocumentFile, collectPackage, compareWithFolder, isPackageData, 
 import { gatherSources } from './sources';
 import { sharedPartUsageInProject } from './sharedPartUsage';
 import { DrawingStore, type DrawingSource, type DrawingState } from './drawing';
+import { buildSource } from './partSource';
 import { dxfText, flatPatternDxf, importDxf, surveyDxf, type DxfImport, type DxfSurvey } from '@3db/drawing';
 import { calibrateOutlineReference, candidateModelContours, closeContour, compareOutlineSets, confirmOutlineReference } from '@3db/regen/outline';
 import type { FlatReport, OutlineReference, OutlineSetComparison, Point2, SheetCheck } from '@3db/regen';
@@ -4525,20 +4526,9 @@ class AppStore {
    */
   async newDrawing(): Promise<void> {
     try {
-      const asm = this.state.active === 'assembly' ? this.assembly : null;
-      const handle = asm ? asm.fileHandle() : this.fileHandle;
-      const dirty = asm ? asm.getState().dirty : this.state.dirty;
-      if (this.drawing || !handle || dirty) return this.notify(t('drawing.saveFirst'), 'error');
-      let project = await this.projectFolder(t('drawing.askProject'), handle);
-      if (!project) return;
-      let path = await pathIn(project, handle);
-      // the file was opened from elsewhere than the project: its own folder, when the shell gave it (ADR 0277)
-      const own = path === null ? folderOfOpened(handle) : null;
-      if (own) {
-        this.useProject((project = own));
-        path = await pathIn(own, handle);
-      }
-      if (path === null) return this.notify(t('drawing.notInProject', { folder: project.name }), 'error');
+      const place = await this.drawingPlace();
+      if (!place) return;
+      const { asm, project, path } = place;
       if (asm) {
         // an assembly: its front and isometric views, with its parts list and balloons (C16.6)
         const title = asm.name();
@@ -4559,6 +4549,61 @@ class AppStore {
       this.showDrawing({ doc, handle: null, fileName: null, folder: dirName(path), untitled: t('drawing.untitled', { name }), project, autoScale: true, paletteSource: source });
     } catch (e) {
       this.notify(t('drawing.newFailed', { why: e instanceof Error ? e.message : String(e) }), 'error');
+    }
+  }
+
+  /** Where a new drawing of the open document goes: its saved file within a project folder. Null: it was said why not, or the user cancelled. */
+  private async drawingPlace() {
+    const asm = this.state.active === 'assembly' ? this.assembly : null;
+    const handle = asm ? asm.fileHandle() : this.fileHandle;
+    const dirty = asm ? asm.getState().dirty : this.state.dirty;
+    if (this.drawing || !handle || dirty) {
+      this.notify(t('drawing.saveFirst'), 'error');
+      return null;
+    }
+    let project = await this.projectFolder(t('drawing.askProject'), handle);
+    if (!project) return null;
+    let path = await pathIn(project, handle);
+    // the file was opened from elsewhere than the project: its own folder, when the shell gave it (ADR 0277)
+    const own = path === null ? folderOfOpened(handle) : null;
+    if (own) {
+      this.useProject((project = own));
+      path = await pathIn(own, handle);
+    }
+    if (path === null) {
+      this.notify(t('drawing.notInProject', { folder: project.name }), 'error');
+      return null;
+    }
+    return { asm, project, path };
+  }
+
+  private makingDrawing = false;
+
+  /**
+   * 「自動產生工程圖」 (ADR 0283): the views, the section, the dimensions and the sheet of the saved part in one step, opened as an unsaved drawing for the user to
+   * look over and save. A part only; the page stays usable while the worker works, and a document changed meanwhile is not replaced.
+   */
+  async autoDrawing(): Promise<void> {
+    if (this.makingDrawing) return;
+    this.makingDrawing = true;
+    try {
+      const place = await this.drawingPlace();
+      if (!place || place.asm) return;
+      const { project, path } = place;
+      const part = this.history.doc;
+      const serial = this.state.documentSerial;
+      const name = partName(part, this.state.fileName, this.state.untitled);
+      this.notify(t('drawing.auto.working', { name }));
+      const built = await buildSource(this.api, project, path, { missing: (p) => t('drawing.sourceMissing', { path: p }), assembly: (p) => t('drawing.sourceAssembly', { path: p }), cycle: (p) => t('drawing.sourceCycle', { path: p }), notAssembly: (p) => t('drawing.sourceNotAssembly', { path: p }) });
+      if (built.status !== 'ok') throw new Error(built.status === 'loading' ? path : built.message);
+      const made = await this.api.autoDrawing({ part: built.key, source: baseName(path), name, standard: this.state.options.drawingStandard, ...(part.material ? { material: part.material.name } : {}) });
+      if (this.drawing || this.state.documentSerial !== serial || this.history.doc !== part) return this.notify(t('drawing.auto.stale'), 'error');
+      this.showDrawing({ doc: made.doc, handle: null, fileName: null, folder: dirName(path), untitled: t('drawing.untitled', { name }), project });
+      this.notify(made.complete ? t('drawing.auto.done') : t('drawing.auto.incomplete', { n: made.missing }));
+    } catch (e) {
+      this.notify(t('drawing.newFailed', { why: e instanceof Error ? e.message : String(e) }), 'error');
+    } finally {
+      this.makingDrawing = false;
     }
   }
 

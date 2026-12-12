@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const ROOTS = ['packages/kernel/src', 'packages/regen/src', 'apps/web/src/worker/kernel.worker.ts'];
+const ROOTS = ['packages/kernel/src', 'packages/regen/src', 'packages/autodraw/src', 'apps/web/src/worker/kernel.worker.ts'];
 
 function files(path: string): string[] {
   if (statSync(path).isFile()) return [path];

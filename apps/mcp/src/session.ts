@@ -7,6 +7,7 @@
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setLocale, type Locale } from '@3db/i18n';
+import { AgentError, messageOf } from '@3db/autodraw';
 import { applyCommand, createEmptyPart, parsePart, type Command, type PartDoc, type Ref } from '@3db/model';
 import { Kernel, isTrap, type MassProps, type ShapeId } from '@3db/kernel';
 import { PlaneGcsSolver } from '@3db/sketch';
@@ -16,10 +17,7 @@ import { exportPartStep, readPartFile, writePartFile, writeStl, writeThreeMf, is
 import { heapOf, shouldRestartHeap, HEAP_GROWTH_LIMIT } from '../../web/src/worker/heap';
 import { isCommandType } from './commandTypes';
 
-/** A refusal the agent can act on: what was wrong, said plainly. The part is not changed. */
-export class AgentError extends Error {
-  override readonly name = 'AgentError';
-}
+export { AgentError, messageOf };
 
 export interface SessionOptions {
   /** The only folder whose files the agent may read or write. */
@@ -669,7 +667,3 @@ function combine(masses: MassProps[]): PartSummary['mass'] {
 }
 
 const round = (x: number) => Math.round(x * 1e4) / 1e4;
-
-export function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}

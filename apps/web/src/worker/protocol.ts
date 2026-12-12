@@ -1,5 +1,5 @@
 import type { Locale } from '@3db/i18n';
-import type { InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle } from '@3db/model';
+import type { DrawingDoc, DrawingStandard, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle } from '@3db/model';
 import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
 import type { DraftReport, ThicknessReport, UndercutReport, GeometryReport, MassProps, MeshData } from '@3db/kernel';
 import type { AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
@@ -320,6 +320,23 @@ export type DrawingViewResult = { lines: import('@3db/regen').DrawingProjection 
 export type DrawingFeaturesResult = { features: ViewFeature[]; edges?: ViewEdgeSet; sketchCircles?: DrawingSketchCircle[] } | { error: string };
 
 /** What the elements a drawing's dimensions point at are, one for each reference asked, or why one could not be told (it is gone, or not something to dimension). */
+export interface AutoDrawingRequest {
+  /** The key of a part built with `buildPart`. */
+  part: string;
+  /** The part file as the drawing refers to it (from the drawing's folder), and the drawing's name. */
+  source: string;
+  name: string;
+  standard: DrawingStandard;
+  material?: string;
+}
+
+export interface AutoDrawingResult {
+  doc: DrawingDoc;
+  /** Whether the self-check found everything the part needs written, and how many things it did not. */
+  complete: boolean;
+  missing: number;
+}
+
 export type DrawingElementsResult = { elements: (ElementFacts | { error: string })[] } | { error: string };
 
 export interface KernelApi {
@@ -377,6 +394,7 @@ export interface KernelApi {
    */
   drawingAssemblyEdges(requests: { parts: { part: string; mirrored: boolean; pose: Pose; leaf: string }[]; axes: ViewAxes }[]): Promise<({ edges: ViewEdgeSet; features?: ViewFeature[] } | { error: string })[]>;
   /** What the elements of a part that dimensions point at are (C16.4), by persistent name. */
+  autoDrawing(request: AutoDrawingRequest): Promise<AutoDrawingResult>;
   drawingElements(requests: { part: string; refs: DrawingRef[] }[]): Promise<DrawingElementsResult[]>;
   /** The clearance between components (E2.2): the pairs closer than `least` mm, the closest first; with `only`, just those with one of these components. */
   clearance(components: InterferenceComponent[], least: number, only?: string[]): Promise<ClearanceResult>;

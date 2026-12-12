@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@3db/autodraw": "*",
     "@3db/cad-protocol": "*",
     "@3db/drawing": "*",
     "@3db/i18n": "*",

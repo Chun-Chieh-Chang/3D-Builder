@@ -242,6 +242,7 @@
   ],
   "F1": [
     "new-drawing",
+    "auto-drawing",
     "drw-standard",
     "drw-autoscale"
   ],
