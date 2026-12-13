@@ -30,6 +30,16 @@ describe('topic rebuild: rebuilding a part from a 2D drawing', () => {
     expect(section).toMatch(/noEffect/);
   });
 
+  it('points to the close-up with the options render_view takes, and says what it does not do', async () => {
+    const props = JSON.stringify(tool('render_view')!.inputSchema);
+    for (const option of ['center', 'width']) {
+      expect(section).toMatch(new RegExp(`\\b${option}\\b`));
+      expect(props).toContain(`"${option}"`);
+    }
+    expect(JSON.stringify(tool('apply_commands')!.inputSchema)).toContain('"center"');
+    expect(section).toMatch(/only crops the picture: material in front of the point still hides it/);
+  });
+
   it('names only tools that exist', () => {
     const named = new Set(section.match(/\b(?:part|drawing|assembly)_[a-z0-9_]+\b/g));
     expect([...named].sort()).toEqual(['part_outline_reference', 'part_verify_against_2d', 'part_verify_outline']);
