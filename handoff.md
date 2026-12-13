@@ -23,6 +23,7 @@
   - **PDF 文字核對腳本交付**：`out/agent/rehearsal-r1-9035/pdf-numbers.mjs`（本機工具，不入庫）——抽出向量 PDF 全部數字、把堆疊公差（"+"/"- " 標記同行右側的數字）拼回標註、分類 dim／angle／count?，輸出含 `checked`／`feature`／`note` 空欄的 TSV 供逐項歸帳。R1-9035 圖抽得 108 個標註（46 尺寸、14 角度、48 計數）、5 組公差正確拼回；零件2.pdf 複驗 13 個標註正常。用法：`node pdf-numbers.mjs [drawing.pdf] [out.tsv]`。
   - **轉告文字擬好待貼**：`out/agent/rehearsal-r1-9035/handoff-msg-r19035.md`（盲測工作階段不在本工作階段可達範圍）——含針尖已改、includedAngle 用法、f42/f43 對照與 17.78 併查指示。
   - 儀表板 5481 保留至盲測收尾。
+- **2026-12-13 下午裁定（v2 選擇題）**：①儀表板 5481 已自行停機，**先不重啟**（盲測恢復工作時再開，`node out/r1-9035-progress/server.mjs`）；②R1-8032 STEP **繼續擱置**（維持 12-11 裁定）；③盲測回報由**本線複核**（逐項查 `measuredOn` 引用與腳本輸出，以 `pdf-numbers.mjs` 交叉核對）；④發版時機：**等盲測結案與 R1-8032 正式版一起發**，本輪不發 v0.11.1。
   - DEV_LOG 已補記（`1b8813c2` 之後的文件提交）。
 - **更正上一節**：「rebuild 主題沒提放大、photo-to-cad.md 未寫讀圖規則」已在 `b7d8156e` 完成。
 
