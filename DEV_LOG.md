@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-13 — 讀圖指引補夾角核對（rebuild 主題與 photo-to-cad.md）
+
+- 接續上一節的未做第一項：把夾角核對的用法寫進 `TOPIC_GUIDES.rebuild` 的 callouts 段與 `docs/photo-to-cad.md` 的讀圖清單——兩個面之間的角度（針尖、V 槽）用 `includedAngle` 核對、不是 `angle`；看每個回值的 `measuredOn` 確認沒量到別處，配 `near`＋`within` 只量該處；圓錐直接從模型量，後續切削切掉斜線也量得到；每個角度在兩個視圖各核一次。
+- 新測試鎖住：文字含 `includedAngle, not angle`、`measuredOn`、`near`／`within`、圓錐讀模型、兩視圖核對；schema 綁定 `checks[].kind` 列舉含 `angle`／`includedAngle`、`checks[]` 欄位含 `near`／`within`，`measuredOn` 以 `verify2d.ts` 原始碼驗證。`instructions-2d-flow.test.ts` 14/14。
+- **驗證如實**：MCP 全套在背景負載下兩輪出現大量 5000 ms 逾時（8 檔 15 項／19 項，assembly、cad-tools、session、fuzz、e2e）；把本輪改動 stash 後在乾淨基準單獨重跑 `session.test.ts` **同樣逾時**（A/B 對照），並量到 CPU 負載爬升（7→45%）與多個殘留 MCP server 行程——逾時與本輪改動無關，屬環境負載，依 §3.6 記為環境因素、不放寬門檻。指引檔本身聚焦測試 14/14、`prepush` 全過。
+
 ## 2026-12-13 — `part_verify_against_2d` 加夾角與量測位置（`1b8813c2`）
 
 - **起因**：盲測的 35° 尖端核對修正前後都回 45°。`angle` 量的是單一斜線相對視圖水平或垂直的角度（θ 與 90−θ 擇近），不是兩斜面的夾角；35° 夾角每側 17.5°，永遠不會通過。工具又在整個視圖挑最接近的值、不說是哪個特徵，所以回報了同視圖 f70 鉤部 45° 導入面。

@@ -40,6 +40,24 @@ describe('topic rebuild: rebuilding a part from a 2D drawing', () => {
     expect(section).toMatch(/only crops the picture: material in front of the point still hides it/);
   });
 
+  it('sends two-face angles to includedAngle, and says what measuredOn and near are for', async () => {
+    // R1-9035 rehearsal (2026-12-13): the 35° point checked as angle reported the nearest 45 in the view, before and after the fix
+    expect(section).toMatch(/checked as includedAngle, not angle/);
+    expect(section).toMatch(/a 35° point has 17\.5° flanks and never passes as 35/);
+    expect(section).toMatch(/Read measuredOn on every value/);
+    expect(section).toMatch(/give near with within/);
+    expect(section).toMatch(/A cone is measured from the model/);
+    expect(section).toMatch(/Check every angle in two views/);
+    // the schema: includedAngle is a kind of check; near and within belong to each check; measuredOn is a report field (verify2d.ts)
+    const check = props('part_verify_against_2d').checks.items.properties;
+    expect(check.kind.enum).toEqual(expect.arrayContaining(['angle', 'includedAngle']));
+    expect(Object.keys(check)).toEqual(expect.arrayContaining(['near', 'within']));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs2 = require('node:fs');
+    const verify2dSource = fs2.readFileSync(new URL('../src/verify2d.ts', import.meta.url), 'utf8') as string;
+    for (const field of ['includedAngle', 'measuredOn']) expect(verify2dSource, field).toContain(field);
+  });
+
   it('names only tools that exist', () => {
     const named = new Set(section.match(/\b(?:part|drawing|assembly)_[a-z0-9_]+\b/g));
     expect([...named].sort()).toEqual(['part_outline_reference', 'part_verify_against_2d', 'part_verify_outline']);

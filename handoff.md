@@ -16,7 +16,7 @@
   - 七項突變（夾角不減 180、拿掉 near 篩選、不算交點、拿掉 measuredOn、法向量反向、不讀模型的圓錐；以及改讀模型前的「圓錐不乘 2」）都讓新測試轉紅。
   - **R1-9035 實件**（`out/angle-r19035-2.txt`，`includedAngle` 35，`near [0, −31.3] within 2`）：現檔圓錐尖在正視、側視都通過，34.98°，位置 (0, −31.79) 即錐頂；舊檔兩平面楔尖正視通過、**側視找不到**——兩個視圖分得出圓錐與楔形。第一版（以 slant 讀圓錐）在現檔針尖量不到，見 `out/angle-r19035.txt`。
 - **未做**：
-  - 讀圖指引（`reference.ts` 的 rebuild 主題、`docs/photo-to-cad.md`）可補：圖上夾角用 `includedAngle`，看 `measuredOn` 確認量到的特徵，並在兩個視圖各核一次。
+  - ~~讀圖指引（`reference.ts` 的 rebuild 主題、`docs/photo-to-cad.md`）可補：圖上夾角用 `includedAngle`，看 `measuredOn` 確認量到的特徵，並在兩個視圖各核一次。~~ 已補（同日稍後提交，含測試鎖住）。
   - 盲測報告的 1.323 與 .742 都回 17.78：疑為同類「挑最接近值」；當時參數沒存，未重現。現在有 `measuredOn` 可看出量到哪裡。
   - DEV_LOG 已補記（`1b8813c2` 之後的文件提交）。
 - **更正上一節**：「rebuild 主題沒提放大、photo-to-cad.md 未寫讀圖規則」已在 `b7d8156e` 完成。
