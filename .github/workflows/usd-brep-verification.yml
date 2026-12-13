@@ -47,7 +47,7 @@ jobs:
           # Clear setup-python env vars so Packman's bundled Python loads its own zlib cleanly
           unset LD_LIBRARY_PATH PYTHONHOME PYTHONPATH
           ./prebuild.sh
-          ./repo.sh build -r
+          ./repo.sh build -r -t occt_to_usd
           mkdir -p "${{ runner.temp }}/usd-brep-bin/schema"
           cp _build/linux-x86_64/release/occt_to_usd "${{ runner.temp }}/usd-brep-bin/"
           cp -r _build/schema/omniSolid/resources "${{ runner.temp }}/usd-brep-bin/schema/resources"
@@ -72,7 +72,7 @@ jobs:
             out/usd-brep-benchmark.json
 
   verify-windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -103,11 +103,11 @@ jobs:
           git clone https://github.com/NVIDIA-Omniverse/usd-brep.git "${{ runner.temp }}\usd-brep-src"
           Set-Location "${{ runner.temp }}\usd-brep-src"
           git checkout "${{ env.USD_BREP_COMMIT }}"
-          # GitHub windows-latest ships VS 2022, whereas usd-brep repo.toml defaults to vs2019
-          (Get-Content repo.toml -Raw) -replace 'msbuild\.vs_version = "vs2019"', 'msbuild.vs_version = "vs2022"' | Set-Content repo.toml -NoNewline
+          # Let repo_build auto-detect the installed Visual Studio via vswhere
+          (Get-Content repo.toml -Raw) -replace 'msbuild\.vs_version = "vs2019"', 'msbuild.vs_version = ""' | Set-Content repo.toml -NoNewline
           .\prebuild.bat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\repo.bat build -r
+          .\repo.bat build -r -t occt_to_usd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force "${{ runner.temp }}\usd-brep-bin\schema" | Out-Null
           Copy-Item "_build\windows-x86_64\release\occt_to_usd.exe" "${{ runner.temp }}\usd-brep-bin\"
