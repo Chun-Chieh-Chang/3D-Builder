@@ -8032,6 +8032,30 @@ export class Kernel {
   }
 
   /**
+   * Native OCCT ASCII `.brep` serialization of a shape, used by the independent-kernel (`usd-brep` / SMLib)
+   * verification probe so the exact B-Rep sent to `exportStep` can be inspected outside OCCT.
+   */
+  exportBrep(id: ShapeId): Uint8Array {
+    const oc = this.oc;
+    const arena = new Arena();
+    const path = `/export-${++this.fileSeq}.brep`;
+    try {
+      const written = this.seamless(id, arena);
+      const ok = oc.BRepTools.Write(written.shape, path, arena.own(new oc.Message_ProgressRange()));
+      if (!ok) throw new KernelError('BRepTools.Write failed');
+      return new Uint8Array(oc.FS.readFile(path) as Uint8Array);
+    } finally {
+      try {
+        oc.FS.unlink(path);
+      } catch (e) {
+        rethrowTrap(e);
+        // not written
+      }
+      arena.dispose();
+    }
+  }
+
+  /**
    * IGES 5.3 of a part (F1.4) through XCAF, so that the file carries the part name and the colors of faces, written as trimmed surfaces or as a
    * B-rep solid (`IgesExportOptions.mode`). The shape is cut as for STEP (`seamless`). The unit and the mode are settings of the library as a whole
    * that a writer takes when it is made (set after, they go to the next file), so they are set first and put back after. IGES text is ASCII: a name

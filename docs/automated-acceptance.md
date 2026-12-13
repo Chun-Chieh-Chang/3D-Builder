@@ -165,3 +165,21 @@ Add the source file hash and the following metadata beside any baseline before w
 - reviewer and review date.
 
 Tests must fail on a missing baseline. They must not substitute a zero value or derive their expected result from the same implementation being tested.
+
+## Independent-kernel verification (NVIDIA `usd-brep` / SMLib)
+
+To validate B-Rep geometry with a non-OCCT kernel (see [ADR 0295](adr/0295-usd-brep-independent-verification.md)):
+
+```powershell
+# Phase 1: 17-part independent validity + volume/area probe (writes out/usd-brep-acceptance.json)
+npm run verify:usd-brep
+
+# Phase 2: B-spline boolean memory & hard-case capability benchmark (writes out/usd-brep-benchmark.json)
+npm run bench:usd-brep
+```
+
+- **Windows modes**:
+  - **W1 (WSL2 bridge, default on Windows)**: when native env vars are unset, automatically invokes the prebuilt `occt_to_usd` and Python 3.12 `usd-brep` inside WSL (`USD_BREP_WSL_DISTRO`, default `Ubuntu`).
+  - **W2 (pure native Windows/Linux)**: set `OCCT_TO_USD`, `USD_BREP_PYTHON`, and `OMNISOLID_PLUGIN_PATH` to absolute paths. Optional `USD_BREP_SCHEMA_VALIDATOR` runs in a separate process to avoid the Windows `usd_brep`/`usd-core` same-process conflict (GitHub #15).
+- **Scope**: validates the exact B-Rep shape prepared for STEP export (`portableShape` + `seamless` -> `.brep` -> `occt_to_usd` -> SMLib `AssertValid` level 2 unhealed + `is_manifold_solid` + volume/area). It does **not** prove STEP file syntax compatibility because `usd-brep` has no STEP reader.
+- **Tolerances & classification**: analytic `<= 1e-6`, freeform `<= 1e-5`; `inconclusive` (such as known `occt_to_usd` closed-cylinder inner-bore seam loop defects) is counted separately and never merged into `pass`. The negative control (`02_negative_open_shell`) must be rejected or the run fails.

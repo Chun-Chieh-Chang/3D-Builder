@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 293 |
+| ADR 文件 | 294 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 246／241／303 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -59,6 +59,8 @@
 | `verify:external-samples` | `vitest run tests/phase7/public-sheet-metal-acceptance.test.ts` |
 | `verify:external-acceptance` | `node scripts/verify-external-acceptance.mjs` |
 | `verify:freecad-sheet-metal` | `node scripts/verify-freecad-sheet-metal.mjs` |
+| `verify:usd-brep` | `node scripts/verify-usd-brep.mjs` |
+| `bench:usd-brep` | `node scripts/bench-usd-brep.mjs` |
 | `verify:drawing-export` | `node scripts/verify-drawing-export.mjs` |
 | `setup:dwg` | `node scripts/setup-dwg.mjs` |
 | `verify:dwg` | `vitest run --config tests/acceptance/vitest.dwg.config.ts` |
@@ -662,6 +664,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0292：自動產生工程圖先讓使用者選主視圖](<adr/0292-choose-main-view.md>)
 - [ADR 0293：自動出圖的尺寸記下它取自哪個模型值](<adr/0293-dimension-source.md>)
 - [ADR 0294：橫擺與直立的取捨先比失敗檢查，再比干擾](<adr/0294-failed-checks-before-clutter.md>)
+- [ADR 0295：以 NVIDIA `usd-brep`（SMLib）建立獨立幾何核心驗收與跨核心能力基準](<adr/0295-usd-brep-independent-verification.md>)
 
 ### 歷史驗證
 
@@ -759,6 +762,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [曲面互相修剪（P-3）：小驗證與計畫](<surface-trim-plan.md>)
 - [螺牙（真實螺紋實體）：計畫與驗證方案](<thread-plan.md>)
 - [牙孔流程整合與驗證計畫](<threaded-hole-workflow-plan.md>)
+- [usd-brep 獨立幾何核心驗收與能力基準計畫](<usd-brep-verification-plan.md>)
 
 ### 驗證操作
 
