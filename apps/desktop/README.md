@@ -25,6 +25,18 @@ npm run build -w @3db/desktop    # 安裝檔：apps/desktop/src-tauri/target/rel
 - `capabilities/default.json` 只開 `core:default`：視窗不向外殼要求任何額外權限。
 - 解除安裝會刪掉程式、登錄項目與捷徑；**WebView2 的使用者資料**（自動儲存的還原副本、記住的專案資料夾）在 `%LOCALAPPDATA%\app.3dbuilder.desktop`，預設保留。
 
+## 與 AI 代理合作（內建 MCP）
+
+桌面版安裝檔內建本機 MCP 伺服器與執行環境，您不需安裝 Node.js，即可讓 AI 代理操作 3D-Builder。詳細工具與各客戶端範例見 [MCP 說明](../mcp/README.md) 與 [共用建模指引](../../docs/photo-to-cad.md)。
+
+1. 開啟桌面版，選取「工具 → AI 控制」。
+2. 確認「工作資料夾」路徑（預設為 `Documents\3D-Builder`），按「複製 MCP 設定」。
+3. 將設定貼入 AI 代理（例如 Claude Code、Codex、Antigravity、OpenCode）的 MCP 設定檔，並重新啟動 AI 代理。
+
+設定完成後有兩種用法：
+- **工作資料夾模式（預設）**：直接請 AI 代理建立零件、組合件或工程圖，存成 `.3dbx`／`.3dba`／`.3dbd` 後在桌面版開啟編輯。
+- **即時修改模式**：請 AI 代理呼叫 `live_status` 取得連線碼，在「工具 → AI 控制」貼上連線碼並按「連線」，即可即時修改開啟中的零件或組合件（每批修改為一個復原步驟，不支援工程圖）。
+
 ## 驗證
 
 `tests/e2e/desktop-probe.mjs`：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` 啟動視窗後，用 Chrome DevTools Protocol 檢查視窗裡的網頁（安全環境、選擇器、OPFS、IndexedDB、核心是否載入），或用 `--run script.js:__name.method` 在視窗裡跑 `tests/e2e/` 的瀏覽器腳本（要用 `npm run dev -w @3db/desktop` 的開發版，它才提供 `/@fs/`）。

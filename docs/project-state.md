@@ -27,7 +27,7 @@ Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍�
 | 鈑金 | 多道與局部展開、相容的展開加工／摺回、原生展平尺寸與折彎表 | 封閉基材與單一本體；未展開曲面／變截面斜向加工／加料拒絕；任意STEP轉鈑金未開放；[ADR0199](adr/0199-sheet-manufacturing-workflow.md)、[ADR0200](adr/0200-sheet-partial-unfold-curved-machining.md) |
 | 圖示與選單 | SolidCraft授權圖示＋完整文字；依任務分組的頁籤下拉（零件：建模／草圖／曲面／鈑金／檢查／管理／檢視）、頂列檔案選單、Ctrl+K指令搜尋、放不下的頁籤收進「更多」、鍵盤操作 | 保留按頁籤名稱下拉，未做常駐工具列；釘選與自訂未做；草圖拘束與檢視控制的Adapter未做；[ADR0201](adr/0201-solidcraft-icons-and-menu-design.md)、[ADR0270](adr/0270-menu-layout-and-command-search.md) |
 | 輸出與驗證 | STEP、IGES（零件，輸入與輸出）、SVG、DXF、PDF；公開樣本與外部應用程式探針 | AutoCAD／SHX、使用者製造基準與實體列印未認證；IGES 只以本程式寫出的檔與模糊測試驗證，尚無他牌 CAD 樣本，使用者已在 eDrawings 確認產品輸出（含切半與顏色）正確（[ADR0220](adr/0220-iges-exchange.md)）；[自動驗收](automated-acceptance.md) |
-| AI 代理（MCP） | 本機 MCP 伺服器以命令白名單建立／修改零件、量測、查詢、輸出 PNG／3MF；「工具 → AI 控制」輸入連線碼即可讓 AI 連到執行中的 GUI，批次為一次復原步驟，使用者改名會回傳；桌面版另貼出內建 sidecar 的 MCP 設定，工作資料夾是可改的真實路徑（[安裝後驗收](mcp-clean-acceptance.md)） | 只連本機 127.0.0.1，需連線碼並檢查 Origin 與單一 app；只操作零件，組合件、工程圖、編輯交易中與版本不一致一律拒絕；不執行任意程式碼，不新增 Schema；使用者尚未以 Claude Code 手動試用；[ADR0237](adr/0237-ai-agent-mcp-server.md)、[ADR0238](adr/0238-ai-live-gui.md) |
+| AI 代理（MCP） | 本機 MCP 伺服器以命令白名單建立／修改零件、組合件與工程圖、量測、查詢、輸出 PNG／3MF／STEP／PDF 等；「工具 → AI 控制」輸入連線碼即可讓 AI 連到執行中的零件或組合件視窗，批次為一次復原步驟；桌面版內建免 Node.js 的 sidecar MCP 設定與工作資料夾複製，F1 說明與 [桌面 README](../apps/desktop/README.md) 提供 ASD-STE100 步驟引導（[安裝後驗收](mcp-clean-acceptance.md)） | 只連本機 127.0.0.1，需連線碼並檢查 Origin 與單一 app；即時控制支援零件與組合件（限重合、同心與距離配合，來源 `.3dbx` 須在專案資料夾內），不支援工程圖，編輯交易中與版本不一致一律拒絕；不執行任意程式碼，不新增 Schema；[ADR0237](adr/0237-ai-agent-mcp-server.md)、[ADR0238](adr/0238-ai-live-gui.md)、[ADR0253](adr/0253-ai-live-assembly.md) |
 
 ## 待辦與已知問題
 
