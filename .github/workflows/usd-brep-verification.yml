@@ -34,8 +34,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ${{ runner.temp }}/usd-brep-bin
-          key: usd-brep-linux-${{ env.USD_BREP_COMMIT }}
+            ${{ runner.temp }}/usd-brep-src/_build/linux-x86_64/release
+            ${{ runner.temp }}/usd-brep-src/_build/target-deps/usd/release
+            ${{ runner.temp }}/usd-brep-src/_build/schema/omniSolid/resources
+          key: usd-brep-linux-v2-${{ env.USD_BREP_COMMIT }}
       - name: Build occt_to_usd from pinned source (on cache miss)
         if: steps.cache-usd-brep.outputs.cache-hit != 'true'
         run: |
@@ -48,21 +50,18 @@ jobs:
           unset LD_LIBRARY_PATH PYTHONHOME PYTHONPATH
           ./prebuild.sh
           ./repo.sh build -r -t occt_to_usd
-          mkdir -p "${{ runner.temp }}/usd-brep-bin/schema"
-          cp _build/linux-x86_64/release/occt_to_usd "${{ runner.temp }}/usd-brep-bin/"
-          cp -r _build/schema/omniSolid/resources "${{ runner.temp }}/usd-brep-bin/schema/resources"
       - name: Run independent verification (Phase 1)
         run: npm run verify:usd-brep
         env:
-          OCCT_TO_USD: ${{ runner.temp }}/usd-brep-bin/occt_to_usd
+          OCCT_TO_USD: ${{ runner.temp }}/usd-brep-src/_build/linux-x86_64/release/occt_to_usd
           USD_BREP_PYTHON: ${{ env.pythonLocation }}/bin/python
-          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}/usd-brep-bin/schema/resources
+          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}/usd-brep-src/_build/schema/omniSolid/resources
       - name: Run capability benchmark (Phase 2)
         run: npm run bench:usd-brep
         env:
-          OCCT_TO_USD: ${{ runner.temp }}/usd-brep-bin/occt_to_usd
+          OCCT_TO_USD: ${{ runner.temp }}/usd-brep-src/_build/linux-x86_64/release/occt_to_usd
           USD_BREP_PYTHON: ${{ env.pythonLocation }}/bin/python
-          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}/usd-brep-bin/schema/resources
+          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}/usd-brep-src/_build/schema/omniSolid/resources
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -94,8 +93,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ${{ runner.temp }}\usd-brep-bin
-          key: usd-brep-windows-${{ env.USD_BREP_COMMIT }}
+            ${{ runner.temp }}\usd-brep-src\_build\windows-x86_64\release
+            ${{ runner.temp }}\usd-brep-src\_build\target-deps\usd\release
+            ${{ runner.temp }}\usd-brep-src\_build\schema\omniSolid\resources
+          key: usd-brep-windows-v2-${{ env.USD_BREP_COMMIT }}
       - name: Build occt_to_usd.exe from pinned source (on cache miss)
         if: steps.cache-usd-brep-win.outputs.cache-hit != 'true'
         shell: pwsh
@@ -109,24 +110,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\repo.bat build -r -t occt_to_usd
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force "${{ runner.temp }}\usd-brep-bin\schema" | Out-Null
-          Copy-Item "_build\windows-x86_64\release\occt_to_usd.exe" "${{ runner.temp }}\usd-brep-bin\"
-          Copy-Item "_build\windows-x86_64\release\*.dll" "${{ runner.temp }}\usd-brep-bin\" -ErrorAction SilentlyContinue
-          Copy-Item -Recurse "_build\schema\omniSolid\resources" "${{ runner.temp }}\usd-brep-bin\schema\resources"
       - name: Run independent verification (Phase 1, native Windows W2)
         shell: pwsh
-        run: npm run verify:usd-brep
+        run: |
+          $usdLib = "${{ runner.temp }}\usd-brep-src\_build\target-deps\usd\release\lib"
+          $relDir = "${{ runner.temp }}\usd-brep-src\_build\windows-x86_64\release"
+          $env:PATH = "$relDir;$usdLib;$env:PATH"
+          npm run verify:usd-brep
         env:
-          OCCT_TO_USD: ${{ runner.temp }}\usd-brep-bin\occt_to_usd.exe
+          OCCT_TO_USD: ${{ runner.temp }}\usd-brep-src\_build\windows-x86_64\release\occt_to_usd.exe
           USD_BREP_PYTHON: ${{ env.pythonLocation }}\python.exe
-          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}\usd-brep-bin\schema\resources
+          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}\usd-brep-src\_build\schema\omniSolid\resources
       - name: Run capability benchmark (Phase 2, native Windows W2)
         shell: pwsh
-        run: npm run bench:usd-brep
+        run: |
+          $usdLib = "${{ runner.temp }}\usd-brep-src\_build\target-deps\usd\release\lib"
+          $relDir = "${{ runner.temp }}\usd-brep-src\_build\windows-x86_64\release"
+          $env:PATH = "$relDir;$usdLib;$env:PATH"
+          npm run bench:usd-brep
         env:
-          OCCT_TO_USD: ${{ runner.temp }}\usd-brep-bin\occt_to_usd.exe
+          OCCT_TO_USD: ${{ runner.temp }}\usd-brep-src\_build\windows-x86_64\release\occt_to_usd.exe
           USD_BREP_PYTHON: ${{ env.pythonLocation }}\python.exe
-          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}\usd-brep-bin\schema\resources
+          OMNISOLID_PLUGIN_PATH: ${{ runner.temp }}\usd-brep-src\_build\schema\omniSolid\resources
       - uses: actions/upload-artifact@v4
         if: always()
         with:

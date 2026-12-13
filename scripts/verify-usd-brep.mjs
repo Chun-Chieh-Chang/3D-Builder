@@ -90,10 +90,15 @@ function detectBackend() {
 function classifyItem(our, probe) {
   const tol = TOLERANCE[our.tier] ?? TOLERANCE.freeform;
 
-  // Negative control MUST be rejected as non-manifold or invalid
+  // Negative control MUST convert cleanly and be rejected by SMLib as non-manifold or invalid
+  // (never treat a missing-DLL / converter crash exit code as a valid negative-control rejection).
   if (our.role === 'negative_control') {
     if (probe.convert.exitCode !== 0) {
-      return { status: 'pass', classification: null, reason: 'Negative control rejected at conversion' };
+      return {
+        status: 'fail',
+        classification: 'inconclusive',
+        reason: `Negative control failed before SMLib check (occt_to_usd exited ${probe.convert.exitCode})`,
+      };
     }
     const assertOk = Array.isArray(probe.validate) && probe.validate.length > 0 && probe.validate.every((v) => v.ok);
     const manifold = probe.smlib?.allManifoldSolid === true;
