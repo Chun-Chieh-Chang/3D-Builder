@@ -4,7 +4,8 @@
  * (overall width/height, diameters, radii, angles, pairwise feature distances, and optional feature counts) against the actual projected geometry.
  */
 import { normalizedViewAxes, rightOf, sheetUp, viewVectors, type ViewAxes, type ViewFeature } from '@3db/model';
-import { holeFeatures, projectDrawingView, sketchTextPrefixes, viewFeatures } from '@3db/regen';
+import { holeFeatures, projectDrawingView, sketchTextPrefixes, viewEdges, viewFeatures } from '@3db/regen';
+import { visibleElements, type VisibleElements } from '@3db/drawing';
 import { AgentError, type CadSession } from './session';
 
 const ORTHO_VIEWS = ['front', 'back', 'top', 'bottom', 'left', 'right'] as const;
@@ -287,11 +288,37 @@ function coneCandidates(topology: Topology, names: readonly string[], axes: View
   return out.map(({ key: _, ...c }) => c);
 }
 
-function distanceCandidates(features: readonly ViewFeature[], axis: 'x' | 'y'): Candidate[] {
-  const coords: { at: number; features: string[] }[] = [];
-  const pushCoord = (c: number, name: string) => {
+/**
+ * The coordinates along one view axis that the view's own visible edges and vertices reach (the ends of straight edges, the extreme points of curved ones, and
+ * corner vertices): a drawing's linear size often spans such extremes — a width across two corners, a width across an arc's tangent extreme — rather than two
+ * parallel planes, and without them such a pair was unreachable (the R1-9035 rehearsal's 1.323 and .742 both measured the nearest parallel planes instead).
+ * `coords`: coordinate → the names of the edges and vertices that reach it. `where`: each name's place in the view (a vertex's own point, an edge's extreme end).
+ */
+function extremeCoords(seen: VisibleElements, axis: 'x' | 'y'): { coords: Map<number, Set<string>>; where: Map<string, [number, number]> } {
+  const coords = new Map<number, Set<string>>();
+  const where = new Map<string, [number, number]>();
+  const push = (c: number, name: string, at: [number, number]) => {
+    let k: number | undefined;
+    for (const key of coords.keys()) if (Math.abs(key - c) <= 1e-4) { k = key; break; }
+    if (k === undefined) { coords.set(c, new Set([name])); where.set(name, at); }
+    else {
+      coords.get(k)!.add(name);
+      if (!where.has(name)) where.set(name, at);
+    }
+  };
+  for (const v of seen.vertices) push(axis === 'x' ? v.at[0] : v.at[1], v.ref.name, v.at);
+  for (const e of seen.edges) {
+    push(axis === 'x' ? e.a[0] : e.a[1], e.ref.name, e.a);
+    push(axis === 'x' ? e.b[0] : e.b[1], e.ref.name, e.b);
+  }
+  return { coords, where };
+}
+
+function distanceCandidates(features: readonly ViewFeature[], axis: 'x' | 'y', extremes?: { coords: Map<number, Set<string>>; where: Map<string, [number, number]> }): Candidate[] {
+  const coords: { at: number; features: string[]; where?: [number, number] }[] = [];
+  const pushCoord = (c: number, name: string, where?: [number, number]) => {
     const hit = coords.find((x) => Math.abs(x.at - c) <= 1e-4);
-    if (!hit) coords.push({ at: c, features: [name] });
+    if (!hit) coords.push({ at: c, features: [name], ...(where ? { where } : {}) });
     else if (!hit.features.includes(name)) hit.features.push(name);
   };
   for (const f of features) {
@@ -304,10 +331,21 @@ function distanceCandidates(features: readonly ViewFeature[], axis: 'x' | 'y'): 
       else if (axis === 'y' && dy < 1e-4 && dx > 1e-4) pushCoord((f.from[1] + f.to[1]) / 2, f.ref.name);
     }
   }
+  // The extreme ends of the view's own edges and vertices join the pool: a drawing's linear size often spans them (a width across two corners, a width
+  // across an arc's tangent extremes) rather than two parallel planes, and such a pair was unreachable before (the R1-9035 rehearsal's 1.323 and .742 both
+  // measured the nearest parallel planes instead, 17.78, regardless of the nominal). Each extreme carries its place in the view, so measuredOn can say where.
+  if (extremes) {
+    for (const [c, names] of extremes.coords) {
+      const at = [...names].map((n) => extremes.where.get(n)).find((p): p is [number, number] => !!p);
+      for (const name of names) pushCoord(c, name, at);
+    }
+  }
   const dists: Candidate[] = [];
   for (let i = 0; i < coords.length; i++) {
     for (let j = i + 1; j < coords.length; j++) {
-      dists.push({ value: Math.abs(coords[j]!.at - coords[i]!.at), features: [...coords[i]!.features, ...coords[j]!.features] });
+      // the place of a pair that includes an extreme: the extreme's own place; a pair of parallel planes stays placeless, as before
+      const at = coords[i]!.where ?? coords[j]!.where;
+      dists.push({ value: Math.abs(coords[j]!.at - coords[i]!.at), features: [...coords[i]!.features, ...coords[j]!.features], ...(at ? { at } : {}) });
     }
   }
   return dists;
@@ -320,7 +358,7 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
   const holes = holeFeatures(src.doc);
   const textPrefixes = sketchTextPrefixes(src.doc);
 
-  const viewCache = new Map<OrthoViewName, { width: number; height: number; features: ViewFeature[]; cones: Candidate[] }>();
+  const viewCache = new Map<OrthoViewName, { width: number; height: number; features: ViewFeature[]; cones: Candidate[]; seen: VisibleElements }>();
   const viewsSummary: Record<string, { width: number; height: number }> = {};
 
   const getView = (dir: OrthoViewName) => {
@@ -332,7 +370,12 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
     const height = lines.box ? lines.box.max[1] - lines.box.min[1] : 0;
     const features = viewFeatures(src.body.topology, src.body.names, axes, undefined, holes, src.built.cosmeticThreads, textPrefixes);
     const cones = coneCandidates(src.body.topology, src.body.names.faces, axes);
-    const entry = { width, height, features, cones };
+    // The view's own edges and vertices by name (D-I2), kept to those the view shows (hidden-line removal stays the judge): their extreme coordinates
+    // are what a linear size on the drawing may span. The mesh is the one meshed below for the integrity gate, passed in so that viewEdges does not
+    // re-mesh the shape with its own tolerance — a second meshing of the same shape replaces its triangulation, and a face the default mesh fails to
+    // triangulate (the gate's whole point) could be triangulated by the coarser one, hiding the defect (caught by verify2d.test.ts before it shipped).
+    const seen = visibleElements(lines, viewEdges(src.kernel, src.body.shape, src.body.topology, src.body.names, axes, () => true, mesh), features.filter((f) => f.type === 'circle'));
+    const entry = { width, height, features, cones, seen };
     viewCache.set(dir, entry);
     viewsSummary[dir] = { width: r4(width), height: r4(height) };
     return entry;
@@ -340,6 +383,9 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
 
   const results: Verify2dCheckResult[] = [];
   let maxAbsError = 0;
+
+  // The mesh the whole report shares: the integrity gate's, computed once before anything that could re-mesh the shape (viewEdges would, see getView).
+  const mesh = src.kernel.mesh(src.body.shape);
 
   for (const c of checks) {
     const tol = c.tolerance ?? (c.kind === 'angle' || c.kind === 'includedAngle' ? 0.1 : 0.05);
@@ -364,7 +410,7 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
         : c.kind === 'radius' ? radiusCandidates(v.features)
           : c.kind === 'angle' ? angleCandidates(v.features, c.nominal)
             : c.kind === 'includedAngle' ? includedAngleCandidates(v.features, v.cones)
-              : distanceCandidates(v.features, c.axis!);
+              : distanceCandidates(v.features, c.axis!, extremeCoords(v.seen, c.axis!));
     if (c.near) {
       const [nx, ny] = c.near, r = c.within!;
       candidates = candidates.filter((k) => k.at !== undefined && Math.hypot(k.at[0] - nx, k.at[1] - ny) <= r);
@@ -401,7 +447,6 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
 
   // Deterministic Layer-1 Mesh Triangulation Completeness Gate:
   // Any OCCT boolean degeneracy that leaves a topological face with 0 triangles in `kernel.mesh` fails verification immediately.
-  const mesh = src.kernel.mesh(src.body.shape);
   const totalFaces = src.body.topology.faces.length;
   const meshedSet = new Set<number>();
   for (let t = 0; t < mesh.faceRanges.length; t += 3) {

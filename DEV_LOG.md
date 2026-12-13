@@ -1,5 +1,14 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-13 傍晚 — `distance` 核對納入視圖極值端點（修 17.78 類缺陷，使用者核准）
+
+- **內容**：`part_verify_against_2d` 的 `distance` 候選池加入視圖自身「看得到的邊與頂點」的極值座標（直邊兩端、曲線邊 polyline 極值、corner 頂點；經 `viewEdges`（D-I2）＋`visibleElements` 隱藏線判定，MCP 已依賴 `@3db/drawing`）。圖上線性尺寸常跨「頂點對頂點」「弧切線對」而非兩平行面——這類對過去不可達（R1-9035 的 1.323／.742 都回最近平行對 17.78，與標稱無關）。含極值端點的對，`measuredOn.at` 給該極值端的視圖座標；兩端皆平面的對維持無位置。schema 的 `axis` 說明同步補上。
+- **新回歸測試**（`verify2d-angles.test.ts` 第 7 項）：V 槽板——V 底 (0,3) 是頂點非平面，標稱 5（頂點到板頂）與 3（頂點到板底）過去都不可能命中；現在 5/3/20 三項 PASS，`measuredOn` 列 V 底邊（gl3/gl4）與面。
+- **實件煙霧**（R1-9035）：`.742`→18.8468（誤差 −0.0002，PASS，at=(-9.4234,-17.6784)）；`1.323`→33.6368（誤差 0.0328 在容差內，PASS）——不再回 17.78。
+- **突變**：①呼叫端不傳 extremes → 新測試轉紅；②`measuredOn` 拿掉 where（at）→ 轉紅；③拿掉 `visibleElements` 可見性過濾 → **存活**（簡單板件無隱藏極值影響結果），依 §4 記錄：可見性過濾在「同視圖內被遮住的邊/頂點」時才有作用，情境未觸發，跟進。
+- **意外抓到真回歸並修掉**：第一版在 `getView` 內呼叫 `viewEdges`，其內部 `kernel.mesh(shape, {tolerance: 0.01, angular: 0.1})` **重改了共享 shape 的三角化**——`meshIntegrity` 閘門預期「某面無三角化」的測試轉綠（缺陷被粗 mesh 蓋掉）。修法：把 integrity 的 mesh 提到檢查迴圈前算一次，同一份 `MeshData` 傳給 `viewEdges`（它有 `mesh?` 參數），零重 mesh、零污染。`verify2d.test.ts`＋angles 合跑 15/15。
+- **驗證如實**：typecheck、prepush、verify2d 相關 15/15、聚焦檔全綠、實件煙霧 PASS；全套 MCP 在本機負載下 16 失敗（12 逾時＋連鎖 AssertionError），**stash 後乾淨基準全套同樣 16 失敗**（A/B 重現）——與本改動無關，屬環境負載，依 §3.6 記錄。
+
 ## 2026-12-13 中午 — 使用者四項裁定執行（s20 重跑、PDF 數字腳本、轉告文字）
 
 - **s20.mjs 從零重跑驗證通過**：先重建 MCP dist（夾角功能入庫後 dist 未更新），備份現檔（`R1-9035.before-s20-rerun.3dbx`）後 `node run.mjs` 重建：全部特徵 ok、`bad: []`、體積 4044.8333 mm³ 與 12-13 上午驗證檔逐位一致；用新 MCP 夾角工具對重跑件核對錐尖：34.98°、`pass: true`、`measuredOn` 正常回報位置。Q5 結案。

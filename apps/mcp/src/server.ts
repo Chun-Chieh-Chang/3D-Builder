@@ -48,7 +48,7 @@ export const TOOLS: Tool[] = [
               nominal: { type: 'number', description: 'Nominal target value (mm, or degrees for angle and includedAngle).' },
               tolerance: { type: 'number', description: 'Allowed absolute tolerance (default 0.05 mm or 0.1 deg).' },
               count: { type: 'integer', minimum: 1, description: 'Expected number of matching features (e.g. 4 for 4xØ9).' },
-              axis: { type: 'string', enum: ['x', 'y'], description: "Measurement axis (required for kind='distance')." },
+              axis: { type: 'string', enum: ['x', 'y'], description: "Measurement axis (required for kind='distance'): the axis of the view. The pairs may be parallel faces, but also the extreme ends of the view's own edges and vertices (a width across two corners or an arc's tangent extremes)." },
               near: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'Only features whose place is within `within` mm of this point of the view (x right, y up, mm, as measuredOn.at gives). For diameter, radius, angle and includedAngle.' },
               within: { type: 'number', exclusiveMinimum: 0, description: 'The radius (mm) round near; given with near.' },
             },

@@ -168,4 +168,26 @@ describe('an included angle, and the place of every measured value', () => {
     await refused({ kind: 'includedAngle', nominal: 60, near: [0, 0], within: 0 }, /within must be a finite positive number/);
     await refused({ kind: 'includedAngle', nominal: 180 }, /must be in \(0, 180\)/);
   });
+
+  it('measures a distance across an extreme vertex, not only between parallel planes', async () => {
+    // the V-grooved plate again: its V bottom (0, 3) is a vertex, not a plane, so a 5 mm distance from it to the top face (y = 8)
+    // was unreachable before — the nearest parallel pair was 8 (the plate's bottom to its top) — and the callout then measured
+    // something unrelated (the R1-9035 rehearsal's 1.323 and .742 both measured the hook walls, 17.78, whatever the nominal).
+    const half = 5 * Math.tan(30 * RAD);
+    await build([
+      insert(0, polygon('g', 'Grooved plate profile', [['p0', -10, 0], ['p1', 10, 0], ['p2', 10, 8], ['p3', half, 8], ['p4', 0, 3], ['p5', -half, 8], ['p6', -10, 8]])),
+      insert(1, { id: 'plt', type: 'extrude', name: 'Grooved plate', sketch: 'g', op: 'boss', dir1: { type: 'blind', depth: '4' } }),
+    ]);
+    const [toTop, toBottom, width] = (await verify([
+      { label: 'V bottom to top, 5', view: 'front', kind: 'distance', nominal: 5, axis: 'y' },
+      { label: 'V bottom to bottom, 3', view: 'front', kind: 'distance', nominal: 3, axis: 'y' },
+      { label: 'plate width, 20', view: 'front', kind: 'distance', nominal: 20, axis: 'x' },
+    ])).results;
+    // the vertex joins the pool, so both spans from it are found; measuredOn says the place of the extreme end (the V bottom) and the faces of both coordinates
+    expect(toTop).toMatchObject({ pass: true, measured: 5 });
+    expect(toTop!.measuredOn!.features.some((f) => f.includes('gl4') || f.includes('gl3'))).toBe(true);
+    near(toTop!.measuredOn!.at, 0, 3);
+    expect(toBottom).toMatchObject({ pass: true, measured: 3 });
+    expect(width).toMatchObject({ pass: true, measured: 20 });
+  });
 });
