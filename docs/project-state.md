@@ -38,7 +38,7 @@ Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍�
 - 兩項`context-menus.test.ts`舊失敗已於2026-10-26處理：清單納入伸展；移動案例補上真實的草圖編輯狀態，並保留閒置狀態應拒絕指令的斷言。實際瀏覽器驗證右鍵子選單與線段兩端移動通過，並納入CI；沒有移除產品的啟用檢查。歷史與修正見[ADR0201](adr/0201-solidcraft-icons-and-menu-design.md)。
 - 螺紋導角：取得原檔重現原生起始解失敗後，已完成正式「特徵→螺紋入口錐面」。選平面孔口或其內邊，工具辨識原生內輪廓，建立持久中心、附著草圖及錐孔，一次取消／復原；多孔面需選邊消歧，缺圓弧或外緣不猜軸。原始零件與合成模型都透過正式工具驗證；孔徑／入口直徑／夾角／深度及方向可編輯，工序提示區分先導角再切牙與加牙後修整。沿任意螺旋邊等距導角仍受OCCT限制，不能混稱修復；[ADR0205](adr/0205-thread-entrance-tool.md)。
 - OCCT布林／投影的WASM Heap成長與Worker回收邊界見[AGENTS](../AGENTS.md)及[ADR0126](adr/0126-worker-heap-recycling.md)；handles不是零洩漏證據。
-- 獨立幾何核心驗收（[ADR 0295](adr/0295-usd-brep-independent-verification.md)）：已建置 NVIDIA `usd-brep`（SMLib）Phase 1 驗收探針（`npm run verify:usd-brep`，17 件語料於 Windows W1 實測 `14 pass / 0 fail / 3 inconclusive`，負對照開放殼攔截，圓角／導角／螺牙／壓花／疊層拉伸／鈑金體積相對差 ≤ `3.11e-7`）與 Phase 2 跨核心能力基準（`npm run bench:usd-brep`），並新增涵蓋 Windows 與 Linux 的獨立 CI workflow（尚待首次雲端執行確認）；此探針驗證輸出 STEP 前的同份 B-Rep 實體，不宣稱 STEP 檔語法已通過非 OCCT 讀取器驗證。規劃見[usd-brep 獨立核心驗收計畫](usd-brep-verification-plan.md)。
+- 獨立幾何核心驗收（[ADR 0295](adr/0295-usd-brep-independent-verification.md)）：已建置 NVIDIA `usd-brep`（SMLib）Phase 1 驗收探針（`npm run verify:usd-brep`，17 件語料於 Windows W1 實測 `14 pass / 0 fail / 3 inconclusive`，負對照開放殼攔截，圓角／導角／螺牙／壓花／疊層拉伸／鈑金體積相對差 ≤ `3.11e-7`）與 Phase 2 跨核心能力基準（`npm run bench:usd-brep`），雲端獨立 CI workflow（Windows 與 Linux）已於 run `#49107111028` 雙平台通過；此探針驗證輸出 STEP 前的同份 B-Rep 實體，不宣稱 STEP 檔語法已通過非 OCCT 讀取器驗證。規劃見[usd-brep 獨立核心驗收計畫](usd-brep-verification-plan.md)。
 - 私有樣本與本機資料不在版本庫；本機Windows仍需拉取正式提交、重啟與強制重新整理。雲端通過不等同使用者本機已驗收。
 
 ## 本輪清理的驗證範圍

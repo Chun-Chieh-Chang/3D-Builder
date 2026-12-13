@@ -6,12 +6,12 @@
   - `packages/kernel/src/kernel.ts`：`Kernel.exportBrep(id)`（走 `seamless`＋`BRepTools.Write`）與單元測試 `packages/kernel/test/export-brep.test.ts`（2/2 通過）。
   - Phase 1 探針：`tests/acceptance/usd-brep-corpus.acceptance.ts`（17 件語料）＋`scripts/usd-brep-report.py`＋`scripts/verify-usd-brep.mjs`（`npm run verify:usd-brep`，支援 Windows W1 WSL2 橋接與 W2 純原生＋雙行程隔離）。
   - Phase 2 基準：`scripts/bench-usd-brep-capabilities.py`＋`scripts/bench-usd-brep.mjs`（`npm run bench:usd-brep`）。
-  - CI：`.github/workflows/usd-brep-verification.yml`（手動＋每週排程，涵蓋 `windows-latest` 與 `ubuntu-latest`，固定 `usd-brep` commit `9701dd0cf4b8f4fe379290b3032e9407deb220df`、wheel `1.0.2`）。
+  - CI：`.github/workflows/usd-brep-verification.yml`（手動＋每週排程，涵蓋 `windows-2022` 與 `ubuntu-latest`，固定 `usd-brep` commit `9701dd0cf4b8f4fe379290b3032e9407deb220df`、wheel `1.0.2`）。
   - 決策與計畫：[ADR 0295](docs/adr/0295-usd-brep-independent-verification.md)、[usd-brep-verification-plan.md](docs/usd-brep-verification-plan.md)（OpenUSD 輸出依使用者裁定暫緩）。
 - **實機驗證結果（Windows W1 模式）**：
   - `npm run verify:usd-brep`：`pass=14, fail=0, inconclusive=3`（3 件皆為 `occt_to_usd` 封閉圓柱內孔接縫迴圈缺陷，歸 `inconclusive/translator`，絕不併入通過）；負對照開放殼攔截成功；自由曲面體積相對差最高 `3.11e-7`（內螺牙 `1.69e-8`、螺旋壓花 `9.43e-9`、導角 `0.00e+0`、圓角＋導角交會 `2.23e-10`）。
   - `npm run bench:usd-brep`：B-spline 內螺牙 100 次布林切除 SMLib `VmRSS` 成長 `+99.5 MiB`（`0.995 MiB/次` vs OCCT WASM `~8.324 MiB/次`）；ADR 0205 內螺牙 5 邊同時導角 SMLib 同樣 `SM_ERR 1001`。
-- **尚未確認**：`.github/workflows/usd-brep-verification.yml` 尚未在雲端觸發，推送後可手動 `workflow_dispatch` 驗證 `windows-latest` 建置。
+- **雲端 CI 驗證通過**：`.github/workflows/usd-brep-verification.yml` 已於 run `#49107111028`（commit `55a8ff38`）雙平台通過（`verify-windows` 3m17s、`verify-linux` 2m45s，雙平台報告產物已上傳）；同期 `Repository integrity`（run `#49107111546`）亦通過。
 
 ## 2026-12-13 晚 — `part_verify_against_2d` 加夾角與量測位置（完成、已驗證、已提交 `1b8813c2`）
 

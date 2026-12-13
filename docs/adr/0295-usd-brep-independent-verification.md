@@ -1,7 +1,7 @@
 # ADR 0295：以 NVIDIA `usd-brep`（SMLib）建立獨立幾何核心驗收與跨核心能力基準
 
 日期：2026-12-13  
-狀態：已實作並完成本機 Windows（W1）實機驗證；CI 獨立 workflow 已建立，尚待首次雲端排程／手動觸發確認。
+狀態：已實作，並完成本機 Windows（W1）與雲端 GitHub Actions（run `#49107111028`，`verify-windows` 與 `verify-linux` 雙平台）全數通過。
 
 ## 背景與問題
 
@@ -38,7 +38,7 @@
   - **W1（WSL2 無縫橋接）**：Windows 本機未設定原生路徑時自動呼叫 WSL2 Ubuntu 的建置產物，免裝 Visual Studio。
   - **W2（純原生 Windows／Linux）**：透過 `OCCT_TO_USD`、`USD_BREP_PYTHON`、`OMNISOLID_PLUGIN_PATH` 絕對路徑直接執行。
 - **Windows 雙行程隔離**：針對 `usd-brep` KNOWN_ISSUES GitHub #15（Windows 上 `usd_brep` 與 PyPI `usd-core` 同行程衝突），幾何驗證與可選的 `USD_BREP_SCHEMA_VALIDATOR` 強制分屬不同子行程。
-- 獨立 CI workflow [usd-brep-verification.yml](../../.github/workflows/usd-brep-verification.yml)（手動＋每週排程，不阻塞 `prepush`）涵蓋 `windows-latest` 與 `ubuntu-latest`，快取固定 commit 的 `occt_to_usd` 建置產物。
+- 獨立 CI workflow [usd-brep-verification.yml](../../.github/workflows/usd-brep-verification.yml)（手動＋每週排程，不阻塞 `prepush`）涵蓋 `windows-2022` 與 `ubuntu-latest`，快取固定 commit 的 `occt_to_usd` 獨立 bundle（已解開 Packman 符號連結並保留 `omniSolid/resources` 與 OpenUSD `plugin/` 佈局）。
 
 ## 2026-12-13 實機驗證證據（Windows W1 模式）
 
@@ -54,4 +54,4 @@
 ## 後續與暫緩項目
 
 - OpenUSD 輸出（面向 4）依 YAGNI 暫緩，待有明確下游使用端再依 [usd-brep-verification-plan.md](../usd-brep-verification-plan.md) Phase 3 啟動。
-- 尚未在 GitHub Actions 實際觸發 `usd-brep-verification.yml` 的 `windows-latest` job，首次雲端執行後須核對 MSVC 工具組與產物上傳。
+- 雲端雙平台 CI（commit `55a8ff38`，run `#49107111028`）：`verify-windows`（3m17s，純原生 Windows W2）與 `verify-linux`（2m45s）全數綠燈通過，產物 `usd-brep-reports-windows` 與 `usd-brep-reports-linux` 已上傳；同期 `Repository integrity`（run `#49107111546`）亦通過。
