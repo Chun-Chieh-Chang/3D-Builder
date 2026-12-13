@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-13 中午 — 使用者四項裁定執行（s20 重跑、PDF 數字腳本、轉告文字）
+
+- **s20.mjs 從零重跑驗證通過**：先重建 MCP dist（夾角功能入庫後 dist 未更新），備份現檔（`R1-9035.before-s20-rerun.3dbx`）後 `node run.mjs` 重建：全部特徵 ok、`bad: []`、體積 4044.8333 mm³ 與 12-13 上午驗證檔逐位一致；用新 MCP 夾角工具對重跑件核對錐尖：34.98°、`pass: true`、`measuredOn` 正常回報位置。Q5 結案。
+- **PDF 數字核對腳本（Q4 本機小腳本）**：`out/agent/rehearsal-r1-9035/pdf-numbers.mjs`（本機工具，不入庫）。功能：抽出向量 PDF 全部數字項；把「+/- 裸標記＋同行右側數字」的堆疊公差認領拼回左側主值（10 個標記全消費）；帶符號單項（"- .040"）按 y 側掛上下偏差；分類 dim／angle／count?／scale（比例丛棄）；輸出 TSV 附 `checked`／`feature`／`note` 空欄，要求逐項歸帳。踩到的坑：`.005` 這類堆疊公差值本身符合主值正規式，會先被歸成獨立尺寸行——修法是先跑標記認領再把被認領的從主值清單排除。驗證：R1-9035 圖 108 標註（46 尺寸、14 角度、48 計數）、5 組公差拼回（1.843 +.005/-.060 等）；零件2.pdf 複驗 13 標註正常。用法 `node pdf-numbers.mjs [drawing.pdf] [out.tsv]`。
+- **轉告文字擬好待貼（Q1）**：`out/agent/rehearsal-r1-9035/handoff-msg-r19035.md`——盲測工作階段不在本工作階段可達範圍（sessions_list 無此工作階段），由使用者貼給它。內容：針尖已改旋轉除料（含重跑驗證結果）、includedAngle／measuredOn／near 用法與 35° 回 45° 的已查明原因、請它對照 f42/f43 圖紙與補查 17.78（Q2 併入）。
+- 儀表板 5481 保留（Q3 裁定）；R1-8032 STEP 等使用者（Q6 未選）。
+
 ## 2026-12-13 — 讀圖指引補夾角核對（rebuild 主題與 photo-to-cad.md）
 
 - 接續上一節的未做第一項：把夾角核對的用法寫進 `TOPIC_GUIDES.rebuild` 的 callouts 段與 `docs/photo-to-cad.md` 的讀圖清單——兩個面之間的角度（針尖、V 槽）用 `includedAngle` 核對、不是 `angle`；看每個回值的 `measuredOn` 確認沒量到別處，配 `near`＋`within` 只量該處；圓錐直接從模型量，後續切削切掉斜線也量得到；每個角度在兩個視圖各核一次。
