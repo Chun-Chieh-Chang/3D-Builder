@@ -124,6 +124,11 @@ export interface FeatureResult {
   diagnostics?: ImportDiagnostics;
   /** What the feature measured of its own result and says to the user (an offset surface: the gap it found, 4b-3). */
   info?: string;
+  /**
+   * The volume of the solid bodies after this feature minus before it, for a feature named in RebuildOptions.measure that rebuilt. A cut that removes
+   * nothing still reports ok: this is what shows it (the R1-9035 rehearsal, 2026-12-12).
+   */
+  volumeChange?: number;
   ms: number;
 }
 
@@ -402,6 +407,8 @@ export interface RebuildOptions {
    * rebuild goes (46 s of rolling-ball fuzz seed 46; 355 s of the test suite, 2026-11-24). The refusal is the same, without the figure.
    */
   largestFilletRadius?: boolean;
+  /** Features whose own volume change is measured (FeatureResult.volumeChange): two mass integrations each, so only the ones asked for. */
+  measure?: ReadonlySet<Id>;
 }
 
 class FeatureError extends Error {
@@ -673,6 +680,21 @@ export class Regenerator {
     this.masters.clear();
   }
 
+  /** The volume of the solid bodies of `set` (surface and curve bodies have none); null when one of them cannot be measured. */
+  private solidVolume(set: Bodies): number | null {
+    let sum = 0;
+    for (const b of set.list) {
+      if (b.surface || b.curve) continue;
+      try {
+        sum += this.kernel.massProps(b.shape).volume;
+      } catch (e) {
+        rethrowTrap(e);
+        return null;
+      }
+    }
+    return sum;
+  }
+
   /** The previous result's shapes: every rebuild starts by releasing them. */
   private releaseResult(): void {
     for (const id of this.owned.splice(0)) this.kernel.release(id);
@@ -730,9 +752,13 @@ export class Regenerator {
       this.warnings = [];
       this.diagnostics = null;
       this.info = null;
+      const measured = options.measure?.has(feature.id) === true && index < limit && !feature.suppressed;
+      const volumeBefore = measured ? this.solidVolume(set) : null;
       const done = (r: Omit<FeatureResult, 'id' | 'ms'>) => {
         this.statuses.set(feature.id, r.status);
-        return results.push({ id: feature.id, ms: performance.now() - started, ...r, ...(this.warnings.length > 0 ? { warnings: this.warnings } : {}), ...(this.diagnostics ? { diagnostics: this.diagnostics } : {}), ...(this.info ? { info: this.info } : {}) });
+        const after = volumeBefore !== null && r.status === 'ok' ? this.solidVolume(set) : null;
+        const change = after !== null && volumeBefore !== null ? { volumeChange: after - volumeBefore } : {};
+        return results.push({ id: feature.id, ms: performance.now() - started, ...r, ...change, ...(this.warnings.length > 0 ? { warnings: this.warnings } : {}), ...(this.diagnostics ? { diagnostics: this.diagnostics } : {}), ...(this.info ? { info: this.info } : {}) });
       };
       // a pattern's seeds are compared with the bodies as they were before the first of them
       if (firstSeeds.has(feature.id) && index < limit && !feature.suppressed) this.snapshots.set(feature.id, this.snapshot(set));

@@ -4,7 +4,7 @@
  * over the faces, on a white ground, and the whole is a PNG. The same projection makes a drawing's views, so what the agent sees is what a drawing shows.
  */
 import { encodeShade, rasterizeShade, type ShadeRaster } from '@3db/drawing';
-import { normalizedViewAxes, viewVectors, type ViewAxes, type ViewName } from '@3db/model';
+import { normalizedViewAxes, rightOf, sheetUp, viewVectors, type ViewAxes, type ViewName } from '@3db/model';
 import { projectDrawingView, type ViewPart } from '@3db/regen';
 import type { Kernel } from '@3db/kernel';
 import { AgentError, type CadSession } from './session';
@@ -20,6 +20,12 @@ export interface RenderOptions {
   size?: number;
   /** Hidden edges as thin grey lines too. */
   hidden?: boolean;
+  /**
+   * A close-up: the picture shows a square `width` mm across round the model point `center` (mm), as a drawing's detail view does, instead of the
+   * whole part. Both or neither. A small feature of a large part (a needle's point, a thread's run-out) is a few pixels in the whole picture.
+   */
+  center?: [number, number, number];
+  width?: number;
 }
 
 export interface RenderResult {
@@ -64,15 +70,110 @@ export async function renderPlacedView(kernel: Kernel, parts: readonly ViewPart[
     axes = normalizedViewAxes(viewVectors(view));
   }
 
+  const zoom = closeUp(options, axes);
   const projection = projectDrawingView(kernel, parts, axes, undefined, true);
   const box = projection.box;
   if (!box || !projection.mesh) throw new AgentError('the model shows nothing from this direction');
+  if (zoom) return closeUpPicture(projection, zoom, size, options.hidden === true, axes);
   const span = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1], 1e-6);
   const raster = rasterizeShade(projection.mesh, (size - 2 * MARGIN) / span);
   if (!raster) throw new AgentError('the model shows no faces from this direction');
   const image = onWhite(raster, MARGIN);
   if (options.hidden) for (const line of projection.hidden) stroke(image, line, HIDDEN, 1);
   for (const line of projection.visible) stroke(image, line, EDGE, 2);
+  const shade = await encodeShade(image);
+  return { png: shade.png, width: shade.width, height: shade.height, axes };
+}
+
+type Window = { min: [number, number]; max: [number, number] };
+
+/** The square window of a close-up in the view's coordinates (x to the right, y up the sheet), or null when none is asked for. */
+function closeUp(options: RenderOptions, axes: ViewAxes): Window | null {
+  if (options.center === undefined && options.width === undefined) return null;
+  const c = options.center;
+  if (!(Array.isArray(c) && c.length === 3 && c.every((x) => typeof x === 'number' && Number.isFinite(x)))) throw new AgentError('center must be three finite numbers (a model point in mm), given with width');
+  const w = options.width;
+  if (!(typeof w === 'number' && Number.isFinite(w) && w > 0)) throw new AgentError('width must be a positive number of mm, given with center');
+  const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const x = dot(c, rightOf(axes));
+  const y = dot(c, sheetUp(axes));
+  return { min: [x - w / 2, y - w / 2], max: [x + w / 2, y + w / 2] };
+}
+
+type Mesh = NonNullable<ReturnType<typeof projectDrawingView>['mesh']>;
+
+/** The triangles of `mesh` cut to `win` (each a convex polygon clipped against the four sides, then fanned): points and normals interpolated. */
+function clipMesh(mesh: Mesh, win: Window): Mesh {
+  type V = { p: [number, number, number]; n: [number, number, number] };
+  const P = mesh.positions, N = mesh.normals, I = mesh.indices;
+  const positions: number[] = [], normals: number[] = [], indices: number[] = [];
+  const lerp = (a: V, b: V, t: number): V => ({ p: [0, 1, 2].map((k) => a.p[k]! + (b.p[k]! - a.p[k]!) * t) as V['p'], n: [0, 1, 2].map((k) => a.n[k]! + (b.n[k]! - a.n[k]!) * t) as V['n'] });
+  const sides: [number, number, 1 | -1][] = [[0, win.min[0], 1], [0, win.max[0], -1], [1, win.min[1], 1], [1, win.max[1], -1]];
+  for (let k = 0; k < I.length; k += 3) {
+    let poly: V[] = [0, 1, 2].map((j) => { const i = I[k + j]! * 3; return { p: [P[i]!, P[i + 1]!, P[i + 2]!], n: [N[i]!, N[i + 1]!, N[i + 2]!] }; });
+    const out = poly.every((v) => v.p[0] < win.min[0]) || poly.every((v) => v.p[0] > win.max[0]) || poly.every((v) => v.p[1] < win.min[1]) || poly.every((v) => v.p[1] > win.max[1]);
+    if (out) continue;
+    for (const [axis, at, sign] of sides) {
+      const inside = (v: V) => sign * (v.p[axis]! - at) >= 0;
+      const next: V[] = [];
+      for (let j = 0; j < poly.length; j++) {
+        const a = poly[j]!, b = poly[(j + 1) % poly.length]!;
+        if (inside(a)) next.push(a);
+        if (inside(a) !== inside(b)) next.push(lerp(a, b, (at - a.p[axis]!) / (b.p[axis]! - a.p[axis]!)));
+      }
+      poly = next;
+      if (poly.length < 3) break;
+    }
+    if (poly.length < 3) continue;
+    const base = positions.length / 3;
+    for (const v of poly) { positions.push(...v.p); normals.push(...v.n); }
+    for (let j = 1; j + 1 < poly.length; j++) indices.push(base, base + j, base + j + 1);
+  }
+  return { ...mesh, positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) } as Mesh;
+}
+
+/** A polyline cut to `win`: the pieces inside it (Liang–Barsky on each segment), so that a long line costs nothing outside the close-up. */
+function clipLine(line: number[], win: Window): number[][] {
+  const pieces: number[][] = [];
+  let cur: number[] = [];
+  for (let i = 0; i + 3 < line.length; i += 2) {
+    const x0 = line[i]!, y0 = line[i + 1]!, dx = line[i + 2]! - x0, dy = line[i + 3]! - y0;
+    let t0 = 0, t1 = 1, ok = true;
+    for (const [p, q] of [[-dx, x0 - win.min[0]], [dx, win.max[0] - x0], [-dy, y0 - win.min[1]], [dy, win.max[1] - y0]] as const) {
+      if (p === 0) { if (q < 0) ok = false; continue; }
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+    }
+    if (!ok || t0 > t1) { if (cur.length) pieces.push(cur); cur = []; continue; }
+    const a = [x0 + dx * t0, y0 + dy * t0], b = [x0 + dx * t1, y0 + dy * t1];
+    if (!cur.length || t0 > 0) { if (cur.length) pieces.push(cur); cur = [...a]; }
+    cur.push(...b);
+    if (t1 < 1) { pieces.push(cur); cur = []; }
+  }
+  if (cur.length) pieces.push(cur);
+  return pieces;
+}
+
+async function closeUpPicture(projection: ReturnType<typeof projectDrawingView>, win: Window, size: number, hidden: boolean, axes: ViewAxes): Promise<RenderResult> {
+  const px = (size - 2 * MARGIN) / (win.max[0] - win.min[0]);
+  const m = MARGIN / px;
+  const outer: Window = { min: [win.min[0] - m, win.min[1] - m], max: [win.max[0] + m, win.max[1] + m] };
+  const image: ShadeRaster = { width: size, height: size, px, box: outer, rgba: new Uint8ClampedArray(size * size * 4).fill(255), depth: new Float32Array(0) };
+  const raster = rasterizeShade(clipMesh(projection.mesh!, win), px);
+  if (raster) {
+    // the clipped faces' own raster is put where its box is in the window; its scale may be coarser only past SHADE_MAX_PIXELS, which a window never reaches
+    const ox = Math.round((raster.box.min[0] - outer.min[0]) * px), oy = Math.round((outer.max[1] - raster.box.max[1]) * px);
+    for (let y = 0; y < raster.height; y++) for (let x = 0; x < raster.width; x++) {
+      const s = (y * raster.width + x) * 4, a = raster.rgba[s + 3]! / 255;
+      if (a === 0) continue;
+      const X = x + ox, Y = y + oy;
+      if (X < 0 || Y < 0 || X >= size || Y >= size) continue;
+      const d = (Y * size + X) * 4;
+      for (let k = 0; k < 3; k++) image.rgba[d + k] = Math.round(raster.rgba[s + k]! * a + 255 * (1 - a));
+    }
+  }
+  if (hidden) for (const line of projection.hidden) for (const piece of clipLine(line, outer)) stroke(image, piece, HIDDEN, 1);
+  for (const line of projection.visible) for (const piece of clipLine(line, outer)) stroke(image, piece, EDGE, 2);
   const shade = await encodeShade(image);
   return { png: shade.png, width: shade.width, height: shade.height, axes };
 }

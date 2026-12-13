@@ -18,7 +18,7 @@ import { parseVerify2dChecks, verifyPartAgainst2d } from './verify2d';
 
 const vec3 = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } as const;
 const path = { type: 'string', description: 'A file path relative to the workspace folder.' } as const;
-const viewProps = { view: { type: 'string', enum: [...RENDER_VIEWS] }, dir: vec3, up: vec3, size: { type: 'integer', minimum: 64, maximum: 2048 }, hidden: { type: 'boolean', description: 'Hidden edges as thin grey lines.' } } as const;
+const viewProps = { view: { type: 'string', enum: [...RENDER_VIEWS] }, dir: vec3, up: vec3, size: { type: 'integer', minimum: 64, maximum: 2048 }, hidden: { type: 'boolean', description: 'Hidden edges as thin grey lines.' }, center: { ...vec3, description: 'Close-up: a model point (mm) the picture is centred on, given with width.' }, width: { type: 'number', exclusiveMinimum: 0, description: 'Close-up: how many mm across the square picture shows round center, as a detail view of a drawing does.' } } as const;
 
 export const TOOLS: Tool[] = [
   ...ASSEMBLY_TOOLS,

@@ -21,6 +21,15 @@ describe('topic rebuild: rebuilding a part from a 2D drawing', () => {
     expect(section.length).toBeGreaterThan(200);
   });
 
+  it('asks for the form of each feature from two views, and a revolve for a turned form', () => {
+    // R1-9035 rehearsal (2026-12-12): a 35° point read from one view was built as two flat cuts; the drawing turns it about the spike axis
+    expect(section).toMatch(/at least two views, never from one outline/);
+    expect(section).toMatch(/build it with a revolve \(boss or cut, 360°\) about the axis/);
+    expect(section.indexOf('Read the drawing before you build')).toBeLessThan(section.indexOf('then check it'));
+    expect(section).toMatch(/featureVolumes/);
+    expect(section).toMatch(/noEffect/);
+  });
+
   it('names only tools that exist', () => {
     const named = new Set(section.match(/\b(?:part|drawing|assembly)_[a-z0-9_]+\b/g));
     expect([...named].sort()).toEqual(['part_outline_reference', 'part_verify_against_2d', 'part_verify_outline']);

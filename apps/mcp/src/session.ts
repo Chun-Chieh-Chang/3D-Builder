@@ -71,7 +71,17 @@ export interface ApplyReport {
   after: PartSummary;
   /** Volume after minus volume before, of the part's own bodies. */
   volumeChange: number;
+  /**
+   * Each feature the batch adds or changes that rebuilt, with the volume it added (+) or removed (−) at its own place in the tree. A cut or a boss that
+   * changes no volume is marked `noEffect`: it rebuilt (status ok) and did nothing. A later feature that cuts the same material does not hide it here.
+   */
+  featureVolumes?: { id: string; name: string; type: string; volumeChange: number; noEffect?: true }[];
 }
+
+/** Features that never change a solid's volume: no point measuring them. */
+const NO_VOLUME = new Set(['sketch', 'refPlane', 'refAxis', 'refPoint', 'coordSystem', 'helix', 'projectedCurve']);
+/** What counts as no change: a millionth of the part's volume, at least 1e-6 mm³ (the integration's noise is far below it). */
+const noEffect = (change: number, volume: number) => Math.abs(change) <= Math.max(1e-6, 1e-6 * Math.abs(volume));
 
 export interface ElementQuery {
   kind: 'face' | 'edge' | 'vertex';
@@ -199,7 +209,7 @@ export class CadSession {
   }
 
   /** Builds `doc` and keeps the result. The heap of OCCT only grows (AGENTS.md §3.5): past the limit, a new kernel takes the work (ADR 0126). */
-  private async rebuild(doc: PartDoc): Promise<RebuildResult> {
+  private async rebuild(doc: PartDoc, measure?: ReadonlySet<string>): Promise<RebuildResult> {
     // past the limit, or once the module has trapped, even if that was taken as a refusal (ADR 0242)
     if (shouldRestartHeap(this.heapBytes(), this.heapBase, this.heapLimit) || this.kernel.trapsAbsorbed > 0) {
       this.regen.dispose();
@@ -208,7 +218,7 @@ export class CadSession {
     }
     await this.solver.fresh(); // the same numbers for the same document every time (see PlaneGcsSolver.fresh)
     try {
-      this.result = this.regen.rebuild(doc);
+      this.result = this.regen.rebuild(doc, measure ? { measure } : {});
     } catch (e) {
       if (isTrap(e)) await this.replaceKernel();
       throw e;
@@ -436,9 +446,12 @@ export class CadSession {
       }
     }
 
+    // the features this batch adds or changes: their own volume change is measured (two mass integrations each)
+    const old = new Map(before.features.map((f) => [f.id, JSON.stringify(f)]));
+    const measure = new Set(next.features.filter((f) => !NO_VOLUME.has(f.type) && old.get(f.id) !== JSON.stringify(f)).map((f) => f.id));
     let r: RebuildResult;
     try {
-      r = await this.rebuild(next);
+      r = await this.rebuild(next, measure);
     } catch (e) {
       // a rebuild that throws is a fault of the program, not of the agent: the part goes back as it was, and the agent is told
       await this.rebuild(before);
@@ -447,6 +460,12 @@ export class CadSession {
     const broken = r.features.filter((f) => (f.status === 'error' || f.status === 'incomplete') && statusBefore.get(f.id) !== f.status).map((f) => this.row(next, f));
     const after = this.summary(next);
     const volumeChange = this.ownVolume() - volumeBefore;
+    const total = this.ownVolume();
+    const featureVolumes = r.features.flatMap((f) => {
+      if (f.volumeChange === undefined) return [];
+      const feature = next.features.find((x) => x.id === f.id);
+      return [{ id: f.id, name: feature?.name ?? f.id, type: feature?.type ?? '?', volumeChange: f.volumeChange, ...(noEffect(f.volumeChange, total) ? { noEffect: true as const } : {}) }];
+    });
     // the preview sees the part as the batch leaves it, before it is kept or put back (a refused batch too: the picture shows what went wrong)
     let preview: P | { error: string } | undefined;
     if (options.preview) {
@@ -481,6 +500,7 @@ export class CadSession {
       broken,
       after,
       volumeChange,
+      ...(featureVolumes.length ? { featureVolumes } : {}),
       ...(preview !== undefined ? { preview } : {}),
     };
   }
