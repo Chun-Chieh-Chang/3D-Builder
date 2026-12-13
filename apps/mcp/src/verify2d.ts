@@ -3,12 +3,14 @@
  * Projects the open 3D solid onto the requested orthographic views via the real OCCT kernel and verifies each 2D engineering drawing callout
  * (overall width/height, diameters, radii, angles, pairwise feature distances, and optional feature counts) against the actual projected geometry.
  */
-import { viewVectors, type ViewFeature } from '@3db/model';
+import { normalizedViewAxes, rightOf, sheetUp, viewVectors, type ViewAxes, type ViewFeature } from '@3db/model';
 import { holeFeatures, projectDrawingView, sketchTextPrefixes, viewFeatures } from '@3db/regen';
 import { AgentError, type CadSession } from './session';
 
 const ORTHO_VIEWS = ['front', 'back', 'top', 'bottom', 'left', 'right'] as const;
-const CHECK_KINDS = ['width', 'height', 'diameter', 'radius', 'angle', 'distance'] as const;
+const CHECK_KINDS = ['width', 'height', 'diameter', 'radius', 'angle', 'includedAngle', 'distance'] as const;
+/** The kinds whose candidates have a place in the view, so that `near` can choose among them. */
+const PLACED_KINDS: readonly Verify2dKind[] = ['diameter', 'radius', 'angle', 'includedAngle'];
 const IDENTITY = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number] };
 
 export type OrthoViewName = (typeof ORTHO_VIEWS)[number];
@@ -22,6 +24,9 @@ export interface Verify2dCheck {
   tolerance?: number;
   count?: number;
   axis?: 'x' | 'y';
+  /** Only candidates whose place (view coordinates, mm) is within `within` mm of this point: the place of the callout on the drawing's view. */
+  near?: [number, number];
+  within?: number;
 }
 
 export interface Verify2dCheckResult {
@@ -34,6 +39,8 @@ export interface Verify2dCheckResult {
   error: number | null;
   expectedCount?: number;
   matchedCount?: number;
+  /** What the measured value is of: the faces it was read from, and where it is in the view (x to the right, y up, mm), so that a value from the wrong feature can be seen. */
+  measuredOn?: { features: string[]; at?: [number, number] };
   pass: boolean;
   reason?: string;
 }
@@ -104,7 +111,7 @@ export function parseVerify2dChecks(raw: unknown): Verify2dCheck[] {
     if (typeof o.nominal !== 'number' || !Number.isFinite(o.nominal) || o.nominal <= 0) {
       throw new AgentError(`checks[${idx}].nominal must be a finite positive number, not ${JSON.stringify(o.nominal)}`);
     }
-    if (kind === 'angle' && o.nominal >= 180) {
+    if ((kind === 'angle' || kind === 'includedAngle') && o.nominal >= 180) {
       throw new AgentError(`checks[${idx}].nominal for angle must be in (0, 180), not ${o.nominal}`);
     }
     let tolerance: number | undefined;
@@ -130,6 +137,19 @@ export function parseVerify2dChecks(raw: unknown): Verify2dCheck[] {
     } else if (o.axis !== undefined) {
       throw new AgentError(`checks[${idx}].axis is only valid for kind='distance'`);
     }
+    let near: [number, number] | undefined;
+    let within: number | undefined;
+    if (o.near !== undefined || o.within !== undefined) {
+      if (!PLACED_KINDS.includes(kind)) throw new AgentError(`checks[${idx}].near and within are for ${PLACED_KINDS.join(', ')}: a ${kind} has no place in the view`);
+      if (!(Array.isArray(o.near) && o.near.length === 2 && o.near.every((x) => typeof x === 'number' && Number.isFinite(x)))) {
+        throw new AgentError(`checks[${idx}].near must be two finite numbers (the view's x and y, mm), given with within`);
+      }
+      if (typeof o.within !== 'number' || !Number.isFinite(o.within) || o.within <= 0) {
+        throw new AgentError(`checks[${idx}].within must be a finite positive number of mm, given with near, not ${JSON.stringify(o.within)}`);
+      }
+      near = [o.near[0], o.near[1]];
+      within = o.within;
+    }
     return {
       label: o.label.trim(),
       view: o.view as OrthoViewName,
@@ -138,32 +158,30 @@ export function parseVerify2dChecks(raw: unknown): Verify2dCheck[] {
       ...(tolerance !== undefined ? { tolerance } : {}),
       ...(count !== undefined ? { count } : {}),
       ...(axis !== undefined ? { axis } : {}),
+      ...(near !== undefined ? { near, within } : {}),
     };
   });
 }
 
-function nearestCandidate(values: readonly number[], target: number): number | null {
-  let best: number | null = null;
-  let bestDiff = Infinity;
-  for (const v of values) {
-    const d = Math.abs(v - target);
-    if (d < bestDiff) {
-      bestDiff = d;
-      best = v;
-    }
-  }
-  return best;
+/** A value the view shows, with the faces it was read from and its place in the view (none for a distance, which is between two places). */
+interface Candidate {
+  value: number;
+  features: string[];
+  at?: [number, number];
 }
 
-function diameterValues(features: readonly ViewFeature[]): number[] {
+const deg = (rad: number) => (rad * 180) / Math.PI;
+const mid = (a: readonly number[], b: readonly number[]): [number, number] => [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2];
+
+function diameterCandidates(features: readonly ViewFeature[]): Candidate[] {
   const seen = new Set<string>();
-  const out: number[] = [];
+  const out: Candidate[] = [];
   for (const f of features) {
     if (f.type === 'circle' && f.full) {
       const k = f.surface ?? f.ref.name;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push(2 * f.radius);
+      out.push({ value: 2 * f.radius, features: [f.ref.name], at: f.centre });
     }
   }
   for (const f of features) {
@@ -171,75 +189,125 @@ function diameterValues(features: readonly ViewFeature[]): number[] {
       const k = f.surface ?? f.ref.name;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push(2 * f.radius);
+      out.push({ value: 2 * f.radius, features: [f.ref.name], at: mid(f.from, f.to) });
     } else if (f.type === 'centre') {
       // End-on drafted circular bosses/skirts/ports (cones) report their base/max diameter via `type: 'centre'`
       const k = f.ref.name;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push(2 * f.radius);
+      out.push({ value: 2 * f.radius, features: [f.ref.name], at: f.centre });
     }
   }
   return out;
 }
 
-function radiusValues(features: readonly ViewFeature[]): number[] {
+function radiusCandidates(features: readonly ViewFeature[]): Candidate[] {
   const seen = new Set<string>();
-  const out: number[] = [];
+  const out: Candidate[] = [];
   for (const f of features) {
     if (f.type === 'torus' || (f.type === 'circle' && (!f.full || f.sphere))) {
       const k = f.surface ?? f.ref.name;
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push(f.radius);
+      out.push({ value: f.radius, features: [f.ref.name], at: f.type === 'torus' ? f.at : f.centre });
     }
   }
   return out;
 }
 
-function angleMatches(features: readonly ViewFeature[], nominal: number, tol: number): { nearest: number | null; matched: number } {
+type Slant = Extract<ViewFeature, { type: 'slant' }>;
+const slants = (features: readonly ViewFeature[]) => features.filter((f): f is Slant => f.type === 'slant');
+
+/**
+ * `angle`: one slanted line against the view's horizontal or vertical, folded to whichever of the angle and its complement is nearer the nominal (a 45° V
+ * flank). Not the angle between two lines: that is `includedAngle`.
+ */
+function angleCandidates(features: readonly ViewFeature[], nominal: number): Candidate[] {
   const seen = new Set<string>();
-  let nearest: number | null = null;
-  let bestDiff = Infinity;
-  let matched = 0;
-  for (const f of features) {
-    if (f.type !== 'slant') continue;
+  const out: Candidate[] = [];
+  for (const f of slants(features)) {
     if (seen.has(f.ref.name)) continue;
     seen.add(f.ref.name);
-    const acute = f.cone
-      ? (Math.atan2(f.cone.radial, f.cone.axial) * 180) / Math.PI
-      : (Math.asin(Math.min(1, Math.min(Math.abs(f.dir[0]), Math.abs(f.dir[1])))) * 180) / Math.PI;
+    const acute = f.cone ? deg(Math.atan2(f.cone.radial, f.cone.axial)) : deg(Math.asin(Math.min(1, Math.min(Math.abs(f.dir[0]), Math.abs(f.dir[1])))));
     const comp = 90 - acute;
-    const chosen = Math.abs(acute - nominal) <= Math.abs(comp - nominal) ? acute : comp;
-    const diff = Math.abs(chosen - nominal);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      nearest = chosen;
-    }
-    if (diff <= tol) matched++;
+    out.push({ value: Math.abs(acute - nominal) <= Math.abs(comp - nominal) ? acute : comp, features: [f.ref.name], at: f.at });
   }
-  return { nearest, matched };
+  return out;
 }
 
-function distanceValues(features: readonly ViewFeature[], axis: 'x' | 'y'): number[] {
-  const coords: number[] = [];
-  const pushCoord = (c: number) => {
-    if (!coords.some((x) => Math.abs(x - c) <= 1e-4)) coords.push(c);
+/**
+ * `includedAngle`: the angle a drawing writes between two flanks (a point, a countersink, a V). A cone seen from the side gives its whole apex angle, at its
+ * apex (`coneCandidates`). Two flat faces seen edge-on give 180° less the angle between their outward normals — the angle through the material of a point, through
+ * the air of a groove — at the point where their lines meet (the vertex of the V). Every pair of flat slants is a candidate: `near` picks the one meant.
+ */
+function includedAngleCandidates(features: readonly ViewFeature[], cones: readonly Candidate[]): Candidate[] {
+  const out: Candidate[] = [...cones];
+  const planes: Slant[] = [];
+  for (const f of slants(features)) if (!f.cone && !planes.some((p) => p.ref.name === f.ref.name)) planes.push(f);
+  for (let i = 0; i < planes.length; i++) {
+    for (let j = i + 1; j < planes.length; j++) {
+      const a = planes[i]!, b = planes[j]!;
+      // the outward normal of a slant, from its direction (viewFeatures: dir = (−n_y, n_x))
+      const na = [a.dir[1], -a.dir[0]], nb = [b.dir[1], -b.dir[0]];
+      const between = deg(Math.acos(Math.max(-1, Math.min(1, na[0]! * nb[0]! + na[1]! * nb[1]!))));
+      const cross = a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0];
+      let at: [number, number] = mid(a.at, b.at);
+      if (Math.abs(cross) > 1e-9) {
+        const t = ((b.at[0] - a.at[0]) * b.dir[1] - (b.at[1] - a.at[1]) * b.dir[0]) / cross;
+        at = [a.at[0] + t * a.dir[0], a.at[1] + t * a.dir[1]];
+      }
+      out.push({ value: 180 - between, features: [a.ref.name, b.ref.name], at });
+    }
+  }
+  return out;
+}
+
+type Topology = NonNullable<ReturnType<CadSession['drawingSource']>>['body']['topology'];
+
+/**
+ * The cones a view sees from the side (axis in the sheet), read from the model and not from the drawing's slants: a cone cut by later features (the
+ * R1-9035 needle point, cut by its bevel and back face) has no whole circle left and is not a drawing slant, but its angle is the cone's own. The whole
+ * apex angle, at the apex in the view — the vertex of the angle, as for two flat flanks. Faces of one cone (the same apex, axis and angle) are one candidate.
+ */
+function coneCandidates(topology: Topology, names: readonly string[], axes: ViewAxes): Candidate[] {
+  const a = normalizedViewAxes(axes);
+  const right = rightOf(a), up = sheetUp(a);
+  const dot = (p: readonly number[], q: readonly number[]) => p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!;
+  const out: (Candidate & { key: string })[] = [];
+  topology.faces.forEach((f, i) => {
+    const g = f.geometry;
+    if (g?.type !== 'cone' || Math.abs(dot(g.axis, a.dir)) > 1e-6) return;
+    const value = 2 * deg(Math.abs(g.halfAngle));
+    const at: [number, number] = [dot(g.apex, right), dot(g.apex, up)];
+    const key = `${at.map((x) => x.toFixed(4)).join(',')}|${value.toFixed(6)}`;
+    const hit = out.find((c) => c.key === key);
+    if (hit) hit.features.push(names[i]!);
+    else out.push({ key, value, features: [names[i]!], at });
+  });
+  return out.map(({ key: _, ...c }) => c);
+}
+
+function distanceCandidates(features: readonly ViewFeature[], axis: 'x' | 'y'): Candidate[] {
+  const coords: { at: number; features: string[] }[] = [];
+  const pushCoord = (c: number, name: string) => {
+    const hit = coords.find((x) => Math.abs(x.at - c) <= 1e-4);
+    if (!hit) coords.push({ at: c, features: [name] });
+    else if (!hit.features.includes(name)) hit.features.push(name);
   };
   for (const f of features) {
-    if (f.type === 'plane' && f.axis === axis) pushCoord(f.coord);
-    else if (f.type === 'circle') pushCoord(axis === 'x' ? f.centre[0] : f.centre[1]);
+    if (f.type === 'plane' && f.axis === axis) pushCoord(f.coord, f.ref.name);
+    else if (f.type === 'circle') pushCoord(axis === 'x' ? f.centre[0] : f.centre[1], f.ref.name);
     else if (f.type === 'axis') {
       const dx = Math.abs(f.to[0] - f.from[0]);
       const dy = Math.abs(f.to[1] - f.from[1]);
-      if (axis === 'x' && dx < 1e-4 && dy > 1e-4) pushCoord((f.from[0] + f.to[0]) / 2);
-      else if (axis === 'y' && dy < 1e-4 && dx > 1e-4) pushCoord((f.from[1] + f.to[1]) / 2);
+      if (axis === 'x' && dx < 1e-4 && dy > 1e-4) pushCoord((f.from[0] + f.to[0]) / 2, f.ref.name);
+      else if (axis === 'y' && dy < 1e-4 && dx > 1e-4) pushCoord((f.from[1] + f.to[1]) / 2, f.ref.name);
     }
   }
-  const dists: number[] = [];
+  const dists: Candidate[] = [];
   for (let i = 0; i < coords.length; i++) {
     for (let j = i + 1; j < coords.length; j++) {
-      dists.push(Math.abs(coords[j]! - coords[i]!));
+      dists.push({ value: Math.abs(coords[j]!.at - coords[i]!.at), features: [...coords[i]!.features, ...coords[j]!.features] });
     }
   }
   return dists;
@@ -252,7 +320,7 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
   const holes = holeFeatures(src.doc);
   const textPrefixes = sketchTextPrefixes(src.doc);
 
-  const viewCache = new Map<OrthoViewName, { width: number; height: number; features: ViewFeature[] }>();
+  const viewCache = new Map<OrthoViewName, { width: number; height: number; features: ViewFeature[]; cones: Candidate[] }>();
   const viewsSummary: Record<string, { width: number; height: number }> = {};
 
   const getView = (dir: OrthoViewName) => {
@@ -263,7 +331,8 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
     const width = lines.box ? lines.box.max[0] - lines.box.min[0] : 0;
     const height = lines.box ? lines.box.max[1] - lines.box.min[1] : 0;
     const features = viewFeatures(src.body.topology, src.body.names, axes, undefined, holes, src.built.cosmeticThreads, textPrefixes);
-    const entry = { width, height, features };
+    const cones = coneCandidates(src.body.topology, src.body.names.faces, axes);
+    const entry = { width, height, features, cones };
     viewCache.set(dir, entry);
     viewsSummary[dir] = { width: r4(width), height: r4(height) };
     return entry;
@@ -273,7 +342,7 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
   let maxAbsError = 0;
 
   for (const c of checks) {
-    const tol = c.tolerance ?? (c.kind === 'angle' ? 0.1 : 0.05);
+    const tol = c.tolerance ?? (c.kind === 'angle' || c.kind === 'includedAngle' ? 0.1 : 0.05);
     const v = getView(c.view);
 
     if (c.kind === 'width' || c.kind === 'height') {
@@ -290,53 +359,42 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
       continue;
     }
 
-    if (c.kind === 'angle') {
-      const { nearest, matched } = angleMatches(v.features, c.nominal, tol);
-      const err = nearest !== null ? nearest - c.nominal : null;
-      if (err !== null && Math.abs(err) > maxAbsError) maxAbsError = Math.abs(err);
-      const countOk = c.count !== undefined ? matched === c.count : matched >= 1;
-      const pass = nearest !== null && Math.abs(nearest - c.nominal) <= tol && countOk;
-      results.push({
-        label: c.label, view: c.view, kind: c.kind, nominal: c.nominal, tolerance: tol,
-        measured: nearest !== null ? r4(nearest) : null,
-        error: err !== null ? r4(err) : null,
-        ...(c.count !== undefined ? { expectedCount: c.count } : {}),
-        matchedCount: matched,
-        pass,
-        ...(pass ? {} : {
-          reason: nearest === null
-            ? `no slanted feature found in ${c.view} view`
-            : c.count !== undefined && matched !== c.count
-              ? `expected ${c.count} slanted feature(s) at ${c.nominal}° ±${tol}°, found ${matched} (nearest ${r4(nearest)}°)`
-              : `nearest angle is ${r4(nearest)}°, off by ${r4(err!)}° (tolerance ±${tol}°)`,
-        }),
-      });
-      continue;
+    let candidates =
+      c.kind === 'diameter' ? diameterCandidates(v.features)
+        : c.kind === 'radius' ? radiusCandidates(v.features)
+          : c.kind === 'angle' ? angleCandidates(v.features, c.nominal)
+            : c.kind === 'includedAngle' ? includedAngleCandidates(v.features, v.cones)
+              : distanceCandidates(v.features, c.axis!);
+    if (c.near) {
+      const [nx, ny] = c.near, r = c.within!;
+      candidates = candidates.filter((k) => k.at !== undefined && Math.hypot(k.at[0] - nx, k.at[1] - ny) <= r);
     }
-
-    const candidates =
-      c.kind === 'diameter' ? diameterValues(v.features)
-        : c.kind === 'radius' ? radiusValues(v.features)
-          : distanceValues(v.features, c.axis!);
-    const nearest = nearestCandidate(candidates, c.nominal);
-    const matched = candidates.filter((val) => Math.abs(val - c.nominal) <= tol).length;
+    let best: Candidate | null = null;
+    for (const k of candidates) if (!best || Math.abs(k.value - c.nominal) < Math.abs(best.value - c.nominal)) best = k;
+    const nearest = best ? best.value : null;
+    const matched = candidates.filter((k) => Math.abs(k.value - c.nominal) <= tol).length;
     const err = nearest !== null ? nearest - c.nominal : null;
     if (err !== null && Math.abs(err) > maxAbsError) maxAbsError = Math.abs(err);
     const countOk = c.count !== undefined ? matched === c.count : matched >= 1;
     const pass = nearest !== null && Math.abs(nearest - c.nominal) <= tol && countOk;
+    const angular = c.kind === 'angle' || c.kind === 'includedAngle';
+    const unit = angular ? '°' : ' mm';
+    const what = c.kind === 'angle' ? 'angle' : c.kind === 'includedAngle' ? 'included angle' : c.kind;
+    const where = c.near ? ` within ${c.within} mm of (${c.near.join(', ')})` : '';
     results.push({
       label: c.label, view: c.view, kind: c.kind, nominal: c.nominal, tolerance: tol,
       measured: nearest !== null ? r4(nearest) : null,
       error: err !== null ? r4(err) : null,
       ...(c.count !== undefined ? { expectedCount: c.count } : {}),
       matchedCount: matched,
+      ...(best ? { measuredOn: { features: best.features, ...(best.at ? { at: [r4(best.at[0]), r4(best.at[1])] as [number, number] } : {}) } } : {}),
       pass,
       ...(pass ? {} : {
         reason: nearest === null
-          ? `no ${c.kind} feature found in ${c.view} view`
+          ? `no ${angular ? (c.kind === 'angle' ? 'slanted feature' : 'pair of flanks or cone') : `${c.kind} feature`} found in ${c.view} view${where}`
           : c.count !== undefined && matched !== c.count
-            ? `expected ${c.count} matching ${c.kind}(s) at ${c.nominal} ±${tol}, found ${matched} (nearest ${r4(nearest)})`
-            : `nearest ${c.kind} is ${r4(nearest)} mm, off by ${r4(err!)} mm (tolerance ±${tol})`,
+            ? `expected ${c.count} matching ${what}(s) at ${c.nominal}${unit} ±${tol}, found ${matched}${where} (nearest ${r4(nearest)}${unit})`
+            : `nearest ${what}${where} is ${r4(nearest)}${unit}, off by ${r4(err!)}${unit} (tolerance ±${tol}${angular ? '°' : ''})`,
       }),
     });
   }

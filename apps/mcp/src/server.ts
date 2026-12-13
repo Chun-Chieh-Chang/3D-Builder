@@ -32,7 +32,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'part_verify_against_2d',
     description:
-      'Projects the open 3D part onto orthographic views using the native OCCT kernel and verifies 2D engineering drawing callouts (width, height, diameter, radius, angle, distance, and optional feature count) against the actual projected geometry. Returns pass/fail per callout, exact measured values and deviations, view bounding boxes, and optional rendered PNGs for visual comparison. The report fails as a whole, whatever the callouts, when the mesh of the part is not closed: a face with no triangles (meshIntegrity.unmeshedFaces) or a torn one (meshIntegrity.openEdges, edges one triangle alone uses). It checks the sizes written on the drawing only: the shape of a view (a profile, a contour no callout fixes) is checked with part_outline_reference and part_verify_outline.',
+      'Projects the open 3D part onto orthographic views using the native OCCT kernel and verifies 2D engineering drawing callouts (width, height, diameter, radius, angle, includedAngle, distance, and optional feature count) against the actual projected geometry. Each callout takes the nearest value anywhere in the view: measuredOn names the faces it was read from and where it is in the view (x right, y up, mm), so check that it is the feature the callout points at, or give near and within to look only there. angle is one slanted line against the horizontal or vertical of the view (a 45° flank); the angle between two flanks that a drawing writes at a point, a countersink or a V is includedAngle (a cone seen from the side gives its whole apex angle). Returns pass/fail per callout, exact measured values and deviations, view bounding boxes, and optional rendered PNGs for visual comparison. The report fails as a whole, whatever the callouts, when the mesh of the part is not closed: a face with no triangles (meshIntegrity.unmeshedFaces) or a torn one (meshIntegrity.openEdges, edges one triangle alone uses). It checks the sizes written on the drawing only: the shape of a view (a profile, a contour no callout fixes) is checked with part_outline_reference and part_verify_outline.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -44,11 +44,13 @@ export const TOOLS: Tool[] = [
             properties: {
               label: { type: 'string', description: 'Callout description from the 2D drawing.' },
               view: { type: 'string', enum: ['front', 'back', 'top', 'bottom', 'left', 'right'] },
-              kind: { type: 'string', enum: ['width', 'height', 'diameter', 'radius', 'angle', 'distance'] },
-              nominal: { type: 'number', description: 'Nominal target value (mm, or degrees for angle).' },
+              kind: { type: 'string', enum: ['width', 'height', 'diameter', 'radius', 'angle', 'includedAngle', 'distance'] },
+              nominal: { type: 'number', description: 'Nominal target value (mm, or degrees for angle and includedAngle).' },
               tolerance: { type: 'number', description: 'Allowed absolute tolerance (default 0.05 mm or 0.1 deg).' },
               count: { type: 'integer', minimum: 1, description: 'Expected number of matching features (e.g. 4 for 4xØ9).' },
               axis: { type: 'string', enum: ['x', 'y'], description: "Measurement axis (required for kind='distance')." },
+              near: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'Only features whose place is within `within` mm of this point of the view (x right, y up, mm, as measuredOn.at gives). For diameter, radius, angle and includedAngle.' },
+              within: { type: 'number', exclusiveMinimum: 0, description: 'The radius (mm) round near; given with near.' },
             },
             required: ['label', 'view', 'kind', 'nominal'],
           },
