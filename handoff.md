@@ -21,6 +21,7 @@
   - 3D 重構：全 10 張草圖皆達 `fully`／`0 DOF`、23 個全域變數驅動、4 個工程資料夾；消除舊版 `X = 19.5` 筒身分界線與補肉特徵、清除右端兩處螺紋尖翅、驗證四個握翼端頭與 ISO 80369-7 探針（體積 `401.125 mm³`、STEP 往返誤差 `2.25 × 10⁻⁶`）。
   - 反向獨立 2D 出圖驗收（透過 `DrawingSession.create`＋`export(..., { release: true })`）：A3 橫式 `5:1` 第三角法，含上視、左視、剖面 A-A、等角投影共 4 視圖、20 項標註；**16/16 品質規則一次全過**（`status: "release"`、`preliminary: false`、`overlaps: 0`、`clutter: 0`、`outside: 0`、`failed: []`）、**完整度 100%**（`coverage.complete: true`：`X 7/7`、`Y 1/1`、`Z 5/5`、`rounds 19/19`、`slants 3/3`、`callouts 3/3`），自動擷取 ISO 80369-7 6% 錐面（`Ø3.75 ~ Ø4.29 長 9`）與雙線外螺紋註記（`Ø7.78 2線 導程5 (P2.5) 右旋 長 2.48`）。產出 `D10-200-131_RevC.3dbd`／`D10-200-131_RevC_2D.{pdf,svg,dxf}` 與預覽圖並同步至本機實機確認目錄。
 - **驗證狀態**：`npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）全數通過；本輪未重跑 `manual-feature-tree-0254.js` 瀏覽器 e2e，CI 結果待推送後確認。
+  - **同日補驗**：`manual-feature-tree-0254.js` 在本機 `80abbb24` 通過（`npm run verify:ui -- --only manual-feature-tree-0254`，1/1、29.7 s，含第 9 步防抖動回歸）；只跑這一支，不代表完整 `verify:ui`。`2437a580` 與 `80abbb24` 的 CI（`Repository integrity`）皆成功。
 
 ## 2026-12-13 晚 — `usd-brep` 獨立核心驗收（Phase 1＋Phase 2 完成並於本機 Windows 實測通過，ADR 0295）
 
