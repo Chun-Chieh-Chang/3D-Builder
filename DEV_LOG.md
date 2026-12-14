@@ -10,7 +10,9 @@
   1. **MCP 草圖衛生閘門**：新增 `apps/mcp/src/sketchHygiene.ts`，接線至 `apps/mcp/src/verify2d.ts`（`part_verify_against_2d` 必檢 `sketchHygiene.pass`）、`apps/mcp/src/server.ts`（同步工具說明）、`apps/mcp/src/session.ts`（`apply_commands` 即時附上失敗的 `sketchHygiene` 報告）與 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.rebuild` 補入變數驅動、資料夾分組、一草圖一意圖、禁止空拘束手算切點與切壞補肉）。
   2. **重建引擎 Boss Seed 工具保存**：`packages/regen/src/engine.ts` 新增 `bossSeeds`、`Delta.bossTools`、`addedFromTools()`，於 `apply()` 的 `boss` 路徑保存原始 `tool`（統一由 `releasePatterns()` 釋放）並於 `repeat()` 逐一變換融合，避免 `cut(after, before)` 共面漏體；重疊檢查仍用 `addedFromTools()` 的實際新增量。
   3. **特徵樹側欄穩定化**：`apps/web/src/app.css` 加 `scrollbar-gutter: stable`、單行省略截斷與圖示 `flex: none`；`tests/e2e/manual-feature-tree-0254.js` 新增第 9 步防抖動回歸。
-  4. **`D10-200-131` 實機基準件重構**（本機 `out/D10-200-131/`，不入庫）：全 10 張草圖 `fully`／`0 DOF`、23 個全域變數、4 個資料夾；移除 `X = 19.5` 台階與補肉特徵、擴展右端象限修整消除兩處尖翅、補齊四端頭與尖翅淨空探針（體積 `401.125 mm³`，STEP 往返誤差 `2.25 × 10⁻⁶`）。
+  4. **`D10-200-131` 實機基準件重構與反向 2D 出圖驗收**（本機 `out/D10-200-131/`，不入庫）：
+     - 3D 重構：全 10 張草圖 `fully`／`0 DOF`、23 個全域變數、4 個資料夾；移除 `X = 19.5` 台階與補肉特徵、擴展右端象限修整消除兩處尖翅、補齊四端頭與尖翅淨空探針（體積 `401.125 mm³`，STEP 往返誤差 `2.25 × 10⁻⁶`）。
+     - 反向獨立 2D 出圖（`DrawingSession.create`＋`export(..., { release: true })`）：A3 橫式 `5:1` 第三角法（上視、左視、剖面 A-A、等角投影，20 項標註），**16/16 品質規則一次全過**（`status: "release"`、`preliminary: false`、`overlaps: 0`、`clutter: 0`、`outside: 0`）、**完整度 100%**（`coverage.complete: true`：`X 7/7`、`Y 1/1`、`Z 5/5`、`rounds 19/19`、`slants 3/3`、`callouts 3/3`），目視複查預覽圖確認 ISO 80369-7 6% 錐孔與雙線外螺紋標註完整清晰；已輸出 `.3dbd`／`.pdf`／`.svg`／`.dxf` 正式版至本機實機確認目錄。
 - **驗證結果**：
   - `apps/mcp/test/verify2d.test.ts`、`verify2d-angles.test.ts`、`instructions-2d-flow.test.ts`：31/31 通過。
   - `tests/phase3/mirror.test.ts`（16/16，含新增多 seed 相切 boss 鏡射＋0 洩漏回歸）、`pattern.test.ts`（24/24）、`curve-pattern.test.ts`（11/11）、`sds-plus-bit-patterns.test.ts`（3/3）：54/54 通過。
