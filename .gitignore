@@ -33,3 +33,9 @@ apps/web/public/*part1*.json
 261126/
 Claude outputs/
 阿郎/
+
+# Local measurement logs, private kit variants and TypeScript build info (not tracked)
+probe.txt
+tests/kit/debug-p2.kit.ts
+tests/kit/standard-baseline.kit.ts
+*.tsbuildinfo
