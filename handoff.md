@@ -1,8 +1,15 @@
 # 交接與接續工作
 
+## 2026-12-14 晚 — v0.11.2 已發佈
+
+- [v0.11.2](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.11.2) 已公開並設為 Latest；檔案資訊與驗收見[版本履歷](docs/desktop-release-history.md)。
+- **驗證**：完整 `verify:ui` 303／303（`38103cd4`）；`18f535d8` 三平台檢查與全量測試、安裝檔原地升級與 MCP 驗收通過。
+- **尚未驗證**：安裝檔未在實機安裝重測。
+- **升級基準**：`windows-release-package.yml` 已改為 0.11.2。
+
 ## 2026-12-14 下午 — 多工作階段彙總：MCP 草圖衛生閘門、Boss Seed 原始工具保存、`D10-200-131` 重構與特徵樹防抖動
 
-- **近期 `main` 已入庫進度**：`v0.11.1` 桌面版發版與 CI 升級基準更新（`55af301b`、`b5b6ebd1`）、AI 控制工作區與連線說明（`280ebb27`）、內腔偵測排除外開口壁並去重（`0c7b1e42`）。另 `.claude/worktrees/pcd-panel`（分支 `drawing-pcd-panel`，`bcb75450`）保持乾淨，尚未併回 `main`。
+- **近期 `main` 已入庫進度**：`v0.11.1` 桌面版發版與 CI 升級基準更新（`55af301b`、`b5b6ebd1`）、AI 控制工作區與連線說明（`280ebb27`）、內腔偵測排除外開口壁並去重（`0c7b1e42`）。另 `.claude/worktrees/pcd-panel`（分支 `drawing-pcd-panel`，`bcb75450`）保持乾淨，尚未併回 `main`。（**2026-12-14 晚更正**：`bcb75450` 已在 `main`；本機沒有該分支與 worktree。）
 - **工作階段 A — 特徵樹側欄防抖動（本輪一併提交）**：
   - `apps/web/src/app.css`：`.left-panel` 加 `scrollbar-gutter: stable`；`.tree-row .name` 與 `.tree-parent-hint` 改單行截斷（`ellipsis`）；`.vis-toggle`、`.estimate-mark`、`.tree-branch-guide`、`.twisty`、`.tag`、`.note-mark` 設 `flex: none`，防止滑鼠移過吸收草圖插入相依徽章時造成列高跳動或側欄寬度縮減。
   - `tests/e2e/manual-feature-tree-0254.js`：新增第 9 步回歸檢查（260px 窄側欄下懸停吸收草圖，位移與高寬變化皆 `< 0.5 px`）。
