@@ -554,9 +554,22 @@ export function discoverCavitySeals(
           f.delete();
         }
       }
+      // Faces immediately inside an exterior mouth rim touch the bounding box only via the mouth
+      // itself (e.g. a chamfered or flared bore inlet) and can have high sky visibility; exclude
+      // them from exterior seeding so they are not cut off from their own cavity region.
+      const extMouthWalls = new Set<number>();
+      for (const m of mouths) {
+        if (touchesBox[m.face] && openFrac[m.face]! >= 0.45) {
+          for (const edge of m.rims) {
+            for (const adj of neighbors[edge]!) {
+              if (adj !== m.face) extMouthWalls.add(adj);
+            }
+          }
+        }
+      }
       const extQueue: number[] = [];
       for (let i = 0; i < faces.size; i++) {
-        if (touchesBox[i] && openFrac[i]! >= 0.45) {
+        if (touchesBox[i] && openFrac[i]! >= 0.45 && !extMouthWalls.has(i)) {
           exteriorFaces.add(i);
           extQueue.push(i);
         }
@@ -891,7 +904,7 @@ export function discoverCavitySeals(
       [minX - 100, minY - 100, minZ - 100], [maxX + 100, minY - 100, minZ - 100],
       [minX - 100, maxY + 100, minZ - 100], [minX - 100, minY - 100, maxZ + 100],
     ];
-    const results: DiscoveredCavity[] = [];
+    const candidates: { solid: TopoDS_Shape; volume: number; center: Vec3; walls: readonly number[] }[] = [];
     for (const region of regions) {
       const caps = mouths.filter((c) => c.rims.some((r) => region.touchedEdges.has(r)));
       const capFaces: Lid[] = [...caps.map((c) => ({ face: c.cap, flip: null })), ...region.lids];
@@ -914,6 +927,7 @@ export function discoverCavitySeals(
         for (const [ci, c] of capFaces.entries()) builder.Add(shell, arena.own(capFlips[ci] ? c.face.Reversed() : c.face));
         const check = arena.own(new oc.BRepCheck_Shell(shell));
         let status = check.Orientation();
+        let closedStatus = check.Closed();
         if (status !== oc.BRepCheck_Status.BRepCheck_NoError && String(status).includes('NotConnected')) {
           // the raw filling lids rebuild their boundary edges, so the assembled shell has open
           // junctions; sewing closes them within tolerance and bakes one consistent orientation
@@ -932,13 +946,14 @@ export function discoverCavitySeals(
             if (cand && arena.own(new oc.BRepCheck_Shell(oc.TopoDS.Shell(cand))).Orientation() === oc.BRepCheck_Status.BRepCheck_NoError) {
               shell = cand;
               status = oc.BRepCheck_Status.BRepCheck_NoError;
+              closedStatus = oc.BRepCheck_Status.BRepCheck_NoError;
               sewnUsed = true;
             }
           } catch (e) {
             if (isTrap(e)) throw e;
           }
         }
-        if (status !== oc.BRepCheck_Status.BRepCheck_NoError) continue;
+        if (status !== oc.BRepCheck_Status.BRepCheck_NoError || closedStatus !== oc.BRepCheck_Status.BRepCheck_NoError) continue;
         shell.Closed(true);
         let solid = arena.own(arena.own(new oc.BRepBuilderAPI_MakeSolid(oc.TopoDS.Shell(shell.Oriented(shell.Orientation())))).Solid());
         let approxVol = fastVolume(solid);
@@ -1062,9 +1077,19 @@ export function discoverCavitySeals(
           if (bestPt) anchor = bestPt;
           else if (!centerInBox) continue;
         }
-        results.push({ solid: solid.Oriented(solid.Orientation()), volume: props.volume, center: anchor });
+        candidates.push({ solid, volume: props.volume, center: anchor, walls: region.walls });
         break;
       }
+    }
+    // Distinct cavities of a solid have disjoint air-side walls; if asymmetric traversal ever
+    // seals both a cavity and a subset of it, keep the larger volume and drop the overlapping one.
+    candidates.sort((a, b) => b.volume - a.volume);
+    const claimedWalls = new Set<number>();
+    const results: DiscoveredCavity[] = [];
+    for (const cand of candidates) {
+      if (cand.walls.some((w) => claimedWalls.has(w))) continue;
+      for (const w of cand.walls) claimedWalls.add(w);
+      results.push({ solid: cand.solid.Oriented(cand.solid.Orientation()), volume: cand.volume, center: cand.center });
     }
     return results;
   } finally {

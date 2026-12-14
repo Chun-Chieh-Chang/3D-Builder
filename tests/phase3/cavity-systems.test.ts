@@ -9,7 +9,7 @@ import { buildSolidMeshBvh, classifyPointMesh, Kernel } from '@3db/kernel';
 import { PlaneGcsSolver } from '@3db/sketch';
 import { Regenerator, type RebuildResult } from '@3db/regen';
 import { applyCommand, type CombineFeature, type Feature, type PartDoc } from '@3db/model';
-import { build, circle, extrude, front, rectangle, sketch, statuses } from '../phase1/builders';
+import { build, circle, extrude, front, line, rectangle, revolve, sketch, statuses } from '../phase1/builders';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -195,6 +195,77 @@ describe('cavitySystems (imported-body discovery, ADR 0267)', () => {
       expect(Math.hypot(systems[0]!.anchor[0] - 15, systems[0]!.anchor[1] - 7)).toBeLessThan(2);
       expect(systems[0]!.anchor[2]).toBeGreaterThan(0);
       expect(systems[0]!.anchor[2]).toBeLessThan(15);
+    } finally {
+      master.dispose();
+    }
+  });
+
+  it('does not split or double-count a through-bore with a chamfered inlet on the bounding box', () => {
+    // Revolved cylinder OD 7 (r=3.5), length 12, with a through-bore having a flared 45° inlet chamfer
+    // at x=0..0.8 (r=1.8->1.0) and cylindrical bore x=0.8..12 (r=1.0). The inlet chamfer touches minX and
+    // has high sky visibility; it must stay part of the single cavity and never produce an open-shell duplicate.
+    const poly = (id: string, pts: [number, number][]) => ({
+      entities: [
+        ...pts.map(([x, y], i) => ({ id: `${id}p${i}`, type: 'point' as const, x, y })),
+        ...pts.map((_, i) => ({ id: `${id}l${i}`, type: 'line' as const, p1: `${id}p${i}`, p2: `${id}p${(i + 1) % pts.length}` })),
+      ],
+      constraints: [],
+    });
+    const doc = build(
+      sketch('sbody', front, poly('b', [[0, 0], [12, 0], [12, 3.5], [0, 3.5]]), line('ax1', 0, 0, 12, 0, true)),
+      revolve('rbody', 'sbody', 'ax1', 'boss'),
+      sketch('sbore', front, poly('c', [[-0.2, 0], [-0.2, 2.0], [0.8, 1.0], [12.2, 1.0], [12.2, 0]]), line('ax2', -0.2, 0, 12.2, 0, true)),
+      revolve('rbore', 'sbore', 'ax2', 'cut'),
+    );
+    const master = new Regenerator(kernel, solver);
+    try {
+      const r = master.rebuild(doc);
+      expect(ok(r)).toEqual([]);
+      expect(r.bodies).toHaveLength(1);
+      const systems = kernel.cavitySystems(r.bodies[0]!.shape);
+      expect(systems).toHaveLength(1);
+      // Exact bore volume on x in [0, 12]: frustum (r=1.8 -> 1.0, h=0.8) + cylinder (r=1.0, h=11.2)
+      const frustum = (Math.PI / 3) * 0.8 * (1.8 * 1.8 + 1.8 * 1.0 + 1.0 * 1.0);
+      const cyl = Math.PI * 1.0 * 1.0 * 11.2;
+      const expected = frustum + cyl;
+      expect(Math.abs(systems[0]!.volume - expected) / expected).toBeLessThan(1e-4);
+      expect(systems[0]!.anchor[0]).toBeGreaterThan(0);
+      expect(systems[0]!.anchor[0]).toBeLessThan(12);
+      expect(Math.hypot(systems[0]!.anchor[1], systems[0]!.anchor[2])).toBeLessThan(1.0);
+    } finally {
+      master.dispose();
+    }
+  });
+
+  it('preserves a through-bore with chamfered inlets at both ends on the bounding box', () => {
+    const poly = (id: string, pts: [number, number][]) => ({
+      entities: [
+        ...pts.map(([x, y], i) => ({ id: `${id}p${i}`, type: 'point' as const, x, y })),
+        ...pts.map((_, i) => ({ id: `${id}l${i}`, type: 'line' as const, p1: `${id}p${i}`, p2: `${id}p${(i + 1) % pts.length}` })),
+      ],
+      constraints: [],
+    });
+    const doc = build(
+      sketch('sbody', front, poly('b', [[0, 0], [12, 0], [12, 3.5], [0, 3.5]]), line('ax1', 0, 0, 12, 0, true)),
+      revolve('rbody', 'sbody', 'ax1', 'boss'),
+      sketch('sbore', front, poly('c', [[-0.2, 0], [-0.2, 2.2], [1.0, 1.0], [11.0, 1.0], [12.2, 2.2], [12.2, 0]]), line('ax2', -0.2, 0, 12.2, 0, true)),
+      revolve('rbore', 'sbore', 'ax2', 'cut'),
+    );
+    const master = new Regenerator(kernel, solver);
+    try {
+      const r = master.rebuild(doc);
+      expect(ok(r)).toEqual([]);
+      expect(r.bodies).toHaveLength(1);
+      const systems = kernel.cavitySystems(r.bodies[0]!.shape);
+      expect(systems).toHaveLength(1);
+      // Exact bore volume on x in [0, 12]: 2x frustum (r=2.0 -> 1.0, h=1.0) + cylinder (r=1.0, h=10.0)
+      const frustum = (Math.PI / 3) * 1.0 * (2.0 * 2.0 + 2.0 * 1.0 + 1.0 * 1.0);
+      const cyl = Math.PI * 1.0 * 1.0 * 10.0;
+      const expected = 2 * frustum + cyl;
+      expect(Math.abs(systems[0]!.volume - expected) / expected).toBeLessThan(1e-4);
+      expect(systems[0]!.anchor[0]).toBeGreaterThan(0);
+      expect(systems[0]!.anchor[0]).toBeLessThan(12);
+      expect(Math.hypot(systems[0]!.anchor[1], systems[0]!.anchor[2])).toBeLessThan(1.0);
     } finally {
       master.dispose();
     }
