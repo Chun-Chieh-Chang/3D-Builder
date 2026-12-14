@@ -109,6 +109,17 @@ describe('topic rebuild: rebuilding a part from a 2D drawing', () => {
   it('keeps the two checks apart in the tool text too', () => {
     expect(tool('part_verify_against_2d')!.description).toContain('part_verify_outline');
   });
+
+  it('requires engineering design intent and ties sketchHygiene to verify2d.ts and part_verify_against_2d', () => {
+    expect(section).toContain('sketchHygiene');
+    expect(section).toContain('constraints: []');
+    expect(section).toContain('dof: 0');
+    expect(tool('part_verify_against_2d')!.description).toContain('sketchHygiene');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('node:fs');
+    const verify2dSource = fs.readFileSync(new URL('../src/verify2d.ts', import.meta.url), 'utf8') as string;
+    expect(verify2dSource).toContain('sketchHygiene');
+  });
 });
 
 describe('INSTRUCTIONS: machining advice', () => {

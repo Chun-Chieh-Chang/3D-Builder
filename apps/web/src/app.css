@@ -232,7 +232,7 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .workspace { position: relative; display: grid; grid-template-columns: var(--sidebar-width, 290px) minmax(0, 1fr); min-height: 0; min-width: 0; }
 
 /* Left panel */
-.left-panel { background: var(--chrome); border-right: 1px solid var(--chrome-line); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: auto; }
+.left-panel { background: var(--chrome); border-right: 1px solid var(--chrome-line); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: auto; scrollbar-gutter: stable; }
 .sidebar-divider { position: absolute; z-index: 25; inset-block: 0; left: calc(var(--sidebar-width) - 4px); width: 8px; cursor: col-resize; touch-action: none; }
 .sidebar-divider:hover, .sidebar-divider:focus-visible { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
 .workspace.sidebar-overlay { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
@@ -256,7 +256,7 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .warning-text { color: var(--warn-ink); }
 .tree-row.suppressed .name { color: var(--disabled); }
 .tree-row.rolled-back { opacity: 0.45; }
-.tree-row .name { flex: 1; }
+.tree-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the link state of a component (B4.4, ADR 0274 §5): a word beside the name, not an icon alone */
 .tree-row .link-state { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .tree-row .link-state[data-link="locked"] { color: var(--warn); }
@@ -285,14 +285,14 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .eq-table button { padding: 2px 8px; }
 .value-preview { margin-left: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .value-input input.invalid { border-color: var(--error); }
-.vis-toggle { border: 0; background: transparent; padding: 0 2px; color: var(--muted); opacity: 0.55; cursor: pointer; line-height: 0; }
+.vis-toggle { flex: none; border: 0; background: transparent; padding: 0 2px; color: var(--muted); opacity: 0.55; cursor: pointer; line-height: 0; }
 .vis-toggle:hover:not(:disabled) { opacity: 1; background: var(--accent-line); }
 .vis-toggle.shown { opacity: 0.85; color: var(--accent); }
 .vis-toggle:disabled { cursor: default; opacity: 0.3; }
 /* A hidden item's eye stays out of the way until the row is pointed at, selected or the button is focused, as SolidWorks greys it (ADR 0254) */
 .tree-row .vis-toggle:not(.shown) { opacity: 0; }
 .tree-row:hover .vis-toggle:not(.shown), .tree-row.selected .vis-toggle:not(.shown), .tree-row .vis-toggle:not(.shown):focus-visible { opacity: 0.55; }
-.estimate-mark { margin-left: 6px; padding: 0 5px; border-radius: 8px; border: 1px dashed var(--warn); background: var(--warn-soft); color: var(--warn-ink); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.estimate-mark { flex: none; margin-left: 6px; padding: 0 5px; border-radius: 8px; border: 1px dashed var(--warn); background: var(--warn-soft); color: var(--warn-ink); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .estimate-filter { padding: 2px 8px; border: 1px dashed var(--warn); border-radius: 10px; background: var(--warn-soft); color: var(--warn-ink); font-size: 11px; cursor: pointer; }
 .tree-row.parameters .fx-icon { font-style: italic; font-weight: 600; color: var(--accent); width: 16px; text-align: center; }
 .tree-row.variable .name { font-size: 12px; }
@@ -619,15 +619,15 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .tree-row.in-folder, .tree-row.body { padding-left: 22px; }
 .tree-row.absorbed-sketch { padding-left: 26px; background: color-mix(in oklab, var(--surface) 70%, transparent); }
 .tree-row.absorbed-sketch:hover { background: var(--line); }
-.tree-branch-guide { display: inline-flex; align-items: center; justify-content: center; width: 14px; color: var(--faint); font-size: 11px; user-select: none; font-family: monospace; }
-.tree-parent-hint { font-size: 11px; color: var(--muted); margin-left: 4px; background: var(--surface); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+.tree-branch-guide { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 14px; color: var(--faint); font-size: 11px; user-select: none; font-family: monospace; }
+.tree-parent-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--muted); margin-left: 4px; background: var(--surface); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
 
 /* Dynamic Reference Visualization */
 .tree-row.is-parent { background: var(--parent-faint) !important; box-shadow: inset 3px 0 0 var(--parent) !important; }
 .tree-row.is-child { background: var(--child-faint) !important; box-shadow: inset 3px 0 0 var(--child) !important; }
 .tree-row.active-ref { box-shadow: inset 3px 0 0 var(--accent-bright); }
 
-.dep-badge { display: inline-flex; align-items: center; gap: 2px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 1; margin-left: 4px; white-space: nowrap; }
+.dep-badge { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 1; margin-left: 4px; white-space: nowrap; }
 .dep-badge.parent-badge { background: var(--parent-soft); color: var(--parent-ink); border: 1px solid var(--parent-line); }
 .dep-badge.child-badge { background: var(--child-soft); color: var(--child-ink); border: 1px solid var(--child-line); }
 
@@ -646,9 +646,9 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 11px; }
 .dep-chip.child-chip { background: var(--child-soft); color: var(--child-ink); border-color: var(--child-line); }
 .dep-chip.child-chip:hover { background: var(--child-line); color: var(--child-ink); }
 .tree-row.folder-head { font-weight: 600; cursor: pointer; }
-.tree-row .twisty { display: inline-block; width: 14px; color: var(--muted); cursor: pointer; text-align: center; }
-.tree-row .tag { margin-left: 6px; padding: 0 5px; border-radius: 8px; background: var(--accent-faint); color: var(--accent-strong); font-size: 11px; }
-.tree-row .note-mark { margin-left: 4px; color: var(--muted); font-size: 11px; }
+.tree-row .twisty { flex: none; display: inline-block; width: 14px; color: var(--muted); cursor: pointer; text-align: center; }
+.tree-row .tag { flex: none; white-space: nowrap; margin-left: 6px; padding: 0 5px; border-radius: 8px; background: var(--accent-faint); color: var(--accent-strong); font-size: 11px; }
+.tree-row .note-mark { flex: none; margin-left: 4px; color: var(--muted); font-size: 11px; }
 .tree-row.moving { opacity: 0.45; }
 .tree-row.drop-before { box-shadow: 0 -2px 0 0 var(--accent) inset; }
 .tree-row.drop-after { box-shadow: 0 2px 0 0 var(--accent) inset; }

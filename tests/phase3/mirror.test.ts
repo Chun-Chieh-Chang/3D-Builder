@@ -187,3 +187,101 @@ describe('what depends on what', () => {
     expect(swapped).toMatchObject({ replaced: 1, feature: { bodies: [{ name: 'e9' }] } });
   });
 });
+
+describe('boss seed tool preservation (symmetric to ADR 0257)', () => {
+  it('mirrors two tangent revolved boss seeds together without dropping either solid and without leaking shapes', () => {
+    // Reproduces the D10-200-131 grip-wing regression: two R0.70 revolved wing ends tangent to a symmetric slab
+    // mirrored together across plane:top. Previously cut(after, before) silently dropped the left revolved end.
+    const topPlane: Ref = { kind: 'datum', name: 'plane:top' };
+    const slabSketch = sketch('ws', topPlane, rectangle('w', 8.85, -0.7, 5.0, 1.4));
+    const slab: Feature = { id: 'we', type: 'extrude', name: 'we', suppressed: false, sketch: 'ws', op: 'boss', dir1: { type: 'blind', depth: '5.5' }, dir2: { type: 'blind', depth: '5.5' } };
+    const leftSk: Feature = {
+      id: 'ls',
+      type: 'sketch',
+      name: 'ls',
+      suppressed: false,
+      plane: front,
+      entities: [
+        { id: 'lu0', type: 'point', x: 8.85, y: 1.5 },
+        { id: 'lu1', type: 'point', x: 8.15, y: 1.5 },
+        { id: 'lu2', type: 'point', x: 8.15, y: 4.8 },
+        { id: 'luc', type: 'point', x: 8.85, y: 4.8 },
+        { id: 'lu3', type: 'point', x: 8.85, y: 5.5 },
+        { id: 'll1', type: 'line', p1: 'lu0', p2: 'lu1' },
+        { id: 'll2', type: 'line', p1: 'lu1', p2: 'lu2' },
+        { id: 'la1', type: 'arc', center: 'luc', start: 'lu3', end: 'lu2' },
+        { id: 'll3', type: 'line', p1: 'lu3', p2: 'lu0' },
+      ],
+      constraints: [
+        { id: 'lc1', type: 'horizontal', a: 'll1' },
+        { id: 'lc2', type: 'vertical', a: 'll2' },
+        { id: 'lc3', type: 'vertical', a: 'll3' },
+        { id: 'lc4', type: 'pointOnCurve', point: 'luc', curve: 'll3' },
+        { id: 'lc5', type: 'horizontal', a: 'luc', b: 'lu2' },
+        { id: 'lc6', type: 'radius', circle: 'la1', value: '0.7' },
+        { id: 'lc7', type: 'distanceX', a: '@origin', b: 'lu0', value: '8.85' },
+        { id: 'lc8', type: 'distanceY', a: '@origin', b: 'lu0', value: '1.5' },
+        { id: 'lc9', type: 'distanceY', a: '@origin', b: 'lu3', value: '5.5' },
+      ],
+    };
+    const leftRev: Feature = { id: 'lrev', type: 'revolve', name: 'lrev', suppressed: false, sketch: 'ls', axis: 'll3', op: 'boss', dir1: { type: 'blind', angle: '360' } };
+    const rightSk: Feature = {
+      id: 'rs',
+      type: 'sketch',
+      name: 'rs',
+      suppressed: false,
+      plane: front,
+      entities: [
+        { id: 'ru0', type: 'point', x: 13.85, y: 1.5 },
+        { id: 'ru1', type: 'point', x: 14.55, y: 1.5 },
+        { id: 'ru2', type: 'point', x: 14.55, y: 4.8 },
+        { id: 'ruc', type: 'point', x: 13.85, y: 4.8 },
+        { id: 'ru3', type: 'point', x: 13.85, y: 5.5 },
+        { id: 'rl1', type: 'line', p1: 'ru0', p2: 'ru1' },
+        { id: 'rl2', type: 'line', p1: 'ru1', p2: 'ru2' },
+        { id: 'ra1', type: 'arc', center: 'ruc', start: 'ru2', end: 'ru3' },
+        { id: 'rl3', type: 'line', p1: 'ru3', p2: 'ru0' },
+      ],
+      constraints: [
+        { id: 'rc1', type: 'horizontal', a: 'rl1' },
+        { id: 'rc2', type: 'vertical', a: 'rl2' },
+        { id: 'rc3', type: 'vertical', a: 'rl3' },
+        { id: 'rc4', type: 'pointOnCurve', point: 'ruc', curve: 'rl3' },
+        { id: 'rc5', type: 'horizontal', a: 'ruc', b: 'ru2' },
+        { id: 'rc6', type: 'radius', circle: 'ra1', value: '0.7' },
+        { id: 'rc7', type: 'distanceX', a: '@origin', b: 'ru0', value: '13.85' },
+        { id: 'rc8', type: 'distanceY', a: '@origin', b: 'ru0', value: '1.5' },
+        { id: 'rc9', type: 'distanceY', a: '@origin', b: 'ru3', value: '5.5' },
+      ],
+    };
+    const rightRev: Feature = { id: 'rrev', type: 'revolve', name: 'rrev', suppressed: false, sketch: 'rs', axis: 'rl3', op: 'boss', dir1: { type: 'blind', angle: '360' } };
+
+    const beforeShapes = kernel.liveShapes;
+    const regenBase = new Regenerator(kernel, solver, new Map());
+    const rSlab = regenBase.rebuild(build(slabSketch, slab));
+    const vSlab = volume(rSlab);
+    regenBase.dispose();
+
+    const regenSeeds = new Regenerator(kernel, solver, new Map());
+    const rSeeds = regenSeeds.rebuild(build(slabSketch, slab, leftSk, leftRev, rightSk, rightRev));
+    const vAddedUpper = volume(rSeeds) - vSlab;
+    regenSeeds.dispose();
+
+    const regenMir = new Regenerator(kernel, solver, new Map());
+    const rMir = regenMir.rebuild(build(slabSketch, slab, leftSk, leftRev, rightSk, rightRev, features(['lrev', 'rrev'], topPlane)));
+    expect(failures(rMir)).toEqual([]);
+    expect(rMir.bodies).toHaveLength(1);
+    expect(kernel.isValid(rMir.body!.shape)).toBe(true);
+    // Both mirrored boss seeds MUST be present: total added volume === 2 * upper added volume!
+    expect(vAddedUpper).toBeGreaterThan(1);
+    expect(volume(rMir) - vSlab).toBeCloseTo(2 * vAddedUpper, 4);
+    // Physical probes on all 4 corners (upper & lower, left & right)
+    const probe = (p: [number, number, number]) => kernel.classify(rMir.body!.shape, [p])[0]!;
+    expect(probe([8.35, 3.5, 0])).toBe('in');
+    expect(probe([8.35, -3.5, 0])).toBe('in');
+    expect(probe([14.35, 3.5, 0])).toBe('in');
+    expect(probe([14.35, -3.5, 0])).toBe('in');
+    regenMir.dispose();
+    expect(kernel.liveShapes).toBe(beforeShapes);
+  });
+});

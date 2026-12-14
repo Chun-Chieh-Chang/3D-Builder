@@ -363,6 +363,11 @@ interface Delta {
    * with a copy of the material taken away, whose faces lie on the body's own and make the boolean fail (ADR 0257).
    */
   tools?: { shape: ShapeId; names: ElementNames }[];
+  /**
+   * When the seeds are bosses only: their tools (owned by `seedTools`). Each instance fuses them in turn, moved, rather than relying on `cut(after, before)`
+   * between two nearly identical bodies where OCCT can silently drop a tangent solid (symmetric to ADR 0257 for cuts).
+   */
+  bossTools?: { shape: ShapeId; names: ElementNames }[];
 }
 
 /** Where imported data comes from, by SHA-256 (the part file's blobs; a Map will do). */
@@ -624,9 +629,13 @@ export class Regenerator {
    * tools, which is the same boolean the cuts themselves did. Kept for the rebuild, by seed.
    */
   private seedTools = new Map<Id, { shape: ShapeId; names: ElementNames }[]>();
-  /** The seeds whose tools are kept: those of the patterns whose seeds add nothing. */
+  /** The seeds whose cut tools are kept: those of the patterns whose seeds add nothing. */
   private get cutSeeds(): Set<Id> {
     return new Set([...this.patternPlans.values()].flatMap((p) => (typeof p === 'string' || p.adds ? [] : p.seeds)));
+  }
+  /** The seeds whose boss tools are kept: those of the patterns whose seeds remove nothing. */
+  private get bossSeeds(): Set<Id> {
+    return new Set([...this.patternPlans.values()].flatMap((p) => (typeof p === 'string' || p.removes ? [] : p.seeds)));
   }
   /**
    * `adds` / `removes`: whether the seeds can add material, or take it away. A run of cuts and holes adds none and a run of bosses removes none, so that half
@@ -2617,17 +2626,57 @@ export class Regenerator {
       return { shape: r.shape, names: nameElements(r.faceOrigins, topology, { featureId: pattern, input: concatNames(targetNames, toolNames) }) };
     };
     const total = Math.max(k.massProps(after.shape).volume, before.shape === null ? 0 : k.massProps(before.shape).volume);
-    // what a cut added, or a boss took away, is empty: not worked out, since the boolean of two bodies that share nearly every face is where it fails (ADR 0257)
-    const added = plan.adds ? part('cut', after.shape, before.shape, after.names, before.names, total) : null;
     const tools = plan.seeds.map((id) => this.seedTools.get(id));
+    const allTools = tools.every((x) => x && x.length > 0) ? tools.flatMap((x) => x!) : undefined;
+    // what a cut added, or a boss took away, is empty: not worked out, since the boolean of two bodies that share nearly every face is where it fails (ADR 0257)
+    const bossTools = plan.adds && !plan.removes && allTools ? allTools : undefined;
+    const added = !plan.adds
+      ? null
+      : bossTools
+        ? this.addedFromTools(pattern, before.shape, before.names, bossTools, total)
+        : part('cut', after.shape, before.shape, after.names, before.names, total);
+    const cutTools = !plan.adds && plan.removes && allTools ? allTools : undefined;
     const removed =
       before.shape === null || !plan.removes
         ? null
-        : !plan.adds && tools.every((x) => x && x.length > 0)
-          ? this.commonWithTools(pattern, before.shape, before.names, tools.flatMap((x) => x!), total)
+        : cutTools
+          ? this.commonWithTools(pattern, before.shape, before.names, cutTools, total)
           : part('cut', before.shape, after.shape, before.names, after.names, total);
-    const cutTools = !plan.adds && tools.every((x) => x && x.length > 0) ? tools.flatMap((x) => x!) : undefined;
-    this.deltas.set(pattern, { added, removed, newBody: added !== null && set.list.length > before.bodies, ...(cutTools ? { tools: cutTools } : {}) });
+    this.deltas.set(pattern, {
+      added,
+      removed,
+      newBody: added !== null && set.list.length > before.bodies,
+      ...(cutTools ? { tools: cutTools } : {}),
+      ...(bossTools ? { bossTools } : {}),
+    });
+  }
+
+  /** What a run of bosses added: each tool minus the bodies before it, joined (symmetric to `commonWithTools`, ADR 0257). Null when that is nothing. */
+  private addedFromTools(pattern: Id, before: ShapeId | null, beforeNames: ElementNames, tools: { shape: ShapeId; names: ElementNames }[], total: number): Delta['added'] {
+    const k = this.kernel;
+    const pieces: { shape: ShapeId; names: ElementNames }[] = [];
+    try {
+      for (const tool of tools) {
+        if (before === null) {
+          pieces.push({ shape: k.copy(tool.shape), names: tool.names });
+          continue;
+        }
+        const r = k.boolean('cut', tool.shape, before);
+        if (k.massProps(r.shape).volume <= 1e-9 * Math.max(total, 1e-12)) {
+          k.release(r.shape);
+          continue;
+        }
+        pieces.push({ shape: r.shape, names: nameElements(r.faceOrigins, k.topology(r.shape), { featureId: pattern, input: concatNames(tool.names, beforeNames) }) });
+      }
+    } catch (e) {
+      for (const p of pieces) k.release(p.shape);
+      throw e;
+    }
+    if (pieces.length === 0) return null;
+    if (pieces.length === 1) return pieces[0]!;
+    const shape = k.join(pieces.map((p) => p.shape));
+    for (const p of pieces) k.release(p.shape);
+    return { shape, names: pieces.slice(1).reduce((acc, p) => concatNames(acc, p.names), pieces[0]!.names) };
   }
 
   /** What a run of cuts took away: the bodies before it in common with each of its tools, joined (ADR 0257). Null when that is nothing. */
@@ -2826,7 +2875,9 @@ export class Regenerator {
       for (const b of old) if (!original.has(b.shape) && !now.some((x) => x.shape === b.shape)) k.release(b.shape);
     };
     try {
-      const adds = delta.added ? make(delta.added) : [];
+      // a run of bosses is repeated by its tools, moved and fused in turn (avoiding tangent drop in cut(after, before));
+      // overlap checks still run on `delta.added` (what the bosses actually added outside the parent body)
+      const adds = delta.added && (!delta.bossTools || check.overlap) ? make(delta.added) : [];
       // a run of cuts is repeated by its tools, moved (ADR 0257); whether the instances run into one another is still told by what the cuts took away
       const removedCopies = delta.removed ? make(delta.removed) : [];
       let joinedTools: ShapeId | null = null;
@@ -2847,7 +2898,22 @@ export class Regenerator {
             throw e;
           }
         };
-        if (adds[i]) {
+        if (delta.bossTools && delta.added) {
+          const p = instances[i]!;
+          for (let j = 0; j < delta.bossTools.length; j++) {
+            const bt = delta.bossTools[j]!;
+            const shape = k.transformed(bt.shape, p.motion);
+            const names = nameFromFaces(bt.names.faces.map((n) => `${f.id}:${p.prefix}:${n}`), k.topology(shape));
+            const next = at(() => this.apply(f.id, 'boss', { shape, faceOrigins: [] }, { featureId: f.id }, current, !delta.newBody, `${f.id}#${label}${delta.bossTools!.length > 1 ? `_${j + 1}` : ''}`, names));
+            if (!delta.newBody && next.length > current.length) {
+              drop(current, next);
+              current = next;
+              throw new FeatureError(check.floats(label));
+            }
+            drop(current, next);
+            current = next;
+          }
+        } else if (adds[i]) {
           const tool = adds[i]!;
           pending.delete(tool.shape);
           const next = at(() => this.apply(f.id, 'boss', { shape: tool.shape, faceOrigins: [] }, { featureId: f.id }, current, !delta.newBody, `${f.id}#${label}`, tool.names));
@@ -2922,6 +2988,11 @@ export class Regenerator {
         if (r.out.length === 0) throw new FeatureError(t('regen.cutRemovedAll'));
         if (r.removed.length > 0) this.warnings.push(t('body.removedWhole', { names: r.removed.join(t('cmd.listSeparator')) }));
         return r.out;
+      }
+      if (this.bossSeeds.has(featureId)) {
+        const kept = this.seedTools.get(featureId) ?? [];
+        kept.push({ shape: k.copy(tool.shape), names: toolNames });
+        this.seedTools.set(featureId, kept);
       }
       let acc: BodyState = { id: bodyId, shape: tool.shape, topology: toolTopology, names: toolNames, by: featureId };
       if (!merge) return [...list, acc];

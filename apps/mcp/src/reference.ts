@@ -94,6 +94,11 @@ export const TOPIC_GUIDES = {
 - Read a small feature (a point, a groove, a run-out) from its detail view, cropped or zoomed to it; with a vector PDF, compare the numbers you read with the PDF's text.
 - Check each chain of sizes against the overall size it adds up to.
 - Give the user, with the proposal, a table of the features: the form, the views it was read from, each size with the view it was read in, and what is uncertain.
+- Model with engineering design intent (simple sketches, more features):
+  - Drive the primary drawing dimensions from variables (addVariable), and group features into logical folders (arrange).
+  - Keep each sketch focused on one feature intent: never pack an outer bounding-box frame + multi-quadrant island into one giant sketch; draw one side or half-profile and use mirror or pattern for symmetric or repeated geometry.
+  - Never pre-compute tangent or intersection coordinates in code and drop them in with constraints: []: use real tangent, tangentInternal, symmetric, coincident, equal, and variable-driven dimensions so PlaneGCS solves exact geometry at dof: 0. apply_commands flags any sketch that fails sketchHygiene, and part_verify_against_2d fails the whole report until every active sketch is fully defined (sketchHygiene.pass).
+  - Never damage an existing barrel or wall with an oversized cut and patch it back with a later boss.
 - After each operation, render the part from the direction of the drawing's view that shows that feature and compare the shapes, not only the numbers. apply_commands lists the volume each new or changed feature adds or removes (featureVolumes): a feature that reports ok and changes no volume (noEffect), or a volume far from what its sizes give, did not make what you meant.
 - To see a small feature of the part, give render_view (or the preview of apply_commands) center, a model point in mm, and width, the mm across, as the drawing's detail view does. A close-up only crops the picture: material in front of the point still hides it, so look from a direction where nothing is in front (the direction of the detail view, or another).
 Build the part with the commands above, then check it against the drawing in two ways that do not replace each other; a picture only ever checks, it never makes geometry:

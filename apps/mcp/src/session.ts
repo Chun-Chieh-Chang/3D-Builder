@@ -16,6 +16,7 @@ import { edgeFingerprint, faceFingerprint } from '@3db/naming';
 import { exportPartStep, readPartFile, writePartFile, writeStl, writeThreeMf, isOwnMtl, modelMesh, objName, writeGlb, writeObj } from '@3db/io';
 import { heapOf, shouldRestartHeap, HEAP_GROWTH_LIMIT } from '../../web/src/worker/heap';
 import { isCommandType } from './commandTypes';
+import { assessSketchHygiene, type SketchHygieneReport } from './sketchHygiene';
 
 export { AgentError, messageOf };
 
@@ -76,6 +77,8 @@ export interface ApplyReport {
    * changes no volume is marked `noEffect`: it rebuilt (status ok) and did nothing. A later feature that cuts the same material does not hide it here.
    */
   featureVolumes?: { id: string; name: string; type: string; volumeChange: number; noEffect?: true }[];
+  /** Present when any active sketch is under-defined (dof > 0) or has no constraints; part_verify_against_2d fails until every sketch is fully defined. */
+  sketchHygiene?: SketchHygieneReport;
 }
 
 /** Features that never change a solid's volume: no point measuring them. */
@@ -459,6 +462,7 @@ export class CadSession {
     }
     const broken = r.features.filter((f) => (f.status === 'error' || f.status === 'incomplete') && statusBefore.get(f.id) !== f.status).map((f) => this.row(next, f));
     const after = this.summary(next);
+    const sketchHygiene = assessSketchHygiene(next, after);
     const volumeChange = this.ownVolume() - volumeBefore;
     const total = this.ownVolume();
     const featureVolumes = r.features.flatMap((f) => {
@@ -501,6 +505,7 @@ export class CadSession {
       after,
       volumeChange,
       ...(featureVolumes.length ? { featureVolumes } : {}),
+      ...(!sketchHygiene.pass ? { sketchHygiene } : {}),
       ...(preview !== undefined ? { preview } : {}),
     };
   }

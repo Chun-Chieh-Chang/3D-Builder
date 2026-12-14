@@ -1,5 +1,21 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-14 下午 — MCP 草圖衛生閘門、Boss Seed 原始工具保存（對稱 ADR 0257）、`D10-200-131` 重構與特徵樹防抖動
+
+- **問題與根因（RCA）**：
+  1. **2D→3D 草圖偏離工程師思維**：實機檢視 `D10-200-131` 初版草圖，發現 AI 以外部三角函數算死座標並塞入 `constraints: []`（42 DOF）、用大外框包 16 段內島做反向套切、切傷筒身後又疊 `barrel_finish_rev` 補肉。根因是 `part_verify_against_2d` 只驗投影尺寸與網格封閉，對 `dof > 0`／空拘束無硬性閘門，且 `TOPIC_GUIDES.rebuild` 缺少工程師建模紀律約束。
+  2. **多 seed 相切 boss 鏡射靜默遺失實體**：重構 `D10-200-131` 將左右兩顆相切 `R0.70` 圓頂迴轉體以單一 `mirror` 跨 `plane:top` 鏡射時，下側左端完全消失卻回報 `status: ok`。根因與 ADR 0257 同源：`captureDelta()` 對 boss seed 仍以 `cut(after, before)` 對兩個幾乎共面的完整實體相減，OCCT 靜默漏掉左側相切實體。
+  3. **特徵樹側欄懸停抖動**（平行工作階段）：窄側欄（260px）懸停吸收草圖插入相依徽章時，長名稱換行或捲軸出現導致列高與側欄寬度跳動。
+- **矯正與預防措施（CAPA）**：
+  1. **MCP 草圖衛生閘門**：新增 `apps/mcp/src/sketchHygiene.ts`，接線至 `apps/mcp/src/verify2d.ts`（`part_verify_against_2d` 必檢 `sketchHygiene.pass`）、`apps/mcp/src/server.ts`（同步工具說明）、`apps/mcp/src/session.ts`（`apply_commands` 即時附上失敗的 `sketchHygiene` 報告）與 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.rebuild` 補入變數驅動、資料夾分組、一草圖一意圖、禁止空拘束手算切點與切壞補肉）。
+  2. **重建引擎 Boss Seed 工具保存**：`packages/regen/src/engine.ts` 新增 `bossSeeds`、`Delta.bossTools`、`addedFromTools()`，於 `apply()` 的 `boss` 路徑保存原始 `tool`（統一由 `releasePatterns()` 釋放）並於 `repeat()` 逐一變換融合，避免 `cut(after, before)` 共面漏體；重疊檢查仍用 `addedFromTools()` 的實際新增量。
+  3. **特徵樹側欄穩定化**：`apps/web/src/app.css` 加 `scrollbar-gutter: stable`、單行省略截斷與圖示 `flex: none`；`tests/e2e/manual-feature-tree-0254.js` 新增第 9 步防抖動回歸。
+  4. **`D10-200-131` 實機基準件重構**（本機 `out/D10-200-131/`，不入庫）：全 10 張草圖 `fully`／`0 DOF`、23 個全域變數、4 個資料夾；移除 `X = 19.5` 台階與補肉特徵、擴展右端象限修整消除兩處尖翅、補齊四端頭與尖翅淨空探針（體積 `401.125 mm³`，STEP 往返誤差 `2.25 × 10⁻⁶`）。
+- **驗證結果**：
+  - `apps/mcp/test/verify2d.test.ts`、`verify2d-angles.test.ts`、`instructions-2d-flow.test.ts`：31/31 通過。
+  - `tests/phase3/mirror.test.ts`（16/16，含新增多 seed 相切 boss 鏡射＋0 洩漏回歸）、`pattern.test.ts`（24/24）、`curve-pattern.test.ts`（11/11）、`sds-plus-bit-patterns.test.ts`（3/3）：54/54 通過。
+  - `npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）全數通過。
+
 ## 2026-12-13 傍晚 — `distance` 核對納入視圖極值端點（修 17.78 類缺陷，使用者核准）
 
 - **內容**：`part_verify_against_2d` 的 `distance` 候選池加入視圖自身「看得到的邊與頂點」的極值座標（直邊兩端、曲線邊 polyline 極值、corner 頂點；經 `viewEdges`（D-I2）＋`visibleElements` 隱藏線判定，MCP 已依賴 `@3db/drawing`）。圖上線性尺寸常跨「頂點對頂點」「弧切線對」而非兩平行面——這類對過去不可達（R1-9035 的 1.323／.742 都回最近平行對 17.78，與標稱無關）。含極值端點的對，`measuredOn.at` 給該極值端的視圖座標；兩端皆平面的對維持無位置。schema 的 `axis` 說明同步補上。

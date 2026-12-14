@@ -206,4 +206,99 @@ describe('part_verify_against_2d (2D->3D projection back-verification)', () => {
       s.dispose();
     }
   }, 30_000);
+
+  it('fails part_verify_against_2d and flags apply_commands when any active sketch is unconstrained or under-defined', async () => {
+    const s = await CadSession.create({ root: GOLDEN, locale: 'zh-TW' });
+    try {
+      // Unconstrained rectangle (constraints: [], 8 DOF) — exact dimensions match, but sketchHygiene MUST fail!
+      const badApply = await s.apply([
+        {
+          type: 'insertFeature',
+          index: 0,
+          feature: {
+            id: 'raw_sk',
+            type: 'sketch',
+            name: 'Unconstrained rectangle',
+            suppressed: false,
+            plane: { kind: 'datum', name: 'plane:front' },
+            entities: [
+              { id: 'p1', type: 'point', x: 0, y: 0 },
+              { id: 'p2', type: 'point', x: 40, y: 0 },
+              { id: 'p3', type: 'point', x: 40, y: 20 },
+              { id: 'p4', type: 'point', x: 0, y: 20 },
+              { id: 'l1', type: 'line', p1: 'p1', p2: 'p2' },
+              { id: 'l2', type: 'line', p1: 'p2', p2: 'p3' },
+              { id: 'l3', type: 'line', p1: 'p3', p2: 'p4' },
+              { id: 'l4', type: 'line', p1: 'p4', p2: 'p1' },
+            ],
+            constraints: [],
+          },
+        },
+        {
+          type: 'insertFeature',
+          index: 1,
+          feature: {
+            id: 'raw_ext',
+            type: 'extrude',
+            name: 'Block',
+            suppressed: false,
+            sketch: 'raw_sk',
+            op: 'boss',
+            dir1: { type: 'blind', depth: '10' },
+          },
+        },
+      ]);
+      expect(badApply.committed).toBe(true);
+      expect(badApply.sketchHygiene).toBeDefined();
+      expect(badApply.sketchHygiene!.pass).toBe(false);
+      expect(badApply.sketchHygiene!.unconstrainedSketches).toEqual(['raw_sk']);
+      expect(badApply.sketchHygiene!.underDefinedSketches[0]!.dof).toBeGreaterThan(0);
+
+      const badRes = await callTool(s, 'part_verify_against_2d', {
+        checks: [
+          { label: 'Width', view: 'front', kind: 'width', nominal: 40, tolerance: 0.05 },
+          { label: 'Height', view: 'front', kind: 'height', nominal: 20, tolerance: 0.05 },
+        ],
+      });
+      const badReport = parseReport(badRes);
+      expect(badReport.results.every((x) => x.pass)).toBe(true);
+      expect(badReport.meshIntegrity.pass).toBe(true);
+      expect(badReport.sketchHygiene.pass).toBe(false);
+      expect(badReport.sketchHygiene.unconstrainedSketches).toEqual(['raw_sk']);
+      expect(badReport.pass).toBe(false);
+
+      // Now fully constrain the exact same sketch (0 DOF) -> both apply_commands hygiene and part_verify_against_2d MUST pass!
+      const fixedApply = await s.apply([
+        {
+          type: 'addSketchItems',
+          featureId: 'raw_sk',
+          entities: [],
+          constraints: [
+            { id: 'c1', type: 'coincident', a: 'p1', b: '@origin' },
+            { id: 'c2', type: 'horizontal', a: 'l1' },
+            { id: 'c3', type: 'vertical', a: 'l2' },
+            { id: 'c4', type: 'horizontal', a: 'l3' },
+            { id: 'c5', type: 'vertical', a: 'l4' },
+            { id: 'c6', type: 'distanceX', a: 'p1', b: 'p2', value: '40' },
+            { id: 'c7', type: 'distanceY', a: 'p1', b: 'p4', value: '20' },
+          ],
+        },
+      ]);
+      expect(fixedApply.committed).toBe(true);
+      expect(fixedApply.sketchHygiene).toBeUndefined();
+
+      const goodRes = await callTool(s, 'part_verify_against_2d', {
+        checks: [
+          { label: 'Width', view: 'front', kind: 'width', nominal: 40, tolerance: 0.05 },
+          { label: 'Height', view: 'front', kind: 'height', nominal: 20, tolerance: 0.05 },
+        ],
+      });
+      const goodReport = parseReport(goodRes);
+      expect(goodReport.sketchHygiene.pass).toBe(true);
+      expect(goodReport.sketchHygiene.fullyDefinedSketches).toBe(1);
+      expect(goodReport.pass).toBe(true);
+    } finally {
+      s.dispose();
+    }
+  }, 30_000);
 });

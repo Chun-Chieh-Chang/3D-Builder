@@ -161,6 +161,58 @@ M.run = async () => {
     return { marked, listed, badged, pass: marked && badged && listed.length === was.length + 1 && listed.includes(v.name) && was.every((n) => listed.includes(n)) };
   });
 
+  await step('9 hovering an absorbed sketch never shifts its row or narrows the sidebar', async () => {
+    store.select(null);
+    await H.wait(100);
+    const workspace = document.querySelector('.workspace');
+    const panel = document.querySelector('.left-panel');
+    const prevWidth = workspace?.style.getPropertyValue('--sidebar-width') ?? '';
+    // Pick an absorbed sketch whose consuming feature sits directly above it.
+    const sketchRow = rows().find((r) => r.classList.contains('absorbed-sketch'));
+    if (!sketchRow) return { pass: false, why: 'no absorbed sketch row' };
+    const parentRow = sketchRow.previousElementSibling;
+    const parentNameEl = parentRow?.querySelector('.name');
+    const origParentText = parentNameEl?.textContent ?? '';
+    // Narrow to MIN_WIDTH (260px) and make the row above long enough that inserting a dep-badge would wrap without single-line truncation.
+    workspace?.style.setProperty('--sidebar-width', '260px');
+    if (parentNameEl) parentNameEl.textContent = `${origParentText} — 主體伸長定位特徵`;
+    await H.wait(100);
+    try {
+      const beforeTop = sketchRow.getBoundingClientRect().top;
+      const beforeHeight = sketchRow.getBoundingClientRect().height;
+      const beforeParentHeight = parentRow.getBoundingClientRect().height;
+      const beforePanelWidth = panel.clientWidth;
+      sketchRow.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+      await H.wait(50);
+      const badges = document.querySelectorAll('.feature-tree .dep-badge').length;
+      const hasBar = !!document.querySelector('.feature-tree .tree-dependency-bar');
+      const dy = Math.abs(sketchRow.getBoundingClientRect().top - beforeTop);
+      const dh = Math.abs(sketchRow.getBoundingClientRect().height - beforeHeight);
+      const dhParent = Math.abs(parentRow.getBoundingClientRect().height - beforeParentHeight);
+      const dw = Math.abs(panel.clientWidth - beforePanelWidth);
+      const truncated = parentNameEl ? parentNameEl.scrollWidth > parentNameEl.clientWidth : false;
+      const gutter = getComputedStyle(panel).scrollbarGutter;
+      sketchRow.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse' }));
+      await H.wait(50);
+      return {
+        badges,
+        hasBar,
+        dy,
+        dh,
+        dhParent,
+        dw,
+        truncated,
+        gutter,
+        pass: badges > 0 && hasBar && truncated && gutter === 'stable' && dy < 0.5 && dh < 0.5 && dhParent < 0.5 && dw < 0.5,
+      };
+    } finally {
+      if (parentNameEl) parentNameEl.textContent = origParentText;
+      if (prevWidth) workspace?.style.setProperty('--sidebar-width', prevWidth);
+      else workspace?.style.removeProperty('--sidebar-width');
+      await H.wait(50);
+    }
+  });
+
   await window.__shot?.('tree-0254');
-  return { name: 'feature tree (ADR 0254)', steps, pass: steps.length === 8 && steps.every((s) => s.pass) };
+  return { name: 'feature tree (ADR 0254)', steps, pass: steps.length === 9 && steps.every((s) => s.pass) };
 };

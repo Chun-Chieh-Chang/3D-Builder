@@ -1,5 +1,26 @@
 # 交接與接續工作
 
+## 2026-12-14 下午 — 多工作階段彙總：MCP 草圖衛生閘門、Boss Seed 原始工具保存、`D10-200-131` 重構與特徵樹防抖動
+
+- **近期 `main` 已入庫進度**：`v0.11.1` 桌面版發版與 CI 升級基準更新（`55af301b`、`b5b6ebd1`）、AI 控制工作區與連線說明（`280ebb27`）、內腔偵測排除外開口壁並去重（`0c7b1e42`）。另 `.claude/worktrees/pcd-panel`（分支 `drawing-pcd-panel`，`bcb75450`）保持乾淨，尚未併回 `main`。
+- **工作階段 A — 特徵樹側欄防抖動（本輪一併提交）**：
+  - `apps/web/src/app.css`：`.left-panel` 加 `scrollbar-gutter: stable`；`.tree-row .name` 與 `.tree-parent-hint` 改單行截斷（`ellipsis`）；`.vis-toggle`、`.estimate-mark`、`.tree-branch-guide`、`.twisty`、`.tag`、`.note-mark` 設 `flex: none`，防止滑鼠移過吸收草圖插入相依徽章時造成列高跳動或側欄寬度縮減。
+  - `tests/e2e/manual-feature-tree-0254.js`：新增第 9 步回歸檢查（260px 窄側欄下懸停吸收草圖，位移與高寬變化皆 `< 0.5 px`）。
+- **工作階段 B — MCP 2D→3D 草圖衛生閘門與建模規範（本輪一併提交）**：
+  - 起因：實機檢視 `D10-200-131` 初版草圖發現 AI 以外部三角函數硬算切點並塞入 `constraints: []`（42 DOF）＋大外框反切＋切傷筒身再補肉，偏離正常工程師參數化思維，而 MCP 雖有文字指引卻無硬性攔截。
+  - `apps/mcp/src/sketchHygiene.ts`：新增 Layer-1 草圖衛生檢查（偵測 `unconstrained`、`under_defined`、`not_fully_defined`）。
+  - `apps/mcp/src/verify2d.ts`、`apps/mcp/src/server.ts`：`part_verify_against_2d` 回報 `sketchHygiene`，且任一啟用草圖未達 `fully`／`dof === 0` 或零拘束時整體報告必判失敗。
+  - `apps/mcp/src/session.ts`：`apply_commands` 若留有未過衛生檢查的草圖，回傳即附上 `sketchHygiene` 提醒。
+  - `apps/mcp/src/reference.ts`：`TOPIC_GUIDES.rebuild` 補入工程師設計意圖規範（變數驅動、資料夾分組、一草圖一意圖＋鏡像／陣列、禁止外部手算切點配空拘束、禁止切壞再補肉）。
+  - 測試：`apps/mcp/test/verify2d.test.ts` 與 `apps/mcp/test/instructions-2d-flow.test.ts` 新增正反對照與規範追溯測試（`verify2d`＋`verify2d-angles`＋`instructions-2d-flow` 共 31/31 通過）。
+- **工作階段 C — 重建引擎 Boss Seed 原始工具保存（對稱 ADR 0257，本輪一併提交）**：
+  - 起因：重構 `D10-200-131` 時以多 seed 鏡射兩顆相切於握翼的 `R0.70` 圓頂迴轉體，`captureDelta` 執行 `cut(after, before)` 在共面相切處靜默漏掉左側那顆，特徵仍回報 `ok`。
+  - `packages/regen/src/engine.ts`：新增 `bossSeeds`、`Delta.bossTools`、`addedFromTools()`，於 `apply()` 的 `boss` 路徑保存原始工具並於 `repeat()` 逐一變換融合（統一由 `releasePatterns()` 釋放，0 洩漏）；重疊檢查仍基於 `addedFromTools()` 計算的實際新增量。
+  - 回歸測試：`tests/phase3/mirror.test.ts` 新增多 seed 相切迴轉 boss 鏡射測試（驗證 `2 ×` 新增體積守恆、四端點實體探針全 `'in'`、`kernel.liveShapes` 0 洩漏）；`mirror`（16/16）、`pattern`（24/24）、`curve-pattern`（11/11）、`sds-plus-bit-patterns`（3/3）全數通過。
+- **`D10-200-131`（Rev. C）實機驗證件重構（本機 `out/D10-200-131/`，不入庫）**：
+  - 全 10 張草圖皆達 `fully`／`0 DOF`、23 個全域變數驅動、4 個工程資料夾；消除舊版 `X = 19.5` 筒身分界線與補肉特徵、清除右端兩處螺紋尖翅、驗證四個握翼端頭與 ISO 80369-7 探針（體積 `401.125 mm³`、STEP 往返誤差 `2.25 × 10⁻⁶`），已同步覆寫至本機實機確認目錄。
+- **驗證狀態**：`npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）全數通過；本輪未重跑 `manual-feature-tree-0254.js` 瀏覽器 e2e，CI 結果待推送後確認。
+
 ## 2026-12-13 晚 — `usd-brep` 獨立核心驗收（Phase 1＋Phase 2 完成並於本機 Windows 實測通過，ADR 0295）
 
 - **交付內容**：

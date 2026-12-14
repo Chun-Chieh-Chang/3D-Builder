@@ -7,6 +7,7 @@ import { normalizedViewAxes, rightOf, sheetUp, viewVectors, type ViewAxes, type 
 import { holeFeatures, projectDrawingView, sketchTextPrefixes, viewEdges, viewFeatures } from '@3db/regen';
 import { visibleElements, type VisibleElements } from '@3db/drawing';
 import { AgentError, type CadSession } from './session';
+import { assessSketchHygiene, type SketchHygieneReport } from './sketchHygiene';
 
 const ORTHO_VIEWS = ['front', 'back', 'top', 'bottom', 'left', 'right'] as const;
 const CHECK_KINDS = ['width', 'height', 'diameter', 'radius', 'angle', 'includedAngle', 'distance'] as const;
@@ -89,6 +90,7 @@ export interface Verify2dReport {
     openEdges: number;
     pass: boolean;
   };
+  sketchHygiene: SketchHygieneReport;
   results: Verify2dCheckResult[];
   views: Record<string, { width: number; height: number }>;
 }
@@ -470,14 +472,17 @@ export function verifyPartAgainst2d(session: CadSession, checks: readonly Verify
     pass: unmeshedFaces.length === 0 && openEdges === 0 && totalFaces > 0,
   };
 
+  const sketchHygiene = assessSketchHygiene(src.doc, session.summary(src.doc));
+
   const passed = results.filter((r) => r.pass).length;
   return {
-    pass: passed === results.length && meshIntegrity.pass,
+    pass: passed === results.length && meshIntegrity.pass && sketchHygiene.pass,
     passed,
     failed: results.length - passed,
     total: results.length,
     maxAbsError: r4(maxAbsError),
     meshIntegrity,
+    sketchHygiene,
     results,
     views: viewsSummary,
   };
