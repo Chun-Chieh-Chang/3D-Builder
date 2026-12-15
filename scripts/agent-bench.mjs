@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const CONFIG = 'tests/agent-bench/vitest.agent-bench.config.ts';
-const TASK_IDS = ['part-flange', 'assembly-jig', 'drawing-plate', 'rebuild-vblock', 'impossible-holes'];
+const TASK_IDS = ['part-flange', 'assembly-jig', 'drawing-plate', 'rebuild-vblock', 'rebuild-plate', 'modify-plate', 'impossible-holes'];
 const ATTEMPT_MINUTES = 30;
 
 const args = process.argv.slice(2);
