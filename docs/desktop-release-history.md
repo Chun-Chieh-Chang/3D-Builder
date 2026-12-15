@@ -59,7 +59,8 @@
 - **發佈**：[GitHub Release v0.11.4](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.11.4)（`Latest`，`2026-12-15T09:20:57Z`）；`3D-Builder_0.11.4_x64-setup.exe` 53,293,845 B（未簽章），SHA-256 `e9506875374df7e27f7cb91908f5b93d38ea01b2ba645ccc6e20628fc87fbfa4`。
 - **CI**：[`windows-release-package` run 49504836745](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/49504836745)（`0.11.3 → 0.11.4` 靜默原地升級、MCP 驗收通過）；[`Repository integrity` run 49504816041](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/49504816041)（success）。
 - **瀏覽器驗收**：`7e3e6be0` 完整 `verify:ui` 303／304；唯一的 console 錯誤是 `manual-browser-projects` 的 `beforeunload` 提示在無使用者操作時被擋下，單獨重跑通過（未在乾淨基準重現，不稱為既有問題）。
-- **未驗**：本版安裝檔未在實機安裝重測；舊版 WebView2、真正的 NAS 共用資料夾。
+- **實機重測（2026-12-15）**：以 `/S` 靜默安裝，登錄版本 0.11.4，App 標題顯示 v0.11.4。用「新示範件」存到測試資料夾後建工程圖：標準三視圖與等角視圖的名稱預設都不顯示；勾選上視圖的「顯示視圖名稱」後只有它出現名稱並多出標籤文字欄位；等角視圖旋轉按鈕亮起（讀數 水平 45°／俯仰 35.3°／平面 0°），從左下往右上拖曳時物件跟著拖曳方向轉；Esc 放棄回原視角、再按按鈕採用、Ctrl+Z 一次退回原視角。
+- **未驗**：Shift 平面旋轉與舊檔（版本 49）開啟後名稱關閉未在實機測；舊版 WebView2、真正的 NAS 共用資料夾。
 
 ## 0.11.3（2026-12-15）
 
