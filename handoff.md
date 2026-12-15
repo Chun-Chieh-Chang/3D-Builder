@@ -1,5 +1,10 @@
 # 交接與接續工作
 
+## 2026-12-15 深夜 — Shift 平面旋轉驗證補強（只改 `tests/e2e/manual-drawing-rotate.js` 第 8 步）
+
+- 第 8 步現在獨立量方向（逆時針為正）與量值（≤ 0.2°），並以反向突變確認會轉紅。見 DEV_LOG 同日條目。
+- **仍待辦**：桌面版 0.11.4 的實機重測（本機未安裝）；本次未跑 `npm run prepush`、未提交、未推送。
+
 ## 2026-12-15 晚 — v0.11.4 已發佈
 
 - [v0.11.4](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.11.4) 已公開並設為 Latest；檔案資訊與驗收見[版本履歷](docs/desktop-release-history.md)。內容：工程圖軌跡球旋轉（ADR 0296）、視圖名稱個別開關且預設關閉（ADR 0297，工程圖格式 50）。

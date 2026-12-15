@@ -256,13 +256,25 @@ M.run = async () => {
 
   await step('8 on, Shift turns it in the sheet only; Enter writes it', async () => {
     await press(iso);
+    // the truth is the pointer's own geometry on the screen (y down, so up is -y), not the app's helpers: the view turns by the angle the pointer went round its middle
+    const pv = placed(iso);
+    const centre = toClient(pv.at);
+    const startAt = toClient([pv.at[0] + 0.3 * pv.w, pv.at[1] + 0.3 * pv.h]);
+    const endAt = [startAt[0] - 60, startAt[1] + 60];
+    const screenAngle = (c) => (Math.atan2(-(c[1] - centre[1]), c[0] - centre[0]) * 180) / Math.PI;
+    const wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
+    const expected = wrap(screenAngle(endAt) - screenAngle(startAt));
     const at = await take(iso, -60, 60, { shiftKey: true }, [0.3, 0.3]);
     await letGo(at);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await H.wait(200);
     await settled(iso);
     const now = view(iso).orientation;
-    return { pass: !isOn(iso) && now.azimuth === turnedTo.azimuth && now.elevation === turnedTo.elevation && Math.abs(now.roll - (turnedTo.roll ?? 0)) > 5, now };
+    const turned = wrap((now.roll ?? 0) - (turnedTo.roll ?? 0));
+    // counter-clockwise on the sheet is positive; the size of the turn is the pointer's, to the tenth the angles are written in
+    const sameWay = Math.sign(turned) === Math.sign(expected) && Math.abs(expected) > 5;
+    const sameSize = Math.abs(turned - expected) <= 0.2;
+    return { pass: !isOn(iso) && now.azimuth === turnedTo.azimuth && now.elevation === turnedTo.elevation && sameWay && sameSize, now, expected, turned };
   });
 
   await step('9 on, a click on another view works as it does, and the mode stays; an undo of the view’s turn ends it', async () => {
