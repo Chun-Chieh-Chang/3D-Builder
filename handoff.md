@@ -1,5 +1,12 @@
 # 交接與接續工作
 
+## 2026-12-15 — v0.11.3 已發佈
+
+- [v0.11.3](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.11.3) 已公開並設為 Latest；檔案資訊與驗收見[版本履歷](docs/desktop-release-history.md)。內容：工程圖等角視圖旋轉按鈕（ADR 0296）。
+- **驗證**：完整 `verify:ui` 303／303（`d99c4175`）；`7ddfc5f3` 的 Repository integrity 與 `windows-release-package` 皆 success。
+- **尚未驗證**：安裝檔未在實機安裝重測。
+- **升級基準**：`windows-release-package.yml` 已改為 0.11.3。
+
 ## 2026-12-14 晚 — v0.11.2 已發佈
 
 - [v0.11.2](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.11.2) 已公開並設為 Latest；檔案資訊與驗收見[版本履歷](docs/desktop-release-history.md)。

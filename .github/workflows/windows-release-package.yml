@@ -6,11 +6,11 @@ on:
       previous_version:
         description: Previous release version to upgrade in the test
         required: true
-        default: '0.11.2'
+        default: '0.11.3'
       previous_sha256:
         description: SHA-256 of the previous Windows installer
         required: true
-        default: '47a4246b1a517d8046874214335505caa67493d7f6ff98ca46cd12b9fb945696'
+        default: '79470717d16af53df340c652f35b1e12edba827097bba2ec2e1094cee75ca50b'
 
 permissions:
   contents: read
