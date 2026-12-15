@@ -5,7 +5,7 @@
  * (coverage 1 of 2), measured 2026-11-26 with the previous drawingSession.ts.
  *
  * The part: a block seen from the front as (0,0) (40,0) (40 + 30·tan θ, 30) (10,30) (0,20), 10 deep: its right side a slant of θ from the vertical, whose
- * line meets the left side's ~40/tan θ mm away (764 mm at 3°), and a 45° corner at the top left, whose lines meet on the view (the control: an arc).
+ * line meets the left side's ~40/tan θ mm away (764 mm at 3°), and a 45° corner at the top left, 10 by 10 (the control: a chamfer, C10, since ADR 0298).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -96,11 +96,12 @@ describe.each([1, 3, 5, 8])('a slant of %i° on a block', (deg) => {
     if ('error' in out || out.handle?.kind !== 'round') throw new Error(JSON.stringify(out));
     const away = Math.atan2(out.handle.centre[1] - view.at[1], out.handle.centre[0] - view.at[0]);
     expect(Math.cos((slant!.angle! * Math.PI) / 180 - away), `leader at ${slant!.angle}°`).toBeGreaterThan(0);
-    // the control: a corner whose lines meet on the view is written with its arc, as before
-    const corner = angleOf(doc, CORNER);
-    expect(corner).toBeTruthy();
-    expect(corner!.leader).toBeUndefined();
-    expect(corner!.angle).toBeUndefined();
+    // the control: the 45° corner, 10 by 10 between the left side and the top, is a chamfer and is written as one (ADR 0298: it was an angle arc, which said
+    // nothing of its size); its C value is measured off its edge
+    expect(angleOf(doc, CORNER)).toBeUndefined();
+    const corner = page(doc).dimensions.find((d) => d.kind === 'chamfer');
+    expect(corner, JSON.stringify(page(doc).dimensions)).toBeTruthy();
+    expect(Math.abs(valueOf(doc, corner!.id) - 10)).toBeLessThan(1e-9);
   }, 300_000);
 });
 

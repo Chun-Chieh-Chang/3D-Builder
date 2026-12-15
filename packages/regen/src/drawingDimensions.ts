@@ -162,6 +162,50 @@ export function drawingSketchFacts(sketches: RebuildResult['sketches'], ref: Ref
   return (match && (sketchCircleFacts(sketches, match[1]!, match[2]!) ?? sketchArcFacts(sketches, match[1]!, match[2]!))) || { error: t('drawing.refMissing', { name: ref.name }) };
 }
 
+/**
+ * Where a slanted plane seen edge-on ends on a face square to the view (ADR 0298): at each end of the line it is seen as, the corner the part has there — a
+ * vertex of the slant shared with a plane whose normal is the view's x or y. `on` is the way that plane lies square to ('y': seen as a horizontal line), so
+ * the corner's place is along the other way. An end that meets an arc, another slant or nothing square has none.
+ */
+function slantEnds(topology: Topology, names: ElementNames, face: number, at: [number, number], dir: [number, number], right: V3, up: V3, view: V3) {
+  const seen = topology.vertices.flatMap((v, index) => {
+    if (!v.faces.includes(face)) return [];
+    const p: [number, number] = [dot(v.point, right), dot(v.point, up)];
+    return [{ index, p, t: (p[0] - at[0]) * dir[0] + (p[1] - at[1]) * dir[1] }];
+  });
+  if (seen.length < 2) return [];
+  const lo = Math.min(...seen.map((s) => s.t));
+  const hi = Math.max(...seen.map((s) => s.t));
+  const tol = 1e-6 * Math.max(1, hi - lo);
+  const ends: { at: [number, number]; on: 'x' | 'y'; vertex: Ref }[] = [];
+  for (const t of [lo, hi]) {
+    let found: (typeof ends)[number] | null = null;
+    for (const s of seen) {
+      if (found || Math.abs(s.t - t) > tol) continue;
+      for (const j of topology.vertices[s.index]!.faces) {
+        const pg = topology.faces[j]!.geometry;
+        if (j === face || pg?.type !== 'plane' || Math.abs(dot(pg.normal, view)) > 1e-6) continue;
+        const on = parallel(pg.normal, up) ? 'y' : parallel(pg.normal, right) ? 'x' : null;
+        if (!on) continue;
+        found = { at: s.p, on, vertex: { kind: 'vertex', name: names.vertices[s.index]!, fingerprint: vertexFingerprint(topology, s.index) } };
+        break;
+      }
+    }
+    if (found) ends.push(found);
+  }
+  return ends;
+}
+
+/** A straight edge of a slanted plane square to the view, seen in true length (its longest): what a chamfer dimension on the slant measures (ADR 0298). */
+function slantEdge(topology: Topology, names: ElementNames, face: number, view: V3): Ref | null {
+  let best = -1;
+  topology.edges.forEach((e, index) => {
+    if (e.curve !== 'line' || !e.dir || !e.faces.includes(face) || Math.abs(dot(e.dir, view)) > 1e-6) return;
+    if (best < 0 || e.length > topology.edges[best]!.length) best = index;
+  });
+  return best < 0 ? null : refOf(topology, names, 'edge', best);
+}
+
 /** The two circular edges where a cylinder face ends, whole circles of its radius about its axis, the nearer to the axis' origin first; fewer than two when it does not end that way. */
 function cylinderEnds(topology: Topology, face: number) {
   const g = topology.faces[face]!.geometry;
@@ -668,7 +712,11 @@ export function viewFeatures(topology: Topology, names: ElementNames, axes: View
         // edge-on but slanted: the line it is seen as runs square to its normal as seen in the view
         const n: [number, number] = [dot(g.normal, right), dot(g.normal, up)];
         const l = Math.hypot(n[0], n[1]);
-        out.push({ type: 'slant', ref: ref(), at: [dot(f.center, right), dot(f.center, up)], dir: [-n[1] / l, n[0] / l], area: f.area });
+        const at: [number, number] = [dot(f.center, right), dot(f.center, up)];
+        const dir: [number, number] = [-n[1] / l, n[0] / l];
+        const ends = slantEnds(topology, names, i, at, dir, right, up, axes.dir);
+        const edge = slantEdge(topology, names, i, axes.dir);
+        out.push({ type: 'slant', ref: ref(), at, dir, area: f.area, ...(ends.length ? { ends } : {}), ...(edge ? { edge } : {}) });
       }
     } else if (g.type === 'cylinder' && parallel(g.axis, axes.dir)) {
       const centre: [number, number] = [dot(g.origin, right), dot(g.origin, up)];

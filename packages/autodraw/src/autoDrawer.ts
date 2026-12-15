@@ -1127,6 +1127,22 @@ export class AutoDrawer {
     const pair = [c.a, c.b].map((id) => pg.views.find((v) => v.id === id)!).sort((p, q) => Number(isDerived(q)) - Number(isDerived(p)));
     for (const v of pair) {
       const other = v.id === c.a ? c.b : c.a;
+      // a view placed on its own (the isometric in a free corner) moves its place: it was put where the sheet was empty, and what was laid out after it (the
+      // sheet's shift, a view slid for its callouts) can bring a neighbour closer than the rule (locating-plate, ADR 0298: 1.32 mm from the top view)
+      if (v.at && v.kind === 'projected') {
+        const axis = c.axis === 'x' ? 0 : 1;
+        const missing = need - (axis === 0 ? c.gx : c.gy);
+        if (missing <= 1e-6) continue;
+        const dir = centre(v.id, axis) >= centre(other, axis) ? 1 : -1;
+        const at: [number, number] = [...v.at];
+        at[axis] = Math.round((at[axis] + dir * (missing + 0.5)) * 10) / 10;
+        try {
+          return onPage(doc, pageIndex, (s) => applyDrawingCommand(s, { type: 'setView', viewId: v.id, patch: { at } }));
+        } catch (e) {
+          rethrowTrap(e);
+          continue;
+        }
+      }
       if (v.at || (v.kind !== 'projected' && v.kind !== 'section')) continue;
       if (v.kind === 'projected' && (v.side === 'upLeft' || v.side === 'upRight' || v.side === 'downLeft' || v.side === 'downRight')) continue;
       const axis = slideAxis(single, v);

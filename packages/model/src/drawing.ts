@@ -916,8 +916,14 @@ export type ViewFeature =
    * what that button does, and that is a decision of its own. `surface` names the shared torus surface when a ring is split into several faces.
    */
   | { type: 'torus'; ref: Ref; centre: [number, number]; at: [number, number]; radius: number; major: number; axis: [number, number]; convex: boolean; outward: number; surface?: string }
-  /** A plane seen edge-on that is neither square to the view's x nor to its y (a slanted face): the middle of the face and the direction of the line it is seen as (a unit vector), in the view's coordinates. */
-  | { type: 'slant'; ref: Ref; at: [number, number]; dir: [number, number]; area: number; cone?: { side: 1 | -1; from: [number, number]; to: [number, number]; axial: number; radial: number; setback?: number } };
+  /**
+   * A plane seen edge-on that is neither square to the view's x nor to its y (a slanted face): the middle of the face and the direction of the line it is seen
+   * as (a unit vector), in the view's coordinates. `ends`: where the line ends on a face square to the view, a corner of the part — the face's vertex there,
+   * where it is (`at`), and the way that face lies square to (`on`: 'y' for a face seen as a horizontal line). The angle gives a slant's tilt, a corner where
+   * it is (ADR 0298); a slant that ends on no such face (between arcs) has none. `edge`: a straight edge of the face seen in true length, which a chamfer
+   * dimension on the slant points at and measures.
+   */
+  | { type: 'slant'; ref: Ref; at: [number, number]; dir: [number, number]; area: number; ends?: { at: [number, number]; on: 'x' | 'y'; vertex: Ref }[]; edge?: Ref; cone?: { side: 1 | -1; from: [number, number]; to: [number, number]; axial: number; radial: number; setback?: number } };
 
 /** Transient native section boundaries, kept separate by assembly instance; never saved as drawing geometry. */
 export interface SectionHatchRegion { component: string; order: number; cut: number[][] }

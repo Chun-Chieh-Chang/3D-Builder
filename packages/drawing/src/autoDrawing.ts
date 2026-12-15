@@ -360,7 +360,8 @@ export interface ViewToDimension {
 interface Source {
   view: number;
   ref: ViewFeature['ref'];
-  kind: 'plane' | 'centre' | 'axis';
+  /** `corner`: where a slanted face ends on a face square to the view (ADR 0298), a vertex of the part; its place is across the face it ends on. */
+  kind: 'plane' | 'centre' | 'axis' | 'corner';
   /** Which of the view's own ways the place is measured along. */
   along: 'x' | 'y';
   /** The place in the view's coordinates (full size). */
@@ -416,9 +417,78 @@ function sourcesOf(v: ViewToDimension, index: number): Source[] {
       // a cylinder side-on: its axis is a place across the way it runs
       const runsX = Math.abs(f.to[0] - f.from[0]) >= Math.abs(f.to[1] - f.from[1]);
       out.push({ view: index, ref: f.ref, kind: 'axis', along: runsX ? 'y' : 'x', coord: runsX ? f.from[1] : f.from[0], area: 0, radius: f.radius, cross: runsX ? (f.from[0] + f.to[0]) / 2 : (f.from[1] + f.to[1]) / 2 });
+    } else if (f.type === 'slant' && !f.cone) {
+      // a slanted face ending on a face square to the view: the corner there is a place across that face (ADR 0298) — the angle says the tilt, not where
+      for (const e of f.ends ?? []) {
+        const along = e.on === 'y' ? 'x' : 'y';
+        out.push({ view: index, ref: e.vertex, kind: 'corner', along, coord: along === 'x' ? e.at[0] : e.at[1], area: 0, radius: 0, cross: along === 'x' ? e.at[1] : e.at[0] });
+      }
     }
   }
   return out;
+}
+
+/**
+ * A slanted face that is a 45° chamfer (ADR 0298): it ends on a face square to the view's y and on one square to its x, and the two legs are equal. Its size
+ * (the leg) and the ties a chamfer dimension makes: each corner is that far in from the face at the other end, so it is placed once that face is.
+ */
+function chamferOf(f: Extract<ViewFeature, { type: 'slant' }>): { size: number; ties: { along: 'x' | 'y'; corner: number; plane: number }[] } | null {
+  if (f.cone || f.ends?.length !== 2 || f.ends[0]!.on === f.ends[1]!.on) return null;
+  const h = f.ends.find((e) => e.on === 'y')!;
+  const v = f.ends.find((e) => e.on === 'x')!;
+  const legX = Math.abs(h.at[0] - v.at[0]);
+  const legY = Math.abs(h.at[1] - v.at[1]);
+  if (!(legX > 1e-9) || Math.abs(legX - legY) > 1e-6 * Math.max(1, legX)) return null;
+  return { size: legX, ties: [{ along: 'x', corner: h.at[0], plane: v.at[0] }, { along: 'y', corner: v.at[1], plane: h.at[1] }] };
+}
+
+/** The node keys a chamfer dimension on slant `f` of view `index` joins: each corner with the face square to it at the slant's other end. */
+function chamferTies(f: Extract<ViewFeature, { type: 'slant' }>, mapper: Mapper): [string, string][] {
+  const c = chamferOf(f);
+  if (!c) return [];
+  return c.ties.map((t) => [`${mapper.way(t.along)}:${mapper.world(t.along, t.corner)}`, `${mapper.way(t.along)}:${mapper.world(t.along, t.plane)}`]);
+}
+
+/**
+ * What a slant's size says of its corners (ADR 0298), joined into `u` until nothing more follows. A chamfer size (both legs) ties each corner to the face at
+ * the slant's other end. An angle alone ties a corner only once the rest is known: for a slant from a face square to y to one square to x, the corner on one
+ * face is placed once the other corner is (its distance from that face's plane along the same way, times the tilt); for a slant between two parallel faces,
+ * the corners are as far apart as the faces are, over the tangent, once those faces are tied.
+ */
+function slantTies(views: readonly ViewToDimension[], mappers: readonly Mapper[], u: Union, known: (view: number, f: Slant) => 'chamfer' | 'angle' | null): void {
+  for (let changed = true; changed; ) {
+    changed = false;
+    const join = (a: string, b: string) => {
+      if (u.find(a) === u.find(b)) return;
+      u.join(a, b);
+      changed = true;
+    };
+    views.forEach((v, i) => {
+      const m = mappers[i]!;
+      const key = (along: 'x' | 'y', c: number) => `${m.way(along)}:${m.world(along, c)}`;
+      const ix = (along: 'x' | 'y') => (along === 'x' ? 0 : 1);
+      for (const f of v.features) {
+        if (f.type !== 'slant' || f.cone || !f.ends?.length) continue;
+        const k = known(i, f);
+        if (k === 'chamfer') for (const [a, b] of chamferTies(f, m)) join(a, b);
+        if (k === null || f.ends.length !== 2) continue;
+        const [a, b] = f.ends as [NonNullable<Slant['ends']>[number], NonNullable<Slant['ends']>[number]];
+        if (a.on !== b.on) {
+          for (const [p, q] of [[a, b], [b, a]] as const) {
+            // p's corner lies along `along`; q's face is square to that way, so the two are a known distance apart once tied — and then q's corner is
+            // that distance times the tilt from p's face
+            const along = p.on === 'y' ? 'x' : 'y';
+            const other = along === 'x' ? 'y' : 'x';
+            if (u.find(key(along, p.at[ix(along)])) === u.find(key(along, q.at[ix(along)]))) join(key(other, q.at[ix(other)]), key(other, p.at[ix(other)]));
+          }
+        } else {
+          const along = a.on === 'y' ? 'x' : 'y';
+          const other = along === 'x' ? 'y' : 'x';
+          if (u.find(key(other, a.at[ix(other)])) === u.find(key(other, b.at[ix(other)]))) join(key(along, a.at[ix(along)]), key(along, b.at[ix(along)]));
+        }
+      }
+    });
+  }
 }
 
 function graphOf(views: readonly ViewToDimension[]): { nodes: Map<string, Node>; mappers: Mapper[] } {
@@ -494,7 +564,9 @@ function readDimension(d: DimensionLike, views: readonly ViewToDimension[], mapp
     return { ties: [place(d.a.name, k), place(d.b.name, k)].filter((x): x is string => x !== null), sizes: [] };
   }
   if (d.kind === 'ordinate') return { ties: [place(d.origin.name, d.axis), ...d.refs.map((r) => place(r.name, d.axis))].filter((x): x is string => x !== null), sizes: [] };
-  if (d.kind === 'diameter' || d.kind === 'radius' || d.kind === 'chamfer') return { ties: [], sizes: [d.ref.name] };
+  // a chamfer on a slant's edge (ADR 0298) sizes the slant
+  if (d.kind === 'chamfer') return { ties: [], sizes: [d.ref.name, ...v.features.filter((f) => f.type === 'slant' && f.edge?.name === d.ref.name).map((f) => f.ref.name)] };
+  if (d.kind === 'diameter' || d.kind === 'radius') return { ties: [], sizes: [d.ref.name] };
   if (d.kind === 'angle') return { ties: [], sizes: [d.a.name, d.b.name] };
   return { ties: [], sizes: [] };
 }
@@ -574,6 +646,11 @@ function equalSlants(a: { first: Slant; area: number }, b: { first: Slant; area:
   return a.first.cone ? near(a.first.cone.axial, b.first.cone!.axial) && near(a.first.cone.radial, b.first.cone!.radial) : near(a.area, b.area);
 }
 
+/** The slant a chamfer dimension on `name` sizes: the slant itself, or the one whose edge it points at (ADR 0298). */
+function chamferSlant(features: readonly ViewFeature[], name: string): string {
+  return features.find((f) => f.type === 'slant' && f.edge?.name === name)?.ref.name ?? name;
+}
+
 /** The faces a counted chamfer or angle on `name` stands for: those of the view equal to it, when there are exactly `count` of them; otherwise none. */
 function countedSlants(features: readonly ViewFeature[], name: string, count: number): string[] {
   const groups = slantGroups(features);
@@ -629,14 +706,6 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
     if (d.kind !== 'linear' || !d.count || d.a.name !== d.b.name) continue;
     for (const s of countedAxes(views.find((v) => v.viewId === d.view)?.features ?? [], d.a.name, d.count)) sized.add(s);
   }
-  const ways: CoverageReport['ways'] = [];
-  const byWay = new Map<string, Node[]>();
-  for (const n of nodes.values()) byWay.set(n.way, [...(byWay.get(n.way) ?? []), n]);
-  for (const [way, list] of [...byWay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const datum = datumOf(list);
-    const missing = list.filter((n) => n !== datum && u.find(n.key) !== u.find(datum.key)).sort((a, b) => a.at - b.at);
-    ways.push({ way, datum: datum.at, places: list.length, determined: list.length - missing.length, missing: missing.map((n) => ({ at: n.at, refs: [...new Set(n.sources.map((s) => s.ref.name))] })) });
-  }
   // a size written for one of several equal rounds (「4×Ø6」) or for one face of a split coaxial surface (including a side-on Ø linear dimension) gives all of them
   const keysGiven = new Set<string>();
   const surfacesSized = new Set<string>();
@@ -682,7 +751,7 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
   for (const d of controlling) {
     if ((d.kind !== 'chamfer' && d.kind !== 'angle') || (d.count ?? 1) <= 1) continue;
     const features = views.find((v) => v.viewId === d.view)?.features ?? [];
-    const names = d.kind === 'chamfer' ? [d.ref.name] : [d.a.name, d.b.name];
+    const names = d.kind === 'chamfer' ? [chamferSlant(features, d.ref.name)] : [d.a.name, d.b.name];
     const name = names.find((n) => features.some((x) => x.type === 'slant' && x.ref.name === n));
     if (name) for (const s of countedSlants(features, name, d.count!)) countedGiven.add(s);
   }
@@ -699,6 +768,40 @@ export function dimensionCoverage(views: readonly ViewToDimension[], dimensions:
     const planar = v.features.filter((x): x is Extract<ViewFeature, { type: 'slant' }> => x.type === 'slant' && !x.cone);
     for (const f of planar) if (!slants.get(f.ref.name) && planar.some((g) => g !== f && slants.get(g.ref.name) && sameSlantLine(f, g))) slants.set(f.ref.name, true);
   }
+  // what the sizes say of where the slants end (ADR 0298): a chamfer ties its corners, an angle ties one corner once the other is placed
+  const chamfered = new Set<string>();
+  for (const d of controlling) {
+    if (d.kind !== 'chamfer') continue;
+    const features = views.find((v) => v.viewId === d.view)?.features ?? [];
+    const name = chamferSlant(features, d.ref.name);
+    chamfered.add(name);
+    if ((d.count ?? 1) > 1) for (const s of countedSlants(features, name, d.count!)) chamfered.add(s);
+  }
+  slantTies(views, mappers, u, (_, f) => (chamfered.has(f.ref.name) ? 'chamfer' : slants.get(f.ref.name) ? 'angle' : null));
+  const ways: CoverageReport['ways'] = [];
+  const byWay = new Map<string, Node[]>();
+  for (const n of nodes.values()) byWay.set(n.way, [...(byWay.get(n.way) ?? []), n]);
+  for (const [way, list] of [...byWay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const datum = datumOf(list);
+    const missing = list.filter((n) => n !== datum && u.find(n.key) !== u.find(datum.key)).sort((a, b) => a.at - b.at);
+    ways.push({ way, datum: datum.at, places: list.length, determined: list.length - missing.length, missing: missing.map((n) => ({ at: n.at, refs: [...new Set(n.sources.map((s) => s.ref.name))] })) });
+  }
+  // a slant is where it is only when its corners are placed: the angle gives its tilt, not where it is
+  const datumKey = new Map<string, string>();
+  for (const [way, list] of byWay) datumKey.set(way, datumOf(list).key);
+  views.forEach((v, i) => {
+    const m = mappers[i]!;
+    for (const f of v.features) {
+      if (f.type !== 'slant' || f.cone || !slants.get(f.ref.name)) continue;
+      const placed = (f.ends ?? []).every((e) => {
+        const along = e.on === 'y' ? 'x' : 'y';
+        const way = m.way(along);
+        const d = datumKey.get(way);
+        return d !== undefined && u.find(`${way}:${m.world(along, e.at[along === 'x' ? 0 : 1])}`) === u.find(d);
+      });
+      if (!placed) slants.set(f.ref.name, false);
+    }
+  });
   const roundList = [...rounds.values()];
   // a swept path's arcs (ADR 0279): sized only by a radius (or diameter) pointing at that very sketch arc
   const arcsSized = new Set(controlling.filter((d) => (d.kind === 'radius' || d.kind === 'diameter') && d.ref.kind === 'sketch').map((d) => (d as { ref: { name: string } }).ref.name));
@@ -783,11 +886,17 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
       const key = f && roundKey(f, callouts);
       if (v && key) for (const g of v.features) if (roundKey(g, callouts) === key) sized.add(g.ref.name);
     }
+    // 「2×45°」 sizes the equal slants of its view as the self-check counts them (countedSlants): drawing_complete wrote a second 「45°」 on the other one
+    if (d.kind === 'angle' && (d.count ?? 1) > 1) {
+      const features = views.find((x) => x.viewId === d.view)?.features ?? [];
+      const name = [d.a.name, d.b.name].find((n) => features.some((x) => x.type === 'slant' && x.ref.name === n));
+      if (name) for (const s of countedSlants(features, name, d.count!)) sized.add(s);
+    }
   }
   const placeDrafts: { view: number; along: 'x' | 'y'; datum: Source; to: Source; span: number; reference?: true; intent?: number }[] = [];
   /** How well a view shows a place: true shape first, then edge-on on an unsectioned view (so extension lines do not cross hatching, rule D1), then inside a section. */
   // a section helps only what is inside: a hole's axis is drawn solid there, while a plane edge-on is better dimensioned on a regular view so its extension lines do not cross hatching
-  const merit = (s: Source) => (s.kind === 'centre' ? 3 : 0) + (s.kind === 'plane' ? (views[s.view]!.section ? 1.2 : 2) : 0) + (s.kind === 'axis' ? (views[s.view]!.section ? 2.5 : 0.5) : 0) + (s.view === 0 ? 0.5 : 0) - (views[s.view]!.hidden?.has(s.ref.name) ? 4 : 0);
+  const merit = (s: Source) => (s.kind === 'centre' ? 3 : 0) + (s.kind === 'corner' ? 1 : 0) + (s.kind === 'plane' ? (views[s.view]!.section ? 1.2 : 2) : 0) + (s.kind === 'axis' ? (views[s.view]!.section ? 2.5 : 0.5) : 0) + (s.view === 0 ? 0.5 : 0) - (views[s.view]!.hidden?.has(s.ref.name) ? 4 : 0);
   // the designer's dimensions first (ADR 0290): each ties its two places, so the planner below does not tie them another way
   (options.intent ?? []).forEach((it, index) => {
     const as = new Set(it.a);
@@ -831,12 +940,54 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
     u.join(found.na.key, found.nb.key);
     options.onIntent?.(index, { placed: true });
   });
+  // Chamfers first (ADR 0298): a 45° slant from a face square to y to one square to x is written as a chamfer, 「C1」, whose size places both its corners;
+  // equal ones of a view are one counted callout when the view bears the count out. Every other slant gets an angle below, and its corners are placed here.
+  const out: PlannedDimension[] = [];
+  const chamferNames = new Set<string>();
+  for (const d of existing) {
+    if (d.kind !== 'chamfer' || d.reference) continue;
+    const features = views.find((v) => v.viewId === d.view)?.features ?? [];
+    const name = chamferSlant(features, d.ref.name);
+    chamferNames.add(name);
+    sized.add(name);
+    if ((d.count ?? 1) > 1) for (const s of countedSlants(features, name, d.count!)) chamferNames.add(s), sized.add(s);
+  }
+  for (const allowHidden of [false, true])
+    views.forEach((v) => {
+      const box = boxOf({ features: v.features, width: 0, height: 0 } as unknown as DirectionStats);
+      const todo = v.features.filter(
+        (f): f is Slant => f.type === 'slant' && !f.cone && !!f.edge && !sized.has(f.ref.name) && chamferOf(f) !== null && (allowHidden || !v.hidden?.has(f.ref.name)),
+      );
+      while (todo.length) {
+        const rep = todo.shift()!;
+        const same = [rep, ...todo.filter((g) => equalSlants({ first: rep, area: rep.area }, { first: g, area: g.area }) && Math.abs(chamferOf(g)!.size - chamferOf(rep)!.size) <= 1e-6)];
+        const counted = same.length > 1 && countedSlants(v.features, rep.ref.name, same.length).length === same.length;
+        const group = counted ? same : [rep];
+        for (const g of group.slice(1)) todo.splice(todo.indexOf(g), 1);
+        const dx = rep.at[0] - (box.x0 + box.x1) / 2;
+        const dy = rep.at[1] - (box.y0 + box.y1) / 2;
+        const angle = Math.hypot(dx, dy) > 1e-6 ? Math.round((Math.atan2(dy, dx) * 180) / Math.PI) : 45;
+        out.push({
+          view: v.viewId,
+          draft: { kind: 'chamfer', ref: rep.edge!, angle, size: chamferOf(rep)!.size, straightEdge: true, chamferAngle: 45, chamferFormat: 'c', ...(group.length > 1 ? { count: group.length } : {}) },
+          role: 'size',
+        });
+        for (const g of group) chamferNames.add(g.ref.name), sized.add(g.ref.name);
+      }
+    });
+  // what is known of each slant once the drawing is done: a chamfer its size, every other one an angle (the planner writes one for each below)
+  const anySlantEnds = views.some((v) => v.features.some((f) => f.type === 'slant' && !!f.ends?.length));
+  const tieSlants = () => anySlantEnds && slantTies(views, mappers, u, (_, f) => (chamferNames.has(f.ref.name) ? 'chamfer' : isAutoChamferCone(f) ? 'angle' : null));
+  tieSlants();
   const byWay = new Map<string, Node[]>();
   for (const n of nodes.values()) byWay.set(n.way, [...(byWay.get(n.way) ?? []), n]);
+  // a slant's corner last, over all the ways: placing the other places first may place it through the slant's angle (slantTies), which needs no dimension of its own
+  const cornerOnly = (n: Node) => n.sources.every((s) => s.kind === 'corner');
+  for (const corners of [false, true])
   for (const list of byWay.values()) {
     const datum = datumOf(list);
     const tied = () => list.filter((n) => u.find(n.key) === u.find(datum.key));
-    const pending = list.filter((n) => u.find(n.key) !== u.find(datum.key)).sort((a, b) => Math.abs(a.at - datum.at) - Math.abs(b.at - datum.at));
+    const pending = list.filter((n) => u.find(n.key) !== u.find(datum.key) && (corners || !cornerOnly(n))).sort((a, b) => Math.abs(a.at - datum.at) - Math.abs(b.at - datum.at));
     for (let pass = 0; pass < 3 && pending.length > 0; pass++) {
       for (let i = 0; i < pending.length; ) {
         const n = pending[i]!;
@@ -863,6 +1014,7 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
         }
         placeDrafts.push({ view: best.to.view, along: best.to.along, datum: best.from, to: best.to, span: Math.abs(best.to.coord - best.from.coord) });
         u.join(n.key, datum.key);
+        tieSlants();
         pending.splice(i, 1);
       }
     }
@@ -895,7 +1047,6 @@ export function planDrawingDimensions(views: readonly ViewToDimension[], existin
     if (best) placeDrafts.push({ view: best.a.view, along: best.a.along, datum: best.a, to: best.b, span: Math.abs(best.b.coord - best.a.coord), reference: true });
   }
 
-  const out: PlannedDimension[] = [];
   const sizedSurfaces = new Set<string>();
   for (const v of views) {
     for (const f of v.features) {

@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／50 |
-| ADR 文件 | 296 |
+| ADR 文件 | 297 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 247／242／304 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -667,6 +667,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0295：以 NVIDIA `usd-brep`（SMLib）建立獨立幾何核心驗收與跨核心能力基準](<adr/0295-usd-brep-independent-verification.md>)
 - [ADR 0296：工程圖軸測視圖改以角落切換按鈕旋轉視角](<adr/0296-drawing-view-turn-toggle.md>)
 - [ADR 0297：工程圖的視圖名稱可個別開關，預設關閉](<adr/0297-view-name-switch.md>)
+- [ADR 0298：斜面要有位置，不只角度；45° 導角標成 C 值](<adr/0298-slant-corners.md>)
 
 ### 歷史驗證
 
