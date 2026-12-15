@@ -104,8 +104,9 @@ type Drag =
   /** A box dragged over the paper from where nothing was (D-I1a): what it holds is chosen; with Ctrl it is added to what was. */
   | { kind: 'box'; from: P; to: P; add: boolean }
   /**
-   * An axonometric view turned by its handle (ADR 0280): the pointer's travel turns it about the part; with Shift held when the handle was taken, the pointer's
-   * way round the view's middle turns it in the sheet. The document is changed once, when the pointer lets go.
+   * An axonometric view turned while its turn button is on (ADR 0296): a press anywhere in the view and the pointer's travel turns it about the part; with
+   * Shift held at the press, the pointer's way round the view's middle turns it in the sheet. Let go, the turn is the mode's; the document is changed once,
+   * when the button is pressed again.
    */
   | { kind: 'rotate'; id: Id; roll: boolean; start: ViewOrientation; orientation: ViewOrientation; client: P; centre: P; angle0: number; moved: boolean };
 type DrawPlacement =
@@ -297,9 +298,13 @@ function ModelDrawingViewport() {
   const shownDoc = useMemo(() => drawingPageForOutput(drw.doc, activePageIndex, { ...shown, annotations: attached.annotations }), [drw.doc, activePageIndex, shown, attached]);
   const built = useMemo(() => buildScene(shownDoc, drw.lines, elements, drw.features, drw.boms), [shownDoc, drw.lines, elements, drw.features, drw.boms]);
   const revisionOverlap = useMemo(() => revisionTableOverlaps(shownDoc, built.scene.items), [shownDoc, built.scene.items]);
-  // turning an axonometric view by hand (ADR 0280): the chosen one has a handle, and its mesh is asked for as soon as it is chosen
+  // turning an axonometric view by hand (ADR 0280, ADR 0296): each view that can be turned has a turn button in its corner; while it is on, a drag in the view
+  // turns it. The mesh is asked for as soon as such a view is chosen or its button is pressed.
+  const rotatableViews = useMemo(() => curPage.views.filter((v) => !v.locked && canRotateView(v)), [curPage.views]);
+  /** The view whose turn button is on: the direction it had when the button was pressed, and the one it is turned to so far (not yet in the document). */
+  const [orbit, setOrbit] = useState<{ id: Id; start: ViewOrientation; orientation: ViewOrientation } | null>(null);
   const chosenView = !tool && drw.selected && drw.selection.some((x) => x.kind === 'view' && x.id === drw.selected) ? curPage.views.find((v) => v.id === drw.selected) : undefined;
-  const rotatable = chosenView && !chosenView.locked && canRotateView(chosenView) ? chosenView.id : null;
+  const rotatable = orbit?.id ?? (chosenView && rotatableViews.includes(chosenView) ? chosenView.id : null);
   const [previewMesh, setPreviewMesh] = useState<{ id: Id; mesh: PreviewMesh } | null>(null);
   useEffect(() => {
     if (!rotatable) return;
@@ -311,6 +316,13 @@ function ModelDrawingViewport() {
       live = false;
     };
   }, [d, rotatable, drw.lines]);
+  /** The direction a view looks in the document: its own turn, or the one its axes give. Null when it cannot be told (no axes). */
+  const orientationOf = (view: DrawingView): ViewOrientation | null => {
+    const own = 'orientation' in view ? view.orientation : undefined;
+    if (own) return own;
+    const axes = axesOf(allDocViews, curPage.sheet.projection, view);
+    return axes ? axesToOrientation(axes) : null;
+  };
   /** A view let go of after a turn, still shown as its preview until the exact lines of its new direction have come. */
   const [turned, setTurned] = useState<{ id: Id; orientation: ViewOrientation; mesh: PreviewMesh } | null>(null);
   useEffect(() => {
@@ -320,7 +332,35 @@ function ModelDrawingViewport() {
     // done when the lines are there; given up when the view is no longer as it was turned (an undo)
     if (JSON.stringify(orientation) !== JSON.stringify(turned.orientation) || d.isProjected(turned.id)) setTurned(null);
   }, [d, turned, drw.doc, drw.lines, drw.problems]);
-  const turning = drag?.kind === 'rotate' && drag.moved ? (previewMesh?.id === drag.id ? { id: drag.id, orientation: drag.orientation, mesh: previewMesh.mesh } : null) : turned;
+  // the turn mode ends, unwritten, when its view is no longer here to turn: off the page, locked, deleted, or turned by something else (an undo, the menu's reset)
+  useEffect(() => {
+    if (!orbit) return;
+    const view = rotatableViews.find((v) => v.id === orbit.id);
+    if (!view || JSON.stringify(orientationOf(view)) !== JSON.stringify(orbit.start)) setOrbit(null);
+  });
+  /** Presses the turn button of `id`: on, for that view (another view's mode is ended and written first); off, the turn is written as one step of undo. */
+  const toggleOrbit = (id: Id) => {
+    if (orbit) {
+      setOrbit(null);
+      if (JSON.stringify(orbit.orientation) !== JSON.stringify(orbit.start)) {
+        d.setView(orbit.id, { orientation: orbit.orientation });
+        if (previewMesh?.id === orbit.id) setTurned({ id: orbit.id, orientation: orbit.orientation, mesh: previewMesh.mesh });
+      }
+      if (orbit.id === id) return;
+    }
+    const view = rotatableViews.find((v) => v.id === id);
+    const start = view && orientationOf(view);
+    if (!start) return;
+    if (tool) d.setTool(null);
+    setOrbit({ id, start, orientation: start });
+  };
+  const orbitChanged = !!orbit && JSON.stringify(orbit.orientation) !== JSON.stringify(orbit.start);
+  const turning =
+    drag?.kind === 'rotate' && drag.moved
+      ? (previewMesh?.id === drag.id ? { id: drag.id, orientation: drag.orientation, mesh: previewMesh.mesh } : null)
+      : orbit && orbitChanged
+        ? (previewMesh?.id === orbit.id ? { id: orbit.id, orientation: orbit.orientation, mesh: previewMesh.mesh } : null)
+        : turned;
   const turningView = turning ? curPage.views.find((v) => v.id === turning.id) : undefined;
   const turningId = turningView?.id ?? null;
 
@@ -414,8 +454,15 @@ function ModelDrawingViewport() {
         finishPath(pathDraw);
         return;
       }
+      if (e.key === 'Enter' && orbit && !drag) {
+        // Enter is the turn button pressed again: the turn is written
+        e.preventDefault();
+        toggleOrbit(orbit.id);
+        return;
+      }
       if (e.key === 'Escape') {
         if (drag) setDrag(null);
+        else if (orbit) setOrbit(null); // the turn is let go of, unwritten
         else if (pathDraw) {
           setPathDraw(null);
           setDrawCursor(null);
@@ -442,7 +489,7 @@ function ModelDrawingViewport() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [drag, pendingDraw, pendingPlacement, pathDraw, tool, drw.selection, d]);
+  }, [drag, pendingDraw, pendingPlacement, pathDraw, tool, drw.selection, d, orbit, previewMesh]);
   useEffect(() => {
     setPendingDraw(null);
     setPendingPlacement(null);
@@ -746,16 +793,13 @@ function ModelDrawingViewport() {
   const down = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('.heads-up')) return;
     const p = onSheet(e);
-    // the handle at the corner of the chosen view: the scale
-    if (e.button === 0 && (e.target as HTMLElement).closest('[data-rotate-handle]') && rotatable) {
-      const view = curPage.views.find((v) => v.id === rotatable)!;
-      const placed = built.placed.get(view.id);
-      const axes = axesOf(allDocViews, curPage.sheet.projection, view);
-      if (placed && axes) {
+    // the turn button is on: a press anywhere in its view turns it (ADR 0296); elsewhere the sheet works as it does
+    if (e.button === 0 && orbit) {
+      const placed = built.placed.get(orbit.id);
+      if (placed && Math.abs(p[0] - placed.at[0]) <= placed.w / 2 && Math.abs(p[1] - placed.at[1]) <= placed.h / 2) {
         capture(e);
-        const start = ('orientation' in view ? view.orientation : undefined) ?? axesToOrientation(axes);
         const centre: P = [placed.at[0], placed.at[1]];
-        setDrag({ kind: 'rotate', id: view.id, roll: e.shiftKey, start, orientation: start, client: [e.clientX, e.clientY], centre, angle0: angleAt(p, centre), moved: false });
+        setDrag({ kind: 'rotate', id: orbit.id, roll: e.shiftKey, start: orbit.orientation, orientation: orbit.orientation, client: [e.clientX, e.clientY], centre, angle0: angleAt(p, centre), moved: false });
         return;
       }
     }
@@ -1206,10 +1250,8 @@ function ModelDrawingViewport() {
       }
     }
     if (drag?.kind === 'rotate') {
-      if (drag.moved && JSON.stringify(drag.orientation) !== JSON.stringify(drag.start)) {
-        d.setView(drag.id, { orientation: drag.orientation });
-        if (previewMesh?.id === drag.id) setTurned({ id: drag.id, orientation: drag.orientation, mesh: previewMesh.mesh });
-      }
+      // the turn stays the mode's until the button is pressed again
+      if (drag.moved && orbit?.id === drag.id) setOrbit({ ...orbit, orientation: drag.orientation });
     } else if (drag?.kind === 'box') {
       // a press and let go without a drag (a few pixels) is a click on the paper: everything is let go of, unless Ctrl was held
       if (Math.hypot(drag.to[0] - drag.from[0], drag.to[1] - drag.from[1]) < reach) {
@@ -1970,30 +2012,53 @@ function ModelDrawingViewport() {
         {turning && turningView && built.placed.get(turning.id) && (
           <RotatePreview mesh={turning.mesh} axes={orientationAxes(turning.orientation)} placed={built.placed.get(turning.id)!} sheetHeight={sheet.height} unit={PX} zoom={pan.zoom} shaded={isShaded(displayOf(turningView))} moving={drag?.kind === 'rotate'} />
         )}
+        {rotatableViews.map((v) => {
+          const placed = built.placed.get(v.id);
+          if (!placed || placed.w <= 0) return null;
+          const on = orbit?.id === v.id;
+          const size = 26 / pan.zoom;
+          const inset = 4 / pan.zoom;
+          const left = (placed.at[0] - placed.w / 2) * PX;
+          const top = (sheet.height - placed.at[1] - placed.h / 2) * PX;
+          const shown = on ? (drag?.kind === 'rotate' && drag.id === v.id ? drag.orientation : orbit.orientation) : null;
+          return (
+            <div key={v.id} className={`drawing-orbit${on ? ' active' : ''}`} data-orbit-frame={v.id} style={{ left, top, width: placed.w * PX, height: placed.h * PX, borderWidth: (on ? 1.5 : 0) / pan.zoom }}>
+              <button
+                type="button"
+                className={`drawing-rotate${on ? ' active' : ''}`}
+                data-rotate-toggle={v.id}
+                aria-pressed={on}
+                title={t(on ? 'drawingUi.rotateToggleOff' : 'drawingUi.rotateToggleOn')}
+                aria-label={t(on ? 'drawingUi.rotateToggleOff' : 'drawingUi.rotateToggleOn')}
+                style={{ width: size, height: size, right: inset, top: inset, borderWidth: 1 / pan.zoom }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleOrbit(v.id);
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="70%" height="70%" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <ellipse cx="12" cy="12" rx="9" ry="4" />
+                  <path d="M12 3a4 9 0 0 1 0 18" />
+                  <path d="M19.5 6.5 21 8.5l-2.4.6" />
+                </svg>
+              </button>
+              {shown && (
+                <span className="drawing-rotate-readout" data-rotate-readout style={{ transform: `scale(${1 / pan.zoom})` }}>
+                  {t('drawingUi.rotateReadout', { azimuth: shown.azimuth, elevation: shown.elevation, roll: shown.roll ?? 0 })}
+                </span>
+              )}
+            </div>
+          );
+        })}
         {selected && selected.w > 0 && (
           <div
             className="drawing-selection"
             data-selection
             style={{ left: (selected.at[0] - selected.w / 2) * PX - 4, top: (sheet.height - selected.at[1] - selected.h / 2) * PX - 4, width: selected.w * PX + 8, height: selected.h * PX + 8 }}
           >
-            {rotatable && (
-              <span
-                className="drawing-rotate"
-                data-rotate-handle
-                title={t('drawingUi.rotateHandle')}
-                style={{ width: 22 / pan.zoom, height: 22 / pan.zoom, right: -11 / pan.zoom, top: -11 / pan.zoom, borderWidth: 1 / pan.zoom }}
-              >
-                <svg viewBox="0 0 24 24" width="75%" height="75%" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M20 12a8 8 0 1 1-2.6-5.9" />
-                  <path d="M20 3.5V8h-4.5" />
-                </svg>
-              </span>
-            )}
-            {drag?.kind === 'rotate' && (
-              <span className="drawing-rotate-readout" data-rotate-readout style={{ transform: `scale(${1 / pan.zoom})` }}>
-                {t('drawingUi.rotateReadout', { azimuth: drag.orientation.azimuth, elevation: drag.orientation.elevation, roll: drag.orientation.roll ?? 0 })}
-              </span>
-            )}
             {/* the scale handle is not shown on a locked view (B2.1): there is no scale to drag there */}
             {!curPage.views.find((v) => v.id === selected.id)?.locked && (
               <span

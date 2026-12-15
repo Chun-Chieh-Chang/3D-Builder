@@ -1,5 +1,25 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-15 — 工程圖等角視圖改以角落切換按鈕旋轉視角（ADR 0296）
+
+- **需求**：使用者要求把「選取後拖右上角把手，放開就寫入」改成：在視圖角落嵌一個切換按鈕；按下後變成 active，可在該視圖內用滑鼠任意旋轉；再按一次就結束，變成 inactive。
+- **實作**：
+  - `apps/web/src/components/DrawingViewport.tsx`：新增 `orbit` 模式狀態，記錄起始方向與目前方向。每個可旋轉、未鎖定的視圖都有 `data-rotate-toggle` 按鈕。開啟時，在視圖外框內按下就開始 `rotate` 拖曳；放開時只更新 `orbit`，不寫入文件。結束時（再按按鈕或 Enter）以一個 `setView` 寫入；Esc 放棄。視圖離開頁面、被鎖定或刪除，或方向被復原、重設時，模式自動結束且不寫入。
+  - 原本的 `data-rotate-handle` 把手已移除。
+  - `app.css` 新增按鈕的關閉與開啟兩種狀態，以及開啟時的視圖外框。
+  - 中英文的 `drawingUi.rotateToggleOn`／`rotateToggleOff` 取代 `rotateHandle`；`help.drwProjected.body` 已改寫。
+- **紅隊四問**：
+  1. **輸入**：只按不動（少於 3 px）不算旋轉；角度沒變就不寫入。鍵盤焦點在輸入框時，Enter 與 Esc 不攔截（沿用既有判斷）。
+  2. **幾何**：只改 `orientation`，與 ADR 0280 相同，不經布林運算。
+  3. **依賴鏈**：開啟期間若文件被別處改動（復原、鎖定、刪除、換頁、重設視角），模式會結束，不會把過時的角度寫回去。這些情況已用 e2e 第 9 與第 11 步覆蓋。
+  4. **真值**：e2e 以真實零件（`locating-plate`）與真實投影呼叫的次數斷言；角度斷言為兩次拖曳的總位移（80, 30）px → 水平 5°、俯仰 50.3°。
+- **驗證**：
+  - `npm run typecheck` 與 `npm run prepush` 全部通過。
+  - `drawing-orientation`、`drawing-rotate-preview`、help、i18n 的 Vitest：5 個檔，62/62 通過。
+  - `verify:ui --only "manual-drawing-rotate|drawing"`：28 個腳本。第一輪有 27 個通過；`manual-drawing-rotate` 的「一步復原」以物件身分比較文件，復原後文件是新物件所以失敗，改成比較內容後重跑，1/1 通過。其餘 27 個未受影響。
+  - 突變（每次拖曳放開就寫入）：第 4、5 步失敗，已還原。
+  - 完整 `npm run verify:ui`：303/303 通過，0 失敗（執行期間未修改原始碼，開跑前 9333／5393 埠確認為空）。
+
 ## 2026-12-14 下午 — MCP 草圖衛生閘門、Boss Seed 原始工具保存（對稱 ADR 0257）、`D10-200-131` 重構與特徵樹防抖動
 
 - **問題與根因（RCA）**：

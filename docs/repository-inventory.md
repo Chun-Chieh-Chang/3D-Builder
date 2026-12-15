@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／49 |
-| ADR 文件 | 294 |
+| ADR 文件 | 295 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 246／241／303 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -665,6 +665,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0293：自動出圖的尺寸記下它取自哪個模型值](<adr/0293-dimension-source.md>)
 - [ADR 0294：橫擺與直立的取捨先比失敗檢查，再比干擾](<adr/0294-failed-checks-before-clutter.md>)
 - [ADR 0295：以 NVIDIA `usd-brep`（SMLib）建立獨立幾何核心驗收與跨核心能力基準](<adr/0295-usd-brep-independent-verification.md>)
+- [ADR 0296：工程圖軸測視圖改以角落切換按鈕旋轉視角](<adr/0296-drawing-view-turn-toggle.md>)
 
 ### 歷史驗證
 

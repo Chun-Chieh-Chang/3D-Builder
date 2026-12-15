@@ -1382,7 +1382,7 @@ export const help = {
   'help.openDrawingPart.summary': '從工程圖開啟它所畫的零件或組合件；設計樹最上方也有常駐的「開啟零件」。',
   'help.openDrawingPart.keywords': '開啟零件 回到零件 切換文件 返回工程圖 模型',
   'help.drwProjected.summary': '從選取的視圖往上下左右拉出投影視圖；往斜角拉出的是從那個角看的等角視圖，跟著母視圖轉。',
-  'help.drwProjected.body': '選取等角視圖後拖它右上角的旋轉把手可改視角（Shift 拖曳為平面旋轉），右鍵「重設視角」復原。',
+  'help.drwProjected.body': '等角視圖的右上角有旋轉按鈕。按下（按鈕亮起）後，在該視圖內任意拖曳即可旋轉到需要的視角（Shift 拖曳為平面旋轉），旋轉時以零件網格預覽；再按一次按鈕（或 Enter）便採用該視角並結束，為一步復原；Esc 放棄這次旋轉。右鍵「重設視角」復原。',
   'help.drwProjected.keywords': '投影視圖 正投影 第一角 第三角 等角 旋轉視角 重設視角',
   'help.drwSection.summary': '在視圖上畫剖面線，再把剖面視圖拖到想放的位置。',
   'help.drwSection.keywords': '剖面 剖視圖 剖面線 截面',

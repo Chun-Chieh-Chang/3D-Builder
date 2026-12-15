@@ -1374,7 +1374,7 @@ export const help: Translation = {
   'help.openDrawingPart.summary': 'Opens the part or assembly a drawing shows; the drawing\'s tree also has "Open part" at its top.',
   'help.openDrawingPart.keywords': 'open part back to part switch document return to drawing model',
   'help.drwProjected.summary': 'Draws projected views out of the chosen view; off a corner, the isometric from that corner, which turns with its parent.',
-  'help.drwProjected.body': 'Drag the handle at the corner of a chosen isometric to turn it (Shift-drag turns it in the sheet); right-click, Reset Orientation, takes the turn back.',
+  'help.drwProjected.body': 'An isometric has a turn button in its upper right corner. Press it (it lights up), then drag anywhere in the view to turn it as you like (Shift-drag turns it in the sheet); the view is previewed from the part’s mesh while you turn. Press the button again (or Enter) to keep the direction, as one step of undo; Esc lets the turn go. Right-click, Reset Orientation, takes the turn back.',
   'help.drwProjected.keywords': 'projected view orthographic first angle third angle isometric rotate turn reset orientation',
   'help.drwSection.summary': 'Draw a section line on a view, then drag the section view where it goes.',
   'help.drwSection.keywords': 'section cut view',

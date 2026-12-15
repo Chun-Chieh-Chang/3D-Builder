@@ -733,9 +733,15 @@ html[lang="en"] .view-cube .cube-label { font-size: 13px; }
 .drawing-paper { line-height: 0; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); background: var(--card); }
 .drawing-paper svg { display: block; }
 .drawing-selection { position: absolute; border: 1px dashed var(--accent); pointer-events: none; }
-.drawing-rotate { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--card); border-style: solid; border-color: var(--accent); color: var(--accent); cursor: grab; pointer-events: auto; }
-.drawing-rotate:active { cursor: grabbing; }
-.drawing-rotate-readout { position: absolute; left: 0; bottom: 100%; transform-origin: 0 100%; white-space: nowrap; font-size: 12px; padding: 2px 6px; background: var(--card); border: 1px solid var(--accent); color: var(--accent); }
+/* the turn button in the corner of a view that can be turned (ADR 0296), and the frame the view has while it is on */
+.drawing-orbit { position: absolute; box-sizing: border-box; border: 0 solid var(--accent); pointer-events: none; }
+.drawing-orbit.active { pointer-events: auto; cursor: grab; background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.drawing-orbit.active:active { cursor: grabbing; }
+.drawing-rotate { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 6px; background: var(--card); border-style: solid; border-color: var(--line-strong); color: var(--muted); cursor: pointer; pointer-events: auto; opacity: 0.85; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); transition: background 120ms, color 120ms, opacity 120ms; }
+.drawing-rotate:hover { opacity: 1; color: var(--accent); border-color: var(--accent); }
+.drawing-rotate.active { opacity: 1; background: var(--accent); border-color: var(--accent); color: var(--card); }
+.drawing-rotate:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.drawing-rotate-readout { position: absolute; left: 0; bottom: 100%; transform-origin: 0 100%; white-space: nowrap; font-size: 12px; padding: 2px 6px; background: var(--card); border: 1px solid var(--accent); color: var(--accent); pointer-events: none; }
 .drawing-rotate-preview { position: absolute; pointer-events: none; }
 .drawing-overlay { position: absolute; left: 0; top: 0; pointer-events: none; }
 .drawing-hint { position: absolute; left: 50%; bottom: 42px; transform: translateX(-50%); max-width: 80%; background: color-mix(in oklab, var(--accent) 95%, transparent); color: var(--on-accent); padding: 6px 14px; border-radius: 6px; font-size: 13px; pointer-events: none; text-align: center; }
