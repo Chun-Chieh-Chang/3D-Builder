@@ -133,6 +133,8 @@ async function main() {
   let nextId = 0;
   let errors = [];
   let dialogs = [];
+  /** The main-frame navigations since the job began: none is expected (no script reloads the page), so one means something outside the script left the page — a hot update of the dev server, most likely. */
+  let navigations = [];
   let jobShots = null;
 
   const startChrome = () => {
@@ -274,7 +276,11 @@ async function main() {
           // a panel the page put up (an `alert`, or the `beforeunload` of an unsaved part) stops it dead, and calls into a stopped page never come back
           dialogs.push(d.params.message);
           send('Page.handleJavaScriptDialog', { accept: true }, 5000, socket).catch(() => {});
-        } else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+        } else if (d.method === 'Page.frameRequestedNavigation') {
+          // only a reload: the frames a script puts in the page (about:blank, srcdoc, a sample) are first loads, and a script that follows a link is its own business
+          if (d.params.reason === 'reload') navigations.push(`${d.params.reason} ${d.params.url}`);
+        }
+        else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') errors.push(d.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
         else if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
         else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') errors.push(`${d.params.entry.text} ${d.params.entry.url ?? ''}`);
         else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__capture') takeShot(JSON.parse(d.params.payload), socket).catch((e) => errors.push(`screenshot: ${e.message}`));
@@ -469,6 +475,7 @@ window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(
         const dialogsBefore = dialogs.length;
         await freshPage(k === 0);
         errors = [];
+        navigations = [];
         jobShots = shotsDir ? join(shotsDir, file.replace(/\.js$/, ''), call.replace(/\W+/g, '_')) : null;
         if (jobShots) rmSync(jobShots, { recursive: true, force: true }); // what an earlier run left
         const started = Date.now();
@@ -493,6 +500,10 @@ window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(
           }
         }
         const logged = errors.filter((e) => !IGNORED_ERRORS.some((re) => re.test(e)));
+        if (navigations.length > 0) {
+          // the page was left while the script ran (no script reloads it): what the script saw is not one page's run, so the row cannot stand as a pass
+          Object.assign(row, { status: 'FAIL', detail: `the page was reloaded ${navigations.length} time(s) while the script ran (${navigations[0].slice(0, 80)}): a hot update of the dev server, most likely; the result is void, run it again${row.detail ? '; ' + row.detail : ''}` });
+        }
         if (logged.length > 0) {
           row.consoleErrors = logged.slice(0, 3);
           if (row.status === 'PASS') Object.assign(row, { status: 'CONSOLE', detail: `${logged.length} console error(s): ${logged[0].slice(0, 120)}` });
