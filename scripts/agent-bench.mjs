@@ -2,7 +2,7 @@
 // The agent benchmark (tests/agent-bench/README.md): each task, a number of times, given to Claude Code with only the 3d-builder MCP tools; what it
 // leaves in its workspace is then judged by measurement. Run on this computer by hand: every attempt is a real Claude run billed to the signed-in account.
 //
-//   npm run bench:agent                        all five tasks, three times each
+//   npm run bench:agent                        all seven tasks, three times each
 //   npm run bench:agent -- --tasks part-flange --repeat 1
 //   npm run bench:agent -- --judge out/agent-bench/<run>   judge (again) a run already made
 //   npm run bench:agent -- --selftest           check the judges only (no Claude run)

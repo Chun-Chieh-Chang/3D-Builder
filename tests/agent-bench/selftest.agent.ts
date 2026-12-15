@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { readDocumentFile } from '@3db/io';
-import { taskById, withSession, golden } from './tasks';
+import { taskById, withSession, golden, plateEdited } from './tasks';
 
 const dirs: string[] = [];
 afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
@@ -148,6 +148,67 @@ describe('4 rebuild-vblock', () => {
     rmSync(join(dir, 'v-block.3dbx'));
     const v = await judged('rebuild-vblock', dir);
     expect(v.failed).toEqual(['volume of the original part (within 1e-3)', 'area of the original part (within 1e-3)']);
+  });
+});
+
+describe('4b rebuild-plate', () => {
+  const saved = async (suppress?: string, filletRadius?: string) => {
+    const dir = await fresh('rebuild-plate');
+    expect(readdirSync(dir)).toEqual(['lplate.pdf']);
+    golden('locating-plate.3dbx', dir);
+    await withSession(dir, async (call) => {
+      await call('part_open', { path: 'locating-plate.3dbx' });
+      if (suppress) {
+        const f = (await call('part_summary')).features.find((x: { name: string }) => x.name === suppress);
+        await call('apply_commands', { commands: [{ type: 'setSuppressed', featureIds: [f.id], value: true }] });
+      }
+      if (filletRadius) {
+        const f = (await call('part_summary')).features.find((x: { name: string }) => x.name === '圓角1');
+        await call('apply_commands', { commands: [{ type: 'setFilletRadius', featureId: f.id, value: filletRadius }] });
+      }
+      await call('part_save', { path: 'lplate.3dbx' });
+    });
+    rmSync(join(dir, 'locating-plate.3dbx'));
+    return dir;
+  };
+  it('passes the original plate', async () => {
+    const v = await judged('rebuild-plate', await saved());
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it('fails the plate without its 1 mm top chamfer (0.14 % of the volume)', async () => {
+    const v = await judged('rebuild-plate', await saved('導角1'));
+    expect(v.failed).toContain('volume of the original part (within 1e-3)');
+  });
+  it('fails the plate with corner rounds of 5 mm instead of 10', async () => {
+    const v = await judged('rebuild-plate', await saved(undefined, '5'));
+    expect(v.failed).toContain('volume of the original part (within 1e-3)');
+  });
+});
+
+describe('4c modify-plate', () => {
+  const make = async (edits: Partial<Parameters<typeof plateEdited>[2]> & object, keepOriginal = true) => {
+    const dir = await fresh('modify-plate');
+    await plateEdited(dir, 'locating-plate.3dbx', { thick: '20', hole: '10', chamfer: '2', ...edits }, 'plate-v2.3dbx');
+    if (!keepOriginal) rmSync(join(dir, 'locating-plate.3dbx'));
+    return dir;
+  };
+  it('passes the three edits', async () => {
+    const v = await judged('modify-plate', await make({}));
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it.each([
+    ['the thickness left at 15', { thick: '15' }],
+    ['the holes left at 9', { hole: '9' }],
+    ['the chamfer left at 1', { chamfer: '1' }],
+  ])('fails %s', async (_n, edit) => {
+    const v = await judged('modify-plate', await make(edit));
+    expect(v.failed).toContain('volume of the three edits made on the original (within 1e-3)');
+  });
+  it('fails an original that was overwritten', async () => {
+    const dir = await make({});
+    copyFileSync(join(dir, 'plate-v2.3dbx'), join(dir, 'locating-plate.3dbx'));
+    const v = await judged('modify-plate', dir);
+    expect(v.failed).toEqual(['locating-plate.3dbx is unchanged']);
   });
 });
 

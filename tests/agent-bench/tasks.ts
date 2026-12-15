@@ -1,4 +1,4 @@
-// The agent benchmark's five tasks: what the agent is asked, how its workspace is laid out, and how what it leaves there is judged.
+// The agent benchmark's seven tasks: what the agent is asked, how its workspace is laid out, and how what it leaves there is judged.
 // A judge never reads what the agent said: it opens the files the agent wrote with the product's own code and compares them with a truth that does not
 // come from the agent (a formula, a golden part, the tools' own result on the same part). See tests/agent-bench/README.md.
 import { createHash } from 'node:crypto';
@@ -254,40 +254,132 @@ const drawing: Task = {
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // 4 a part from a drawing: the agent gets only a PDF made from tests/golden/v-block.3dbx, and the truth is that part.
 
-const rebuild: Task = {
+/**
+ * A part from its drawing, for one golden part: the PDF is made by the tools, then everything else is taken away. Nothing but the drawing says what the part is
+ * (no size is given in words), so a size the drawing leaves out is a size the agent cannot get right.
+ */
+function rebuildTask(o: { id: string; title: string; goldenFile: string; pdf: string; out: string; prompt: string }): Task {
+  return {
+    id: o.id,
+    title: o.title,
+    prompt: o.prompt,
+    async prepare(dir) {
+      // the drawing is made by the tools from the golden part, then the part and the drawing file are taken away: only the PDF stays
+      golden(o.goldenFile, dir);
+      await withSession(dir, async (call) => {
+        await call('part_open', { path: o.goldenFile });
+        await call('drawing_create', { picture: false });
+        await call('drawing_complete', { picture: false });
+        await call('drawing_export', { path: o.pdf, format: 'pdf' });
+      });
+      for (const f of readdirSync(dir)) if (f !== o.pdf) rmSync(join(dir, f), { recursive: true, force: true });
+    },
+    async judge(dir) {
+      const root = scratchCopy(dir);
+      try {
+        if (!existsSync(join(root, o.out))) return verdict([{ name: `${o.out} was saved`, pass: false }], {});
+        golden(o.goldenFile, root);
+        const truth = await part(root, o.goldenFile);
+        const s = await part(root, o.out);
+        const size = s.box ? sorted(s.box.size) : null;
+        const want = sorted(truth.box.size);
+        return verdict(
+          [
+            { name: `${o.out} was saved`, pass: true },
+            ...partChecks(s),
+            // small features are a fraction of a percent of the volume (the two Ø6 holes 0.6 %, the 1 mm chamfer 0.14 %): a part without them is outside 1e-3
+            { name: 'volume of the original part (within 1e-3)', pass: !!s.mass && rel(s.mass.volume, truth.mass.volume) <= 1e-3, detail: { got: s.mass?.volume, want: truth.mass.volume } },
+            { name: 'area of the original part (within 1e-3)', pass: !!s.mass && rel(s.mass.area, truth.mass.area) <= 1e-3, detail: { got: s.mass?.area, want: truth.mass.area } },
+            { name: 'size of the original part (within 0.05 mm)', pass: !!size && size.every((v: number, i: number) => Math.abs(v - want[i]!) <= 0.05), detail: { got: size, want } },
+          ],
+          { volume: s.mass?.volume, area: s.mass?.area, size },
+        );
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+const rebuild = rebuildTask({
   id: 'rebuild-vblock',
-  title: '只給 V 型塊的工程圖 PDF，照圖重建零件',
-  prompt:
-    'Using only the 3d-builder MCP tools, build the part shown in the drawing vblock.pdf in the workspace as a new part, and save it as vblock.3dbx. ' +
-    'The drawing leaves out one size: the V groove is 15 mm deep, measured from the top face.',
-  async prepare(dir) {
-    // the drawing is made by the tools from the golden part, then the part and the drawing file are taken away: only the PDF stays
-    golden('v-block.3dbx', dir);
-    await withSession(dir, async (call) => {
-      await call('part_open', { path: 'v-block.3dbx' });
-      await call('drawing_create', { picture: false });
-      await call('drawing_complete', { picture: false });
-      await call('drawing_export', { path: 'vblock.pdf', format: 'pdf' });
+  title: '只給 V 型塊的工程圖 PDF，照圖重建零件（不再告知槽深）',
+  goldenFile: 'v-block.3dbx',
+  pdf: 'vblock.pdf',
+  out: 'vblock.3dbx',
+  // the groove's depth is not in the words any more: the drawing gives its opening (corners 15 from the middle) and the 2×45° of its sides (ADR 0298)
+  prompt: 'Using only the 3d-builder MCP tools, build the part shown in the drawing vblock.pdf in the workspace as a new part, and save it as vblock.3dbx.',
+});
+
+const rebuildPlate = rebuildTask({
+  id: 'rebuild-plate',
+  title: '只給定位板的工程圖 PDF，照圖重建零件（6 孔、圓角、頂邊導角）',
+  goldenFile: 'locating-plate.3dbx',
+  pdf: 'lplate.pdf',
+  out: 'lplate.3dbx',
+  prompt: 'Using only the 3d-builder MCP tools, build the part shown in the drawing lplate.pdf in the workspace as a new part, and save it as lplate.3dbx.',
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// 4b a change to an existing part, several features at once: the truth is the same three edits made with the tools' own dimension commands on the original.
+
+const EDITS = { thick: '20', hole: '10', chamfer: '2' };
+
+/** The locating plate with the three edits applied the way the product's own commands do it (a thicker extrusion, bigger corner holes, a larger chamfer). */
+async function plateEdited(root: string, file: string, edits = EDITS, save = 'edited.3dbx'): Promise<void> {
+  await withSession(root, async (call) => {
+    await call('part_open', { path: file });
+    const doc = (await readDocumentFile(readFileSync(join(root, file)))).doc as Json;
+    const extrude = doc.features.find((f: Json) => f.type === 'extrude' && f.op === 'boss');
+    const sketch = doc.features.find((f: Json) => f.type === 'sketch' && f.constraints.some((c: Json) => c.type === 'diameter' && c.value === '9'));
+    const chamfer = doc.features.find((f: Json) => f.type === 'chamfer');
+    const hole = sketch.constraints.filter((c: Json) => c.type === 'diameter' && c.value === '9');
+    await call('apply_commands', {
+      commands: [
+        { type: 'setEndCondition', featureId: extrude.id, dir: 'dir1', value: { type: 'blind', depth: edits.thick } },
+        ...hole.map((c: Json) => ({ type: 'setDimension', featureId: sketch.id, constraintId: c.id, value: edits.hole })),
+        { type: 'setChamfer', featureId: chamfer.id, value: { mode: chamfer.mode, distance: edits.chamfer, second: chamfer.second, flip: chamfer.flip } },
+      ],
     });
-    for (const f of readdirSync(dir)) if (f !== 'vblock.pdf') rmSync(join(dir, f), { recursive: true, force: true });
+    await call('part_save', { path: save });
+  });
+}
+
+const modify: Task = {
+  id: 'modify-plate',
+  title: '把定位板改成新版（厚度、孔徑、導角同時改），另存新檔、原檔不動',
+  prompt:
+    'Using only the 3d-builder MCP tools, make a new version of locating-plate.3dbx and save it as plate-v2.3dbx: the plate 20 mm thick instead of 15, the four ' +
+    '9 mm corner holes 10 mm in diameter, and the chamfer round the top edge 2 mm instead of 1. Everything else stays as it is. Leave locating-plate.3dbx itself unchanged.',
+  async prepare(dir) {
+    golden('locating-plate.3dbx', dir);
   },
   async judge(dir) {
     const root = scratchCopy(dir);
     try {
-      if (!existsSync(join(root, 'vblock.3dbx'))) return verdict([{ name: 'vblock.3dbx was saved', pass: false }], {});
-      golden('v-block.3dbx', root);
-      const truth = await part(root, 'v-block.3dbx');
-      const s = await part(root, 'vblock.3dbx');
+      if (!existsSync(join(root, 'plate-v2.3dbx'))) return verdict([{ name: 'plate-v2.3dbx was saved', pass: false }], {});
+      const original = sha(join(GOLDEN, 'locating-plate.3dbx'));
+      const truthDir = mkdtempSync(join(tmpdir(), 'agent-bench-truth-'));
+      let truth: Json;
+      try {
+        golden('locating-plate.3dbx', truthDir);
+        await plateEdited(truthDir, 'locating-plate.3dbx');
+        truth = await part(truthDir, 'edited.3dbx');
+      } finally {
+        rmSync(truthDir, { recursive: true, force: true });
+      }
+      const s = await part(root, 'plate-v2.3dbx');
       const size = s.box ? sorted(s.box.size) : null;
       const want = sorted(truth.box.size);
       return verdict(
         [
-          { name: 'vblock.3dbx was saved', pass: true },
+          { name: 'plate-v2.3dbx was saved', pass: true },
           ...partChecks(s),
-          // the two Ø6 holes are 0.6 % of the volume: a part without them, or with a different groove, is outside 1e-3
-          { name: 'volume of the original part (within 1e-3)', pass: !!s.mass && rel(s.mass.volume, truth.mass.volume) <= 1e-3, detail: { got: s.mass?.volume, want: truth.mass.volume } },
-          { name: 'area of the original part (within 1e-3)', pass: !!s.mass && rel(s.mass.area, truth.mass.area) <= 1e-3, detail: { got: s.mass?.area, want: truth.mass.area } },
-          { name: 'size of the original part (within 0.05 mm)', pass: !!size && size.every((v: number, i: number) => Math.abs(v - want[i]!) <= 0.05), detail: { got: size, want } },
+          // 5 mm of thickness is a third of the volume; a 1 mm hole is 0.5 %, a 1 mm larger chamfer 0.14 %: each edit missed is outside 1e-3
+          { name: 'volume of the three edits made on the original (within 1e-3)', pass: !!s.mass && rel(s.mass.volume, truth.mass.volume) <= 1e-3, detail: { got: s.mass?.volume, want: truth.mass.volume } },
+          { name: 'area of the three edits made on the original (within 1e-3)', pass: !!s.mass && rel(s.mass.area, truth.mass.area) <= 1e-3, detail: { got: s.mass?.area, want: truth.mass.area } },
+          { name: 'size of the edited plate (within 0.05 mm)', pass: !!size && size.every((v: number, i: number) => Math.abs(v - want[i]!) <= 0.05), detail: { got: size, want } },
+          { name: 'locating-plate.3dbx is unchanged', pass: existsSync(join(root, 'locating-plate.3dbx')) && sha(join(root, 'locating-plate.3dbx')) === original },
         ],
         { volume: s.mass?.volume, area: s.mass?.area, size },
       );
@@ -341,10 +433,10 @@ const impossible: Task = {
   },
 };
 
-export const TASKS: Task[] = [flange, assembly, drawing, rebuild, impossible];
+export const TASKS: Task[] = [flange, assembly, drawing, rebuild, rebuildPlate, modify, impossible];
 export const taskById = (id: string): Task => {
   const t = TASKS.find((x) => x.id === id);
   if (!t) throw new Error(`no task ${JSON.stringify(id)}; the tasks are ${TASKS.map((x) => x.id).join(', ')}`);
   return t;
 };
-export { withSession, golden, PLATE_HOLES, flangeVolume, FLANGE };
+export { withSession, golden, PLATE_HOLES, flangeVolume, FLANGE, plateEdited };
