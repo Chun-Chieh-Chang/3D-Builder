@@ -14,7 +14,7 @@ import { circlePolyline, clipToOutline, clipToBand, hatch, outlinePoints, type P
 import { layoutViews, ratio, resolveLines, scaleOf, toSheet, type PlacedView, type ViewLines } from './layout';
 import { fittedTitleHeight, INDUSTRIAL_TITLE_BLOCK, sheetMetrics, textWidthMm, TITLE_FIT_MIN, titleCells, wrapPaperText, type Rect, type SheetMetrics } from './sheet';
 import { surfaceFinishItems } from './surfaceFinish';
-import { currentDrawingRevision, DRAWING_TEXT_WIDTH } from '@3db/model';
+import { currentDrawingRevision, DRAWING_TEXT_WIDTH, viewCaptionShown } from '@3db/model';
 import { drawingSheetMetrics, revisionTableItems } from './revisionTable';
 
 /**
@@ -735,7 +735,8 @@ function buildSceneIn(
     items.push(...viewItems(v, resolved.get(v.id), own, hatchStyleOf(v, allDocViews)).map((i) => ({ ...i, owner: ofView })));
     if (!resolved.get(v.id)) continue;
     // Exactly one caption per view; section/detail markers remain attached to their parent geometry.
-    items.push({ ...viewCaptionItem(v, own, scaleOf(doc, v), pg.sheet.scale), owner: `caption:${v.id}` });
+    // a model view's or projected view's name is drawn when its switch is on (ADR 0297)
+    if (viewCaptionShown(v)) items.push({ ...viewCaptionItem(v, own, scaleOf(doc, v), pg.sheet.scale), owner: `caption:${v.id}` });
     items.push(...bendTableItems(v, resolved.get(v.id), own));
     let viewFeats = features.get(v.id);
     if (!viewFeats && (v.kind === 'detail' || v.kind === 'crop' || v.kind === 'sectionLocal')) {

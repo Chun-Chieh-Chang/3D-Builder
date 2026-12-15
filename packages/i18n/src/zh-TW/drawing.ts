@@ -23,6 +23,8 @@ export const drawing = {
   'drawing.badCaption': '視圖標籤須為非空文字，位移須為兩個有限數值',
   'drawingUi.viewName': '視圖名稱',
   'drawingUi.viewLabel': '剖面／細部代號',
+  'drawingUi.viewCaptionShow': '顯示視圖名稱',
+  'drawingUi.viewCaptionShowTip': '在視圖下方畫出視圖名稱。預設關閉；剖面與詳圖視圖的名稱一律顯示。',
   'drawingUi.viewCaptionText': '標籤文字',
   'drawingUi.viewCaptionTip': '結束目前工具後，拖曳標籤可獨立移位，雙擊可編輯。<NAME>、<LABEL>、<SCALE> 會跟隨視圖名稱、代號及比例。',
   'drawingUi.viewCaptionReset': '恢復標籤文字與位置',

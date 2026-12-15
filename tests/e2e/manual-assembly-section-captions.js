@@ -42,7 +42,7 @@ window.__assemblySectionCaptions = { run: async () => {
       for (let i = 0; i < 2; i++) asm = M.applyAssemblyCommand(asm, { type: 'insertComponent', ...(i === 0 ? { file: { id: 'file1', path: 'plate.3dbx' } } : {}), component: { id: `part${i + 1}`, file: 'file1', instance: i + 1, fixed: true, placement: { position: [120 * i, 0, 0], rotation: [0, 0, 0, 1] } } });
       await H.writeAt('assembly.3dba', await IO.writeAssemblyFile(asm)); await H.open('assembly.3dba'); await H.loaded();
       await H.newDrawing(['top']); await H.waitFor(() => pg().views.length === 1 && state().lines.get(pg().views[0].id), 30000, 'top projection');
-      top = pg().views[0]; d().setView(top.id, { at: [150, 230] });
+      top = pg().views[0]; d().setView(top.id, { at: [150, 230], caption: { show: true } }); // the name of an ordinary view is off by default (ADR 0297)
       const box = state().lines.get(top.id).box, y = (box.min[1] + box.max[1]) / 2;
       check(d().execute({ type: 'insertViews', views: [{ id: 'cut', name: 'section', kind: 'section', parent: top.id, line: [[box.min[0] - 5, y], [box.max[0] + 5, y]], label: 'A', at: [150, 130] }] }), 'create section');
       await H.waitFor(() => state().lines.get('cut')?.cutRegions?.length === 2, 30000, 'component-owned native cuts');
@@ -107,7 +107,7 @@ window.__assemblySectionCaptions = { run: async () => {
       const placed = d().scene().placed.get(top.id);
       const at = D.toSheet(placed, (edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2);
       const original = caption(top.id);
-      d().setView(top.id, { caption: { offset: [at[0] - original.at[0], at[1] - original.at[1]] } });
+      d().setView(top.id, { caption: { show: true, offset: [at[0] - original.at[0], at[1] - original.at[1]] } });
       await H.wait(120);
       const client = point => { const r = document.querySelector('[data-svg] svg').getBoundingClientRect(); return [r.left + point[0] / 420 * r.width, r.top + (297 - point[1]) / 297 * r.height]; };
       const click = async point => { const [x, y] = client(point); send('pointermove', x, y, { buttons: 0 }); await H.wait(60); send('pointerdown', x, y); send('pointerup', x, y); await H.wait(150); };
@@ -124,7 +124,7 @@ window.__assemblySectionCaptions = { run: async () => {
       const text = outcome.items.find(i => i.kind === 'text');
       d().setTool(null);
       const current = caption(top.id), offset = view(top.id).caption.offset;
-      d().setView(top.id, { caption: { offset: [offset[0] + text.at[0] - current.at[0], offset[1] + text.at[1] - current.at[1]] } });
+      d().setView(top.id, { caption: { show: true, offset: [offset[0] + text.at[0] - current.at[0], offset[1] + text.at[1] - current.at[1]] } });
       await H.wait(100);
       const labelOffset = JSON.stringify(view(top.id).caption.offset);
       const point = [text.at[0], text.at[1] + text.height / 2], [x, y] = client(point);

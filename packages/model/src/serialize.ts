@@ -509,6 +509,9 @@ const drawingMigrations: Record<number, (doc: Json) => Json> = {
   // v49 (ADR 0279): a diameter may be a bolt circle's PCD (`pitch`), and a radius may point at a solved sketch arc. Nothing to convert; the version keeps an older
   // program from writing a PCD as the hole's own diameter and from refusing the arc.
   48: (doc) => doc,
+  // v50 (ADR 0297): the name of a model view or a projected view is drawn only when `caption.show` is true. An older drawing has no such field, so its names are no
+  // longer drawn (the user's decision, 2026-12-15); nothing to convert. The version keeps an older program from drawing the names the user switched off.
+  49: (doc) => doc,
 };
 
 export function parseDrawing(text: string): DrawingDoc {

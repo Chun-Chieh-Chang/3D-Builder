@@ -47,9 +47,13 @@ describe.each([
   [40, 16, 0, 1],
   [70, 53, 9, 1],
   [120, 90, 25, 1],
-  [40, 30, 9, 2],
-  [100, 75, 0, 2],
-  [150, 60, 9, 2],
+  [40, 30, 9, 1],
+  [100, 75, 0, 1],
+  [150, 60, 9, 1],
+  // the plates found, in a scan of 276 sizes, where a fit of the first layout took another sheet (the names of the views are off by default, ADR 0297: with them on,
+  // plates as small as 40 × 30 did it, because the names took room under the views)
+  [160, 60, 25, 2],
+  [180, 60, 25, 2],
 ])('a %i × %i plate with %i holes', (w, h, holes, layouts) => {
   it(`lays the first page out ${layouts} time(s) and draws what laying it out twice draws`, async () => {
     const part = await plate(w, h, holes);

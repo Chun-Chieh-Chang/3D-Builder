@@ -125,8 +125,14 @@ describe('the scene and the SVG written from it', () => {
     expect(scene.items.filter((i) => i.kind === 'polyline' && i.style === 'hidden')).toHaveLength(1);
   });
 
-  it('names each view under it, so a reader can tell which is which; the scale is in the title block', () => {
-    const { scene, placed } = buildScene(d, lines);
+  it('names no view under it by default (ADR 0297); the scale is in the title block', () => {
+    const { scene } = buildScene(d, lines);
+    expect(scene.items.filter((i) => i.kind === 'text' && i.viewCaption)).toEqual([]);
+  });
+
+  it('names each view under it when its name is switched on, so a reader can tell which is which; the scale is in the title block', () => {
+    const named = ['f', 't'].reduce((x, id) => applyDrawingCommand(x, { type: 'setView', viewId: id, patch: { caption: { show: true } } }), d);
+    const { scene, placed } = buildScene(named, lines);
     const names = scene.items.filter((i): i is SceneText => i.kind === 'text' && (i.text === 'f' || i.text === 't'));
     expect(names.map((i) => i.text)).toEqual(['f', 't']);
     const f = placed.get('f')!;

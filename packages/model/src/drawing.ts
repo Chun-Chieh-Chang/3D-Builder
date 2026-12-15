@@ -14,7 +14,7 @@ import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, va
  * opened (exact hidden-line removal), so a drawing can never disagree with the model it shows.
  */
 
-export const DRAWING_SCHEMA_VERSION = 49;
+export const DRAWING_SCHEMA_VERSION = 50;
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 export const SHEET_SIZES: readonly SheetSize[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
@@ -378,10 +378,10 @@ export function hatchStyleOf(view: DrawingView, views: readonly DrawingView[] = 
 }
 
 export interface FlatBendStyle { notes: boolean; table: boolean; at?: [number, number] }
-export interface ViewCaption { text?: string; /** Paper millimetres from the automatic label location. */ offset?: [number, number]; /** Height of its capitals (mm on the sheet, ISO 3098: 1.8 to 20). Absent: 5. */ height?: number }
+export interface ViewCaption { /** Whether the name is drawn under the view (ADR 0297). A model view and a projected view draw it only when this is `true`; the other kinds always do. */ show?: boolean; text?: string; /** Paper millimetres from the automatic label location. */ offset?: [number, number]; /** Height of its capitals (mm on the sheet, ISO 3098: 1.8 to 20). Absent: 5. */ height?: number }
 export function checkViewCaption(value: unknown): asserts value is ViewCaption {
   const c = value as ViewCaption | null;
-  if (!c || typeof c !== 'object' || Array.isArray(c) || (c.text !== undefined && (typeof c.text !== 'string' || !c.text.trim())) || (c.offset !== undefined && (!Array.isArray(c.offset) || c.offset.length !== 2 || !c.offset.every(Number.isFinite))) || (c.height !== undefined && !(typeof c.height === 'number' && Number.isFinite(c.height) && c.height >= 1.8 && c.height <= 20))) throw new CommandError(t('drawing.badCaption'));
+  if (!c || typeof c !== 'object' || Array.isArray(c) || (c.show !== undefined && typeof c.show !== 'boolean') || (c.text !== undefined && (typeof c.text !== 'string' || !c.text.trim())) || (c.offset !== undefined && (!Array.isArray(c.offset) || c.offset.length !== 2 || !c.offset.every(Number.isFinite))) || (c.height !== undefined && !(typeof c.height === 'number' && Number.isFinite(c.height) && c.height >= 1.8 && c.height <= 20))) throw new CommandError(t('drawing.badCaption'));
 }
 interface ViewCommon {
   caption?: ViewCaption;
@@ -570,6 +570,14 @@ export type DrawingView = ModelDrawingView | ProjectedDrawingView | SectionDrawi
 export type DerivedDrawingView = Exclude<DrawingView, ModelDrawingView>;
 
 export const isDerived = (v: DrawingView): v is DerivedDrawingView => v.kind !== undefined && v.kind !== 'model';
+
+/**
+ * Whether the view's name has a switch (ADR 0297): the model views (front, top, isometric, flat pattern …) and the views projected from another (a side view, the
+ * isometric off a corner). The names of a section, a detail, an auxiliary view and a crop say where they were cut from, so they are always drawn.
+ */
+export const viewCaptionHasSwitch = (v: DrawingView): boolean => !isDerived(v) || v.kind === 'projected';
+/** Whether the view's name is drawn under it: where it has a switch, only when the switch is on (absent: off, as in a drawing from before the switch); else always. */
+export const viewCaptionShown = (v: DrawingView): boolean => !viewCaptionHasSwitch(v) || v.caption?.show === true;
 
 /** The fields of the standard 4-row title block (C16.1), by key; the names of them are the language's. */
 export const STANDARD_TITLE_FIELDS = ['company', 'drawingName', 'drawingNo', 'material', 'drafter', 'date', 'revision', 'generalTolerance'] as const;

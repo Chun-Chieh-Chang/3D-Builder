@@ -116,7 +116,7 @@ it('plans, makes a fully determined drawing of a plate with holes, and takes tol
   const large = text(ok(await callTool(s, 'drawing_text_size', { all: 5, picture: true })));
   keep(await callTool(s, 'drawing_picture', {}), 'plate-text5');
   expect(large.drawing.checks.text.min).toBeGreaterThanOrEqual(2.5);
-  expect(large.drawing.checks.text.max).toBe(7); // the captions at 10/7 of 5, at most 7
+  expect(large.drawing.checks.text.max).toBe(5); // the names of the views are off by default (ADR 0297), so no caption is there to be 10/7 of 5
   expect(large.drawing.checks.text.outOfRange).toEqual([]);
   expect(large.drawing.checks.clutter.count, JSON.stringify(large.drawing.checks.clutter)).toBe(0);
   const one = text(ok(await callTool(s, 'drawing_text_size', { item: 'Ø10', size: 3.5, picture: false })));
@@ -124,7 +124,7 @@ it('plans, makes a fully determined drawing of a plate with holes, and takes tol
   expect((await callTool(s, 'drawing_text_size', { all: 1 })).isError).toBe(true);
   expect((await callTool(s, 'drawing_text_size', { all: 12 })).isError).toBe(true);
   const back = text(ok(await callTool(s, 'drawing_text_size', { all: 3.5, reset: true, picture: false })));
-  expect(back.drawing.checks.text.max).toBe(5);
+  expect(back.drawing.checks.text.max).toBe(3.5); // no caption at 10/7 of it: the names of the views are off (ADR 0297)
   expect(back.drawing.checks.clutter.count).toBe(0);
 
   // a deleted dimension is found missing by the self-check and put back by drawing_complete

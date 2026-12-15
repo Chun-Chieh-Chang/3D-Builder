@@ -13,6 +13,8 @@ const ref = (name: string): Ref => ({ kind: 'vertex', name });
 const point = (x: number, y: number) => ({ kind: 'vertex' as const, type: 'point', point: [x, y, 0] as [number, number, number] });
 
 /** First angle, as the numbers above are worked out (the top view below the front); new drawings default to third angle. */
+/** A view whose name is drawn under it (off by default, ADR 0297). */
+const named = (id: string, direction: 'front' | 'top' | 'right'): DrawingView => view(id, direction, { caption: { show: true } });
 const make = (views: DrawingView[], dimensions: Dimension[] = []): DrawingDoc => {
   let d = applyDrawingCommand(applyDrawingCommand(createEmptyDrawing(), { type: 'setSheet', sheet: { projection: 'first' } }), { type: 'insertViews', views });
   if (dimensions.length > 0) d = applyDrawingCommand(d, { type: 'insertDimensions', dimensions });
@@ -35,8 +37,15 @@ describe('the box round what is drawn', () => {
 });
 
 describe('the best scale', () => {
-  it('with nothing but views it is the scale of their boxes, as suggestScale says; the name under the lowest view is drawn content, so the arrangement moves up 4 mm to centre it', () => {
+  it('with nothing but views it is the scale of their boxes, as suggestScale says; with their names off, as they are by default, nothing hangs under the views and the arrangement stays in the middle', () => {
     const doc = make([view('f', 'front'), view('t', 'top'), view('r', 'right')]);
+    expect(fitViews(doc, lines)!.scale).toEqual([1, 1]);
+    expect(fitViews(doc, lines)!.shift).toBeNull();
+    expect(centreViews(doc, lines)).toBeNull();
+  });
+
+  it('with the names on, the name under the lowest view is drawn content, so the arrangement moves up 4 mm to centre it', () => {
+    const doc = make([named('f', 'front'), named('t', 'top'), named('r', 'right')]);
     const fit = fitViews(doc, lines)!;
     expect(fit.scale).toEqual([1, 1]);
     // each view is named 8 mm under it (ISO 128-30); the lowest is the top view's, 8 below its box, so the drawn content's
@@ -88,7 +97,7 @@ describe('the best scale', () => {
 
 describe('「自動排版」 of the arrangement: back to the middle a new drawing has', () => {
   it('at the scale 最適比例 picks it is the shift 最適比例 gives ([0, 4]: the name under the top view), wherever the arrangement is now', () => {
-    const doc = make([view('f', 'front'), view('t', 'top'), view('r', 'right')]);
+    const doc = make([named('f', 'front'), named('t', 'top'), named('r', 'right')]);
     expect(centreViews(doc, lines)).toEqual(fitViews(doc, lines)!.shift);
     expect(centreViews(doc, lines)).toEqual([0, 4]);
     const moved = applyDrawingCommand(doc, { type: 'setSheet', sheet: { shift: [30, 24] } });
@@ -96,7 +105,7 @@ describe('「自動排版」 of the arrangement: back to the middle a new drawin
   });
 
   it('at the scale the sheet has, not a better one: at 1:2 the views are half as big and the name stays 5 mm high 8 mm under, so the shift is the same 4 mm', () => {
-    const doc = applyDrawingCommand(make([view('f', 'front'), view('t', 'top'), view('r', 'right')]), { type: 'setSheet', sheet: { scale: [1, 2] } });
+    const doc = applyDrawingCommand(make([named('f', 'front'), named('t', 'top'), named('r', 'right')]), { type: 'setSheet', sheet: { scale: [1, 2] } });
     expect(fitViews(doc, lines)!.scale).toEqual([1, 1]); // 最適比例 would change the scale; 自動排版 does not
     expect(centreViews(doc, lines)).toEqual([0, 4]);
   });

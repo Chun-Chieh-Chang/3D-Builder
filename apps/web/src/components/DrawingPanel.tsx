@@ -15,7 +15,7 @@ import { AnnotationPanel } from './AnnotationPanel';
 import { DimensionPanel } from './DimensionPanel';
 import { Icon, type IconName } from './Icon';
 import { PMGroup } from './PMGroup';
-import { currentDrawingRevision } from '@3db/model';
+import { currentDrawingRevision, viewCaptionHasSwitch, viewCaptionShown } from '@3db/model';
 import { DrawingRevisionHistory } from './DrawingRevisionHistory';
 
 const SIDES: readonly ViewSide[] = ['right', 'left', 'up', 'down'];
@@ -642,9 +642,20 @@ function ModelDrawingPanel() {
             <>
               <label className="pm-row"><span>{t('drawingUi.viewName')}</span><TextBox field="viewName" value={view.name} onCommit={name => d.setView(view.id, { name })} /></label>
               {'label' in view && <label className="pm-row"><span>{t('drawingUi.viewLabel')}</span><TextBox field="viewLabel" value={view.label} onCommit={label => d.setView(view.id, { label })} /></label>}
-              <label className="pm-row" title={t('drawingUi.viewCaptionTip')}><span>{t('drawingUi.viewCaptionText')}</span><TextBox field="viewCaptionText" value={view.caption?.text ?? viewCaptionTemplate(view)} onCommit={text => d.setView(view.id, { caption: { ...view.caption, text: text.trim() ? text : undefined } })} /></label>
-              <button className="pm-button" data-action="resetViewCaption" disabled={!view.caption} onClick={() => d.setView(view.id, { caption: null })}>{t('drawingUi.viewCaptionReset')}</button>
-              <p className="muted">{t('drawingUi.viewCaptionTip')}</p>
+              {/* the name of a model view or a projected view is drawn only when its switch is on (ADR 0297); the name of a section, a detail and the like always is */}
+              {viewCaptionHasSwitch(view) && (
+                <label className="pm-row checkbox">
+                  <input type="checkbox" data-field="viewCaptionShow" checked={viewCaptionShown(view)} title={t('drawingUi.viewCaptionShowTip')} onChange={(e) => d.setView(view.id, { caption: { ...view.caption, show: e.target.checked } })} />
+                  <span>{t('drawingUi.viewCaptionShow')}</span>
+                </label>
+              )}
+              {viewCaptionShown(view) && (
+                <>
+                <label className="pm-row" title={t('drawingUi.viewCaptionTip')}><span>{t('drawingUi.viewCaptionText')}</span><TextBox field="viewCaptionText" value={view.caption?.text ?? viewCaptionTemplate(view)} onCommit={text => d.setView(view.id, { caption: { ...view.caption, text: text.trim() ? text : undefined } })} /></label>
+                <button className="pm-button" data-action="resetViewCaption" disabled={!view.caption || (view.caption.text === undefined && view.caption.offset === undefined && view.caption.height === undefined)} onClick={() => d.setView(view.id, { caption: view.caption?.show === undefined ? null : { show: view.caption.show } })}>{t('drawingUi.viewCaptionReset')}</button>
+                <p className="muted">{t('drawingUi.viewCaptionTip')}</p>
+                </>
+              )}
               {!isDerived(view) && (
                 <label className="pm-row">
                   <span>{t('drawingUi.direction')}</span>

@@ -23,8 +23,9 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-// a 40 × 30 × 8 plate with its four upright edges rounded R0.3 … R0.6: four micro radii, so drawing_create adds page 2 with detail views
-const W = 40, H = 30;
+// a 44 × 30 × 8 plate with its four upright edges rounded R0.3 … R0.6: four micro radii, so drawing_create adds page 2 with detail views. (40 × 30 until the names of
+// the model views became off by default, ADR 0297: page 2 then filled 0.588 of its area, short of rule 2-2's 0.60 — a plate a little wider is drawn the same way and fills it.)
+const W = 44, H = 30;
 const PLATE: Command[] = [
   {
     type: 'insertFeature', index: 0,

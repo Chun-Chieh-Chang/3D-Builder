@@ -46,6 +46,7 @@ import {
   type ViewName,
   type ViewSide,
   isCorner,
+  viewCaptionShown,
 } from '@3db/model';
 import {
   adviseAuxiliary,
@@ -920,7 +921,8 @@ export class AutoDrawer {
     let { b0: b, capClutter } = captionTexts(doc);
     for (const v of page(doc, pageIndex).views) {
       const own = b.placed.get(v.id);
-      if (!own) continue;
+      // a name that is not drawn (ADR 0297) has no place to keep clear: not an offset written for it
+      if (!own || !viewCaptionShown(v)) continue;
       // as drafters do: under everything drawn for the view (its dimensions with it) — kept whenever it makes nothing worse
       const dimIds = new Set(page(doc, pageIndex).dimensions.filter((d) => d.view === v.id).map((d) => d.id));
       const below = itemsBounds(b.scene.items.filter((i) => i.group !== undefined && dimIds.has(i.group) && i.kind === 'polyline'));

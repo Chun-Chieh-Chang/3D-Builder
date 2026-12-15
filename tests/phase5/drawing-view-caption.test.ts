@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyDrawingCommand, createEmptyDrawing, DrawingHistory, DRAWING_SCHEMA_VERSION, page, parseDrawing, serializeDrawing, type DrawingView, type ViewCaption } from '@3db/model';
+import { applyDrawingCommand, createEmptyDrawing, DrawingHistory, DRAWING_SCHEMA_VERSION, page, parseDrawing, serializeDrawing, type DrawingView, type ViewCaption, viewCaptionHasSwitch, viewCaptionShown } from '@3db/model';
 import { buildScene, viewCaptionItem, type PlacedView, type SceneText, type ViewLines } from '@3db/drawing';
 const views: DrawingView[] = [
   { id: 'f', name: 'front', source: 'part.3dbx', direction: 'front' },
@@ -41,7 +41,7 @@ it('names, section letters and detail scale remain associative inside custom cap
 });
 it('rejects malformed caption text/offsets atomically and during file reading', () => {
   const before = serializeDrawing(doc());
-  const invalid = [null, [], { text: '' }, { text: 3 }, { offset: [NaN, 0] }, { offset: [0, Infinity] }, { offset: [0] }, { offset: 'bad' }];
+  const invalid = [null, [], { text: '' }, { text: 3 }, { offset: [NaN, 0] }, { offset: [0, Infinity] }, { offset: [0] }, { offset: 'bad' }, { show: 'yes' }, { show: 1 }, { show: null }];
   for (const caption of invalid) {
     if (caption !== null) expect(() => applyDrawingCommand(doc(), { type: 'setView', viewId: 'f', patch: { caption: caption as ViewCaption } })).toThrow();
     const raw = JSON.parse(before); raw.pages[0].views[0].caption = caption;
@@ -59,10 +59,39 @@ it('persists captions in v31 and migrates v30 without changing projection or lab
   expect(page(read).sheet.projection).toBe('first');
   expect(page(read).views.every(v => !v.caption)).toBe(true);
 });
-it('scene emits exactly one independently identified caption per view', () => {
-  const geometry: ViewLines = { visible: [[-10, -10, 10, -10, 10, 10, -10, 10, -10, -10]], hidden: [], cut: [], box: { min: [-10, -10], max: [10, 10] } };
-  const result = buildScene(doc(), new Map(views.map(v => [v.id, geometry])), new Map(), new Map(), new Map());
-  const items = result.scene.items.filter((i): i is SceneText => i.kind === 'text' && !!i.viewCaption);
+const geometry: ViewLines = { visible: [[-10, -10, 10, -10, 10, 10, -10, 10, -10, -10]], hidden: [], cut: [], box: { min: [-10, -10], max: [10, 10] } };
+const captionsOf = (d: ReturnType<typeof doc>) => buildScene(d, new Map(views.map(v => [v.id, geometry])), new Map(), new Map(), new Map()).scene.items.filter((i): i is SceneText => i.kind === 'text' && !!i.viewCaption);
+it('scene emits exactly one independently identified caption per view whose name is shown', () => {
+  const shown = (['f', 'p'] as const).reduce((d, id) => applyDrawingCommand(d, { type: 'setView', viewId: id, patch: { caption: { show: true } } }), doc());
+  const items = captionsOf(shown);
   expect(items.map(i => i.viewCaption)).toEqual(views.map(v => v.id));
   expect(items.map(i => i.text)).toEqual(['front', 'projection', 'A-A', 'B (5:1)']);
+});
+it('draws the name of a model view and of a projected view only when its switch is on; the name of a section and of a detail always (ADR 0297)', () => {
+  // off by default: nothing in the drawing says otherwise
+  expect(captionsOf(doc()).map(i => i.viewCaption)).toEqual(['s', 'd']);
+  expect(views.map(v => [v.id, viewCaptionHasSwitch(v), viewCaptionShown(v)])).toEqual([['f', true, false], ['p', true, false], ['s', false, true], ['d', false, true]]);
+  // each one on its own
+  const front = applyDrawingCommand(doc(), { type: 'setView', viewId: 'f', patch: { caption: { show: true } } });
+  expect(captionsOf(front).map(i => i.viewCaption)).toEqual(['f', 's', 'd']);
+  const projected = applyDrawingCommand(doc(), { type: 'setView', viewId: 'p', patch: { caption: { show: true } } });
+  expect(captionsOf(projected).map(i => i.viewCaption)).toEqual(['p', 's', 'd']);
+  // off again, with its text and place kept for when it is switched on
+  const kept = applyDrawingCommand(front, { type: 'setView', viewId: 'f', patch: { caption: { show: false, text: 'My <NAME>', offset: [3, 4] } } });
+  expect(captionsOf(kept).map(i => i.viewCaption)).toEqual(['s', 'd']);
+  expect(captionsOf(applyDrawingCommand(kept, { type: 'setView', viewId: 'f', patch: { caption: { show: true, text: 'My <NAME>', offset: [3, 4] } } }))[0]!.text).toBe('My front');
+  // a switch on a view that has none changes nothing
+  const section = applyDrawingCommand(doc(), { type: 'setView', viewId: 's', patch: { caption: { show: false } } });
+  expect(captionsOf(section).map(i => i.viewCaption)).toEqual(['s', 'd']);
+});
+it('reads a drawing from before the switch with the names of model and projected views off, and keeps the switch through a save', () => {
+  const old = JSON.parse(serializeDrawing(applyDrawingCommand(doc(), { type: 'setView', viewId: 'f', patch: { caption: { text: 'My <NAME>' } } })));
+  old.schemaVersion = 49;
+  const read = parseDrawing(JSON.stringify(old));
+  expect(read.schemaVersion).toBe(DRAWING_SCHEMA_VERSION);
+  expect(DRAWING_SCHEMA_VERSION).toBeGreaterThanOrEqual(50);
+  expect(captionsOf(read).map(i => i.viewCaption)).toEqual(['s', 'd']);
+  const on = applyDrawingCommand(read, { type: 'setView', viewId: 'f', patch: { caption: { show: true, text: 'My <NAME>' } } });
+  expect(parseDrawing(serializeDrawing(on))).toEqual(on);
+  expect(captionsOf(parseDrawing(serializeDrawing(on))).map(i => i.viewCaption)).toEqual(['f', 's', 'd']);
 });
