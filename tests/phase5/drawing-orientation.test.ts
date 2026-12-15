@@ -5,6 +5,8 @@ import {
   axesToOrientation,
   canRotateView,
   dragOrientation,
+  turnAxes,
+  ROTATE_DEG_PER_PX,
   rollOrientation,
   sheetUp,
   rightOf,
@@ -129,22 +131,91 @@ describe('turning an axonometric view by hand (ADR 0280)', () => {
     expect(yes).toEqual(['iso', 'turnedTop', 'corner']);
   });
 
-  it('turns the part the way the pointer goes, as the 3D view does', () => {
-    const start = { azimuth: 45, elevation: 35.3, roll: 0 };
-    // to the right: the front of the part swings right, so what was at the middle of the view is now right of it
-    const middle = orientationAxes(start).dir.map((x) => -x);
-    const right = rightOf(orientationAxes(dragOrientation(start, 40, 0)));
-    expect(middle[0]! * right[0] + middle[1]! * right[1] + middle[2]! * right[2]).toBeGreaterThan(0.1);
-    // down: the part tips towards the viewer from the top, so what was at the middle is now below it
-    const up = sheetUp(orientationAxes(dragOrientation(start, 0, 40)));
-    expect(middle[0]! * up[0] + middle[1]! * up[1] + middle[2]! * up[2]).toBeLessThan(-0.1);
-    expect(dragOrientation(start, 40, -10)).toEqual({ azimuth: 25, elevation: 30.3, roll: 0 });
+  /**
+   * Where what faces the viewer (the point of the part at the middle of the view, towards the viewer) is on the screen after the turn, as (right, up) in the
+   * screen of the turned view: worked out from the angles with the spherical formulas, not through the model's own helpers.
+   */
+  const facing = (start: { azimuth: number; elevation: number; roll?: number }, turned: { azimuth: number; elevation: number; roll?: number }): [number, number] => {
+    const basis = (o: { azimuth: number; elevation: number; roll?: number }) => {
+      const az = (o.azimuth * Math.PI) / 180;
+      const el = (o.elevation * Math.PI) / 180;
+      const roll = ((o.roll ?? 0) * Math.PI) / 180;
+      const eye = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
+      const dir = eye.map((x) => -x);
+      const r0 = [dir[1]! * 0 - dir[2]! * 1, dir[2]! * 0 - dir[0]! * 0, dir[0]! * 1 - dir[1]! * 0];
+      const rn = Math.hypot(...r0);
+      const r = r0.map((x) => x / rn);
+      const s0 = [-dir[1]! * r[2]! + dir[2]! * r[1]!, -dir[2]! * r[0]! + dir[0]! * r[2]!, -dir[0]! * r[1]! + dir[1]! * r[0]!];
+      const up = s0.map((x, i) => x * Math.cos(roll) + r[i]! * Math.sin(roll));
+      return { eye, up, r: [dir[1]! * up[2]! - dir[2]! * up[1]!, dir[2]! * up[0]! - dir[0]! * up[2]!, dir[0]! * up[1]! - dir[1]! * up[0]!] };
+    };
+    const was = basis(start);
+    const now = basis(turned);
+    const dot = (u: number[], v: number[]) => u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!;
+    return [dot(was.eye, now.r), dot(was.eye, now.up)];
+  };
+
+  it('turns the part the way the pointer goes, whatever the roll and the elevation (a trackball)', () => {
+    const starts = [
+      { azimuth: 45, elevation: 35.3, roll: 0 },
+      { azimuth: 45, elevation: 35.3, roll: 120 },
+      { azimuth: -177.3, elevation: 89.9, roll: 120 },
+      { azimuth: 10, elevation: -60, roll: -75 },
+      { azimuth: 170, elevation: 80, roll: 170 },
+    ];
+    const drags: [number, number][] = [[40, 0], [-40, 0], [0, 40], [0, -40], [30, -30], [-25, -45], [60, 20]];
+    for (const start of starts) {
+      for (const [dx, dy] of drags) {
+        const [x, y] = facing(start, dragOrientation(start, dx, dy));
+        // the screen's y is up, the pointer's down: what faced the viewer slides the way the pointer went, along the pointer's own line
+        const length = Math.hypot(x, y);
+        expect(length).toBeGreaterThan(0.1);
+        const cos = (x * dx + y * -dy) / (length * Math.hypot(dx, dy));
+        expect(cos).toBeGreaterThan(0.999);
+      }
+    }
   });
 
-  it('keeps the angles in range however far the pointer goes', () => {
+  it('turns 0.008 radian for a pixel, as the modelling window does, and a press that went nowhere turns nothing', () => {
+    expect(ROTATE_DEG_PER_PX).toBeCloseTo((0.008 * 180) / Math.PI, 12);
+    const start = { azimuth: 45, elevation: 35.3, roll: 30 };
+    const [x, y] = facing(start, dragOrientation(start, 36, 48));
+    // 60 px of travel: what faced the viewer is now sin(60 px × 0.008 rad) off the middle of the view
+    expect(Math.hypot(x, y)).toBeCloseTo(Math.sin(60 * 0.008), 2);
+    expect(dragOrientation(start, 0, 0)).toEqual(start);
+  });
+
+  it('turns by each movement on the view as it now is: a straight line is the same turn in many movements as in one, with nothing rounded between', () => {
+    const start = orientationAxes({ azimuth: -177.3, elevation: 89.9, roll: 120 });
+    const once = turnAxes(start, 300, -180);
+    let steps = start;
+    for (let i = 0; i < 600; i++) steps = turnAxes(steps, 0.5, -0.3);
+    for (let i = 0; i < 3; i++) {
+      expect(steps.dir[i]).toBeCloseTo(once.dir[i]!, 9);
+      expect(steps.up[i]).toBeCloseTo(once.up[i]!, 9);
+    }
+    // a path that bends is not one straight turn: the view comes out rolled, as it does in the modelling window
+    const bent = turnAxes(turnAxes(start, 100, 0), 0, 100);
+    const diagonal = turnAxes(start, 100, 100);
+    const apart = bent.up.reduce((sum, x, i) => sum + Math.abs(x - diagonal.up[i]!), 0);
+    expect(apart).toBeGreaterThan(0.01);
+  });
+
+  it('goes over the pole without a stop and keeps the angles in range', () => {
     const start = { azimuth: 170, elevation: 80, roll: 170 };
-    expect(dragOrientation(start, -60, 1000)).toEqual({ azimuth: -160, elevation: 89.9, roll: 170 });
-    expect(dragOrientation(start, 0, -1000).elevation).toBe(-89.9);
+    const over = dragOrientation(start, 0, -1000);
+    expect(Math.abs(over.elevation)).toBeLessThanOrEqual(89.9);
+    expect(Math.abs(over.azimuth)).toBeLessThanOrEqual(180);
+    expect(Math.abs(over.roll ?? 0)).toBeLessThanOrEqual(180);
+    // a long way round is where it began
+    // a whole turn is 2π / 0.008 px
+    const round = dragOrientation(start, (2 * Math.PI) / 0.008, 0);
+    const a = orientationAxes(start);
+    const b = orientationAxes(round);
+    for (let i = 0; i < 3; i++) {
+      expect(b.dir[i]).toBeCloseTo(a.dir[i]!, 1);
+      expect(sheetUp(b)[i]).toBeCloseTo(sheetUp(a)[i]!, 1);
+    }
     expect(rollOrientation(start, 30)).toEqual({ azimuth: 170, elevation: 80, roll: -160 });
     expect(rollOrientation({ azimuth: 0, elevation: 0 }, -725).roll).toBe(-5);
   });

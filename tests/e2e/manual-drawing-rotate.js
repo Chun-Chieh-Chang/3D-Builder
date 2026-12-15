@@ -82,6 +82,40 @@ const painted = (el) => {
   return n;
 };
 const near = (a, b) => Math.abs(a - b) <= 0.15;
+/** The angles in the readout of the chosen view (the state of the turn so far, whatever is in the document). */
+const readAngles = () => {
+  const n = (document.querySelector('[data-rotate-readout]')?.textContent ?? '').match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  return n.length === 3 ? { azimuth: n[0], elevation: n[1], roll: n[2] } : null;
+};
+/**
+ * Where what faced the viewer in `was` is on the screen of `now`, as (right, up): from the spherical formulas, not through the app's own helpers. A turn that
+ * follows the pointer (a trackball) slides it the way the pointer went, whatever the roll and the elevation.
+ */
+const facing = (was, now) => {
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (a) => a.map((x) => x / Math.hypot(...a));
+  const basis = (o) => {
+    const az = (o.azimuth * Math.PI) / 180;
+    const el = (o.elevation * Math.PI) / 180;
+    const roll = (o.roll * Math.PI) / 180;
+    const eye = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
+    const dir = eye.map((x) => -x);
+    const r0 = unit(cross(dir, [0, 1, 0]));
+    const s0 = unit(cross(dir.map((x) => -x), r0));
+    const up = s0.map((x, i) => x * Math.cos(roll) + r0[i] * Math.sin(roll));
+    return { eye, up, right: cross(dir, up) };
+  };
+  const a = basis(was);
+  const b = basis(now);
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  return [dot(a.eye, b.right), dot(a.eye, b.up)];
+};
+/** Whether the turn from `was` to `now` went the way the pointer did (dx right, dy down, px). */
+const wentWith = (was, now, dx, dy) => {
+  const [x, y] = facing(was, now);
+  const len = Math.hypot(x, y);
+  return len > 0.05 && (x * dx + y * -dy) / (len * Math.hypot(dx, dy)) > 0.99;
+};
 const size = (id) => {
   const box = drw().lines.get(id)?.box;
   return box ? [box.max[0] - box.min[0], box.max[1] - box.min[1]] : null;
@@ -140,7 +174,8 @@ M.run = async () => {
     }
     await press(iso);
     const on = isOn(iso) && frame(iso).classList.contains('active') && !!document.querySelector('[data-rotate-readout]');
-    return { pass: notTurned && on, notTurned, on };
+    M.start = readAngles();
+    return { pass: notTurned && on && !!M.start, notTurned, on, start: M.start };
   });
 
   await step('3 on, a press that goes nowhere changes nothing', async () => {
@@ -167,14 +202,19 @@ M.run = async () => {
     await letGo(at);
     const waiting = view(iso).orientation === undefined && asked() === 0;
     const stays = !!preview() && painted(preview()) > 500 && isOn(iso);
-    return { pass: followed && waiting && stays && readout.includes('°'), followed, waiting, stays, readout, calls };
+    M.after1 = readAngles();
+    // a trackball: what faced the viewer went to the right with the pointer, from wherever the view began
+    const goesWith = !!M.after1 && wentWith(M.start, M.after1, 40, 0);
+    return { pass: followed && waiting && stays && goesWith && readout.includes('°'), followed, waiting, stays, goesWith, readout, calls, start: M.start, after1: M.after1 };
   });
 
   await step('5 a second drag goes on from where the first stopped; still nothing written', async () => {
     const at = await take(iso, 40, 30, {}, [-0.2, 0.1]);
     await letGo(at);
-    const readout = document.querySelector('[data-rotate-readout]')?.textContent ?? '';
-    return { pass: view(iso).orientation === undefined && asked() === 0 && !!preview() && isOn(iso), readout };
+    M.after2 = readAngles();
+    // right and down: what faced the viewer went right and down, from where the first drag stopped (not from where the view began)
+    const goesWith = !!M.after2 && wentWith(M.after1, M.after2, 40, 30);
+    return { pass: view(iso).orientation === undefined && asked() === 0 && !!preview() && isOn(iso) && goesWith, goesWith, after1: M.after1, after2: M.after2 };
   });
 
   let turnedTo;
@@ -190,8 +230,8 @@ M.run = async () => {
     hold = 0;
     const now = size(iso);
     const changed = Math.hypot(now[0] - wasSize[0], now[1] - wasSize[1]) > 0.5;
-    // from the standard isometric (45°, 35.3°): 80 px right and 30 px down in all, at half a degree a pixel
-    const right = near(turnedTo?.azimuth, 5) && near(turnedTo?.elevation, 50.3) && near(turnedTo?.roll ?? 0, 0);
+    // what was written is what the turn had come to, the angles the readout showed (to the tenth)
+    const right = !!M.after2 && near(turnedTo?.azimuth, M.after2.azimuth) && near(turnedTo?.elevation, M.after2.elevation) && near(turnedTo?.roll ?? 0, M.after2.roll);
     d().undo();
     await H.wait(200);
     // one undo puts the whole document back as it was before the button was pressed (a new object, the same content)
@@ -222,7 +262,7 @@ M.run = async () => {
     await H.wait(200);
     await settled(iso);
     const now = view(iso).orientation;
-    return { pass: !isOn(iso) && now.azimuth === turnedTo.azimuth && now.elevation === turnedTo.elevation && Math.abs(now.roll) > 5, now };
+    return { pass: !isOn(iso) && now.azimuth === turnedTo.azimuth && now.elevation === turnedTo.elevation && Math.abs(now.roll - (turnedTo.roll ?? 0)) > 5, now };
   });
 
   await step('9 on, a click on another view works as it does, and the mode stays; an undo of the view’s turn ends it', async () => {

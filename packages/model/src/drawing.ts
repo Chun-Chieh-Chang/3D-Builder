@@ -2572,22 +2572,45 @@ export function canRotateView(v: DrawingView): boolean {
   return v.kind === 'projected' && isCorner(v.side);
 }
 
-/** Degrees of turn for a screen pixel of the pointer's travel (ADR 0280): half a turn in 360 px. */
-export const ROTATE_DEG_PER_PX = 0.5;
+/** Degrees of turn for a screen pixel of the pointer's travel: 0.008 radian, as the modelling window's rotation has it (`ViewControls`, ADR 0296). */
+export const ROTATE_DEG_PER_PX = (0.008 * 180) / Math.PI;
 
 const turn180 = (deg: number): number => ((((deg + 180) % 360) + 360) % 360) - 180;
 const tenth = (n: number): number => Math.round(n * 10) / 10 + 0;
 
 /**
- * The angles after the pointer has gone `dx` to the right and `dy` down (screen px) from where the turn began: the part follows the pointer, as in the 3D view.
- * The elevation stops short of the poles, where the azimuth would have no meaning.
+ * The view after the pointer has gone `dx` to the right and `dy` down (screen px), turned the way the modelling window's rotation turns its camera (a trackball,
+ * `ViewControls.rotate`, ADR 0296): the part is turned about the axis in the screen that is square to the pointer's travel, 0.008 radian a pixel, so what faces
+ * the viewer slides across the screen the way the pointer goes, whatever the view's roll and however near a pole it looks. The view's up is carried along, so
+ * a path that is not a straight line leaves the view rolled, as it does there. Called for each movement of the pointer, on the axes it left: no angles are
+ * rounded between two movements.
+ */
+export function turnAxes(axes: ViewAxes, dx: number, dy: number): ViewAxes {
+  const right = rightOf(axes);
+  const up = sheetUp(axes);
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return { dir: unit(axes.dir), up };
+  // the axis, in the world: to the right in the screen for a pointer going down, up in the screen for a pointer going right
+  const axis = unit([dy * right[0] + dx * up[0], dy * right[1] + dx * up[1], dy * right[2] + dx * up[2]]);
+  // the part turns one way, so the view's directions turn the other
+  const angle = -(length * ROTATE_DEG_PER_PX * Math.PI) / 180;
+  const turn = (v: V3): V3 => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const k = axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2];
+    const x = cross(axis, v);
+    return [v[0] * c + x[0] * s + axis[0] * k * (1 - c), v[1] * c + x[1] * s + axis[1] * k * (1 - c), v[2] * c + x[2] * s + axis[2] * k * (1 - c)];
+  };
+  return { dir: unit(turn(unit(axes.dir))), up: unit(turn(up)) };
+}
+
+/**
+ * The angles after the pointer has gone `dx` right and `dy` down in one movement from the view `start` (`turnAxes`): the angles of the new direction (the
+ * elevation stays short of the poles, where the azimuth would have no meaning; what is beyond is the same view with the roll turned).
  */
 export function dragOrientation(start: ViewOrientation, dx: number, dy: number): ViewOrientation {
-  return {
-    azimuth: tenth(turn180(start.azimuth - dx * ROTATE_DEG_PER_PX)),
-    elevation: tenth(Math.max(-89.9, Math.min(89.9, start.elevation + dy * ROTATE_DEG_PER_PX))),
-    roll: start.roll ?? 0,
-  };
+  if (dx === 0 && dy === 0) return { azimuth: start.azimuth, elevation: start.elevation, roll: start.roll ?? 0 };
+  return axesToOrientation(turnAxes(orientationAxes(start), dx, dy));
 }
 
 /** The angles after the view has been turned in the sheet by `degrees`, counter-clockwise. */

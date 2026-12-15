@@ -61,7 +61,7 @@ import {
   type ViewLines,
   type PreviewMesh,
 } from '@3db/drawing';
-import { sameDrawingRef, allViews, axesOf, axesToOrientation, canRotateView, dragOrientation, orientationAxes, rollOrientation, displayOf, isShaded, type ViewOrientation, currentDrawingRevision, oppositeSide, page, drawingPageForOutput, projectedAxes, type Annotation, type Attachment, type AuxiliaryDrawingView, type ClosedOutline, sectionArrow, sectionLookAxes, type Dimension, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type SurfaceFinish, type ViewCorner, type ViewSide} from '@3db/model';
+import { sameDrawingRef, allViews, axesOf, axesToOrientation, canRotateView, turnAxes, orientationAxes, rollOrientation, displayOf, isShaded, type ViewOrientation, type ViewAxes, currentDrawingRevision, oppositeSide, page, drawingPageForOutput, projectedAxes, type Annotation, type Attachment, type AuxiliaryDrawingView, type ClosedOutline, sectionArrow, sectionLookAxes, type Dimension, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type SurfaceFinish, type ViewCorner, type ViewSide} from '@3db/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { store, useStore } from '../state/store';
 import type { DrawingPick } from '../state/drawing';
@@ -108,7 +108,7 @@ type Drag =
    * Shift held at the press, the pointer's way round the view's middle turns it in the sheet. Let go, the turn is the mode's; the document is changed once,
    * when the button is pressed again.
    */
-  | { kind: 'rotate'; id: Id; roll: boolean; start: ViewOrientation; orientation: ViewOrientation; client: P; centre: P; angle0: number; moved: boolean };
+  | { kind: 'rotate'; id: Id; roll: boolean; start: ViewOrientation; orientation: ViewOrientation; /** the direction the view looks in now, not rounded to the angles */ axes: ViewAxes; /** where the pointer was at the last movement (client px) */ last: P; client: P; centre: P; angle0: number; moved: boolean };
 type DrawPlacement =
   | { tool: 'section'; view: Id; line: SectionDrawingView['line']; aligned?: boolean }
   | { tool: 'detail'; view: Id; centre: P; radius: number }
@@ -799,7 +799,7 @@ function ModelDrawingViewport() {
       if (placed && Math.abs(p[0] - placed.at[0]) <= placed.w / 2 && Math.abs(p[1] - placed.at[1]) <= placed.h / 2) {
         capture(e);
         const centre: P = [placed.at[0], placed.at[1]];
-        setDrag({ kind: 'rotate', id: orbit.id, roll: e.shiftKey, start: orbit.orientation, orientation: orbit.orientation, client: [e.clientX, e.clientY], centre, angle0: angleAt(p, centre), moved: false });
+        setDrag({ kind: 'rotate', id: orbit.id, roll: e.shiftKey, start: orbit.orientation, orientation: orbit.orientation, axes: orientationAxes(orbit.orientation), last: [e.clientX, e.clientY], client: [e.clientX, e.clientY], centre, angle0: angleAt(p, centre), moved: false });
         return;
       }
     }
@@ -1104,7 +1104,12 @@ function ModelDrawingViewport() {
       const dy = e.clientY - drag.client[1];
       // a press that has not gone anywhere turns nothing
       if (!drag.moved && Math.hypot(dx, dy) < 3) return;
-      setDrag({ ...drag, moved: true, orientation: drag.roll ? rollOrientation(drag.start, angleAt(p, drag.centre) - drag.angle0) : dragOrientation(drag.start, dx, dy) });
+      if (drag.roll) setDrag({ ...drag, moved: true, last: [e.clientX, e.clientY], orientation: rollOrientation(drag.start, angleAt(p, drag.centre) - drag.angle0) });
+      else {
+        // as the modelling window turns its camera: each movement turns the view as it now is, by the pointer's travel since the last
+        const axes = turnAxes(drag.axes, e.clientX - drag.last[0], e.clientY - drag.last[1]);
+        setDrag({ ...drag, moved: true, axes, last: [e.clientX, e.clientY], orientation: axesToOrientation(axes) });
+      }
     } else if (drag?.kind === 'scale') {
       setDrag({ ...drag, scale: scaleFromRatio((drag.ratio0 * Math.hypot(p[0] - drag.centre[0], p[1] - drag.centre[1])) / drag.r0) });
     } else if (drag?.kind === 'dimension') {
