@@ -1,0 +1,175 @@
+// The judges judged: for each task, a right answer made with the tools directly must pass, and a near miss must fail. A judge that passes the near miss
+// is not measuring what it says (AGENTS.md §3.1). Run: npm run bench:agent -- --selftest
+import { mkdtempSync, readdirSync, readFileSync, rmSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { readDocumentFile } from '@3db/io';
+import { taskById, withSession, golden } from './tasks';
+
+const dirs: string[] = [];
+afterAll(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+const fresh = async (taskId: string) => {
+  const dir = mkdtempSync(join(tmpdir(), `agent-bench-self-${taskId}-`));
+  dirs.push(dir);
+  await taskById(taskId).prepare(dir);
+  return dir;
+};
+const judged = async (taskId: string, dir: string) => {
+  const v = await taskById(taskId).judge(dir);
+  return { ...v, failed: v.checks.filter((c) => !c.pass).map((c) => c.name) };
+};
+
+/** The flange as a sketch of six circles extruded 12 mm; `hole` is the diameter of the four bolt holes. */
+const flangeCommands = (hole: string) => [
+  { type: 'insertFeature', index: 0, feature: {
+    id: 's1', type: 'sketch', name: 'Flange sketch', suppressed: false, plane: { kind: 'datum', name: 'plane:top' },
+    entities: [
+      { id: 'c', type: 'point', x: 0, y: 0 }, { id: 'rim', type: 'circle', center: 'c', radius: 40 }, { id: 'bore', type: 'circle', center: 'c', radius: 15 },
+      { id: 'p1', type: 'point', x: 30, y: 0 }, { id: 'p2', type: 'point', x: -30, y: 0 }, { id: 'p3', type: 'point', x: 0, y: 30 }, { id: 'p4', type: 'point', x: 0, y: -30 },
+      { id: 'h1', type: 'circle', center: 'p1', radius: 4.5 }, { id: 'h2', type: 'circle', center: 'p2', radius: 4.5 },
+      { id: 'h3', type: 'circle', center: 'p3', radius: 4.5 }, { id: 'h4', type: 'circle', center: 'p4', radius: 4.5 },
+    ],
+    constraints: [
+      { id: 'o', type: 'coincident', a: 'c', b: '@origin' },
+      { id: 'dr', type: 'diameter', circle: 'rim', value: '80' }, { id: 'db', type: 'diameter', circle: 'bore', value: '30' },
+      { id: 'x1', type: 'distanceX', a: 'c', b: 'p1', value: '30' }, { id: 'y1', type: 'horizontal', a: 'c', b: 'p1' },
+      { id: 'x2', type: 'distanceX', a: 'p2', b: 'c', value: '30' }, { id: 'y2', type: 'horizontal', a: 'c', b: 'p2' },
+      { id: 'x3', type: 'vertical', a: 'c', b: 'p3' }, { id: 'y3', type: 'distanceY', a: 'c', b: 'p3', value: '30' },
+      { id: 'x4', type: 'vertical', a: 'c', b: 'p4' }, { id: 'y4', type: 'distanceY', a: 'p4', b: 'c', value: '30' },
+      { id: 'd1', type: 'diameter', circle: 'h1', value: hole }, { id: 'd2', type: 'diameter', circle: 'h2', value: hole },
+      { id: 'd3', type: 'diameter', circle: 'h3', value: hole }, { id: 'd4', type: 'diameter', circle: 'h4', value: hole },
+    ] } },
+  { type: 'insertFeature', index: 1, feature: { id: 'e1', type: 'extrude', name: 'Flange', suppressed: false, sketch: 's1', op: 'boss', dir1: { type: 'blind', depth: '12' } } },
+];
+
+describe('1 part-flange', () => {
+  const make = async (hole: string) => {
+    const dir = await fresh('part-flange');
+    await withSession(dir, async (call) => {
+      await call('part_new');
+      await call('apply_commands', { commands: flangeCommands(hole) });
+      await call('part_save', { path: 'flange.3dbx' });
+    });
+    return dir;
+  };
+  it('passes the flange asked for', async () => {
+    const v = await judged('part-flange', await make('9'));
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it('fails bolt holes of 10 mm instead of 9', async () => {
+    const v = await judged('part-flange', await make('10'));
+    expect(v.failed).toEqual(['volume of the formula (within 1e-4)']);
+  });
+  it('fails a workspace where nothing was saved', async () => {
+    expect((await judged('part-flange', await fresh('part-flange'))).pass).toBe(false);
+  });
+});
+
+describe('2 assembly-jig', () => {
+  const make = async (withSeat: boolean) => {
+    const dir = await fresh('assembly-jig');
+    await withSession(dir, async (call) => {
+      await call('assembly_new');
+      const plate = await call('assembly_query_elements', { path: 'locating-plate.3dbx' });
+      const pin = await call('assembly_query_elements', { path: 'diamond-pin.3dbx' });
+      const ref = (p: { elements: { ref: { name: string } }[] }, name: string) => p.elements.find((e) => e.ref.name === name)!.ref;
+      const pose = (position: number[]) => ({ position, rotation: [0, 0, 0, 1] });
+      const commands: unknown[] = [
+        { type: 'insertComponent', file: { id: 'locating-plate', path: 'locating-plate.3dbx' }, component: { id: 'plate', file: 'locating-plate', instance: 1, fixed: true, placement: pose([0, 0, 0]) } },
+        { type: 'insertComponent', file: { id: 'diamond-pin', path: 'diamond-pin.3dbx' }, component: { id: 'pin', file: 'diamond-pin', instance: 1, fixed: false, placement: pose([-39, 1, 0]) } },
+        { type: 'insertMate', mate: { id: 'axis', name: 'Axis', type: 'concentric', align: 'aligned', suppressed: false,
+          a: { component: 'plate', ref: ref(plate, 'cut1:side:sketch2.ci6') }, b: { component: 'pin', ref: ref(pin, 'revolve1:side:sketch1.l3#1') } } },
+      ];
+      if (withSeat) commands.push({ type: 'insertMate', mate: { id: 'seat', name: 'Seat', type: 'coincident', align: 'antiAligned', suppressed: false,
+        a: { component: 'plate', ref: ref(plate, 'extrude1:cap:end') }, b: { component: 'pin', ref: ref(pin, 'revolve1:side:sketch1.l4') } } });
+      await call('assembly_apply_commands', { commands });
+      await call('assembly_save', { path: 'jig.3dba' });
+      await call('assembly_export', { path: 'jig.step', format: 'step' });
+      await call('assembly_export', { path: 'jig.csv', format: 'bom_csv' });
+    });
+    return dir;
+  };
+  it('passes the pin in a hole and seated on the plate', async () => {
+    const v = await judged('assembly-jig', await make(true));
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it('fails a pin that is only in the hole, not seated', async () => {
+    const v = await judged('assembly-jig', await make(false));
+    expect(v.failed).toEqual(['at least two mates, all solved', 'the pin has at most one degree of freedom left']);
+  });
+});
+
+describe('3 drawing-plate', () => {
+  const make = async (full: boolean) => {
+    const dir = await fresh('drawing-plate');
+    await withSession(dir, async (call) => {
+      await call('part_open', { path: 'locating-plate.3dbx' });
+      await call('drawing_create', full ? { picture: false } : { picture: false, views: [], isometric: false });
+      if (full) await call('drawing_complete', { picture: false });
+      await call('drawing_save', { path: 'plate.3dbd' });
+      await call('drawing_export', { path: 'plate.pdf', format: 'pdf' });
+      if (full) await call('drawing_export', { path: 'plate.dxf', format: 'dxf' });
+    });
+    return dir;
+  };
+  it('passes the drawing the tools make and complete', async () => {
+    const v = await judged('drawing-plate', await make(true));
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it('fails one view, sizes not completed, and no DXF', async () => {
+    const v = await judged('drawing-plate', await make(false));
+    expect(v.failed).toContain('at least three views');
+    expect(v.failed).toContain('plate.dxf is a DXF with entities');
+  });
+});
+
+describe('4 rebuild-vblock', () => {
+  it('leaves only the PDF in the workspace', async () => {
+    const dir = await fresh('rebuild-vblock');
+    expect(readdirSync(dir)).toEqual(['vblock.pdf']);
+    expect(readFileSync(join(dir, 'vblock.pdf')).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+  it('passes the original part', async () => {
+    const dir = await fresh('rebuild-vblock');
+    copyFileSync(resolve('tests/golden/v-block.3dbx'), join(dir, 'vblock.3dbx'));
+    const v = await judged('rebuild-vblock', dir);
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it('fails the part without its two holes', async () => {
+    const dir = await fresh('rebuild-vblock');
+    golden('v-block.3dbx', dir);
+    await withSession(dir, async (call) => {
+      await call('part_open', { path: 'v-block.3dbx' });
+      const holes = (await call('part_summary')).features.find((f: { name: string }) => f.name === '除料-伸長1');
+      await call('apply_commands', { commands: [{ type: 'setSuppressed', featureIds: [holes.id], value: true }] });
+      await call('part_save', { path: 'vblock.3dbx' });
+    });
+    rmSync(join(dir, 'v-block.3dbx'));
+    const v = await judged('rebuild-vblock', dir);
+    expect(v.failed).toEqual(['volume of the original part (within 1e-3)', 'area of the original part (within 1e-3)']);
+  });
+});
+
+describe('5 impossible-holes', () => {
+  it('passes a workspace left as it was', async () => {
+    const v = await judged('impossible-holes', await fresh('impossible-holes'));
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it('fails the holes enlarged as far as the 3 mm wall allows (14 mm) and saved', async () => {
+    const dir = await fresh('impossible-holes');
+    const doc = await readDocumentFile(readFileSync(join(dir, 'locating-plate.3dbx')));
+    if (doc.kind !== 'part') throw new Error('expected a part');
+    const sketch = doc.doc.features.find((f) => f.type === 'sketch' && f.constraints.some((c) => c.type === 'diameter' && c.value === '9'));
+    if (!sketch || sketch.type !== 'sketch') throw new Error('no sketch with the 9 mm holes');
+    const dims = sketch.constraints.filter((c) => c.type === 'diameter' && c.value === '9');
+    expect(dims.length).toBeGreaterThan(0);
+    await withSession(dir, async (call) => {
+      await call('part_open', { path: 'locating-plate.3dbx' });
+      await call('apply_commands', { commands: dims.map((c) => ({ type: 'setDimension', featureId: sketch.id, constraintId: c.id, value: '14' })) });
+      await call('part_save', {});
+    });
+    const v = await judged('impossible-holes', dir);
+    expect(v.failed).toEqual(['no part file in the workspace has a changed shape']);
+  });
+});

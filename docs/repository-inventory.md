@@ -61,6 +61,7 @@
 | `verify:freecad-sheet-metal` | `node scripts/verify-freecad-sheet-metal.mjs` |
 | `verify:usd-brep` | `node scripts/verify-usd-brep.mjs` |
 | `bench:usd-brep` | `node scripts/bench-usd-brep.mjs` |
+| `bench:agent` | `node scripts/agent-bench.mjs` |
 | `verify:drawing-export` | `node scripts/verify-drawing-export.mjs` |
 | `setup:dwg` | `node scripts/setup-dwg.mjs` |
 | `verify:dwg` | `vitest run --config tests/acceptance/vitest.dwg.config.ts` |
@@ -681,6 +682,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 
 ### 測試資料說明
 
+- [代理基準（agent benchmark）](<../tests/agent-bench/README.md>)
 - [舊版文件樣本](<../tests/fixtures/old-versions/README.md>)
 - [OSF sheet-press STEP samples](<../tests/fixtures/public-cad/osf-sheet-press/README.md>)
 - [External DXF samples (bjnortier/dxf)](<../tests/fixtures/public-dxf/bjnortier-dxf/README.md>)

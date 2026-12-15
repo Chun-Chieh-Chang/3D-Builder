@@ -30,6 +30,7 @@
     "verify:freecad-sheet-metal": "node scripts/verify-freecad-sheet-metal.mjs",
     "verify:usd-brep": "node scripts/verify-usd-brep.mjs",
     "bench:usd-brep": "node scripts/bench-usd-brep.mjs",
+    "bench:agent": "node scripts/agent-bench.mjs",
     "verify:drawing-export": "node scripts/verify-drawing-export.mjs",
     "setup:dwg": "node scripts/setup-dwg.mjs",
     "verify:dwg": "vitest run --config tests/acceptance/vitest.dwg.config.ts",
