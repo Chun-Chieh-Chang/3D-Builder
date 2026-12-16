@@ -14,7 +14,8 @@ import { circlePolyline, clipToOutline, clipToBand, hatch, outlinePoints, type P
 import { layoutViews, ratio, resolveLines, scaleOf, toSheet, type PlacedView, type ViewLines } from './layout';
 import { fittedTitleHeight, INDUSTRIAL_TITLE_BLOCK, sheetMetrics, textWidthMm, TITLE_FIT_MIN, titleCells, wrapPaperText, type Rect, type SheetMetrics } from './sheet';
 import { surfaceFinishItems } from './surfaceFinish';
-import { currentDrawingRevision, DRAWING_TEXT_WIDTH, viewCaptionShown } from '@3db/model';
+import { generalToleranceItems } from './generalToleranceTable';
+import { currentDrawingRevision, DRAWING_TEXT_WIDTH, generalToleranceName, viewCaptionShown } from '@3db/model';
 import { drawingSheetMetrics, revisionTableItems } from './revisionTable';
 
 /**
@@ -289,7 +290,8 @@ function industrialSheetItems(doc: DrawingDoc, m: SheetMetrics): SceneItem[] {
     items.push({ kind: 'text', at: [cx, ty(y0 + gap)], text: botText, height: enH, anchor: 'center' });
   };
 
-  const title = pg.title;
+  // with the unspecified tolerances set, their table is the one place they are written (ADR 0299): the template's own cells stay empty
+  const title = pg.sheet.generalTolerance ? { ...pg.title, tolAngle: undefined, tolFraction: undefined, tolDec1: undefined, tolDec2: undefined, tolDec3: undefined } : pg.title;
   const revision = currentDrawingRevision(doc) ?? title.revision ?? '';
   const pageNum = (doc.outputPage?.index ?? 0) + 1;
   const pageTotal = doc.outputPage?.total ?? doc.pages.length;
@@ -446,11 +448,14 @@ function industrialSheetItems(doc: DrawingDoc, m: SheetMetrics): SceneItem[] {
 export function sheetItems(doc: DrawingDoc): SceneItem[] {
   const pg = page(doc);
   const m = sheetMetrics(pg.sheet);
-  if (sheetTemplateOf(pg.sheet) === 'industrial') return industrialSheetItems(doc, m);
+  const general = pg.sheet.generalTolerance && m.generalToleranceBox ? generalToleranceItems(pg.sheet.generalTolerance, m.generalToleranceBox, pg.sheet.unit ?? 'mm') : [];
+  if (sheetTemplateOf(pg.sheet) === 'industrial') return [...industrialSheetItems(doc, m), ...general];
   const style = resolveTitleStyle(pg.sheet.titleStyle);
   const items: SceneItem[] = [rect(m.frame, 'frame'), rect(m.titleBlock, 'frame')];
   const values: Record<string, string> = {
     ...pg.title,
+    // the table beside the block says the values; the cell names the rule unless the user wrote their own text (ADR 0299)
+    ...(pg.sheet.generalTolerance && !(pg.title.generalTolerance ?? '').trim() ? { generalTolerance: generalToleranceName(pg.sheet.generalTolerance) } : {}),
     revision: currentDrawingRevision(doc) ?? pg.title.revision ?? '',
     scale: scaleText(pg.sheet.scale),
     sheet: pg.sheet.size,
@@ -476,6 +481,7 @@ export function sheetItems(doc: DrawingDoc): SceneItem[] {
   }
   const revisions = revisionTableItems(doc, m.frame);
   if (revisions) items.push(...revisions.items);
+  items.push(...general);
   return items;
 }
 

@@ -6,8 +6,8 @@
 
 | 項目 | 程式來源值 |
 |---|---|
-| 零件／組合件／工程圖 Schema | 97／8／50 |
-| ADR 文件 | 297 |
+| 零件／組合件／工程圖 Schema | 97／8／51 |
+| ADR 文件 | 298 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 247／242／304 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -669,6 +669,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0296：工程圖軸測視圖改以角落切換按鈕旋轉視角](<adr/0296-drawing-view-turn-toggle.md>)
 - [ADR 0297：工程圖的視圖名稱可個別開關，預設關閉](<adr/0297-view-name-switch.md>)
 - [ADR 0298：斜面要有位置，不只角度；45° 導角標成 C 值](<adr/0298-slant-corners.md>)
+- [ADR 0299：未註公差表（依小數位數或 ISO 2768-1），可由使用者設定](<adr/0299-unspecified-tolerances.md>)
 
 ### 歷史驗證
 
@@ -726,6 +727,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [STEP 特徵辨識與重建（藍圖 F2.4）](<design/feature-recognition/plan.md>)
 - [`D:\3DB實機確認` 全量 STEP → `.3dbx` 100% 原生特徵樹轉換推進計畫與驗證規格書](<design/feature-recognition/step-100-plan.md>)
 - [3D-Builder 選單與工具圖示重新規劃](<design/menu-redesign/plan.md>)
+- [參數面板改版規劃（設計稿階段）](<design/property-panel/plan.md>)
 - [樣條間隙：偵測後拒絕、雙圓弧擬合與兩段式偏移](<design/section-clearance/biarc-and-refusal.md>)
 - [樣條間隙：明示圓弧近似與表示誤差包絡](<design/section-clearance/bounded-offset.md>)
 - [樣條間隙：偏移結果的逐邊間隙證明](<design/section-clearance/clearance-certificate.md>)

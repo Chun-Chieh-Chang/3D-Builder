@@ -83,6 +83,11 @@ export interface QualityGateInput {
   layout: DrawingLayoutInspection;
   /** Optional host-verified controlled geometric attachment evidence (rule C7). */
   controlledAttachment?: ControlledAttachmentEvidence | null;
+  /**
+   * What each written value of each dimension may vary by (rule C8, ADR 0299), as `effectiveTolerances` gives it, by page. Absent: rule C8 is not checked
+   * (a caller that did not work them out); a page without unspecified tolerances is not checked either — C5 already speaks of it.
+   */
+  tolerances?: readonly { page: number; dimension: string; written?: string; status: string; reason?: string }[];
 }
 
 const MODEL_AUTHORITY_RE = /\u4f9d\s*3D\s*\u6a21\u578b|\u4ee5\s*3D\s*\u6a21\u578b|\u672a\u6a19\u8a3b.*3D|per\s+3D\s+model|refer\s+to\s+3D\s+model|ASME\s*Y14\.41|ISO\s*16792/i;
@@ -348,7 +353,7 @@ export function evaluateQualityGate(input: QualityGateInput): QualityGateReport 
   const INDUSTRIAL_TOL_FIELDS: readonly TitleField[] = ['tolAngle', 'tolFraction', 'tolDec1', 'tolDec2', 'tolDec3'];
   const blankTolPages = doc.pages
     .map((p, i) => {
-      const standardTol = (p.title.generalTolerance ?? '').trim().length > 0;
+      const standardTol = (p.title.generalTolerance ?? '').trim().length > 0 || p.sheet.generalTolerance !== undefined;
       const industrialTol = sheetTemplateOf(p.sheet) === 'industrial' && INDUSTRIAL_TOL_FIELDS.some((k) => (p.title[k] ?? '').trim().length > 0);
       return { i, hasTol: standardTol || industrialTol };
     })
@@ -361,6 +366,20 @@ export function evaluateQualityGate(input: QualityGateInput): QualityGateReport 
       ? `generalTolerance is blank on page(s) ${blankTolPages.map((x) => x.i + 1).join(', ')} (specify general tolerance in title block)`
       : undefined,
   );
+
+  // Rule C8 (ADR 0299): on a sheet whose unspecified tolerances are set, every number written must be readable against them — a row for its decimals, a size
+  // ISO 2768 speaks of, an angle whose legs are known — or carry a tolerance of its own. A hole in the table is a number nobody knows the tolerance of.
+  if (input.tolerances) {
+    const missing = input.tolerances.filter((x) => x.status === 'missing' && doc.pages[x.page]?.sheet.generalTolerance !== undefined);
+    push(
+      'C8',
+      'unspecifiedToleranceCovers',
+      missing.length === 0,
+      missing.length > 0
+        ? `${missing.length} value(s) without a tolerance: ${missing.slice(0, 6).map((x) => `${x.dimension}${x.written !== undefined ? ` "${x.written}"` : ''} (${x.reason})`).join(', ')}`
+        : undefined,
+    );
+  }
 
   // Rule C7: Complete dimensions OR ((3D model authority note OR verified controlled geometric attachment) + general tolerance filled)
   const modelNote = hasModelAuthorityNote(doc);

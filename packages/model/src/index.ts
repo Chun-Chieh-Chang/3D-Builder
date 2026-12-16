@@ -32,6 +32,7 @@ export * from './drawing';
 export * from './drawingCad';
 export * from './drawingAnnotations';
 export * from './tolerance';
+export * from './generalTolerance';
 export * from './picture';
 export * from './stl';
 export * from './meshMeasure';

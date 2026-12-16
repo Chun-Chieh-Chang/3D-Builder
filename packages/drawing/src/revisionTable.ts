@@ -1,7 +1,7 @@
 import { t } from '@3db/i18n';
 import { cadDrawingBounds, DRAWING_REVISION_FIELDS, page, sheetTemplateOf, type DrawingDoc, type DrawingRevision } from '@3db/model';
 import type { SceneItem } from './scene';
-import { fittedTitleHeight, INDUSTRIAL_TITLE_BLOCK, sheetMetrics, textWidthMm, TITLE_FIT_MIN, wrapPaperText, type Rect } from './sheet';
+import { fittedTitleHeight, INDUSTRIAL_REV_TABLE, INDUSTRIAL_TITLE_BLOCK, sheetMetrics, textWidthMm, TITLE_FIT_MIN, wrapPaperText, type Rect } from './sheet';
 
 const WIDTHS = [21, 29, 68, 25, 28];
 const WIDTH = WIDTHS.reduce((sum, width) => sum + width, 0);
@@ -11,13 +11,7 @@ const INSET = 2;
 const MAX_LINES = 4;
 const VISIBLE_REVISIONS = 3;
 
-export const INDUSTRIAL_REV_TABLE = {
-  width: 76,
-  headerHeight: 7,
-  rowHeight: 6,
-  rows: 4,
-  colWidths: [8, 36, 17, 15] as const,
-} as const;
+export { INDUSTRIAL_REV_TABLE } from './sheet';
 
 function industrialTableBox(frame: Rect): Rect {
   const height = INDUSTRIAL_REV_TABLE.headerHeight + INDUSTRIAL_REV_TABLE.rows * INDUSTRIAL_REV_TABLE.rowHeight;

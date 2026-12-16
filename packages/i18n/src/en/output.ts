@@ -239,6 +239,8 @@ export const output: Translation = {
   'options.template': 'Template for "New Part"',
   'options.drawingStandard': 'Drafting standard of a new drawing',
   'options.drawingGeneralTolerance': 'General tolerance of an automatic drawing',
+  'options.drawingUnspecifiedTolerance': 'Unspecified tolerances of new drawings',
+  'options.drawingUnspecifiedToleranceTip': 'What "New Drawing" and "Drawing from Part" start with: the table beside the title block and the tolerance of every dimension without its own. Each drawing can change its own.',
   'options.drawingGeneralToleranceTip': 'Written in the title block of a drawing made with "Drawing from Part", for example ISO 2768-m. Left blank, the field stays empty and the drawing says so.',
   'options.drawingStandardTip': 'The standard a new drawing is drawn to: its line widths, dashes and frame. A drawing keeps its own standard; change it in its sheet settings.',
   'options.pickFilter': 'Elements that can be picked at the start',

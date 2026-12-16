@@ -5,7 +5,14 @@
  */
 import { z } from 'zod';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
-import { DEFAULT_DRAWING_STANDARD, DRAWING_STANDARDS, DRAWING_TEXT_WIDTH, GEOMETRIC_CHARACTERISTICS, type DrawingCommand, type DrawingStandard, type Scale } from '@3db/model';
+import { DEFAULT_DRAWING_STANDARD, DRAWING_STANDARDS, DRAWING_TEXT_WIDTH, GEOMETRIC_CHARACTERISTICS, generalToleranceProblem, type DrawingCommand, type DrawingStandard, type GeneralTolerance, type Scale } from '@3db/model';
+
+/** The tolerance as given, refused with its reason rather than corrected (ADR 0299). */
+function checkedGeneralTolerance(g: unknown): GeneralTolerance {
+  const problem = generalToleranceProblem(g);
+  if (problem) throw new AgentError(problem);
+  return g as GeneralTolerance;
+}
 import { AgentError, type CadSession } from './session';
 import { DrawingSession, type AnnotateInput, type CreateOptions } from './drawingSession';
 
@@ -30,6 +37,13 @@ const schemas = {
     projection: z.enum(['first', 'third']).optional(),
     standard: z.enum(DRAWING_STANDARDS as [DrawingStandard, ...DrawingStandard[]]).optional().describe(`The drafting standard the sheet is drawn to: its line widths, dashes and frame. Default ${DEFAULT_DRAWING_STANDARD}.`),
     title: z.partialRecord(z.enum(['company', 'drawingName', 'drawingNo', 'material', 'drafter', 'date', 'revision', 'generalTolerance']), z.string()).optional(),
+    general_tolerance: z.strictObject({
+      rule: z.enum(['decimals', 'iso2768']).describe("decimals: by how many decimals a number is written; iso2768: ISO 2768-1 by size and class."),
+      places: z.array(z.number().nullable()).length(5).optional().describe('decimals: ± mm for a number written with 0, 1, 2, 3, 4 decimals; null where the table has no row.'),
+      angle: z.number().optional().describe('decimals: ± degrees for every angle.'),
+      isoClass: z.enum(['f', 'm', 'c', 'v']).optional().describe('iso2768: the class.'),
+      roughness: z.number().optional().describe('General surface roughness Ra in µm (0.008–400).'),
+    }).optional().describe('The unspecified tolerances, drawn in a table beside the title block; every dimension without its own tolerance takes them (drawing_inspect lists each one under tolerances). Only when the user gave them: never invent tolerances.'),
     ordinate_above: z.number().int().min(1).max(50).optional().describe('More places than this along one way of a view become one ordinate row. By default, 6 with a visible plane as the datum.'),
     path: z.string().min(1).optional().describe('The .3dbd file, relative to the workspace; default the part file with .3dbd.'),
     picture,
@@ -160,6 +174,7 @@ export async function callDrawingTool(session: CadSession, name: string, raw: un
         ...(a.standard ? { standard: a.standard } : {}),
         ...(a.title ? { title: a.title } : {}),
         ...(a.ordinate_above ? { ordinateAbove: a.ordinate_above } : {}),
+        ...(a.general_tolerance ? { generalTolerance: checkedGeneralTolerance(a.general_tolerance) } : {}),
         ...(a.path ? { path: a.path } : {}),
       };
       if (options.scale && !(options.scale[0]! > 0 && options.scale[1]! > 0)) throw new AgentError('a scale is two positive whole numbers, 「1:2」');

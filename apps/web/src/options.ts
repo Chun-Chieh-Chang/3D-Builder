@@ -1,4 +1,4 @@
-import { DEFAULT_DRAWING_STANDARD, DRAWING_STANDARDS, PART_TEMPLATES, type DrawingStandard, type PartTemplateId } from '@3db/model';
+import { cleanGeneralTolerance, DEFAULT_DRAWING_STANDARD, DRAWING_STANDARDS, generalToleranceProblem, PART_TEMPLATES, type DrawingStandard, type GeneralTolerance, type PartTemplateId } from '@3db/model';
 import { DEFAULT_SNAPS, parseSnapSettings, type SnapSettings } from '@3db/sketch/snaps';
 
 /**
@@ -16,6 +16,11 @@ export interface SystemOptions {
   drawingStandard: DrawingStandard;
   /** The general tolerance an automatic drawing writes in its title block (ADR 0288), for example `ISO 2768-m`. Blank leaves the field empty, which the drawing's self-check reports. */
   drawingGeneralTolerance: string;
+  /**
+   * The unspecified tolerances and general roughness a new drawing (「新建工程圖」 and 「自動產生工程圖」) starts with (ADR 0299): written in a table beside the
+   * title block, and what a dimension without its own tolerance takes. Each drawing may change its own afterwards. Null: none.
+   */
+  drawingUnspecifiedTolerance: GeneralTolerance | null;
   /** Which kinds of element the graphics area lets be picked (D5.4): model faces, edges and vertices, and the reference planes (ADR 0127). What 「選項」 sets takes effect at once and is kept for the next page. */
   pickFilter: { faces: boolean; edges: boolean; vertices: boolean; planes: boolean };
   /** Whether the graphics area shows the selection filter bar (ADR 0145; SolidWorks hides its Selection Filter toolbar until asked). */
@@ -47,6 +52,7 @@ export const DEFAULT_OPTIONS: SystemOptions = {
   defaultTemplate: 'blank',
   drawingStandard: DEFAULT_DRAWING_STANDARD,
   drawingGeneralTolerance: '',
+  drawingUnspecifiedTolerance: null,
   pickFilter: { faces: true, edges: true, vertices: true, planes: true },
   pickFilterBar: false,
   datumOffset: '10',
@@ -76,6 +82,8 @@ export function parseOptions(raw: unknown): SystemOptions {
     defaultTemplate: PART_TEMPLATES.some((x) => x.id === o.defaultTemplate) ? (o.defaultTemplate as PartTemplateId) : DEFAULT_OPTIONS.defaultTemplate,
     drawingStandard: DRAWING_STANDARDS.includes(o.drawingStandard as DrawingStandard) ? (o.drawingStandard as DrawingStandard) : DEFAULT_OPTIONS.drawingStandard,
     drawingGeneralTolerance: typeof o.drawingGeneralTolerance === 'string' ? o.drawingGeneralTolerance.slice(0, GENERAL_TOLERANCE_MAX) : DEFAULT_OPTIONS.drawingGeneralTolerance,
+    // a stored table that is no longer valid is none, not a corrected one: the user is shown the empty choice rather than values they never set
+    drawingUnspecifiedTolerance: o.drawingUnspecifiedTolerance != null && generalToleranceProblem(o.drawingUnspecifiedTolerance) === null ? cleanGeneralTolerance(o.drawingUnspecifiedTolerance as GeneralTolerance) : null,
     pickFilter: { faces: on(filter.faces), edges: on(filter.edges), vertices: on(filter.vertices), planes: on(filter.planes) },
     pickFilterBar: typeof o.pickFilterBar === 'boolean' ? o.pickFilterBar : DEFAULT_OPTIONS.pickFilterBar,
     datumOffset: typeof o.datumOffset === 'string' && Number.isFinite(Number(o.datumOffset)) && o.datumOffset.trim() !== '' ? o.datumOffset.trim() : DEFAULT_OPTIONS.datumOffset,

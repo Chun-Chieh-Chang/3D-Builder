@@ -21,12 +21,27 @@ export interface SheetMetrics {
   /** The frame of the drawing, as far from the edges as the sheet's standard puts it (`frameMarginsOf`). */
   frame: Rect;
   titleBlock: Rect;
+  /**
+   * The table of the unspecified tolerances (ADR 0299), when the sheet has them: beside the title block on its left where the frame has room for it (that strip is
+   * under the views' area, so nothing moves), else on top of the title block, and the views' area then starts above it.
+   */
+  generalToleranceBox?: Rect;
   /** Where the views go: the frame above the title block, kept clear of the frame's own line. */
   area: Rect;
 }
 
 export const TITLE_BLOCK = { width: 180, height: 48 } as const;
 export const INDUSTRIAL_TITLE_BLOCK = { width: 180, height: 64, projectionBoxWidth: 28, projectionBoxHeight: 12 } as const;
+/** The industrial template's revision table at the lower left of the frame (v45). */
+export const INDUSTRIAL_REV_TABLE = {
+  width: 76,
+  headerHeight: 7,
+  rowHeight: 6,
+  rows: 4,
+  colWidths: [8, 36, 17, 15] as const,
+} as const;
+/** The table of the unspecified tolerances (ADR 0299): its width, and the gap it keeps from what is beside it. */
+export const GENERAL_TOLERANCE_BOX = { width: 72, gap: 2 } as const;
 
 export function titleRowHeightsOf(titleStyle?: TitleStyle): TitleRowHeights {
   return titleStyle?.rowHeights ? [...titleStyle.rowHeights] as TitleRowHeights : [...TITLE_ROW_HEIGHTS_DEFAULT] as TitleRowHeights;
@@ -37,7 +52,26 @@ export function titleBlockHeight(titleStyle?: TitleStyle): number {
   return rows[0] + rows[1] + rows[2] + rows[3];
 }
 
-export function sheetMetrics(sheet: Pick<DrawingSheet, 'size' | 'orientation' | 'standard' | 'titleStyle' | 'template'>): SheetMetrics {
+export function sheetMetrics(sheet: Pick<DrawingSheet, 'size' | 'orientation' | 'standard' | 'titleStyle' | 'template' | 'generalTolerance'>): SheetMetrics {
+  const m = bareSheetMetrics(sheet);
+  if (!sheet.generalTolerance) return m;
+  const { width: w, gap } = GENERAL_TOLERANCE_BOX;
+  const tb = m.titleBlock;
+  const industrial = sheetTemplateOf(sheet) === 'industrial';
+  // the industrial revision table stands at the lower left when the frame is wide enough for both (`industrialTableBox`)
+  const revBesideTitle = industrial && m.frame.w >= INDUSTRIAL_TITLE_BLOCK.width + INDUSTRIAL_REV_TABLE.width + 4;
+  const leftLimit = revBesideTitle ? m.frame.x + INDUSTRIAL_REV_TABLE.width + gap : m.frame.x;
+  if (tb.x - w >= leftLimit) return { ...m, generalToleranceBox: { x: tb.x - w, y: tb.y, w, h: tb.h } };
+  // no room beside it: on top of the title block (above the industrial projection box), the views' area above that
+  const base = industrial ? tb.y + tb.h + INDUSTRIAL_TITLE_BLOCK.projectionBoxHeight : tb.y + tb.h;
+  const h = 44;
+  const box: Rect = { x: tb.x + tb.w - Math.min(w, tb.w), y: base, w: Math.min(w, tb.w), h };
+  const areaTop = m.area.y + m.area.h;
+  const areaY = Math.max(m.area.y, box.y + box.h + 8);
+  return { ...m, generalToleranceBox: box, area: { ...m.area, y: areaY, h: Math.max(10, areaTop - areaY) } };
+}
+
+function bareSheetMetrics(sheet: Pick<DrawingSheet, 'size' | 'orientation' | 'standard' | 'titleStyle' | 'template'>): SheetMetrics {
   const [lw, lh] = SIZES[sheet.size];
   const [width, height] = sheet.orientation === 'landscape' ? [lw, lh] : [lh, lw];
   // the frame as far from the edges as the sheet's standard puts it (ADR 0260, `DRAWING_PROFILES`)

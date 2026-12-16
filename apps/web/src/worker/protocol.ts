@@ -1,5 +1,5 @@
 import type { Locale } from '@3db/i18n';
-import type { DrawingDoc, DrawingStandard, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
+import type { DrawingDoc, DrawingStandard, GeneralTolerance, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
 import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
 import type { DraftReport, ThicknessReport, UndercutReport, GeometryReport, MassProps, MeshData } from '@3db/kernel';
 import type { AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
@@ -330,6 +330,8 @@ export interface AutoDrawingRequest {
   material?: string;
   /** The general tolerance for the title block (ADR 0288); absent leaves it blank. */
   generalTolerance?: string;
+  /** The unspecified tolerances (ADR 0299); absent: none. */
+  unspecifiedTolerance?: GeneralTolerance;
   /** The direction the main view looks from, and how it is turned (ADR 0292); absent: as the maker ranks them. */
   main?: ViewName;
   turn?: 'auto' | 'flat' | 'upright';

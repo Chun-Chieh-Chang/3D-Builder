@@ -38,3 +38,5 @@ export * from './sheetRaster';
 export * from './qualityGate';
 export * from './cadScene';
 export * from './cadImport';
+export * from './generalTolerance';
+export * from './generalToleranceTable';

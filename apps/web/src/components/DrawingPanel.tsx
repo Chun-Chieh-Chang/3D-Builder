@@ -6,6 +6,7 @@ import { STANDARD_SCALES, viewCaptionTemplate, arrangementBase, lineAcrossBox, s
 import { ACTIONS, openDrawingPart, shortcutOf } from '../actions';
 import { DimStyleFields } from './DimStyleFields';
 import { TitleStyleFields } from './TitleStyleFields';
+import { GeneralToleranceFields } from './GeneralToleranceFields';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { store, useStore } from '../state/store';
 import { DrawingMenu, type DrawingMenuAt } from './DrawingViewMenu';
@@ -26,6 +27,9 @@ const parseScale = (s: string): Scale => {
 };
 
 /** A text box that commits on Enter or when it loses focus. */
+/** The industrial template's own tolerance cells (v45), which the unspecified tolerances' table stands in for (ADR 0299). */
+const INDUSTRIAL_TOLERANCE_FIELDS: readonly TitleField[] = ['tolAngle', 'tolFraction', 'tolDec1', 'tolDec2', 'tolDec3'];
+
 function TextBox({ value, onCommit, field }: { value: string; onCommit: (v: string) => void; field?: string }) {
   const [text, setText] = useState(value);
   const [shown, setShown] = useState(value);
@@ -627,7 +631,8 @@ function ModelDrawingPanel() {
               ))}
             </select>
           </label>
-          {(sheetTemplateOf(curPage.sheet) === 'industrial' ? INDUSTRIAL_TITLE_FIELDS : STANDARD_TITLE_FIELDS).map((field: TitleField) => (
+          {/* with the unspecified tolerances set, their table is the one place they are written: the industrial template's own tolerance cells are not offered (ADR 0299) */}
+          {(sheetTemplateOf(curPage.sheet) === 'industrial' ? INDUSTRIAL_TITLE_FIELDS : STANDARD_TITLE_FIELDS).filter((field) => !(curPage.sheet.generalTolerance && INDUSTRIAL_TOLERANCE_FIELDS.includes(field))).map((field: TitleField) => (
             <label key={field} className="pm-row">
               <span>{t(`drawing.title.${field}`)}</span>
               <TextBox field={field === 'revision' ? field : undefined} value={(field === 'revision' ? currentDrawingRevision(doc) : undefined) ?? curPage.title[field] ?? ''} onCommit={(v) => d.setTitle(field, v)} />
@@ -635,6 +640,11 @@ function ModelDrawingPanel() {
           ))}
           <DrawingRevisionHistory entries={doc.revisionHistory} drafter={curPage.title.drafter} execute={(command) => d.execute(command)} />
           {sheetTemplateOf(curPage.sheet) === 'standard' && <TitleStyleFields value={curPage.sheet.titleStyle ?? {}} base={TITLE_STYLE_DEFAULT} onChange={(s) => d.setSheet({ titleStyle: s })} />}
+        </PMGroup>
+
+        <PMGroup title={t('drawingUi.genTol.title')} icon="dimension" group="generalTolerance" open={isOpen('generalTolerance')} onToggle={() => toggle('generalTolerance')} hidden={!onSheetGroups}>
+          <div className="sw-message">{t('drawingUi.genTol.sheetTip')}</div>
+          <GeneralToleranceFields scope="sheet" value={curPage.sheet.generalTolerance} onChange={(g) => d.setSheet({ generalTolerance: g })} />
         </PMGroup>
 
         <PMGroup title={t('drawingUi.group.viewProps')} icon={view ? VIEW_ICON(view) : 'view'} open={isOpen('view')} onToggle={() => toggle('view')} hidden={!view}>

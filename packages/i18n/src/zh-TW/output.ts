@@ -237,6 +237,8 @@ export const output = {
   'options.template': '「新零件」使用的範本',
   'options.drawingStandard': '新工程圖的製圖標準',
   'options.drawingGeneralTolerance': '自動工程圖的通則公差',
+  'options.drawingUnspecifiedTolerance': '新工程圖的未註公差',
+  'options.drawingUnspecifiedToleranceTip': '「新建工程圖」與「自動產生工程圖」一開始帶入的值：標題欄旁的表格，以及每個沒有自己公差的尺寸的公差。每張圖之後可以各自修改。',
   'options.drawingGeneralToleranceTip': '「自動產生工程圖」寫進標題欄的通則公差，例如 ISO 2768-m。留白則該欄維持空白，工程圖會提示。',
   'options.drawingStandardTip': '新建工程圖依哪一個標準繪製：線寬、線段與圖框。已存在的工程圖保留它自己的標準，可在該圖的圖紙設定中更改。',
   'options.pickFilter': '開始時可以點選的元素',

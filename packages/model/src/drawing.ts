@@ -5,6 +5,7 @@ import { CommandError } from './commands';
 import { checkCadDrawing, type CadDrawing, type CadEntity } from './drawingCad';
 import { isFilePath, joinPath, relativePath } from './paths';
 import { parseFit } from './tolerance';
+import { checkGeneralTolerance, cleanGeneralTolerance, type GeneralTolerance } from './generalTolerance';
 import type { Ref } from './schema';
 import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, validDrawingTextWidth, type Annotation, type AnnotationPatch } from './drawingAnnotations';
 
@@ -14,7 +15,7 @@ import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, va
  * opened (exact hidden-line removal), so a drawing can never disagree with the model it shows.
  */
 
-export const DRAWING_SCHEMA_VERSION = 50;
+export const DRAWING_SCHEMA_VERSION = 51;
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 export const SHEET_SIZES: readonly SheetSize[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
@@ -65,6 +66,11 @@ export interface DrawingSheet {
   standard?: DrawingStandard;
   /** Title block and sheet format template (v46). Absent defaults to `'standard'`. */
   template?: SheetTemplate;
+  /**
+   * The unspecified tolerances and general roughness (v51, ADR 0299): written in a table beside the title block, and what a dimension without a tolerance of
+   * its own may vary by (`effectiveTolerance`). Absent: none, as before; the title block's 「通則公差」 text is then all the sheet says.
+   */
+  generalTolerance?: GeneralTolerance;
 }
 
 /** The drafting standards a sheet can be drawn to (ADR 0260): Taiwan's CNS 3 and ISO (128-20 lines, 5457 frame). */
@@ -1167,7 +1173,7 @@ export type DrawingCommand =
   | { type: 'setCadEntity'; pageIndex?: number; entity: CadEntity }
   | { type: 'deleteCadEntities'; pageIndex?: number; ids: Id[] }
   /** Changes the sheet: its size, orientation, projection, scale or (`shift: null`: take it back) the shift of the arrangement (C16.1). */
-  | { type: 'setSheet'; pageIndex?: number; pageId?: Id; sheet: Partial<Omit<DrawingSheet, 'shift' | 'language' | 'dimStyle' | 'titleStyle' | 'pdfFont'>> & { shift?: [number, number] | null; language?: Locale | null; dimStyle?: DimStyle | null; titleStyle?: TitleStyle | null; pdfFont?: string | null } }
+  | { type: 'setSheet'; pageIndex?: number; pageId?: Id; sheet: Partial<Omit<DrawingSheet, 'shift' | 'language' | 'dimStyle' | 'titleStyle' | 'pdfFont' | 'generalTolerance'>> & { shift?: [number, number] | null; language?: Locale | null; dimStyle?: DimStyle | null; titleStyle?: TitleStyle | null; pdfFont?: string | null; generalTolerance?: GeneralTolerance | null } }
   /** Writes a field of the title block; an empty text takes it away (C16.1). */
   | { type: 'setTitle'; pageIndex?: number; pageId?: Id; field: TitleField; value: string; revisionDate?: string }
   /** Adds views at the end of the list (C16.2), each with its own new id. */
@@ -1692,7 +1698,10 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       if (s.language !== undefined && s.language !== null && !LOCALES.includes(s.language)) throw new CommandError(t('drawing.badLanguage'));
       if (s.dimStyle !== undefined && s.dimStyle !== null) checkDimStyle(s.dimStyle);
       if (s.titleStyle !== undefined && s.titleStyle !== null) checkTitleStyle(s.titleStyle);
-      const { shift, language, dimStyle, titleStyle, pdfFont, standard, template, ...rest } = s;
+      if (s.generalTolerance !== undefined && s.generalTolerance !== null) checkGeneralTolerance(s.generalTolerance);
+      const { shift, language, dimStyle, titleStyle, pdfFont, standard, template, generalTolerance, ...rest } = s;
+      if (generalTolerance === null) delete pg.sheet.generalTolerance;
+      else if (generalTolerance !== undefined) pg.sheet.generalTolerance = cleanGeneralTolerance(generalTolerance);
       // one standard for the whole drawing (ADR 0260): its pages are not drawn to two
       if (standard !== undefined) for (const p of draft.pages) p.sheet.standard = standard;
       if (template !== undefined) {
@@ -2140,6 +2149,7 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       }
       const inheritedSheet = JSON.parse(JSON.stringify(pg.sheet)) as DrawingSheet;
       delete inheritedSheet.shift;
+      if (cmd.page?.sheet?.generalTolerance !== undefined) checkGeneralTolerance(cmd.page.sheet.generalTolerance);
       const newPage: DrawingPage = {
         id: cmd.page?.id ?? nextId,
         name: cmd.page?.name ?? t('drawingUi.sheetTabs.sheetDefault', { n: String(draft.pages.length + 1) }),
@@ -2234,7 +2244,8 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
         if (s.shift && !(s.shift.length === 2 && s.shift.every(Number.isFinite))) throw new CommandError(t('drawing.badPosition'));
         if (s.unit !== undefined && s.unit !== 'mm' && s.unit !== 'in') throw new CommandError(t('drawing.badUnit'));
         if (s.calloutStyle !== undefined && !['text', 'symbols'].includes(s.calloutStyle)) throw new CommandError(t('drawing.dimBadCalloutStyle'));
-        Object.assign(target.sheet, s);
+        if (s.generalTolerance !== undefined) checkGeneralTolerance(s.generalTolerance);
+        Object.assign(target.sheet, s.generalTolerance !== undefined ? { ...s, generalTolerance: cleanGeneralTolerance(s.generalTolerance) } : s);
       }
       if (cmd.patch.title) {
         Object.assign(target.title, cmd.patch.title);

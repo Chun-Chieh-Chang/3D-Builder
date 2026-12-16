@@ -7,6 +7,7 @@ import { ACTIONS, shortcutOf } from '../actions';
 import { conflictWith, formatEvent, overrides, resetOverrides, setOverride, subscribeShortcuts } from '../shortcuts';
 import { AUTOSAVE_SECONDS, GENERAL_TOLERANCE_MAX, VIEW_ARROW_STEP } from '../options';
 import { store, useStore } from '../state/store';
+import { GeneralToleranceFields } from './GeneralToleranceFields';
 
 /** Runs a command; the reason it was refused (as the store worded it), or null when it went through. */
 function run(cmd: Command): string | null {
@@ -945,6 +946,10 @@ export function OptionsDialog() {
           </select>
           <label htmlFor="option-drawing-general-tolerance" title={t('options.drawingGeneralToleranceTip')}>{t('options.drawingGeneralTolerance')}</label>
           <input id="option-drawing-general-tolerance" data-option="drawingGeneralTolerance" type="text" maxLength={GENERAL_TOLERANCE_MAX} placeholder="ISO 2768-m" value={options.drawingGeneralTolerance} onChange={(e) => store.setOptions({ drawingGeneralTolerance: e.target.value })} />
+          <label title={t('options.drawingUnspecifiedToleranceTip')}>{t('options.drawingUnspecifiedTolerance')}</label>
+          <div data-option="drawingUnspecifiedTolerance">
+            <GeneralToleranceFields scope="options" value={options.drawingUnspecifiedTolerance} onChange={(g) => store.setOptions({ drawingUnspecifiedTolerance: g })} />
+          </div>
           <label>{t('sketch.automaticRelations')}</label><input type="checkbox" checked={options.automaticRelations} onChange={e=>store.setOptions({automaticRelations:e.target.checked})} />
           <label>{t('snap.title')}</label>
           <span className="snap-options">

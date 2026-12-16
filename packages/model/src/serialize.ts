@@ -3,6 +3,7 @@ import { DRAWING_TEXT_WIDTH, validDrawingTextWidth } from './drawingAnnotations'
 import { countersFor } from './ids';
 import { checkCadDrawing } from './drawingCad';
 import { checkViewCaption, dimensionRefs, normalizeDrawingRevision, validDimensionTextOffset, validTriangleSizePercent, validDrawingPointRef, validProjectionRef, DRAWING_SCHEMA_VERSION, DRAWING_STANDARDS, SHEET_TEMPLATES, type Dimension, type DrawingDoc, type DrawingStandard, type SheetTemplate } from './drawing';
+import { generalToleranceProblem } from './generalTolerance';
 import { ASSEMBLY_SCHEMA_VERSION, SCHEMA_VERSION, type AssemblyDoc, type PartDoc } from './schema';
 
 /**
@@ -512,6 +513,9 @@ const drawingMigrations: Record<number, (doc: Json) => Json> = {
   // v50 (ADR 0297): the name of a model view or a projected view is drawn only when `caption.show` is true. An older drawing has no such field, so its names are no
   // longer drawn (the user's decision, 2026-12-15); nothing to convert. The version keeps an older program from drawing the names the user switched off.
   49: (doc) => doc,
+  // v51 (ADR 0299): a sheet may carry its unspecified tolerances (`sheet.generalTolerance`). Absent: none, as before; nothing to convert. The version keeps an
+  // older program from opening a drawing and silently dropping the table and the tolerances its dimensions take from it.
+  50: (doc) => doc,
 };
 
 export function parseDrawing(text: string): DrawingDoc {
@@ -548,6 +552,11 @@ export function parseDrawing(text: string): DrawingDoc {
     p.title ??= {};
     p.views ??= [];
     p.dimensions ??= [];
+    const genTol = (p.sheet as Json).generalTolerance;
+    if (genTol !== undefined) {
+      const problem = generalToleranceProblem(genTol);
+      if (problem) throw new FormatError(problem);
+    }
     const sheetStyle = (p.sheet as Json).dimStyle as Json | undefined;
     if (sheetStyle?.trailingZeros !== undefined && typeof sheetStyle.trailingZeros !== 'boolean') throw new FormatError(t('drawing.badDimStyle'));
     for (const dim of p.dimensions as Json[]) {

@@ -1,8 +1,9 @@
 import { t } from '@3db/i18n';
-import { boltCircles, formatNumber, overlappingDimensions, toView } from '@3db/drawing';
+import { boltCircles, effectiveTolerances, formatNumber, lengthNumber, overlappingDimensions, toView, type EffectiveTolerance } from '@3db/drawing';
 import { DRAWING_TEXT_WIDTH, MM_PER_INCH, allViews, axesOf, baseDimStyle, isSideDiameter, normalizedViewAxes, rightOf, sheetUp, page, resolveDimStyle, validDrawingTextWidth } from '@3db/model';
 import type { DimStyle, Dimension, DimensionOrientation, DimensionTolerance, DrawingSketchCircle, ViewFeature } from '@3db/model';
 import { ColorRow, DimStyleFields } from './DimStyleFields';
+import { placesLabel } from './GeneralToleranceFields';
 import { useEffect, useState } from 'react';
 import { store, useStore } from '../state/store';
 
@@ -93,6 +94,17 @@ export function NumberBox({ value, onCommit, field, validate, disabled }: { disa
       )}
     </>
   );
+}
+
+/** What a dimension without its own tolerance takes from the unspecified tolerances (ADR 0299), in a line: 「未註公差 ±0.1（.XX）」 or why it has none. */
+function effectiveToleranceText(tol: EffectiveTolerance, unit: 'mm' | 'in'): string {
+  if (tol.status === 'general') {
+    const pm = tol.angle ? `±${formatNumber(tol.plusMinus, 4)}°` : `±${lengthNumber(tol.plusMinus, 4, unit)}`;
+    return t('drawingUi.genTol.effective', { pm, basis: tol.basis }) + (tol.dropped ? ` ${t('drawingUi.genTol.dropped', { n: String(tol.dropped) })}` : '');
+  }
+  if (tol.status === 'missing') return t(`drawingUi.genTol.missing.${tol.reason}`, { written: tol.written ?? '', places: String(tol.places ?? 0), row: placesLabel(tol.places ?? 0) });
+  if (tol.status === 'notApplicable') return t(`drawingUi.genTol.na.${tol.reason}`);
+  return '';
 }
 
 const toleranceKind = (tol: DimensionTolerance | undefined) => tol?.type === 'bilateral' && tol.upper !== -tol.lower ? 'asymmetric' : tol?.type ?? 'none';
@@ -584,6 +596,17 @@ export function DimensionPanel() {
                   <span>{t('drawingUi.dimLeader')}</span>
                   <NumberBox field="dimLeader" value={current.leader ?? 8} onCommit={(v) => v > 0 && d.setDimension(current.id, { leader: v })} />
                 </label>
+              )}
+              {!current.tolerance && curPage.sheet.generalTolerance && currentOutcome && !('error' in currentOutcome) && (
+                <div className="sw-message" data-field="dimEffectiveTolerance">
+                  {effectiveTolerances(current, currentOutcome, curPage.sheet.generalTolerance, curPage.sheet.unit ?? 'mm', current.trailingZeros ?? resolveDimStyle(curPage.sheet.dimStyle).trailingZeros, (() => {
+                    const els = drw.elements.get(current.id);
+                    return els && 'elements' in els ? els.elements : [];
+                  })())
+                    .map(({ tolerance }) => effectiveToleranceText(tolerance, curPage.sheet.unit ?? 'mm'))
+                    .filter((s, i, all) => all.indexOf(s) === i)
+                    .join(' / ')}
+                </div>
               )}
               <label className="pm-row">
                 <span>{t('drawingUi.dimTolerance')}</span>

@@ -4535,7 +4535,7 @@ class AppStore {
       if (asm) {
         // an assembly: its front and isometric views, with its parts list and balloons (C16.6)
         const title = asm.name();
-        let drawing = createEmptyDrawing(this.state.options.drawingStandard);
+        let drawing = this.emptyDrawing();
         // an empty sheet, as SolidWorks starts one (D-V2, ADR 0134): the views are placed by the user from the palette, the parts list added when wanted
         const source = baseName(path);
         drawing = applyDrawingCommand(drawing, { type: 'setTitle', field: 'drawingName', value: title });
@@ -4543,7 +4543,7 @@ class AppStore {
         return;
       }
       const part = this.history.doc;
-      let doc = createEmptyDrawing(this.state.options.drawingStandard);
+      let doc = this.emptyDrawing();
       const name = partName(part, this.state.fileName, this.state.untitled);
       const source = baseName(path);
       // no views yet: the user chooses the main view and draws the others out of it (D-V2, ADR 0134); 「標準三視圖」 makes the three at once
@@ -4553,6 +4553,13 @@ class AppStore {
     } catch (e) {
       this.notify(t('drawing.newFailed', { why: e instanceof Error ? e.message : String(e) }), 'error');
     }
+  }
+
+  /** An empty drawing as 「選項」 starts one: its standard, and its unspecified tolerances when they are set (ADR 0299). */
+  private emptyDrawing(): DrawingDoc {
+    const doc = createEmptyDrawing(this.state.options.drawingStandard);
+    const g = this.state.options.drawingUnspecifiedTolerance;
+    return g ? applyDrawingCommand(doc, { type: 'setSheet', sheet: { generalTolerance: g } }) : doc;
   }
 
   /** Where a new drawing of the open document goes: its saved file within a project folder. Null: it was said why not, or the user cancelled. */
@@ -4623,7 +4630,7 @@ class AppStore {
       const { key, project, path, part, serial, name } = source;
       if (this.drawing || this.state.documentSerial !== serial || this.history.doc !== part) return this.notify(t('drawing.auto.stale'), 'error');
       this.notify(t('drawing.auto.working', { name }));
-      const made = await this.api.autoDrawing({ part: key, source: baseName(path), name, standard: this.state.options.drawingStandard, main: choice.main, turn: choice.turn, ...(part.material ? { material: part.material.name } : {}), ...(this.state.options.drawingGeneralTolerance.trim() ? { generalTolerance: this.state.options.drawingGeneralTolerance.trim() } : {}) });
+      const made = await this.api.autoDrawing({ part: key, source: baseName(path), name, standard: this.state.options.drawingStandard, main: choice.main, turn: choice.turn, ...(part.material ? { material: part.material.name } : {}), ...(this.state.options.drawingGeneralTolerance.trim() ? { generalTolerance: this.state.options.drawingGeneralTolerance.trim() } : {}), ...(this.state.options.drawingUnspecifiedTolerance ? { unspecifiedTolerance: this.state.options.drawingUnspecifiedTolerance } : {}) });
       if (this.drawing || this.state.documentSerial !== serial || this.history.doc !== part) return this.notify(t('drawing.auto.stale'), 'error');
       this.showDrawing({ doc: made.doc, handle: null, fileName: null, folder: dirName(path), untitled: t('drawing.untitled', { name }), project });
       this.notify(made.complete ? t('drawing.auto.done') : t('drawing.auto.incomplete', { n: made.missing }));

@@ -28,7 +28,7 @@ export type DimensionHandle =
   | { kind: 'angle'; centre: [number, number]; radius: number; /** where the middle of the arc is, in radians */ mid: number };
 
 /** `parts`: what the text is drawn with, given only when it stacks deviations (a DXF writes them stacked in the dimension's own text). */
-export type DimensionOutcome = { value: number; text: string; parts?: DimensionTextPart[]; items: SceneItem[]; chamfer?: { size: number; angle: number }; handle?: DimensionHandle; dxf?: { textAt: [number, number]; geometry: SceneDimensionGeometry } } | { error: string };
+export type DimensionOutcome = { value: number; /** An ordinate dimension's distances from its origin, the origin's own 0 left out. */ values?: number[]; text: string; parts?: DimensionTextPart[]; items: SceneItem[]; chamfer?: { size: number; angle: number }; handle?: DimensionHandle; dxf?: { textAt: [number, number]; geometry: SceneDimensionGeometry } } | { error: string };
 
 /**
  * Height of the text of a dimension (mm) and the length of an arrowhead, as ISO's style has them (a drawing's own are in `sheet.dimStyle`, ADR 0146), the gap between a
@@ -613,7 +613,7 @@ function ordinate(d: Extract<Dimension, { kind: 'ordinate' }>, els: readonly Ele
     b: entries[entries.length - 1]!.s,
     placed,
   };
-  return { value: values[0] ?? 0, text: entries.map((e) => e.text).join(' / '), items, handle };
+  return { value: values[0] ?? 0, values, text: entries.map((e) => e.text).join(' / '), items, handle };
 }
 
 /** What an element is seen as in a view when it is a line: a point on it, its direction (unit), and the point of the element the angle is measured toward. */

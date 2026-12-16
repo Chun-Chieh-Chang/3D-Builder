@@ -21,6 +21,7 @@ import {
   isDerived,
   page,
   resolveDimStyle,
+  type GeneralTolerance,
   rightOf,
   sectionPlane,
   sheetUp,
@@ -57,6 +58,7 @@ import {
   clutterOf,
   dimensionCoverage,
   drawingSheetMetrics,
+  effectiveTolerances,
   evaluateQualityGate,
   FILL_RANGE,
   findControlledAttachmentRefs,
@@ -179,6 +181,8 @@ export interface CreateOptions {
   /** The drafting standard (ADR 0260); absent: CNS 3, as every new drawing. */
   standard?: DrawingStandard;
   title?: Partial<Record<TitleField, string>>;
+  /** The unspecified tolerances and general roughness (ADR 0299), written beside the title block; every page of the drawing gets them. */
+  generalTolerance?: GeneralTolerance;
   ordinateAbove?: number;
   path?: string;
 }
@@ -223,8 +227,26 @@ export interface Checks {
   coverage: CoverageReport;
   /** Phase 2 view layout rules (ADR 0261, rules 2-1 to 2-9). */
   layout: DrawingLayoutInspection;
-  /** Phase 4 quality gate (ADR 0263, rules Q1, Q2, C5, C7, Q3). */
+  /** Phase 4 quality gate (ADR 0263, rules Q1, Q2, C5, C7, Q3, C8). */
   quality: QualityGateReport;
+  /** What each written value may vary by (ADR 0299); given when a page has unspecified tolerances. */
+  tolerances?: ToleranceCheck[];
+}
+
+/**
+ * One written value of a dimension and its tolerance (ADR 0299): `own` (its own), `reference`, `general` (the table's: `plusMinus` in `unit`, the row in `basis`,
+ * and `dropped` decimals the number was asked for but is not written with, which a reader cannot see), `notApplicable`, or `missing` with its `reason`.
+ */
+export interface ToleranceCheck {
+  page: number;
+  dimension: string;
+  written?: string;
+  status: string;
+  reason?: string;
+  plusMinus?: number;
+  unit?: 'mm' | '°';
+  basis?: string;
+  dropped?: number;
 }
 
 interface Built {
@@ -404,7 +426,8 @@ export class AutoDrawer {
     this.layFlat = flat ? this.flatFor(main, o) : undefined;
     const rec = this.recommend(main, projection);
     let doc = createEmptyDrawing();
-    doc = applyDrawingCommand(doc, { type: 'setSheet', sheet: { projection, orientation: o.orientation ?? 'landscape', dimStyle: { text: 3 }, ...(o.standard ? { standard: o.standard } : {}) } });
+    // the unspecified tolerances first: their table may take room from the views' area (ADR 0299), which the views are then laid out in
+    doc = applyDrawingCommand(doc, { type: 'setSheet', sheet: { projection, orientation: o.orientation ?? 'landscape', dimStyle: { text: 3 }, ...(o.standard ? { standard: o.standard } : {}), ...(o.generalTolerance ? { generalTolerance: o.generalTolerance } : {}) } });
     const ids = () => new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const mainId = ids().take('view');
     doc = applyDrawingCommand(doc, { type: 'insertViews', views: [{ id: mainId, name: t(`drawing.view.${main}`), source: from.ref, direction: main, ...(this.layFlat ? { orientation: this.layFlat } : {}) }] });
@@ -1789,6 +1812,7 @@ export class AutoDrawer {
     const heights: { text: string; h: number; caption: boolean; stacked: boolean }[] = [];
     const missingSet = new Set<string>();
     const allDims: DimensionLike[] = [];
+    const tolerances: ToleranceCheck[] = [];
 
     const pageLayouts: PageLayoutInspection[] = [];
     for (let pi = 0; pi < doc.pages.length; pi++) {
@@ -1799,6 +1823,24 @@ export class AutoDrawer {
       allDims.push(...(pg.dimensions as DimensionLike[]));
       for (const [id, o] of built.outcomes) if ('error' in o) failed.push({ id, error: o.error });
       for (const e of built.viewErrors) failed.push(e);
+      // what each written value may vary by (rule C8, ADR 0299)
+      const dimStyle = resolveDimStyle(pg.sheet.dimStyle);
+      for (const d of pg.dimensions) {
+        const o = built.outcomes.get(d.id);
+        if (!o || 'error' in o) continue;
+        const els = built.elements.get(d.id);
+        const facts = els && 'elements' in els ? els.elements : [];
+        for (const { tolerance: tol } of effectiveTolerances(d, o, pg.sheet.generalTolerance, pg.sheet.unit ?? 'mm', d.trailingZeros ?? dimStyle.trailingZeros, facts)) {
+          tolerances.push({
+            page: pi,
+            dimension: d.id,
+            ...('written' in tol && tol.written !== undefined ? { written: tol.written } : {}),
+            status: tol.status,
+            ...('reason' in tol ? { reason: tol.reason } : {}),
+            ...(tol.status === 'general' ? { plusMinus: tol.plusMinus, unit: tol.angle ? '°' : 'mm', basis: tol.basis, ...(tol.dropped ? { dropped: tol.dropped } : {}) } : {}),
+          });
+        }
+      }
       const area = sheetMetrics(pg.sheet).frame;
       const slice = built.scene.items.slice(sheetItems(single).length);
       const drawn = itemsBounds(slice);
@@ -1913,6 +1955,7 @@ export class AutoDrawer {
       coverage,
       layout,
       controlledAttachment,
+      tolerances,
     });
     return {
       overlaps,
@@ -1924,6 +1967,7 @@ export class AutoDrawer {
       coverage,
       layout,
       quality,
+      ...(doc.pages.some((p) => p.sheet.generalTolerance) ? { tolerances } : {}),
     };
   }
 
