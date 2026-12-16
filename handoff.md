@@ -1,20 +1,19 @@
 # 交接與接續工作
 
-## 2026-12-16 — 參數面板貼右側（ADR 0300，分支 `ui/property-panel`，已推送、尚未合併）
+## 2026-12-16 — 參數面板貼右側（ADR 0300，PR #17 已合併進 main）
 
-- **狀態**：一個提交在遠端分支 `ui/property-panel`，**還沒開 PR、沒合進 main**。完整 `verify:ui` 304/304、`npm run prepush`、tests/phase8 與 i18n 單元測試都過；之後只改了 `manual-sidebar-tabs.js` 步驟 3b（只單獨跑該腳本）。內容與紅隊見 DEV_LOG 同日條目與 `docs/adr/0300-parameter-panel-right-dock.md`。
-- **合併前要做**：
-  1. 對 `git log origin/main` 再確認 ADR 編號 0300 沒被用掉，且 `docs/repository-inventory.md` 要以 `npm run docs:sync` 重產（上次 rebase 的衝突就是它）。
-  2. **這個變更會讓上方「擱置的發行」的第 2 步作廢**：改到視圖、疊加層與面板版面，發行前要在合併後的 HEAD 重跑完整 `npm run verify:ui`。
+- **狀態**：已合併進 main（PR #17，使用者核可後以 merge commit 合併；遠端與本機分支 `ui/property-panel` 已刪）。合併後在新 main 重跑完整 `verify:ui`：**304/304 通過**，執行期間未改原始碼。內容與紅隊見 DEV_LOG 同日條目與 `docs/adr/0300-parameter-panel-right-dock.md`。
+- **CI**：合併提交的 Repository integrity 只有 `integrity (macos-latest)` 被取消（15 分鐘、0 個步驟、註記「The job was not acquired by Runner of type hosted」＋macOS arm64 容量不足）；Windows、Ubuntu 成功。同樣的情況也發生在 `1db51457` 的排程那次，同一提交的 push 那次全綠。判斷為 runner 取得失敗，不是程式碼失敗；**發行前要在 HEAD 看到一次 macOS 真的跑過並成功**（可重跑該工作）。
+- **交接原寫「查 `3b4275d2` 的 Repository integrity 為何失敗」查無證據**：Actions 沒有 `3b4275d2`、`df4844b6` 的執行紀錄，無從證實，也不能當作「既有」。
 - **使用者 2026-12-16 的決定**：貼右側為預設、保留浮動、拿掉靠左；緊湊密度 24 px、中性淺色、說明只放提示與 F1；左緣固定、只移被面板蓋住的那一段；浮動視窗位置不記住（每次重新擺放）；圓角面清單為空時「套用」維持可按（舊行為）；設計稿 `docs/design/property-panel/` 不入庫。
-- **未做**：卡片拖曳與縮放沒有 e2e 斷言。
+- **未做（使用者 2026-12-16 裁定）**：卡片拖曳與縮放沒有 e2e 斷言，留到下次動這塊時再補；工作樹被刪的原因不查；代理基準「做不到的修改」缺口留著之後再說。**0.12.0 發行**：使用者後來要求繼續發，見下一節，升版、推標籤、建 Release 前仍要先問他。
 - **提醒**：在 worktree 跑 `verify:ui` 要有實體 `npm ci`（WASM 不能走 junction）；本分支的工作樹曾被外部刪掉一次，不知是誰，已用分支還原。
 
 ## 2026-12-16 — v0.11.4 之後的狀態與擱置的發行（下一版 0.12.0）
 
 - **發行**：最新發行是 v0.11.4。**使用者 2026-12-16 裁定先不發**（等另一個工作階段的設計稿處理完後，又在發現版號變了之後再次決定擱置）。**下一個版號是 0.12.0，不是 0.11.5**：v0.11.4 之後進安裝檔的有 ADR 0298（`b9e5343b`，自動工程圖替斜面補位置、45° 斜面標 C 值；只新增可選欄位）、一行英文說明（`b781fb52`），以及 ADR 0299（`3b4275d2`、`ee3855e4`，工程圖「未指定公差」表）。ADR 0299 把 `DRAWING_SCHEMA_VERSION` 由 50 升到 51，依 `docs/versioning.md` 格式版本升級要升第二碼，舊版程式無法開啟版本 51 的工程圖。要發時：
-  1. 查 `3b4275d2` 的 Repository integrity 為何失敗（`df4844b6` 被取消，`ee3855e4` 成功），確認最新 HEAD 的 CI 是綠的；
-  2. 在新的 HEAD 重跑完整 `npm run verify:ui`，執行期間不動工作樹。上一輪 304/304 是在 `eca4cce8` 跑的，不含 ADR 0299；
+  1. 確認最新 HEAD 的 CI 全綠（含 macOS 真的跑過；見上一節的 runner 取得失敗）；
+  2. （已做）合併後 HEAD 的完整 `npm run verify:ui` 304/304，含 ADR 0299 與 0300；只要之後又改到 `apps`／`packages`／`scripts`，就要重跑；
   3. 再依版本履歷的升版 SOP：`node scripts/version.mjs bump minor`、推送提交與標籤、跑 `windows-release-package`（預設的上一版基準已是 0.11.4）、驗 SHA-256、建 Release、補版本履歷。升版指令要求工作樹乾淨。
 - **本日已做**：舊檔（格式 49）開啟後名稱關閉已在實機驗過，Shift 平面旋轉由使用者人工驗過 OK（見版本履歷）；`verify:ui` 現在會把「腳本執行中頁面被重載」判為作廢；代理基準可用 `--model` 指定模型並記錄實際模型（沒有跑任何真正的模型比較）。
 - **仍未驗**：舊版 WebView2、真正的 NAS 共用資料夾。
