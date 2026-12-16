@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CUBE_CHAMFER, cubeDirection, cubeFacets, nearestView, orbitView, panView, restoreView, rollView, viewState, ViewHistory, zoomView, ZOOM_RANGE } from '@3db/render';
+import { CUBE_CHAMFER, coveredShift, cubeDirection, cubeFacets, nearestView, orbitView, panView, resizeView, restoreView, rollView, viewState, ViewHistory, zoomView, ZOOM_RANGE } from '@3db/render';
 import { PAN_STEP, takesSpace, viewKeyCommand, ZOOM_STEP } from '../../apps/web/src/viewKeys';
 
 const front = () => {
@@ -391,5 +391,106 @@ describe('the space bar on something that takes it (a button, a face of the view
     expect(takesSpace(el('CANVAS'))).toBe(false);
     expect(takesSpace(el('DIV'))).toBe(false);
     expect(takesSpace({})).toBe(false); // the window: no tag at all
+  });
+});
+
+/** ADR 0300: the docked parameter panel takes 280 px from the right of the view, and gives them back. */
+describe('a resize that keeps the left edge', () => {
+  /** A view `w` × `h` pixels: the pixel column of a model point, counted from the view's left edge. */
+  const px = (camera: THREE.OrthographicCamera, p: THREE.Vector3, w: number) => ((p.clone().project(camera).x + 1) / 2) * w;
+  const view = (w: number, h: number, zoom = 1) => {
+    const { camera, target } = front();
+    resizeView(camera, target, 0, w, h, 'centre'); // the first size: nothing to keep
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    return { camera, target };
+  };
+  const points = [new THREE.Vector3(-40, 5, 30), new THREE.Vector3(10, 20, 30), new THREE.Vector3(75, -30, 0)];
+
+  it.each([1, 2.5])('narrowing from 920 to 640 px moves no point of the model on the screen (zoom %s)', (zoom) => {
+    const { camera, target } = view(920, 600, zoom);
+    const before = points.map((p) => ({ x: px(camera, p, 920), y: p.clone().project(camera).y }));
+    const height = camera.top - camera.bottom;
+    resizeView(camera, target, 920, 640, 600, 'left');
+    points.forEach((p, i) => {
+      expect(px(camera, p, 640)).toBeCloseTo(before[i]!.x, 9);
+      expect(p.clone().project(camera).y).toBeCloseTo(before[i]!.y, 12);
+    });
+    expect(camera.top - camera.bottom).toBe(height); // the height of the view is kept: the model is no smaller
+    expect((camera.right - camera.left) / (camera.top - camera.bottom)).toBeCloseTo(640 / 600, 12);
+  });
+
+  it('widening back to 920 px returns the camera to where it was', () => {
+    const { camera, target } = view(920, 600, 1.7);
+    const was = viewState(camera, target);
+    resizeView(camera, target, 920, 640, 600, 'left');
+    resizeView(camera, target, 640, 920, 600, 'left');
+    expect(camera.position.distanceTo(was.position)).toBeLessThan(1e-9);
+    expect(target.distanceTo(was.target)).toBeLessThan(1e-9);
+  });
+
+  it('keeping the middle, as a window resize does, moves every point by half the change: the jump the left edge avoids', () => {
+    const { camera, target } = view(920, 600);
+    const before = points.map((p) => px(camera, p, 920));
+    resizeView(camera, target, 920, 640, 600, 'centre');
+    points.forEach((p, i) => expect(px(camera, p, 640) - before[i]!).toBeCloseTo(-140, 9));
+  });
+
+  it('refuses a size that is not a positive number', () => {
+    const { camera, target } = view(920, 600);
+    expect(() => resizeView(camera, target, 920, NaN, 600, 'left')).toThrow(/finite/);
+    expect(() => resizeView(camera, target, 920, 0, 600, 'left')).toThrow(/positive/);
+  });
+});
+
+/** ADR 0300: when the panel docks, the model moves left only by as much of it as the panel would cover. */
+describe('moving the model out from under the docked panel', () => {
+  it('moves nothing when the model ends left of the room the panel takes', () => {
+    expect(coveredShift({ left: 100, right: 640 }, 920, 640)).toBe(0);
+    expect(coveredShift({ left: 100, right: 600 }, 920, 640)).toBe(0);
+  });
+
+  it('moves the model by just the part that would be covered', () => {
+    expect(coveredShift({ left: 300, right: 700 }, 920, 640)).toBe(60);
+    expect(coveredShift({ left: 400, right: 900 }, 920, 640)).toBe(260);
+  });
+
+  it('never more than the room the panel took, and only the part that was in view', () => {
+    expect(coveredShift({ left: 600, right: 2000 }, 920, 640)).toBe(280); // the model ran past the view's right edge: what was in view is covered at most
+  });
+
+  it("never so far that the model's left edge leaves the view, nor when it had already left", () => {
+    expect(coveredShift({ left: 50, right: 900 }, 920, 640)).toBe(50); // wider than the new view: as much as fits, left edge on the view's edge
+    expect(coveredShift({ left: -10, right: 900 }, 920, 640)).toBe(0);
+    expect(coveredShift({ left: 950, right: 1100 }, 920, 640)).toBe(0); // was not in view at all
+  });
+
+  it('moves nothing when the view grew or kept its width', () => {
+    expect(coveredShift({ left: 300, right: 900 }, 640, 920)).toBe(0);
+    expect(coveredShift({ left: 300, right: 900 }, 920, 920)).toBe(0);
+  });
+
+  it('refuses an extent that is not a number', () => {
+    expect(() => coveredShift({ left: NaN, right: 900 }, 920, 640)).toThrow(/finite/);
+  });
+
+  it('through the camera: the covered point lands on the new right edge, and panning back returns the camera to where it was', () => {
+    const { camera, target } = front();
+    resizeView(camera, target, 0, 920, 600, 'centre');
+    const was = viewState(camera, target);
+    const p = new THREE.Vector3(0, 0, 0);
+    const px = (w: number) => ((p.clone().project(camera).x + 1) / 2) * w;
+    panView(camera, target, (860 - px(920)) / 920, 0); // a positive pan moves the model right: put the point 860 px from the left: under the panel once the view is 640 px
+    const placed = viewState(camera, target);
+    expect(px(920)).toBeCloseTo(860, 9);
+    resizeView(camera, target, 920, 640, 600, 'left');
+    const shift = coveredShift({ left: px(640), right: px(640) }, 920, 640);
+    expect(shift).toBeCloseTo(220, 9);
+    panView(camera, target, -shift / 640, 0);
+    expect(px(640)).toBeCloseTo(640, 9);
+    resizeView(camera, target, 640, 920, 600, 'left');
+    panView(camera, target, shift / 920, 0);
+    expect(camera.position.distanceTo(placed.position)).toBeLessThan(1e-9);
+    expect(was.zoom).toBe(camera.zoom);
   });
 });

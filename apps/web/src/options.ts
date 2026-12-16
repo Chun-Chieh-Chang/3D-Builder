@@ -32,7 +32,8 @@ export interface SystemOptions {
   automaticRelations: boolean;
   /** Reference grid in model and sketch viewports; independent of grid snapping. */
   showGrid: boolean;
-  floatingParameters: boolean;
+  /** Where a feature's parameters are edited (ADR 0300): docked on the right of the graphics area, or in a card floating over it. The left panel no longer holds them. */
+  parameterPanel: ParameterPanel;
   /** 「依零件配色」: an assembly shows each part in its own color, over any color of the part file. Display only. */
   colorByPart: boolean;
   /** How far an arrow key (and Alt+Left/Right) turns the view, in degrees (SolidWorks: System Options > View > Arrow keys, 15 at first). */
@@ -42,6 +43,9 @@ export interface SystemOptions {
 }
 
 /** The longest general tolerance the title block's cell is asked to hold. The text is kept as typed (a trim here would eat the space typed between two words); the drawing writes it trimmed. */
+export const PARAMETER_PANELS = ['right', 'float'] as const;
+export type ParameterPanel = (typeof PARAMETER_PANELS)[number];
+
 export const GENERAL_TOLERANCE_MAX = 80;
 export const AUTOSAVE_SECONDS = { min: 2, max: 600 } as const;
 export const VIEW_ARROW_STEP = { min: 1, max: 90 } as const;
@@ -59,7 +63,7 @@ export const DEFAULT_OPTIONS: SystemOptions = {
   snap: DEFAULT_SNAPS,
   automaticRelations: true,
   showGrid: true,
-  floatingParameters: true,
+  parameterPanel: 'right',
   colorByPart: false,
   viewArrowStep: 15,
   viewCubeStep: 45,
@@ -89,7 +93,8 @@ export function parseOptions(raw: unknown): SystemOptions {
     datumOffset: typeof o.datumOffset === 'string' && Number.isFinite(Number(o.datumOffset)) && o.datumOffset.trim() !== '' ? o.datumOffset.trim() : DEFAULT_OPTIONS.datumOffset,
     snap: parseSnapSettings(o.snap),
     showGrid: typeof o.showGrid === 'boolean' ? o.showGrid : DEFAULT_OPTIONS.showGrid,
-    floatingParameters: typeof o.floatingParameters === 'boolean' ? o.floatingParameters : DEFAULT_OPTIONS.floatingParameters,
+    // the old boolean `floatingParameters` is not read: its `false` was the left panel, which is gone (ADR 0300)
+    parameterPanel: PARAMETER_PANELS.includes(o.parameterPanel as ParameterPanel) ? (o.parameterPanel as ParameterPanel) : DEFAULT_OPTIONS.parameterPanel,
     colorByPart: typeof o.colorByPart === 'boolean' ? o.colorByPart : DEFAULT_OPTIONS.colorByPart,
     automaticRelations: typeof o.automaticRelations === 'boolean' ? o.automaticRelations : true,
     viewArrowStep: angle(o.viewArrowStep, DEFAULT_OPTIONS.viewArrowStep),

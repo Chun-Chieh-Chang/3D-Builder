@@ -81,6 +81,35 @@ export function panView(camera: THREE.OrthographicCamera, target: THREE.Vector3,
   camera.updateMatrixWorld();
 }
 
+/**
+ * Fits the frustum to a viewport of `width` × `height` pixels that was `before` pixels wide, keeping the height of the view (ADR 0300).
+ * 'centre' keeps the middle of the view where it was, as a window resize does. 'left' keeps every point at the same distance from the
+ * view's left edge: the part of the model on screen does not move when a panel takes, or gives back, room on the right.
+ */
+export function resizeView(camera: THREE.OrthographicCamera, target: THREE.Vector3, before: number, width: number, height: number, anchor: 'centre' | 'left'): void {
+  finite('size', before, width, height);
+  if (width <= 0 || height <= 0) throw new Error(`resizeView: the size must be positive (${width} × ${height})`);
+  const halfH = (camera.top - camera.bottom) / 2 || 1;
+  camera.left = -halfH * (width / height);
+  camera.right = halfH * (width / height);
+  camera.updateProjectionMatrix();
+  // the middle moved by half the change; bring the model back by as much (a fraction of the new width, as panView takes it)
+  if (anchor === 'left' && before > 0 && before !== width) panView(camera, target, (before - width) / 2 / width, 0);
+}
+
+/**
+ * How many pixels the model must move left when the view lost room on its right and kept its left edge (ADR 0300): only as much of what was in view
+ * as the lost room would cover, never more than the room lost, and never so far that the model's left edge leaves the view. Zero when nothing that was
+ * in view is covered, and when the model's left edge was already off the view (moving it would only hide more of it).
+ * `model` is the model's extent across the screen in pixels from the view's left edge; `before` and `width` are the view's widths before and after.
+ */
+export function coveredShift(model: { left: number; right: number }, before: number, width: number): number {
+  finite('extent', model.left, model.right, before, width);
+  if (width >= before || model.left >= before || model.right <= 0 || model.left < 0) return 0;
+  const covered = Math.min(model.right, before) - width;
+  return covered <= 0 ? 0 : Math.min(covered, before - width, model.left);
+}
+
 /** Zoom limits, as the mouse wheel has them. */
 export const ZOOM_RANGE = { min: 1e-3, max: 1e5 } as const;
 

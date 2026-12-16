@@ -102,9 +102,9 @@ export const help: Translation = {
   'help.conceptFeatureTree.keywords': 'FeatureManager feature tree suppress delete parameters curves estimates',
 
   'help.conceptPropertyManager.title': 'The Panel (PropertyManager)',
-  'help.conceptPropertyManager.summary': 'The panel on the left while you make or edit a feature; press ✔ to accept, ✖ to give up.',
+  'help.conceptPropertyManager.summary': 'While you make or edit a feature its parameters are docked on the right of the graphics area (or in a floating window); press Apply to accept, Cancel to give up. A sketch keeps its panel on the left and ends with ✔.',
   'help.conceptPropertyManager.body':
-    '- The selection lists in the panel wait for you to click in the graphics area.\n- Press Enter to accept a value; a value may be an expression or the name of an equation variable.\n- ✔ makes the feature, ✖ gives up.\n- While the panel is open the graphics area shows the model before this feature; press ✔ to see the result (as with Shell).',
+    '- The selection lists in the panel wait for you to click in the graphics area; each picked edge or face is a small chip, and its name is the chip\'s tooltip.\n- Press Enter to accept a value; a value may be an expression or the name of an equation variable.\n- Apply makes the feature, Cancel gives up; Apply is off while an entry is wrong.\n- ⧉ in the title turns the panel into a window you can drag (the graphics area gets its full width back), ⇥ docks it on the right again; the choice is remembered.\n- What a field means is in its tooltip (a label with a dotted underline has one); ? in the title or F1 opens the full help.\n- The dot and text at the bottom tell the preview: green is live, orange is updating, red means an entry needs correcting.\n- Docked on the right, the panel narrows the graphics area and the model stays where it is; when part of the model would be under the panel, it moves left by just that much. Closing the panel moves it back (not if you moved or turned the view while the panel was open).\n- While the panel is open the graphics area shows the model before this feature; press Apply to see the result (as with Shell).',
   'help.conceptPropertyManager.keywords': 'panel PropertyManager accept',
 
   'help.conceptSketchSnaps.title': 'Sketch Snaps and Inference',

@@ -639,7 +639,7 @@ export function Viewport() {
         <div className="pick-hint">
           {hoverName ? (
             <>
-              {t('hover.name')} <code>{hoverName}</code>
+              {t('hover.name')} <code title={hoverName}>{hoverName}</code>
             </>
           ) : (
             pick.prompt
@@ -648,23 +648,23 @@ export function Viewport() {
       )}
       {!editing && !hoverFaceName && !selectedFace && selectedElements.length > 0 && (
         <div className="pick-hint">
-          {t('hover.selectedElements', { n: selectedElements.length })} <code>{selectedElements.map((x) => x.name).join(' ')}</code>
+          {t('hover.selectedElements', { n: selectedElements.length })} <code title={selectedElements.map((x) => x.name).join(' ')}>{selectedElements.map((x) => x.name).join(' ')}</code>
         </div>
       )}
       {!editing && !hoverFaceName && !selectedFace && selectedElements.length === 0 && hoverName && (
         <div className="pick-hint">
-          {t('hover.name')} <code>{hoverName}</code>
+          {t('hover.name')} <code title={hoverName}>{hoverName}</code>
         </div>
       )}
       {!editing && (hoverFaceName || selectedFace) && (
         <div className="pick-hint">
           {hoverFaceName ? (
             <>
-              {t('hover.face')} <code>{hoverFaceName}</code>
+              {t('hover.face')} <code title={hoverFaceName}>{hoverFaceName}</code>
             </>
           ) : (
             <>
-              {t('hover.selected')} <code>{selectedFace!.name}</code> {planar ? t('hover.canSketch') : t('hover.notPlanar')}
+              {t('hover.selected')} <code title={selectedFace!.name}>{selectedFace!.name}</code> {planar ? t('hover.canSketch') : t('hover.notPlanar')}
             </>
           )}
         </div>

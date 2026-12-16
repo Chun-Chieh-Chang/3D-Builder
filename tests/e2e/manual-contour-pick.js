@@ -81,13 +81,17 @@ const changed = (a, b, box) => {
   }
   return n;
 };
-/** Looks straight at the sketch, and moves it to the part of the view the PropertyManager does not cover: every region is in plain sight. */
+/**
+ * Looks straight at the sketch, and moves it to the part of the view the parameters do not cover: every region is in plain sight. Docked on the right
+ * (ADR 0300) they cover nothing, the view itself is narrower, so the sketch goes in the middle; a floating card covers the right of the view.
+ */
 const topView = async () => {
   store.viewer.setView('top');
   await H.wait(200);
   const r = H.rect();
   const p = at(30, 15);
-  await H.dragView(r.left + r.width * 0.32 - p.x, r.top + r.height / 2 - p.y, { ctrlKey: true });
+  const share = document.querySelector('[data-parameter-editor="floating"]') ? 0.32 : 0.5;
+  await H.dragView(r.left + r.width * share - p.x, r.top + r.height / 2 - p.y, { ctrlKey: true });
 };
 
 // the sketch: a 40 × 20 rectangle with a Ø10 hole, and two 10 × 10 rectangles apart from it

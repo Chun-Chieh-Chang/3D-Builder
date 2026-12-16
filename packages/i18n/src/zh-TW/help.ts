@@ -110,8 +110,8 @@ export const help = {
   'help.conceptFeatureTree.keywords': 'FeatureManager 特徵樹 抑制 刪除 參數 曲線 估計值',
 
   'help.conceptPropertyManager.title': '屬性面板（PropertyManager）',
-  'help.conceptPropertyManager.summary': '建立或編輯特徵時，左邊出現的面板；設好後按 ✔，按 ✖ 放棄。',
-  'help.conceptPropertyManager.body': '- 面板上的選取清單等你在圖形區點選。\n- 數值欄位按 Enter 確認；可以輸入運算式或方程式的變數名稱。\n- ✔ 確認並建立特徵，✖ 放棄。\n- 面板開著時，圖形區顯示的是「這個特徵之前」的模型；按 ✔ 才看得到結果（薄殼等特徵會這樣）。',
+  'help.conceptPropertyManager.summary': '建立或編輯特徵時，參數面板貼在圖形區右側（也可改成浮動視窗）；設好後按「套用」，按「取消」放棄。草圖的面板仍在左邊，按 ✔ 結束。',
+  'help.conceptPropertyManager.body': '- 面板上的選取清單等你在圖形區點選；選到的邊或面顯示成一個個小標籤，滑鼠停在標籤上看它的名稱。\n- 數值欄位按 Enter 確認；可以輸入運算式或方程式的變數名稱。\n- 「套用」確認並建立特徵，「取消」放棄；輸入有錯時「套用」不能按。\n- 標題列的 ⧉ 把面板改成可拖曳的浮動視窗（圖形區恢復全寬），⇥ 貼回右側；選擇會記住。\n- 欄位的說明放在滑鼠提示裡（標籤下有點狀底線的就有說明）；標題列的 ? 或 F1 開啟完整說明。\n- 底部的點與文字是預覽狀態：綠色為即時預覽，橘色為正在更新，紅色表示有輸入要修正。\n- 面板貼在右側時圖形區變窄，模型的位置不變；模型有一部分會被面板蓋住時，只往左移被蓋住的那一段。關掉面板時移回原處（面板開著時移動或旋轉過視角就不移回）。\n- 面板開著時，圖形區顯示的是「這個特徵之前」的模型；按「套用」才看得到結果（薄殼等特徵會這樣）。',
   'help.conceptPropertyManager.keywords': '面板 PropertyManager 確認',
 
   'help.conceptSketchSnaps.title': '草圖的吸附與推斷',
