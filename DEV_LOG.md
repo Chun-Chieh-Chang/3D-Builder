@@ -83,6 +83,12 @@
   - 突變（每次拖曳放開就寫入）：第 4、5 步失敗，已還原。
   - 完整 `npm run verify:ui`：303/303 通過，0 失敗（執行期間未修改原始碼，開跑前 9333／5393 埠確認為空）。
 
+## 2026-12-16 — 發行檢查：要不要發 v0.11.5（使用者裁定：先不發）
+
+- 比對 `v0.11.4..HEAD`：11 個提交，產品檔案（`apps`、`packages`）只有 ADR 0298（`autoDrawer.ts`、`autoDrawing.ts`、`drawingDimensions.ts`、`model/drawing.ts` 的斜面型別、兩個 help 字串）；`packages/model/src/drawing.ts` 的差異只是 `slant` 圖元新增可選的 `ends`、`edge`，沒有升工程圖格式版本。
+- 依 `docs/versioning.md` 屬 patch（0.11.5）。理由未發的是使用者的決定，不是技術阻擋。
+- **沒查**：ADR 0298 作者是否評估過「舊版程式讀到新的可選欄位會忽略而不是拒絕」（對照 2026-11-26 角度尺寸的教訓）；該功能是否已跑完整 `verify:ui`（其 handoff 寫沒有）。這兩項是要發之前的檢查，不是已查證的結論。
+
 ## 2026-12-16 — 代理基準可指定模型（`--model`）並記錄實際模型
 
 - `scripts/agent-bench.mjs` 新增 `--model <別名或完整 id>`，傳給 `claude -p --model`；沒帶時用帳號預設。模型名稱先驗證（只收字母、數字與 `. _ : - [ ]`，因為啟動 Claude 用 `shell: true`）；`--model` 後面沒有值、或值以 `-` 開頭，直接報錯，不會靜默忽略。
