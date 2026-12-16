@@ -157,6 +157,7 @@ C.part = async () => {
     edgeAt = firstSpot('edge', result().edgeNames.length);
     if (!edgeAt) return { pass: false, why: 'no edge under the pointer anywhere' };
     const name = result().edgeNames[edgeAt.index];
+    edgeAt.name = name;
     await rightAt(H, edgeAt.p);
     const what = gmenu()?.dataset.graphicsMenu;
     const ids = gids();
@@ -168,7 +169,12 @@ C.part = async () => {
   });
 
   await step('5 inside the fillet the right click keeps its selection tools (相切的邊線, 迴圈) and offers no feature command; 取消 leaves no fillet', async () => {
-    await rightAt(H, edgeAt.p);
+    // the session docked the parameter panel: a model reaching under it was moved left out from under it (ADR 0300), so the edge is found again where it is now
+    const name = edgeAt.name;
+    const index = result().edgeNames.indexOf(name);
+    const p = index >= 0 ? elementSpot('edge', index) : null;
+    if (!p) return { pass: false, why: `the edge ${name} is not under the pointer anywhere while the fillet is edited` };
+    await rightAt(H, p);
     const ids = gids();
     await closeMenus(H);
     store.cancelEdit();

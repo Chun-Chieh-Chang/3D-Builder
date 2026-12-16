@@ -7,6 +7,8 @@ const MIN_WIDTH = 260;
 const MAX_WIDTH = 560;
 const MIN_MODEL_WIDTH = 440;
 const OVERLAY_WIDTH = 768;
+/** The column a feature's parameters are docked in, on the right of the graphics area (ADR 0300). */
+const PARAMETER_WIDTH = 280;
 
 function savedWidth(): number {
   try {
@@ -16,10 +18,12 @@ function savedWidth(): number {
   return DEFAULT_WIDTH;
 }
 
-export function WorkspaceLayout({ drawing, editing, sidebar, children }: {
+export function WorkspaceLayout({ drawing, editing, sidebar, parameters, children }: {
   drawing: boolean;
   editing: boolean;
   sidebar: ReactNode;
+  /** A feature's parameters docked on the right (ADR 0300); the graphics area narrows to make room. */
+  parameters?: ReactNode;
   children: ReactNode;
 }) {
   const [screenWidth, setScreenWidth] = useState(() => window.innerWidth);
@@ -29,7 +33,8 @@ export function WorkspaceLayout({ drawing, editing, sidebar, children }: {
   const toggle = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ pointer: number; x: number; width: number } | null>(null);
   const overlay = screenWidth <= OVERLAY_WIDTH;
-  const maxWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, screenWidth - MIN_MODEL_WIDTH));
+  const docked = !!parameters && !overlay;
+  const maxWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, screenWidth - MIN_MODEL_WIDTH - (docked ? PARAMETER_WIDTH : 0)));
   const clamp = (value: number) => Math.round(Math.max(MIN_WIDTH, Math.min(value, maxWidth)));
   const width = clamp(preview ?? preferred);
 
@@ -64,8 +69,8 @@ export function WorkspaceLayout({ drawing, editing, sidebar, children }: {
   const focusLayoutControl = (e: PointerEvent<HTMLButtonElement>) => e.currentTarget.focus({ preventScroll: true });
 
   return (
-    <div className={`workspace${drawing ? ' with-task-pane' : ''}${overlay ? ' sidebar-overlay' : ''}`}
-      style={{ '--sidebar-width': `${overlay ? preferred : width}px` } as CSSProperties}>
+    <div className={`workspace${drawing ? ' with-task-pane' : ''}${overlay ? ' sidebar-overlay' : ''}${parameters ? ' with-parameters' : ''}`}
+      style={{ '--sidebar-width': `${overlay ? preferred : width}px`, '--parameter-width': `${PARAMETER_WIDTH}px` } as CSSProperties}>
       {overlay && (
         <button ref={toggle} className="sidebar-toggle" type="button" data-preserve-editor
           aria-controls="workspace-sidebar" aria-expanded={expanded}
@@ -110,6 +115,7 @@ export function WorkspaceLayout({ drawing, editing, sidebar, children }: {
         />
       )}
       {children}
+      {parameters && <aside className="right-panel" data-help="concept.property-manager">{parameters}</aside>}
     </div>
   );
 }

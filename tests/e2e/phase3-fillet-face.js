@@ -41,11 +41,13 @@ async function block(height) {
 /** The planar faces of the model on screen, with where their centers are. */
 const faces = () => state().result.faceFingerprints.map((f, i) => ({ i, type: f.type, c: f.center, name: state().result.faceNames[i] })).filter((f) => f.type === 'plane');
 const at = (pred) => faces().find((f) => pred(f.c));
-const panelSelect = async (value) => {
-  const sel = document.querySelector('.property-manager select');
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, value);
-  sel.dispatchEvent(new Event('change', { bubbles: true }));
+/** 圓角種類: three buttons side by side (ADR 0300). The one asked for must be there: a missing button is a failure, not a no-op. */
+const filletKind = async (value) => {
+  const button = document.querySelector(`.property-manager .parameter-segments button[data-value="${value}"]`);
+  if (!button) throw new Error(`no 圓角種類 button ${value}`);
+  button.click();
   await H.settle();
+  if (button.getAttribute('aria-pressed') !== 'true') throw new Error(`圓角種類 ${value} not chosen`);
 };
 const group = async (g, c) => {
   document.querySelector(`[data-group="${g}"] input[type=radio]`).click();
@@ -90,7 +92,7 @@ FF.chamfer = async () => {
 FF.face = async () => {
   await block(12);
   await H.action('特徵', '圓角');
-  await panelSelect('face');
+  await filletKind('face');
   const top = at((c) => Math.abs(c[1] - 12) < 1e-6);
   const side = at((c) => Math.abs(c[0] - 40) < 1e-6 && Math.abs(c[1] - 6) < 1e-6);
   await group('faces', top.c);
@@ -107,7 +109,7 @@ FF.face = async () => {
 FF.full = async () => {
   await block(20);
   await H.action('特徵', '圓角');
-  await panelSelect('full');
+  await filletKind('full');
   const radiusBox = [...document.querySelectorAll('.property-manager .pm-row span')].some((s) => s.textContent === '半徑');
   const top = at((c) => Math.abs(c[1] - 20) < 1e-6);
   const front = at((c) => Math.abs(c[2]) < 1e-6 && Math.abs(c[1] - 10) < 1e-6);

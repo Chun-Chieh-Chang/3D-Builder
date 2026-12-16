@@ -7,7 +7,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import { ViewControls } from './controls';
 import { geometryInRect, inSelectionRect, selectionRect, type ScreenPoint } from './boxSelection';
-import { cubeDirection, DEPTH_RANGE, fitBoxView, fitDepthRange, nearestView, orbitView, panView, restoreView, rollView, viewState, ViewHistory, zoomView, type ViewState } from './viewNav';
+import { cubeDirection, DEPTH_RANGE, fitBoxView, fitDepthRange, nearestView, orbitView, panView, coveredShift, resizeView, restoreView, rollView, viewState, ViewHistory, zoomView, type ViewState } from './viewNav';
 import { circleCentre, middleOf, polylinesOf, type V3 } from './snap';
 import { buildOverlayObjects, disposeGroup, overlayFitBox, toWorld, type P2, type PlaneFrame, type SketchOverlay } from './overlay';
 
@@ -922,6 +922,12 @@ export class Viewer {
   /** A right drag that turned a component ends with a contextmenu event too: it is not a request for the menu. */
   private swallowContext = false;
   private pendingFit = false;
+  /** The width of the view at the last resize (ADR 0300). */
+  private viewWidth = 0;
+  /** Until when the next resize keeps the left edge instead of the middle (`keepLeftEdgeOnNextResize`). */
+  private keepLeftUntil = 0;
+  /** The move uncoverModel made, and the view it left, so the panel closing can undo it if the view was not moved meanwhile (ADR 0300). */
+  private uncovered: { shift: number; view: ViewState } | null = null;
   /** The views gone through, for 「上一個視角」. */
   private readonly viewHistory = new ViewHistory();
   private frame = 0;
@@ -3751,15 +3757,59 @@ export class Viewer {
     this.renderer.setSize(w, h);
     for (const m of this.measureMaterials) m.resolution.set(w, h);
     for (const m of this.datumMaterials) m.resolution.set(w, h);
+    const before = this.viewWidth;
+    this.viewWidth = w;
+    const anchor = performance.now() < this.keepLeftUntil ? 'left' : 'centre';
+    if (before !== w) this.keepLeftUntil = 0; // one resize only: a later window resize keeps the middle again
     if (this.pendingFit) {
       this.fitView();
       return;
     }
-    const halfH = (this.camera.top - this.camera.bottom) / 2 || 1;
-    this.camera.left = -halfH * (w / h);
-    this.camera.right = halfH * (w / h);
-    this.camera.updateProjectionMatrix();
+    const giveBack = anchor === 'left' && w > before ? this.untouchedShift() : 0; // read before the resize moves the camera
+    resizeView(this.camera, this.controls.target, before, w, h, anchor);
+    if (anchor === 'left' && w < before) this.uncoverModel(before, w);
+    else {
+      this.uncovered = null;
+      if (giveBack > 0) panView(this.camera, this.controls.target, giveBack / w, 0);
+    }
     this.viewChanged();
+  }
+
+  /** After a panel took room on the right and the left edge was kept: moves the model left by only as much as the panel covers of it (ADR 0300). */
+  private uncoverModel(before: number, w: number): void {
+    const box = this.contentBox();
+    if (box.isEmpty()) return;
+    let left = Infinity;
+    let right = -Infinity;
+    const p = new THREE.Vector3();
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const sx = ((p.set(x, y, z).project(this.camera).x + 1) / 2) * w;
+      left = Math.min(left, sx);
+      right = Math.max(right, sx);
+    }
+    const shift = coveredShift({ left, right }, before, w);
+    this.uncovered = null;
+    if (shift <= 0) return;
+    panView(this.camera, this.controls.target, -shift / w, 0);
+    this.uncovered = { shift, view: viewState(this.camera, this.controls.target) };
+  }
+
+  /** The move uncoverModel made, if the view is still exactly as it left it (not moved, turned or zoomed since): the panel closing undoes it. */
+  private untouchedShift(): number {
+    const u = this.uncovered;
+    if (!u) return 0;
+    const v = u.view;
+    const near = (a: THREE.Vector3, b: THREE.Vector3) => a.distanceTo(b) <= 1e-9 * Math.max(1, b.length());
+    const same = near(this.camera.position, v.position) && near(this.controls.target, v.target) && near(this.camera.up, v.up) && this.camera.zoom === v.zoom;
+    return same ? u.shift : 0;
+  }
+
+  /**
+   * The next change of width (within `ms`) keeps the view's left edge, so nothing on screen moves: the parameter panel docking on the right
+   * of the graphics area, or leaving it (ADR 0300). A change that never comes (the panel lies over the view on a narrow window) lets it lapse.
+   */
+  keepLeftEdgeOnNextResize(ms = 1000): void {
+    this.keepLeftUntil = performance.now() + ms;
   }
 
   private viewChanged(): void {

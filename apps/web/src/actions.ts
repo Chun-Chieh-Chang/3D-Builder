@@ -650,7 +650,7 @@ export function installShortcuts(): () => void {
       // picking contours in the view ends first; Esc again closes the PropertyManager (G10, P3)
       return void store.stopContourPick();
     } else if (s.editing) {
-      if (e.key === 'Enter') {const button=document.querySelector<HTMLButtonElement>('[data-floating-parameters] .pm-ok');if(button)return void button.click();return void store.commitEdit();}
+      if (e.key === 'Enter') {const button=document.querySelector<HTMLButtonElement>('[data-parameter-editor] .pm-ok');if(button)return void button.click();return void store.commitEdit();}
       if (e.key === 'Escape') return void store.cancelEdit();
     } else if (e.key === 'Delete' && s.doc.features.some((f) => f.id === s.selected)) {
       return void store.requestDelete(s.selected); // 「確認刪除」 for the feature selected in the tree

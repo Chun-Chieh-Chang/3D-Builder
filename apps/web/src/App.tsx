@@ -1,7 +1,7 @@
 import { getLocale, subscribeLocale } from '@3db/i18n';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { installShortcuts } from './actions';
-import { useStore, useWindowTitle } from './state/store';
+import { store, useStore, useWindowTitle } from './state/store';
 import { AssemblyTree } from './components/AssemblyTree';
 import { AssemblyViewport } from './components/AssemblyViewport';
 import { CommandBar } from './components/CommandBar';
@@ -56,11 +56,20 @@ export function App() {
   // The part and assembly panels get the same two tabs as a drawing (ADR 0133). A session opens the PropertyManager tab by itself; the FeatureManager tab
   // stays available, so the tree can be looked at without leaving the session (this relaxes ADR 0034 決定 9, which hid the tree for the whole session).
   const [panel, setPanel] = useState<'tree' | 'properties'>('tree');
-  const floatingParameters = useStore(s => s.options.floatingParameters);
-  const floating = (!assembly || editingPart !== null) && partEditing?.kind === 'feature' && floatingParameters;
+  // A feature's parameters are edited outside the left panel (ADR 0300): docked on the right of the graphics area, or in a floating card.
+  const parameterPanel = useStore(s => s.options.parameterPanel);
+  const floating = (!assembly || editingPart !== null) && partEditing?.kind === 'feature';
   useEffect(() => {
     setPanel(editing && !floating ? 'properties' : 'tree');
   }, [editing, floating]);
+  // The docked panel takes its 280 px from the graphics area, and gives them back: the view keeps its left edge across that change, so the model
+  // does not jump under the pointer when a session opens or ends (ADR 0300). Set in the commit that moves the column, before the view's resize is seen.
+  const docked = floating && parameterPanel === 'right';
+  const wasDocked = useRef(docked);
+  useLayoutEffect(() => {
+    if (wasDocked.current !== docked) store.viewer?.keepLeftEdgeOnNextResize();
+    wasDocked.current = docked;
+  }, [docked]);
   // What is picked in a part with no session open (plan §2.2): the PropertyManager tab comes alive for it, a pick in the graphics area brings it
   // forward the way a drawing's panel does (a pick in the tree stays in the tree), and letting go of everything goes back to the tree. An assembly
   // is the same story: the component clicked in the view brings it forward, a component or a mate picked in the tree only makes the tab reachable.
@@ -91,7 +100,7 @@ export function App() {
   return (
     <div className="app">
       <CommandBar />
-      <WorkspaceLayout drawing={drawing} editing={editing && !floating} sidebar={<>
+      <WorkspaceLayout drawing={drawing} editing={editing && !floating} parameters={docked ? <PropertyManager docked /> : undefined} sidebar={<>
           {/* a drawing has tabs of its own, which work (D-I1b, ADR 0133) */}
           {!drawing && (
             <div className="sw-tabs" role="tablist">

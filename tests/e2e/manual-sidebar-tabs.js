@@ -1,5 +1,5 @@
 // E1 側邊欄比照工程圖（docs/sidebar-parity-plan.md、ADR 0155）：零件與組合件的兩個分頁、切換只隱藏不卸載（計畫 §2.4）、
-// 工作階段開啟時自動進屬性頁而 FeatureManager 仍可點、組合件樹的搜尋列（E1-P2 補完），以及 §2.2 的選取切換：圖面點到東西
+// 特徵的參數改在圖面右側或浮動視窗編輯（ADR 0300；左側只留樹）、組合件樹的搜尋列（E1-P2 補完），以及 §2.2 的選取切換：圖面點到東西
 // 自動進屬性頁、PropertyManager 依選取顯示可收合群組（面的識別與實測面積、邊的長度、特徵的參數與編輯）。Replayed in the app's page
 // (http://127.0.0.1:5395, 1280×720; `npm run verify:ui` does it). Not a Vitest test. The part is the master of
 // phase4-derived.js (tests/support/derivedFixtures.ts), as manual-e1.js replays it.
@@ -42,8 +42,8 @@ const typeIn = async (el, text) => {
 /** Opens the master part of manual-e1.js (an extrusion eb on a sketch) and waits for it. */
 const openMaster = async () => {
   H.ready();
-  // the parameters docked in the sidebar, which is what is checked here; by default they float in a card of their own (ADR 0203)
-  store.setOptions({ floatingParameters: false });
+  // a feature's parameters docked on the right of the graphics area (ADR 0300), whatever an earlier run left in the options
+  store.setOptions({ parameterPanel: 'right' });
   await H.project({ '定位板.3dbx': `${H.GOLDEN}locating-plate.3dbx` });
   await H.writeAt('夾具.3dbx', await io.writePartFile(master()));
   await H.open('夾具.3dbx');
@@ -77,51 +77,133 @@ M.run = async () => {
     };
   });
 
-  await step('1 「eb」 double-clicked: the session opens the PropertyManager page by itself, the FeatureManager page is still there', async () => {
+  /** The parameter editor docked on the right (ADR 0300), and how wide the graphics area is. */
+  const docked = () => document.querySelector('.right-panel [data-parameter-editor="docked"]');
+  const viewWidth = () => document.querySelector('.viewport')?.getBoundingClientRect().width ?? NaN;
+  let wideView = NaN;
+  /** 套用 of the docked editor, once it can be pressed: it is off while the model rebuilds, and opening a session rebuilds (ADR 0203). */
+  const applyDocked = async () => {
+    await H.waitFor(() => docked()?.querySelector('.pm-ok') && !docked().querySelector('.pm-ok').disabled, 10000, '套用 to be enabled');
+    docked().querySelector('.pm-ok').click();
+  };
+
+  await step('1 「eb」 double-clicked: the parameters open docked on the right and the graphics area narrows; the left panel stays on the tree, holding no parameters', async () => {
+    wideView = viewWidth();
     const row = [...document.querySelectorAll('.feature-tree .tree-row')].filter((r) => H.rowName(r) === 'eb').at(-1);
     if (!row) throw new Error('no eb row in the tree');
     row.click();
     await H.wait(150);
     row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await H.waitFor(() => store.getState().editing?.featureId && document.querySelector('.property-manager .pm-title')?.textContent.includes('eb'), 10000, 'the session');
+    await H.waitFor(() => store.getState().editing?.featureId && docked()?.querySelector('.pm-title')?.textContent.includes('eb'), 10000, 'the session');
+    await H.wait(250);
     const t = tabs();
     const p = panes();
-    const title = document.querySelector('.sw-pane:not([hidden]) .property-manager .pm-title')?.textContent ?? '';
+    const editor = docked().getBoundingClientRect();
+    const view = document.querySelector('.viewport').getBoundingClientRect();
     return {
-      pass: t[1].selected === 'true' && t[1].disabled === false && t[0].disabled === false && p[1].hidden === false && p[1].display !== 'none' && p[0].hidden === true && title.includes('eb') && !!document.querySelector('.sw-pane:not([hidden]) .property-manager .pm-ok'),
+      pass:
+        t[0].selected === 'true' && p[0].hidden === false && p[0].display !== 'none' &&
+        !document.querySelector('.left-panel .property-manager') && document.querySelectorAll('[data-parameter-editor]').length === 1 &&
+        Math.abs(view.right - editor.left) <= 2 && editor.right <= innerWidth + 1 && viewWidth() < wideView - 200 &&
+        !!docked().querySelector('.pm-ok') && !!docked().querySelector('.pm-row input'),
       tabs: t,
       panes: p,
-      title,
+      wideView,
+      narrowView: viewWidth(),
+      editor: { left: editor.left, right: editor.right, width: editor.width },
     };
   });
 
-  await step('2 the FeatureManager page clicked in the session: the tree is shown, the panel fields stay in the page (§2.4)', async () => {
-    tabEls()[0].click();
+  await step('2 ⧉ in the session: the same parameters float in a card over a full-width graphics area; ⇥ docks them again', async () => {
+    docked().querySelector('[data-action="float-parameters"]').click();
+    await H.waitFor(() => document.querySelector('[data-parameter-editor="floating"]'), 5000, 'the floating card');
     await H.wait(250);
-    const p = panes();
-    const kept = document.querySelector('.sw-pane[hidden] .property-manager'); // still there, only hidden
-    const field = kept?.querySelector('[data-field]') ?? kept?.querySelector('.pm-row input');
+    const floating = { width: viewWidth(), editors: document.querySelectorAll('[data-parameter-editor]').length, option: store.getState().options.parameterPanel, inSession: !!store.getState().editing };
+    document.querySelector('[data-parameter-editor="floating"] [data-action="dock-parameters"]').click();
+    await H.waitFor(() => docked(), 5000, 'docked again');
+    await H.wait(250);
     return {
-      pass: p[0].hidden === false && p[0].display !== 'none' && p[1].hidden === true && p[1].display === 'none' && !!kept && !!field,
-      panes: p,
-      keptTitle: kept?.querySelector('.pm-title')?.textContent,
-      field: field?.getAttribute('data-field') ?? field?.getAttribute('type') ?? null,
+      pass: Math.abs(floating.width - wideView) <= 2 && floating.editors === 1 && floating.option === 'float' && floating.inSession &&
+        store.getState().options.parameterPanel === 'right' && viewWidth() < wideView - 200 && !!store.getState().editing,
+      floating,
+      dockedWidth: viewWidth(),
     };
   });
 
-  await step('3 back to the PropertyManager page, ✓ commits: the tree page comes back, and the picked feature keeps the properties page reachable', async () => {
-    tabEls()[1].click();
-    await H.wait(250);
-    const shown = panes()[1].display !== 'none';
-    document.querySelector('.sw-pane:not([hidden]) .property-manager .pm-ok').click();
+  await step('3 ✓ commits: the right column goes, the graphics area is full width again, and the picked feature keeps the properties page reachable', async () => {
+    await applyDocked();
     await H.waitFor(() => store.getState().editing === null, 10000, 'the session to end');
     await H.wait(250);
     const t = tabs();
     const p = panes();
     // the tree item is still picked, so the properties page stays reachable for it (§2.2) — the panel behind it is the selection panel's, not the session's
-    const sessionGone = !document.querySelector('.pm-ok'); // the session's ✓ is the one thing a selection panel never has
+    const sessionGone = !document.querySelector('.pm-ok') && !document.querySelector('.right-panel'); // the session's ✓ is the one thing a selection panel never has
     const hasSel = !!document.querySelector('.sw-pane[hidden] [data-selection-panel]');
-    return { pass: shown && t[0].selected === 'true' && t[1].disabled === false && p[0].hidden === false && p[1].hidden === true && sessionGone && hasSel, tabs: t, panes: p, sessionGone, hasSel, selected: store.getState().selected };
+    return { pass: t[0].selected === 'true' && t[1].disabled === false && p[0].hidden === false && p[1].hidden === true && sessionGone && hasSel && Math.abs(viewWidth() - wideView) <= 2, tabs: t, panes: p, sessionGone, hasSel, width: viewWidth(), selected: store.getState().selected };
+  });
+
+  /** Where the model's outline falls on the screen (client x of its leftmost and rightmost vertex). */
+  const modelSpan = () => {
+    const pts = store.getState().result.vertexPoints;
+    const xs = [];
+    for (let i = 0; i < pts.length; i += 3) xs.push(H.worldToClient([pts[i], pts[i + 1], pts[i + 2]]).x);
+    return { left: Math.min(...xs), right: Math.max(...xs) };
+  };
+  /** Opens the docked editor on 「eb」 the way step 1 does, waits for the graphics area to settle, and lets go again with the view untouched. */
+  const dockAndUndock = async () => {
+    const row = [...document.querySelectorAll('.feature-tree .tree-row')].filter((r) => H.rowName(r) === 'eb').at(-1);
+    if (!row) throw new Error('no eb row in the tree');
+    row.click();
+    await H.wait(150);
+    row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await H.waitFor(() => store.getState().editing?.featureId && docked(), 10000, 'the docked session');
+    await H.wait(500);
+    const during = { span: modelSpan(), canvas: H.rect() };
+    store.cancelEdit();
+    await H.waitFor(() => !docked() && store.getState().editing === null, 10000, 'the session to end');
+    await H.wait(500);
+    return { during, after: modelSpan() };
+  };
+
+  await step('3b docking keeps the left edge of the view and moves the model only by the part the panel would cover, and closing puts it back', async () => {
+    // the model small and clear of the panel: nothing may move, either way
+    store.viewer.fitAll();
+    store.viewer.zoom(0.4);
+    await H.wait(300);
+    const clearBefore = modelSpan();
+    const clearCanvasRight = H.rect().right;
+    const clear = await dockAndUndock();
+    // the same model pushed under where the panel will be: it moves left by what the panel covers, no further
+    store.viewer.fitAll();
+    store.viewer.zoom(0.4);
+    store.viewer.pan(0.3, 0);
+    await H.wait(300);
+    const coveredBefore = modelSpan();
+    const coveredCanvas = H.rect();
+    const covered = await dockAndUndock();
+    store.viewer.fitAll();
+    await H.wait(300);
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const narrowRight = covered.during.canvas.right;
+    const shift = coveredBefore.right - covered.during.span.right;
+    return {
+      pass:
+        // the clear case really is clear of the panel, so the branch under test is the "do not move" one
+        clearBefore.right < clearCanvasRight - 280 - 4 &&
+        near(clear.during.span.left, clearBefore.left) && near(clear.during.span.right, clearBefore.right) &&
+        near(clear.after.left, clearBefore.left) && near(clear.after.right, clearBefore.right) &&
+        // the covered case really is covered: otherwise there would be nothing to move
+        coveredBefore.right > coveredCanvas.right - 280 + 4 && coveredBefore.left > coveredCanvas.left &&
+        covered.during.canvas.width < coveredCanvas.width - 200 &&
+        covered.during.span.right <= narrowRight + 1 && covered.during.span.left >= covered.during.canvas.left - 1 &&
+        shift > 4 && shift <= coveredCanvas.width - covered.during.canvas.width + 1 &&
+        near(covered.after.left, coveredBefore.left) && near(covered.after.right, coveredBefore.right),
+      clearBefore,
+      clear,
+      coveredBefore,
+      covered,
+      shift,
+    };
   });
 
   await step('4 a face clicked in the view brings the properties page forward (§2.2): its name, its feature, its measured area', async () => {
@@ -206,9 +288,9 @@ M.run = async () => {
     const undone = { depth: ebFeature().dir1.depth, volume: plateVolume() };
     const edit = panel.querySelector('[data-action="editFeature"]');
     edit.click();
-    await H.waitFor(() => store.getState().editing?.featureId && document.querySelector('.sw-pane:not([hidden]) .property-manager .pm-title')?.textContent.includes('eb'), 10000, 'the session');
-    const inSession = { panel: !!document.querySelector('.sw-pane:not([hidden]) .property-manager .pm-ok'), selectionPanel: !!document.querySelector('[data-selection-panel]') };
-    document.querySelector('.sw-pane:not([hidden]) .property-manager .pm-ok').click();
+    await H.waitFor(() => store.getState().editing?.featureId && docked()?.querySelector('.pm-title')?.textContent.includes('eb'), 10000, 'the session');
+    const inSession = { panel: !!docked().querySelector('.pm-ok'), selectionPanel: !!document.querySelector('[data-selection-panel]') };
+    await applyDocked();
     await H.waitFor(() => store.getState().editing === null, 10000, 'the session to end');
     await H.wait(250);
     return {

@@ -1,6 +1,6 @@
 import { FloatingFeatureEditor } from './FloatingFeatureEditor';
 import { knurlSlowHint } from '../knurlHint';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { labelsOf, t } from '@3db/i18n';
 import { currentTopicId } from '../help/context';
 import {
@@ -1524,13 +1524,14 @@ function ContourBox({ f }: { f: ExtrudeFeature | RevolveFeature | SweepFeature }
 
 /** 「合併結果」 (C7.1): whether a boss joins the bodies it touches or is a body of its own. */
 function MergeBox({ f }: { f: ExtrudeFeature | RevolveFeature | SweepFeature | LoftFeature | ImportedBodyFeature }) {
+  const hint = useHint(t('pm.merge.hint'));
   return (
     <>
-      <label className="pm-row checkbox">
+      <label className="pm-row checkbox" {...hint.props}>
         <input type="checkbox" checked={f.merge !== false} onChange={(e) => store.execute({ type: 'setMerge', featureId: f.id, merge: e.target.checked })} />
         <span>{t('pm.merge')}</span>
       </label>
-      <p className="hint">{t('pm.merge.hint')}</p>
+      {hint.node}
     </>
   );
 }
@@ -2109,13 +2110,25 @@ function RibPanel({ f }: { f: RibFeature }) {
 }
 
 /** Edge selection box of a fillet or chamfer (D2.1): edges by persistent name, missing ones marked. */
+/**
+ * A help text taken out of the panel into the tooltip of what it explains (ADR 0300): `title` for the mouse, and the same words, hidden on screen, for a
+ * screen reader through `aria-describedby`. F1 still opens the full topic. State and errors are not help: they stay in the panel.
+ */
+function useHint(text: string | null): { props: { title?: string; 'aria-describedby'?: string }; node: ReactNode } {
+  const id = useId();
+  if (!text) return { props: {}, node: null };
+  return { props: { title: text, 'aria-describedby': id }, node: <span id={id} className="visually-hidden">{text}</span> };
+}
+
 function EdgeList({ f }: { f: FilletFeature | ChamferFeature | FillSurfaceFeature | FlatSurfaceFeature | ExtendSurfaceFeature }) {
   const r = useStore((s) => s.result);
   const label = FEATURE_LABEL[f.type];
+  const hint = useHint(f.type === 'fillet' || f.type === 'chamfer' ? t('pm.edges.hintFaces', { label }) : null);
   return (
     <section className="pm-group">
-      <h4>{t('pm.edges.heading', { label })}</h4>
-      <ul className="selection-box">
+      <h4 {...hint.props}>{t('pm.edges.heading', { label })}</h4>
+      {hint.node}
+      <ul className="selection-box chip-list">
         {f.edges.length === 0 && <li className="muted">{t('pm.edges.empty')}</li>}
         {f.edges.map((e, i) => {
           const found = r?.edgeNames.includes(e.name);
@@ -2129,7 +2142,6 @@ function EdgeList({ f }: { f: FilletFeature | ChamferFeature | FillSurfaceFeatur
           );
         })}
       </ul>
-      {(f.type === 'fillet' || f.type === 'chamfer') && <p className="hint">{t('pm.edges.hintFaces', { label })}</p>}
       {(f.type === 'fillet' || f.type === 'chamfer') && <FaceList f={f} label={label} />}
     </section>
   );
@@ -2142,7 +2154,7 @@ function FaceList({ f, label }: { f: FilletFeature | ChamferFeature; label: stri
   return (
     <>
       <h4>{t('pm.faces.heading', { label })}</h4>
-      <ul className="selection-box">
+      <ul className="selection-box chip-list">
         {faces.length === 0 && <li className="muted">{t('pm.faces.empty')}</li>}
         {faces.map((x, i) => {
           const found = r?.faceNames.includes(x.name);
@@ -2178,17 +2190,19 @@ function FilletGroups({ f }: { f: FilletFeature }) {
   const result = useStore((s) => s.result);
   const pick = useStore((s) => s.filletPick);
   const groups = FILLET_GROUPS[f.kind === 'full' ? 'full' : 'face'];
+  const hint = useHint(t(f.kind === 'full' ? 'pm.fillet.fullHint' : 'pm.fillet.groupHint'));
   return (
     <section className="pm-group">
+      {hint.node}
       {groups.map(({ group, label }) => {
         const list = f[group] ?? [];
         return (
-          <div key={group} data-group={group}>
-            <label className="pm-row checkbox">
+          <div key={group} data-group={group} data-picking={pick === group || undefined}>
+            <label className="pm-row checkbox" {...hint.props}>
               <input type="radio" name="fillet-group" checked={pick === group} onChange={() => store.setFilletPick(group)} />
               <span>{label()}</span>
             </label>
-            <ul className="selection-box">
+            <ul className="selection-box chip-list">
               {list.length === 0 && <li className="muted">{t('pm.fillet.groupEmpty')}</li>}
               {list.map((x, i) => {
                 const found = result?.faceNames.includes(x.name);
@@ -2205,7 +2219,6 @@ function FilletGroups({ f }: { f: FilletFeature }) {
           </div>
         );
       })}
-      <p className="hint">{t(f.kind === 'full' ? 'pm.fillet.fullHint' : 'pm.fillet.groupHint')}</p>
     </section>
   );
 }
@@ -2250,13 +2263,15 @@ function FilletVariable({ f }: { f: FilletFeature }) {
     if (!checked) return void send([]);
     send(f.edges.flatMap((e) => [{ edge: e.name, t: 0, radius: f.radius }, { edge: e.name, t: 1, radius: f.radius }]));
   };
+  // why the box is off (no edge picked) and what t means: the tooltip of the box (ADR 0300)
+  const hint = useHint(!on && f.edges.length === 0 ? t('pm.fillet.variableNoEdges') : t('pm.fillet.variableHint'));
   return (
     <section className="pm-group" data-fillet-variable>
-      <label className="pm-row checkbox">
+      <label className="pm-row checkbox" {...hint.props}>
         <input type="checkbox" checked={on} disabled={!on && f.edges.length === 0} onChange={(e) => enable(e.target.checked)} />
         <span>{t('pm.fillet.variable')}</span>
       </label>
-      {!on && <p className="hint">{f.edges.length === 0 ? t('pm.fillet.variableNoEdges') : t('pm.fillet.variableHint')}</p>}
+      {hint.node}
       {on &&
         f.edges.map((e, i) => {
           const mine = points.filter((p) => p.edge === e.name);
@@ -2285,25 +2300,34 @@ function FilletVariable({ f }: { f: FilletFeature }) {
             </div>
           );
         })}
-      {on && <p className="hint">{t('pm.fillet.variableHint')}</p>}
     </section>
   );
 }
 
+const FILLET_KINDS: readonly (readonly [FilletKind, () => string])[] = [
+  ['constant', () => t('pm.fillet.kindConstant')],
+  ['face', () => t('pm.fillet.kindFace')],
+  ['full', () => t('pm.fillet.kindFull')],
+];
+
 function FilletPanel({ f }: { f: FilletFeature }) {
   const kind = f.kind ?? 'constant';
+  const kindId = useId();
   return (
     <>
       <section className="pm-group">
         <h4>{t('pm.fillet.params')}</h4>
-        <label className="pm-row">
-          <span>{t('pm.fillet.kind')}</span>
-          <select value={kind} onChange={(e) => store.setFilletKind(e.target.value as FilletKind)}>
-            <option value="constant">{t('pm.fillet.kindConstant')}</option>
-            <option value="face">{t('pm.fillet.kindFace')}</option>
-            <option value="full">{t('pm.fillet.kindFull')}</option>
-          </select>
-        </label>
+        {/* three kinds side by side, all in view (ADR 0300); a list hid the two not chosen */}
+        <div className="pm-row">
+          <span id={kindId}>{t('pm.fillet.kind')}</span>
+          <div className="parameter-segments" role="group" aria-labelledby={kindId}>
+            {FILLET_KINDS.map(([value, label]) => (
+              <button type="button" key={value} data-value={value} aria-pressed={kind === value} onClick={() => kind !== value && store.setFilletKind(value)}>
+                {label()}
+              </button>
+            ))}
+          </div>
+        </div>
         {kind !== 'full' && (
           <label className="pm-row">
             <span>{t('dimension.radius')}</span>
@@ -5055,11 +5079,15 @@ export function FeatureParams({ f }: { f: Feature }) {
   );
 }
 
-export function PropertyManager() {
+/**
+ * The PropertyManager of the session. A feature's parameters are never in the left panel (ADR 0300): they are docked on the right of the graphics area
+ * (`docked`, rendered there by the page) or float in a card. A sketch and a sketch's plane keep the left panel.
+ */
+export function PropertyManager({ docked = false }: { docked?: boolean }) {
   const editing = useStore((s) => s.editing);
   const doc = useStore((s) => s.doc);
   const result = useStore((s) => s.result);
-  const floating = useStore(s => s.options.floatingParameters);
+  const placement = useStore((s) => s.options.parameterPanel);
   if (!editing) return null;
   const f = findFeature(doc, editing.featureId);
   if (!f) return null;
@@ -5067,10 +5095,12 @@ export function PropertyManager() {
   const sketching = editing.kind === 'sketch';
   // Like the message box at the top of a SolidWorks PropertyManager: why the feature cannot be built yet.
   const status = sketching || isSketchPlane ? undefined : result?.features.find((r) => r.id === f.id);
-  if (!sketching && !isSketchPlane && floating) {
+  if (!sketching && !isSketchPlane) {
+    if (placement === 'right' && !docked) return null; // the page shows it in the right column
     const action = f.type === 'importedBody' || f.type === 'importedMesh' ? 'import-step' : f.type.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()) + ('op' in f && f.op==='cut'?'-cut':'');
-    return <FloatingFeatureEditor key={f.id} title={`${featureLabel(f)}: ${f.name}`} action={action} error={status?.status==='error'?status.message:undefined}><FeatureParams f={f}/></FloatingFeatureEditor>;
+    return <FloatingFeatureEditor key={f.id} docked={docked} title={`${featureLabel(f)}: ${f.name}`} name={f.name} kind={featureLabel(f)} action={action} error={status?.status==='error'?status.message:undefined}><FeatureParams f={f}/></FloatingFeatureEditor>;
   }
+  if (docked) return null;
   return (
     <div className="property-manager" data-help={currentTopicId()}>
       <div className="pm-header">
@@ -5078,7 +5108,6 @@ export function PropertyManager() {
         <span className="pm-title">
           {isSketchPlane ? `${t('pm.editSketchPlane')}: ${f.name}` : sketching ? `${t('pm.editSketch')}: ${f.name}` : `${featureLabel(f)}: ${f.name}`}
         </span>
-        {!sketching&&!isSketchPlane&&<button type="button" data-action="float-parameters" onClick={()=>store.setOptions({floatingParameters:true})}>{t('pm.float')}</button>}
         <button className="pm-ok" title={sketching ? t('pm.exitSketch') : t('pm.ok')} onClick={() => store.commitEdit()}>
           <Icon name="ok" />
         </button>

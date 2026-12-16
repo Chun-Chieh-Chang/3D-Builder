@@ -157,7 +157,15 @@ S.pmType = async (label, value, nth = 0) => {
   await S.type(input, value);
 };
 S.pmChoose = async (label, value, nth = 0) => {
-  const sel = S.pmRow(label, nth)?.querySelector('select');
+  const row = S.pmRow(label, nth);
+  // a choice laid out as buttons side by side (ADR 0300) is clicked; a list is set
+  const button = row?.querySelector(`.parameter-segments button[data-value="${value}"]`);
+  if (button) {
+    button.click();
+    await H.settle();
+    return;
+  }
+  const sel = row?.querySelector('select');
   if (!sel) throw new Error(`no list ${label}`);
   await S.select(sel, value);
 };

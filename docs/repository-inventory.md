@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／8／51 |
-| ADR 文件 | 298 |
+| ADR 文件 | 299 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 247／242／304 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -670,6 +670,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0297：工程圖的視圖名稱可個別開關，預設關閉](<adr/0297-view-name-switch.md>)
 - [ADR 0298：斜面要有位置，不只角度；45° 導角標成 C 值](<adr/0298-slant-corners.md>)
 - [ADR 0299：未註公差表（依小數位數或 ISO 2768-1），可由使用者設定](<adr/0299-unspecified-tolerances.md>)
+- [ADR 0300：特徵參數面板貼齊圖形區右側，改為緊湊、中性的共用樣式](<adr/0300-parameter-panel-right-dock.md>)
 
 ### 歷史驗證
 
