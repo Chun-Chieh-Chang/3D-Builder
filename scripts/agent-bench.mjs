@@ -4,6 +4,7 @@
 //
 //   npm run bench:agent                        all seven tasks, three times each
 //   npm run bench:agent -- --tasks part-flange --repeat 1
+//   npm run bench:agent -- --model haiku       the agent is that model (an alias or a full id); without it, the signed-in account's default. The run records which
 //   npm run bench:agent -- --judge out/agent-bench/<run>   judge (again) a run already made
 //   npm run bench:agent -- --selftest           check the judges only (no Claude run)
 import { spawn, spawnSync } from 'node:child_process';
@@ -20,6 +21,8 @@ const opt = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : fallback;
 };
+/** The model name goes to a shell (`shell: true` below), so only what a model alias or id is made of is let through. */
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\[\]-]*$/;
 
 /** Runs one vitest step of the benchmark (prepare, judge, selftest) with its environment; fails loudly. */
 function vitestStep(step, env) {
@@ -30,12 +33,14 @@ function vitestStep(step, env) {
 }
 
 /** One attempt: Claude Code in the workspace with only the 3d-builder tools; its stream is kept as transcript.jsonl. */
-function attempt(dir, prompt) {
+function attempt(dir, prompt, model) {
   const server = join(ROOT, 'apps/mcp/dist/server.mjs');
   writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: { '3d-builder': { command: 'node', args: [server, '--workspace', dir], env: { THREEDB_LIVE: 'off' } } } }, null, 1));
   return new Promise((done) => {
     const started = Date.now();
-    const child = spawn('claude', ['-p', '--mcp-config', 'mcp.json', '--strict-mcp-config', '--allowedTools', 'mcp__3d-builder', '--output-format', 'stream-json', '--verbose'], { cwd: dir, shell: true });
+    const claudeArgs = ['-p', '--mcp-config', 'mcp.json', '--strict-mcp-config', '--allowedTools', 'mcp__3d-builder', '--output-format', 'stream-json', '--verbose'];
+    if (model) claudeArgs.push('--model', model);
+    const child = spawn('claude', claudeArgs, { cwd: dir, shell: true });
     const out = [];
     const err = [];
     child.stdout.on('data', (b) => out.push(b));
@@ -58,7 +63,10 @@ function attemptFacts(dir) {
   const tools = [];
   for (const l of lines) if (l.type === 'assistant') for (const c of l.message?.content ?? []) if (c.type === 'tool_use') tools.push(c.name.replace(/^mcp__3d-builder__/, ''));
   const result = lines.findLast((l) => l.type === 'result');
+  // the model Claude Code says it ran (its `system` `init` event), which is what the flag asked for or, with no flag, the account's default
+  const model = lines.find((l) => l.type === 'system' && l.subtype === 'init')?.model ?? null;
   return {
+    model,
     finished: result?.subtype === 'success' && !result?.is_error,
     toolCalls: tools.length,
     tools,
@@ -84,7 +92,8 @@ function report(runDir) {
     const verdict = existsSync(join(dir, 'verdict.json')) ? JSON.parse(readFileSync(join(dir, 'verdict.json'), 'utf8')) : null;
     return { name, task: name.replace(/-\d+$/, ''), verdict, facts: attemptFacts(dir) };
   });
-  const lines = ['# 代理基準成績', '', `執行：\`${runDir.replace(ROOT, '.').split('\\').join('/')}\``, '',
+  const runInfo = existsSync(join(runDir, 'run.json')) ? JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8')) : {};
+  const lines = ['# 代理基準成績', '', `執行：\`${runDir.replace(ROOT, '.').split('\\').join('/')}\``, '', `模型：${[...new Set(rows.map((r) => r.facts.model).filter(Boolean))].join('、') || '（紀錄裡沒有）'}（要求：${runInfo.model ?? '未記錄；這是加入 --model 之前的執行'}）`, '',
     '| 題目 | 通過 | 回合（中位數） | 工具呼叫（中位數） | 秒（中位數） | 成本 USD（合計） | 沒過的檢查 |', '|---|---|---|---|---|---|---|'];
   const summary = [];
   for (const task of [...new Set(rows.map((r) => r.task))]) {
@@ -116,6 +125,9 @@ async function main() {
     vitestStep('judge', { AGENT_BENCH_DIR: runDir });
     return report(runDir);
   }
+  const model = opt('model');
+  if (args.includes('--model') && (model === undefined || model.startsWith('-'))) throw new Error('--model needs a model alias or id after it');
+  if (model !== undefined && !MODEL_NAME.test(model)) throw new Error(`--model is a model alias or id (letters, digits, . _ : - [ ]), not ${JSON.stringify(model)}`);
   const tasks = (opt('tasks', TASK_IDS.join(','))).split(',');
   const repeat = Number(opt('repeat', '3'));
   if (!(Number.isInteger(repeat) && repeat >= 1)) throw new Error(`--repeat is a whole number of at least 1, not ${opt('repeat')}`);
@@ -128,7 +140,7 @@ async function main() {
   if (spawnSync('npm', ['run', 'mcp:build'], { cwd: ROOT, shell: true, stdio: 'inherit' }).status !== 0) throw new Error('npm run mcp:build failed');
   const version = spawnSync('claude', ['--version'], { shell: true, encoding: 'utf8' }).stdout.trim();
   const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
-  writeFileSync(join(runDir, 'run.json'), JSON.stringify({ started: new Date().toISOString(), head, claude: version, tasks, repeat }, null, 1));
+  writeFileSync(join(runDir, 'run.json'), JSON.stringify({ started: new Date().toISOString(), head, claude: version, model: model ?? '（帳號預設）', tasks, repeat }, null, 1));
 
   for (const task of tasks) {
     for (let n = 1; n <= repeat; n++) {
@@ -137,7 +149,7 @@ async function main() {
       vitestStep('prepare', { AGENT_BENCH_TASK: task, AGENT_BENCH_DIR: dir });
       const prompt = readFileSync(join(dir, 'prompt.txt'), 'utf8');
       console.log(`[${new Date().toLocaleTimeString()}] ${task} #${n}: Claude is working…`);
-      const r = await attempt(dir, prompt);
+      const r = await attempt(dir, prompt, model);
       const f = attemptFacts(dir);
       console.log(`[${new Date().toLocaleTimeString()}] ${task} #${n}: done in ${Math.round(r.wallMs / 1000)} s, ${f.toolCalls} tool calls, ${f.costUsd?.toFixed(2) ?? '?'} USD${f.finished ? '' : ' (did not finish normally)'}`);
       // Claude that stopped before calling a single tool did not attempt the task (a sign-in that ran out, a usage limit): the rest would end the same

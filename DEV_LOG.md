@@ -83,6 +83,13 @@
   - 突變（每次拖曳放開就寫入）：第 4、5 步失敗，已還原。
   - 完整 `npm run verify:ui`：303/303 通過，0 失敗（執行期間未修改原始碼，開跑前 9333／5393 埠確認為空）。
 
+## 2026-12-16 — 代理基準可指定模型（`--model`）並記錄實際模型
+
+- `scripts/agent-bench.mjs` 新增 `--model <別名或完整 id>`，傳給 `claude -p --model`；沒帶時用帳號預設。模型名稱先驗證（只收字母、數字與 `. _ : - [ ]`，因為啟動 Claude 用 `shell: true`）；`--model` 後面沒有值、或值以 `-` 開頭，直接報錯，不會靜默忽略。
+- `run.json` 記要求的模型；成績表第一行記**實際**模型，取自每次嘗試紀錄裡的 `system init` 事件（`model`），並附要求值。
+- **驗證**：`--model haiku` 的一次嘗試（在這個環境回 401，沒有用量）紀錄裡 `init` 事件為 `claude-haiku-4-5`，成績表顯示「模型：claude-haiku-4-5（要求：haiku）」；壞值（`--model` 無值、`--model --tasks`、`x;echo_pwned`）各被拒絕；`--selftest` 20／20。**沒有跑任何一題真正的比較**。
+- **順帶發現（未處理）**：「做不到的修改」那題只驗「工作區裡沒有零件檔被改動」，所以什麼都沒做的 agent 也判通過；正常流程在 agent 一個工具都沒呼叫時會先停下，但對那次嘗試重新判分（`--judge`）得到 1/1 通過。這題的判分沒有要求 agent 說明為何做不到。弱模型的成績在這題可能被高估。
+
 ## 2026-12-15 夜 — `verify:ui` 的 `beforeunload` console 錯誤（303／304 的那一項）
 
 - **現象**：v0.11.4 前的完整一輪，`manual-browser-projects` 通過但帶一則 console 錯誤：`Blocked attempt to show a 'beforeunload' confirmation panel for a frame that never had a user gesture`，該列耗時 4.4 s（單獨跑約 9.5–10 s）。

@@ -15,9 +15,12 @@
 ```powershell
 npm run bench:agent                                   # 7 題 × 3 次
 npm run bench:agent -- --tasks part-flange --repeat 1 # 只跑一題一次
+npm run bench:agent -- --model haiku                  # 指定 agent 的模型（別名或完整 id）
 npm run bench:agent -- --judge out/agent-bench/<執行>  # 對已跑過的結果重新判分
 npm run bench:agent -- --selftest                     # 只檢查判分程式，不呼叫 Claude
 ```
+
+**模型**：不帶 `--model` 時用登入帳號的預設模型。成績表第一行寫出 Claude Code 在紀錄裡回報的實際模型（`system init` 事件），並寫出你要求的值，`run.json` 也記同一個值；**不同模型的成績要各自一輪、分開比較**。模型名稱只收字母、數字與 `. _ : - [ ]`（它會交給 shell）。
 
 結果在 `out/agent-bench/<日期時間>/`（不入庫）：
 
