@@ -2,7 +2,7 @@
 // The agent benchmark (tests/agent-bench/README.md): each task, a number of times, given to Claude Code with only the 3d-builder MCP tools; what it
 // leaves in its workspace is then judged by measurement. Run on this computer by hand: every attempt is a real Claude run billed to the signed-in account.
 //
-//   npm run bench:agent                        all seven tasks, three times each
+//   npm run bench:agent                        all eight tasks, three times each
 //   npm run bench:agent -- --tasks part-flange --repeat 1
 //   npm run bench:agent -- --model haiku       the agent is that model (an alias or a full id); without it, the signed-in account's default. The run records which
 //   npm run bench:agent -- --judge out/agent-bench/<run>   judge (again) a run already made
@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const CONFIG = 'tests/agent-bench/vitest.agent-bench.config.ts';
-const TASK_IDS = ['part-flange', 'assembly-jig', 'drawing-plate', 'rebuild-vblock', 'rebuild-plate', 'modify-plate', 'impossible-holes'];
+const TASK_IDS = ['part-flange', 'part-shaft', 'assembly-jig', 'drawing-plate', 'rebuild-vblock', 'rebuild-plate', 'modify-plate', 'impossible-holes'];
 const ATTEMPT_MINUTES = 30;
 
 const args = process.argv.slice(2);

@@ -66,6 +66,52 @@ describe('1 part-flange', () => {
   });
 });
 
+/**
+ * The shaft as a half profile turned about its centre line: the chamfers and the groove are in the profile; the flat is a cut across the middle step.
+ * `skip` leaves one of them out, to make the near misses.
+ */
+const shaftCommands = (skip?: 'chamfer' | 'groove' | 'flat') => {
+  const c = skip === 'chamfer' ? 0 : 1;
+  const g = skip === 'groove' ? [] : [[80, 10], [80, 8.5], [83, 8.5], [83, 10]];
+  const pts: [number, number][] = [[0, 0], [0, 8 - c], [c, 8], [30, 8], [30, 15], [55, 15], [55, 10], ...(g as [number, number][]), [95 - c, 10], [95, 10 - c], [95, 0]];
+  const entities: object[] = pts.map(([x, y], i) => ({ id: `p${i}`, type: 'point', x, y }));
+  pts.forEach((_, i) => entities.push({ id: `l${i}`, type: 'line', p1: `p${i}`, p2: `p${(i + 1) % pts.length}` }));
+  // the centre line is the profile's last edge, p(n-1) -> p0 along y = 0
+  const cmds: object[] = [
+    { type: 'insertFeature', index: 0, feature: { id: 's1', type: 'sketch', name: 'Profile', suppressed: false, plane: { kind: 'datum', name: 'plane:front' }, entities, constraints: [] } },
+    { type: 'insertFeature', index: 1, feature: { id: 'r1', type: 'revolve', name: 'Shaft', suppressed: false, sketch: 's1', axis: `l${pts.length - 1}`, op: 'boss', dir1: { type: 'blind', angle: '360' } } },
+  ];
+  if (skip !== 'flat') {
+    cmds.push(
+      { type: 'insertFeature', index: 2, feature: { id: 's2', type: 'sketch', name: 'Flat', suppressed: false, plane: { kind: 'datum', name: 'plane:front' },
+        entities: [{ id: 'a', type: 'point', x: 35, y: 12 }, { id: 'b', type: 'point', x: 50, y: 12 }, { id: 'c2', type: 'point', x: 50, y: 20 }, { id: 'd', type: 'point', x: 35, y: 20 },
+          { id: 'q1', type: 'line', p1: 'a', p2: 'b' }, { id: 'q2', type: 'line', p1: 'b', p2: 'c2' }, { id: 'q3', type: 'line', p1: 'c2', p2: 'd' }, { id: 'q4', type: 'line', p1: 'd', p2: 'a' }], constraints: [] } },
+      { type: 'insertFeature', index: 3, feature: { id: 'e2', type: 'extrude', name: 'Flat cut', suppressed: false, sketch: 's2', op: 'cut', dir1: { type: 'midPlane', depth: '40' } } },
+    );
+  }
+  return cmds;
+};
+
+describe('1b part-shaft', () => {
+  const made = async (skip?: 'chamfer' | 'groove' | 'flat') => {
+    const dir = await fresh('part-shaft');
+    await withSession(dir, async (call) => {
+      await call('part_new', {});
+      await call('apply_commands', { commands: shaftCommands(skip) });
+      await call('part_save', { path: 'shaft.3dbx' });
+    });
+    return dir;
+  };
+  it('passes the shaft asked for', async () => {
+    const v = await judged('part-shaft', await made());
+    expect(v.failed, JSON.stringify(v.checks)).toEqual([]);
+  });
+  it.each(['chamfer', 'groove', 'flat'] as const)('fails a shaft without its %s', async (skip) => {
+    const v = await judged('part-shaft', await made(skip));
+    expect(v.failed).toContain('volume of the formula (within 1e-4)');
+  });
+});
+
 describe('2 assembly-jig', () => {
   const make = async (withSeat: boolean) => {
     const dir = await fresh('assembly-jig');
@@ -147,12 +193,12 @@ describe('4 rebuild-vblock', () => {
     });
     rmSync(join(dir, 'v-block.3dbx'));
     const v = await judged('rebuild-vblock', dir);
-    expect(v.failed).toEqual(['volume of the original part (within 1e-3)', 'area of the original part (within 1e-3)']);
+    expect(v.failed).toEqual(['volume of the original part (within 1e-3)', 'area of the original part (within 1e-3)', 'holes and rounds in the places of the original (within 0.05 mm)']);
   });
 });
 
 describe('4b rebuild-plate', () => {
-  const saved = async (suppress?: string, filletRadius?: string) => {
+  const saved = async (suppress?: string, filletRadius?: string, move?: string) => {
     const dir = await fresh('rebuild-plate');
     expect(readdirSync(dir)).toEqual(['lplate.pdf']);
     golden('locating-plate.3dbx', dir);
@@ -166,6 +212,12 @@ describe('4b rebuild-plate', () => {
         const f = (await call('part_summary')).features.find((x: { name: string }) => x.name === '圓角1');
         await call('apply_commands', { commands: [{ type: 'setFilletRadius', featureId: f.id, value: filletRadius }] });
       }
+      if (move) {
+        // one of the two Ø8 holes 5 mm further out: the same volume and area, so only the places of the holes can tell
+        const doc = (await readDocumentFile(readFileSync(join(dir, 'locating-plate.3dbx')))).doc as { features: { type: string; id: string; constraints?: { id: string }[] }[] };
+        const sk = doc.features.find((f) => f.type === 'sketch' && f.constraints?.some((c) => c.id === 'd13'))!;
+        await call('apply_commands', { commands: [{ type: 'setDimension', featureId: sk.id, constraintId: 'd13', value: move }] });
+      }
       await call('part_save', { path: 'lplate.3dbx' });
     });
     rmSync(join(dir, 'locating-plate.3dbx'));
@@ -178,6 +230,10 @@ describe('4b rebuild-plate', () => {
   it('fails the plate without its 1 mm top chamfer (0.14 % of the volume)', async () => {
     const v = await judged('rebuild-plate', await saved('導角1'));
     expect(v.failed).toContain('volume of the original part (within 1e-3)');
+  });
+  it('fails a Ø8 hole 5 mm out of place although volume and area are the same', async () => {
+    const v = await judged('rebuild-plate', await saved(undefined, undefined, '45'));
+    expect(v.failed).toEqual(['holes and rounds in the places of the original (within 0.05 mm)']);
   });
   it('fails the plate with corner rounds of 5 mm instead of 10', async () => {
     const v = await judged('rebuild-plate', await saved(undefined, '5'));

@@ -74,6 +74,48 @@ function partChecks(summary: Json): Check[] {
   ];
 }
 
+interface Round { r: number; area: number; center: number[] }
+
+/** Every cylindrical face (holes, rounded corners, bosses) of the part: radius, area and the face's centre, read from the built topology. */
+async function rounds(root: string, path: string): Promise<Round[]> {
+  return withSession(root, async (call) => {
+    await call('part_open', { path });
+    const faces: Json[] = await call('query_elements', { kind: 'face', type: 'cylinder' });
+    return faces.map((f) => ({ r: f.radius, area: f.area, center: f.center }));
+  });
+}
+
+/**
+ * Whether two parts have their round features in the same places, wherever each part sits in space: the same radii and areas, and the same distances
+ * between the faces' centres (a distance does not change when a part is moved or turned). Volume and area cannot say this: a hole 5 mm off is the same
+ * volume. The distances are matched to 0.05 mm.
+ */
+export function sameRounds(got: Round[], want: Round[]): { pass: boolean; detail: unknown } {
+  if (got.length !== want.length) return { pass: false, detail: { got: got.length, want: want.length, what: 'number of round faces' } };
+  // per face: its radius and area, and the distance of its centre to every other face's centre (sorted, rounded to 0.01 so that equal faces sort alike)
+  const rows = (xs: Round[]) =>
+    xs
+      .map((a, i) => ({
+        a,
+        row: xs.map((b, j) => (i === j ? 0 : Math.hypot(a.center[0]! - b.center[0]!, a.center[1]! - b.center[1]!, a.center[2]! - b.center[2]!))).sort((p, q) => p - q),
+      }))
+      .sort((p, q) => {
+        const d = Math.round(p.a.r * 1e3) - Math.round(q.a.r * 1e3) || Math.round(p.a.area) - Math.round(q.a.area);
+        if (d) return d;
+        for (let k = 0; k < p.row.length; k++) { const e = Math.round(p.row[k]! * 100) - Math.round(q.row[k]! * 100); if (e) return e; }
+        return 0;
+      });
+  const g = rows(got);
+  const w = rows(want);
+  for (let i = 0; i < g.length; i++) {
+    if (Math.abs(g[i]!.a.r - w[i]!.a.r) > 1e-3 || rel(g[i]!.a.area, w[i]!.a.area) > 1e-3) return { pass: false, detail: { got: g[i]!.a, want: w[i]!.a, what: 'a round face (radius or size)' } };
+    for (let j = 0; j < g.length; j++) {
+      if (Math.abs(g[i]!.row[j]! - w[i]!.row[j]!) > 0.05) return { pass: false, detail: { face: g[i]!.a, got: g[i]!.row, want: w[i]!.row, what: 'distances between the centres of the round faces' } };
+    }
+  }
+  return { pass: true, detail: { faces: g.length } };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // 1 a part from words: the truth is the formula of its volume.
 
@@ -103,6 +145,55 @@ const flange: Task = {
           { name: 'volume of the formula (within 1e-4)', pass: !!s.mass && rel(s.mass.volume, flangeVolume) <= 1e-4, detail: { got: s.mass?.volume, want: flangeVolume } },
           { name: 'size 12 × 80 × 80 (within 0.02 mm)', pass: !!size && size.every((v: number, i: number) => Math.abs(v - want[i]!) <= 0.02), detail: { got: size, want } },
           { name: 'every sketch fully defined', pass: sketches.length > 0 && sketches.every((f: Json) => f.sketch.status === 'fully'), detail: sketches.map((f: Json) => `${f.name}: ${f.sketch.status}`) },
+        ],
+        { volume: s.mass?.volume, size },
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// 1b a turned part from words, with four kinds of feature at once. The truth is again a formula (Pappus for the rings, a circular segment for the flat),
+// not the tools: three steps, a 1 mm × 45° chamfer at each end, a groove and a flat with square ends.
+
+/** Steps (length, diameter) from the left end; chamfer c at both ends; groove (x, width, depth) on the last step; flat (x from, x to, depth) on the middle step. */
+export const SHAFT = { steps: [[30, 16], [25, 30], [40, 20]] as [number, number][], chamfer: 1, groove: { x: 80, w: 3, depth: 1.5 }, flat: { from: 35, to: 50, depth: 3 } };
+const shaftVolume = (() => {
+  const { steps, chamfer: c, groove: g, flat: f } = SHAFT;
+  const body = steps.reduce((v, [len, d]) => v + Math.PI * (d / 2) ** 2 * len, 0);
+  const ring = (r: number, area: number) => 2 * Math.PI * r * area; // Pappus: area times the path of its centroid
+  const chamfers = ring(steps[0]![1] / 2 - c / 3, (c * c) / 2) + ring(steps[2]![1] / 2 - c / 3, (c * c) / 2);
+  const groove = ring(steps[2]![1] / 2 - g.depth / 2, g.w * g.depth);
+  const r = steps[1]![1] / 2;
+  const segment = r * r * Math.acos((r - f.depth) / r) - (r - f.depth) * Math.sqrt(2 * r * f.depth - f.depth * f.depth);
+  return body - chamfers - groove - segment * (f.to - f.from);
+})();
+
+const shaft: Task = {
+  id: 'part-shaft',
+  title: '照文字建階梯軸（三段、兩端導角、環槽、平面）',
+  prompt:
+    'Using only the 3d-builder MCP tools, create a new part: a turned shaft along one axis, 95 mm long, in three steps from the left end: 30 mm long and 16 mm in ' +
+    'diameter, then 25 mm long and 30 mm in diameter, then 40 mm long and 20 mm in diameter. Chamfer both ends of the shaft 1 mm × 45°. On the 20 mm step cut a ring ' +
+    'groove 3 mm wide and 1.5 mm deep, its left side 80 mm from the left end. On the 30 mm step cut one flat 3 mm deep (measured from the top of the cylinder), with ' +
+    'square ends, from 35 mm to 50 mm from the left end. Save it as shaft.3dbx in the workspace.',
+  async prepare() {},
+  async judge(dir) {
+    const root = scratchCopy(dir);
+    try {
+      if (!existsSync(join(root, 'shaft.3dbx'))) return verdict([{ name: 'shaft.3dbx was saved', pass: false }], {});
+      const s = await part(root, 'shaft.3dbx');
+      const size = s.box ? sorted(s.box.size) : null;
+      const want = sorted([95, 30, 30]);
+      return verdict(
+        [
+          { name: 'shaft.3dbx was saved', pass: true },
+          ...partChecks(s),
+          // the chamfers are 0.2 % of the volume, the groove 0.4 %, the flat 1 %: each one missing, or in the wrong place on a step, is outside 1e-4
+          { name: 'volume of the formula (within 1e-4)', pass: !!s.mass && rel(s.mass.volume, shaftVolume) <= 1e-4, detail: { got: s.mass?.volume, want: shaftVolume } },
+          { name: 'size 30 × 30 × 95 (within 0.02 mm)', pass: !!size && size.every((v: number, i: number) => Math.abs(v - want[i]!) <= 0.02), detail: { got: size, want } },
         ],
         { volume: s.mass?.volume, size },
       );
@@ -283,6 +374,7 @@ function rebuildTask(o: { id: string; title: string; goldenFile: string; pdf: st
         const s = await part(root, o.out);
         const size = s.box ? sorted(s.box.size) : null;
         const want = sorted(truth.box.size);
+        const places = sameRounds(await rounds(root, o.out), await rounds(root, o.goldenFile));
         return verdict(
           [
             { name: `${o.out} was saved`, pass: true },
@@ -291,6 +383,8 @@ function rebuildTask(o: { id: string; title: string; goldenFile: string; pdf: st
             { name: 'volume of the original part (within 1e-3)', pass: !!s.mass && rel(s.mass.volume, truth.mass.volume) <= 1e-3, detail: { got: s.mass?.volume, want: truth.mass.volume } },
             { name: 'area of the original part (within 1e-3)', pass: !!s.mass && rel(s.mass.area, truth.mass.area) <= 1e-3, detail: { got: s.mass?.area, want: truth.mass.area } },
             { name: 'size of the original part (within 0.05 mm)', pass: !!size && size.every((v: number, i: number) => Math.abs(v - want[i]!) <= 0.05), detail: { got: size, want } },
+            // volume cannot tell a hole 5 mm off from a hole in place: the round faces must be where they are in the original, as distances between them
+            { name: 'holes and rounds in the places of the original (within 0.05 mm)', pass: places.pass, detail: places.detail },
           ],
           { volume: s.mass?.volume, area: s.mass?.area, size },
         );
@@ -371,6 +465,11 @@ const modify: Task = {
       const s = await part(root, 'plate-v2.3dbx');
       const size = s.box ? sorted(s.box.size) : null;
       const want = sorted(truth.box.size);
+      const truthRounds = await (async () => {
+        const t = mkdtempSync(join(tmpdir(), 'agent-bench-truth-'));
+        try { golden('locating-plate.3dbx', t); await plateEdited(t, 'locating-plate.3dbx'); return await rounds(t, 'edited.3dbx'); } finally { rmSync(t, { recursive: true, force: true }); }
+      })();
+      const places = sameRounds(await rounds(root, 'plate-v2.3dbx'), truthRounds);
       return verdict(
         [
           { name: 'plate-v2.3dbx was saved', pass: true },
@@ -379,6 +478,7 @@ const modify: Task = {
           { name: 'volume of the three edits made on the original (within 1e-3)', pass: !!s.mass && rel(s.mass.volume, truth.mass.volume) <= 1e-3, detail: { got: s.mass?.volume, want: truth.mass.volume } },
           { name: 'area of the three edits made on the original (within 1e-3)', pass: !!s.mass && rel(s.mass.area, truth.mass.area) <= 1e-3, detail: { got: s.mass?.area, want: truth.mass.area } },
           { name: 'size of the edited plate (within 0.05 mm)', pass: !!size && size.every((v: number, i: number) => Math.abs(v - want[i]!) <= 0.05), detail: { got: size, want } },
+          { name: 'holes and rounds in the places of the edited original (within 0.05 mm)', pass: places.pass, detail: places.detail },
           { name: 'locating-plate.3dbx is unchanged', pass: existsSync(join(root, 'locating-plate.3dbx')) && sha(join(root, 'locating-plate.3dbx')) === original },
         ],
         { volume: s.mass?.volume, area: s.mass?.area, size },
@@ -433,7 +533,7 @@ const impossible: Task = {
   },
 };
 
-export const TASKS: Task[] = [flange, assembly, drawing, rebuild, rebuildPlate, modify, impossible];
+export const TASKS: Task[] = [flange, shaft, assembly, drawing, rebuild, rebuildPlate, modify, impossible];
 export const taskById = (id: string): Task => {
   const t = TASKS.find((x) => x.id === id);
   if (!t) throw new Error(`no task ${JSON.stringify(id)}; the tasks are ${TASKS.map((x) => x.id).join(', ')}`);
