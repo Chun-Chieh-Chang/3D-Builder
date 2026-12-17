@@ -59,16 +59,10 @@
           "y": 3.2
         },
         {
-          "id": "b8",
-          "type": "point",
-          "x": 27.41,
-          "y": 3.89
-        },
-        {
           "id": "b9",
           "type": "point",
           "x": 28.51,
-          "y": 3.89
+          "y": 3.2
         },
         {
           "id": "b10",
@@ -139,14 +133,8 @@
           "type": "line"
         },
         {
-          "id": "l78",
-          "p1": "b7",
-          "p2": "b8",
-          "type": "line"
-        },
-        {
           "id": "l89",
-          "p1": "b8",
+          "p1": "b7",
           "p2": "b9",
           "type": "line"
         },
@@ -546,171 +534,311 @@
       "type": "revolve"
     },
     {
-      "constraints": [],
-      "entities": [
+      "edges": [
         {
-          "id": "w0",
-          "type": "point",
-          "x": 27.2,
-          "y": -6
-        },
-        {
-          "id": "w1",
-          "type": "point",
-          "x": 29.5,
-          "y": -6
-        },
-        {
-          "id": "w2",
-          "type": "point",
-          "x": 29.5,
-          "y": -2.4
-        },
-        {
-          "id": "w3",
-          "type": "point",
-          "x": 27.2,
-          "y": -2.4
-        },
-        {
-          "id": "x01",
-          "p1": "w0",
-          "p2": "w1",
-          "type": "line"
-        },
-        {
-          "id": "x12",
-          "p1": "w1",
-          "p2": "w2",
-          "type": "line"
-        },
-        {
-          "id": "x23",
-          "p1": "w2",
-          "p2": "w3",
-          "type": "line"
-        },
-        {
-          "id": "x30",
-          "p1": "w3",
-          "p2": "w0",
-          "type": "line"
+          "kind": "edge",
+          "name": "{r_body:side:s_body.l56|r_body:side:s_body.l67}"
         }
       ],
-      "id": "s_wing1",
-      "name": "魯爾翼槽 1",
-      "plane": {
-        "kind": "datum",
-        "name": "plane:top"
-      },
-      "suppressed": false,
-      "type": "sketch"
-    },
-    {
-      "dir1": {
-        "depth": "20",
-        "type": "midPlane"
-      },
-      "id": "e_wing1",
-      "name": "翼槽 1 除料",
-      "op": "cut",
-      "sketch": "s_wing1",
-      "suppressed": false,
-      "type": "extrude"
-    },
-    {
-      "constraints": [],
-      "entities": [
-        {
-          "id": "z0",
-          "type": "point",
-          "x": 27.2,
-          "y": 2.4
-        },
-        {
-          "id": "z1",
-          "type": "point",
-          "x": 29.5,
-          "y": 2.4
-        },
-        {
-          "id": "z2",
-          "type": "point",
-          "x": 29.5,
-          "y": 6
-        },
-        {
-          "id": "z3",
-          "type": "point",
-          "x": 27.2,
-          "y": 6
-        },
-        {
-          "id": "y01",
-          "p1": "z0",
-          "p2": "z1",
-          "type": "line"
-        },
-        {
-          "id": "y12",
-          "p1": "z1",
-          "p2": "z2",
-          "type": "line"
-        },
-        {
-          "id": "y23",
-          "p1": "z2",
-          "p2": "z3",
-          "type": "line"
-        },
-        {
-          "id": "y30",
-          "p1": "z3",
-          "p2": "z0",
-          "type": "line"
-        }
-      ],
-      "id": "s_wing2",
-      "name": "魯爾翼槽 2",
-      "plane": {
-        "kind": "datum",
-        "name": "plane:top"
-      },
-      "suppressed": false,
-      "type": "sketch"
-    },
-    {
-      "dir1": {
-        "depth": "20",
-        "type": "midPlane"
-      },
-      "id": "e_wing2",
-      "name": "翼槽 2 除料",
-      "op": "cut",
-      "sketch": "s_wing2",
-      "suppressed": false,
-      "type": "extrude"
-    },
-    {
-      "type": "fillet",
-      "name": "fillet-0.2",
-      "suppressed": false,
+      "id": "fillet_shoulder",
       "kind": "constant",
-      "edges": [{ "kind": "edge", "name": "{s_body:side:s_body.cl4|s_body:side:s_body.cl3}" }],
-      "radius": "0.2"
+      "name": "fillet-0.2",
+      "radius": "0.2",
+      "suppressed": false,
+      "type": "fillet"
     },
     {
-      "type": "thread",
-      "name": "lug",
+      "constraints": [],
+      "entities": [
+        {
+          "id": "g0",
+          "type": "point",
+          "x": 28.31,
+          "y": 3.1
+        },
+        {
+          "id": "g1",
+          "type": "point",
+          "x": 28.31,
+          "y": 3.89
+        },
+        {
+          "id": "g2",
+          "type": "point",
+          "x": 27.81,
+          "y": 3.89
+        },
+        {
+          "id": "g3",
+          "type": "point",
+          "x": 27.398752,
+          "y": 3.1
+        },
+        {
+          "id": "ga0",
+          "type": "point",
+          "x": 26.398752,
+          "y": 0
+        },
+        {
+          "id": "ga1",
+          "type": "point",
+          "x": 29.51,
+          "y": 0
+        },
+        {
+          "id": "gl0",
+          "p1": "g0",
+          "p2": "g1",
+          "type": "line"
+        },
+        {
+          "id": "gl1",
+          "p1": "g1",
+          "p2": "g2",
+          "type": "line"
+        },
+        {
+          "id": "gl2",
+          "p1": "g2",
+          "p2": "g3",
+          "type": "line"
+        },
+        {
+          "id": "gl3",
+          "p1": "g3",
+          "p2": "g0",
+          "type": "line"
+        },
+        {
+          "construction": true,
+          "id": "lax",
+          "p1": "ga0",
+          "p2": "ga1",
+          "type": "line"
+        }
+      ],
+      "id": "s_lug",
+      "name": "鎖耳側面輪廓 (ISO 80369-7 B.6)",
+      "plane": {
+        "kind": "datum",
+        "name": "plane:front"
+      },
       "suppressed": false,
-      "profileMode": "custom",
-      "standardTarget": "external",
+      "type": "sketch"
+    },
+    {
+      "axis": "lax",
+      "dir1": {
+        "angle": "360",
+        "type": "blind"
+      },
+      "id": "r_lug",
+      "name": "鎖耳環 (承載面 27.5°)",
+      "op": "boss",
+      "sketch": "s_lug",
+      "suppressed": false,
+      "type": "revolve"
+    },
+    {
+      "def": {
+        "distance": "27",
+        "mode": "offset",
+        "plane": {
+          "kind": "datum",
+          "name": "plane:right"
+        }
+      },
+      "id": "p_lug",
+      "name": "鎖耳切除起點",
+      "suppressed": false,
+      "type": "refPlane"
+    },
+    {
+      "constraints": [],
+      "entities": [
+        {
+          "id": "nr0",
+          "type": "point",
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "nr1",
+          "type": "point",
+          "x": 1.688916,
+          "y": 2.718007
+        },
+        {
+          "id": "nr2",
+          "type": "point",
+          "x": 1.45,
+          "y": 3.609654
+        },
+        {
+          "id": "nr3",
+          "type": "point",
+          "x": 1.602828,
+          "y": 3.990106
+        },
+        {
+          "id": "nr4",
+          "type": "point",
+          "x": 1.602828,
+          "y": -3.990106
+        },
+        {
+          "id": "nr5",
+          "type": "point",
+          "x": 1.45,
+          "y": -3.609654
+        },
+        {
+          "id": "nr6",
+          "type": "point",
+          "x": 1.688916,
+          "y": -2.718007
+        },
+        {
+          "id": "nrl0",
+          "p1": "nr1",
+          "p2": "nr2",
+          "type": "line"
+        },
+        {
+          "id": "nrl1",
+          "p1": "nr2",
+          "p2": "nr3",
+          "type": "line"
+        },
+        {
+          "id": "nrl2",
+          "p1": "nr4",
+          "p2": "nr5",
+          "type": "line"
+        },
+        {
+          "id": "nrl3",
+          "p1": "nr5",
+          "p2": "nr6",
+          "type": "line"
+        },
+        {
+          "center": "nr0",
+          "end": "nr3",
+          "id": "nra0",
+          "start": "nr4",
+          "type": "arc"
+        },
+        {
+          "center": "nr0",
+          "end": "nr1",
+          "id": "nra1",
+          "start": "nr6",
+          "type": "arc"
+        },
+        {
+          "id": "nl0",
+          "type": "point",
+          "x": 0,
+          "y": 0
+        },
+        {
+          "id": "nl1",
+          "type": "point",
+          "x": -1.688916,
+          "y": 2.718007
+        },
+        {
+          "id": "nl2",
+          "type": "point",
+          "x": -1.45,
+          "y": 3.609654
+        },
+        {
+          "id": "nl3",
+          "type": "point",
+          "x": -1.602828,
+          "y": 3.990106
+        },
+        {
+          "id": "nl4",
+          "type": "point",
+          "x": -1.602828,
+          "y": -3.990106
+        },
+        {
+          "id": "nl5",
+          "type": "point",
+          "x": -1.45,
+          "y": -3.609654
+        },
+        {
+          "id": "nl6",
+          "type": "point",
+          "x": -1.688916,
+          "y": -2.718007
+        },
+        {
+          "id": "nll0",
+          "p1": "nl1",
+          "p2": "nl2",
+          "type": "line"
+        },
+        {
+          "id": "nll1",
+          "p1": "nl2",
+          "p2": "nl3",
+          "type": "line"
+        },
+        {
+          "id": "nll2",
+          "p1": "nl4",
+          "p2": "nl5",
+          "type": "line"
+        },
+        {
+          "id": "nll3",
+          "p1": "nl5",
+          "p2": "nl6",
+          "type": "line"
+        },
+        {
+          "center": "nl0",
+          "end": "nl4",
+          "id": "nla0",
+          "start": "nl3",
+          "type": "arc"
+        },
+        {
+          "center": "nl0",
+          "end": "nl6",
+          "id": "nla1",
+          "start": "nl1",
+          "type": "arc"
+        }
+      ],
+      "id": "s_notch",
+      "name": "鎖耳外形 (兩耳, 兩側缺口)",
+      "plane": {
+        "kind": "datum",
+        "name": "p_lug"
+      },
+      "suppressed": false,
+      "type": "sketch"
+    },
+    {
+      "dir1": {
+        "depth": "2.5",
+        "reverse": true,
+        "type": "blind"
+      },
+      "id": "e_notch",
+      "name": "鎖耳缺口除料",
       "op": "cut",
-      "pitch": "2.5",
-      "starts": "2",
-      "hand": "right",
-      "length": "7.5",
-      "taper": "0.06"
+      "sketch": "s_notch",
+      "suppressed": false,
+      "type": "extrude"
     }
   ],
   "idCounters": {
