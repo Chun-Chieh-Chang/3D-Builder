@@ -1,8 +1,8 @@
 # 交接與接續工作
 
-## 2026-12-17 — 運動研究 S3：逐格碰撞、餘隙與接觸（ADR 0301，已本機提交、未推送）
+## 2026-12-17 — 運動研究 S3：逐格碰撞、餘隙與接觸（ADR 0301，已推送到 origin/main）
 
-- **狀態**：S3 已提交在本機（`git log -1`，存檔點），**未推送**；S1–S2（三個提交）已 rebase 到 PR #18 之後並**推送**（origin/main `0f808a96`）；分支 `backup/motion-before-rebase` 仍在，可刪。**全量 vitest 正在跑**（`out/motion-s3/run-suite.mjs`，可續跑；結果在 `out/motion-s3/progress.jsonl`、儀表板 `node out/motion-s3/server.mjs` → 127.0.0.1:5481）。中斷了就再執行 `node out/motion-s3/run-suite.mjs`，只會跑沒有結果的檔。
+- **狀態**：S3 已推送（見 `git log`）。Repository integrity：Windows、Ubuntu 通過；**macOS 該輪未取得 runner**（15 分鐘、0 步驟，註記「not acquired … capacity constraints」，PR #17 也發生過），已重跑失敗的工作，結果要再看；S1–S2（三個提交）已 rebase 到 PR #18 之後並**推送**（origin/main `0f808a96`）；分支 `backup/motion-before-rebase` 仍在，可刪。**全量 vitest 正在跑**（`out/motion-s3/run-suite.mjs`，可續跑；結果在 `out/motion-s3/progress.jsonl`、儀表板 `node out/motion-s3/server.mjs` → 127.0.0.1:5481）。中斷了就再執行 `node out/motion-s3/run-suite.mjs`，只會跑沒有結果的檔。
 - **已做（未提交的檔）**：
   - `packages/assembly/src/motion.ts`：`MotionClearance` 注入、步前檢查（每對的位移上界不得超過間隙，否則減半）、依上一步速率決定下一步（0.5·間隙／速率，逐對計算）、接觸 ≤ 0.01 mm 二分到 1e-3、起點已接觸的對另列、最小餘隙只計有零組件在動的對、`progress` 回呼。`motionComponentsOf` 也在這裡（另一工作階段為 `lint:deps` 從 regen 搬來）。
   - `packages/regen/src/motionClearance.ts`：外框粗篩、`kernel.distance` 分枝界定（最近外框優先，直到外框間距 ≥ 已知最短）、`sweepAssemblyCollisions`。
@@ -13,7 +13,7 @@
 - **未做**：
   1. **全量 vitest：含 S3 的工作樹 633 檔中 632 通過，`tests/phase6/section-offset-cost.test.ts` 的「module 3, 40 teeth, bore 20, gap 0.05」整批逾時（178 s／預算 175 s）。乾淨 HEAD `0f808a96`（不含 S3）整批 628 檔全過，該測試 111 s——所以這不是既有失敗，S3 這一輪才出現（2026-12-17 實測，`out/clean-suite/run-1.log`）。** 整批總時間 3946 s（乾淨）對 4798 s（含 S3，多 5 個檔）。**未證明是 S3 造成**：四檔同跑時含 S3 的工作樹為 135／101／113 s、乾淨為 105 s，單獨跑 98 s，單點重現不了；且 S3 的 diff 沒有動截面路徑（kernel.ts 只增 77 行）。最可疑的是新增的 `motion-collision-heap.test.ts`（約 85–100 s，對照組 Common 把 Heap 推到 2 GiB）與同批的重型檔爭奪 CPU 與記憶體。**使用者裁定縮小並重跑（2026-12-17）：已把 `motion-collision-heap.test.ts` 由 60 次掃描縮為 12 次（85–100 s → 18.5 s，對照組 +330.9 MiB、斷言不變）；整批重跑：633 檔全過（623 通過、5 略過；7205 項通過、30 略過；3336 s），`section-offset-cost` 通過、module 3 為 118 s，heap 測試 20 s（`out/motion-s3/run-2.log`）。逾時解決，推送只差使用者同意。** 原提議：把該測試縮到足夠證明「對照組成長 > 0 且 `liveShapes` 不變」的規模（不放寬任何斷言，量測數字改由探針記錄），再整批重跑一次確認；不得放寬 `section-offset-cost` 的預算（§3.3）。乾淨 worktree `.claude/worktrees/clean-suite` 仍在，用完要移除（先問）。
   2. 文件**已寫完**（ADR 0301 §9、藍圖 C15.19、`project-state.md`、AGENTS §3.5；`docs:sync`、`lint:repo` 通過）。
-  3. **推送要等整批全量 vitest 綠（`section-offset-cost` 通過）**，並經使用者同意；推送前先 `git fetch`，有新提交就 rebase。
+  3. 推送已完成（整批全量 vitest 綠後）。待辦：確認 macOS 真的跑過並通過；在新 HEAD 跑完整 `npm run verify:ui`；S4（介面與標紅）、S5（MCP）。
   4. **S1–S2 推送後待辦**（接手自「轉移工作到新電腦」工作階段）：在新 HEAD 跑完整 `npm run verify:ui`；確認 CI 綠且 macOS 真的跑過。0.12.0 發行仍擱置（2026-12-16 使用者裁定），升版、標籤、Release 先問使用者。
 - **S4／S5 未開始**：介面與 e2e（S4）、MCP（S5）。
 

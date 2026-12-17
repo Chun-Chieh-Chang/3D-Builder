@@ -19,7 +19,7 @@
 - **未驗**：STEP 在其他 CAD（eDrawings、SolidWorks）中的顯示，只能由使用者開檔確認；`doc.json` 的草圖仍欠定義。
 - **環境**：本次在 worktree `.claude/worktrees/t-connector-annexc`（分支 `feat/t-connector-annexc`，基於 origin/main `8ee97eff`）進行，因主資料夾另有工作階段在做運動研究。
 
-## 2026-12-17 — 運動研究 S3：逐格碰撞、餘隙與接觸（ADR 0301 §3.5–§3.7，已本機提交、未推送）
+## 2026-12-17 — 運動研究 S3：逐格碰撞、餘隙與接觸（ADR 0301 §3.5–§3.7，已推送）
 
 - **交付**（詳 `handoff.md` 同日）：距離注入掃描、外框粗篩與分枝界定距離、步前檢查＋依速率定步長、接觸二分、起點接觸另列、job Worker 執行與取消、進度。
 - **與 ADR §3.5–§3.7 的差異**（待寫進 ADR §9）：
