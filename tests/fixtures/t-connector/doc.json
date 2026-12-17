@@ -690,7 +690,7 @@
       "sketch": "s_wing2",
       "suppressed": false,
       "type": "extrude"
-    }
+    },
     {
       "type": "fillet",
       "name": "fillet-0.2",
@@ -712,7 +712,6 @@
       "length": "7.5",
       "taper": "0.06"
     }
-  ],
   ],
   "idCounters": {
     "b": 11,
