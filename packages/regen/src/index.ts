@@ -11,6 +11,7 @@ export * from './appearance';
 export * from './measure';
 export * from './interference';
 export * from './clearance';
+export * from './motionClearance';
 export * from './drawingViews';
 export * from './drawingDimensions';
 export * from './featureCallouts';

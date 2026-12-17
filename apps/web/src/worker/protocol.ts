@@ -2,8 +2,8 @@ import type { Locale } from '@3db/i18n';
 import type { DrawingDoc, DrawingStandard, GeneralTolerance, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
 import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
 import type { DraftReport, ThicknessReport, UndercutReport, GeometryReport, MassProps, MeshData } from '@3db/kernel';
-import type { AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
-import type { MateGeometry } from '@3db/assembly';
+import type { AssemblyMotionChecked, AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, MatePart, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
+import type { MateGeometry, MotionComponent } from '@3db/assembly';
 import type { StepAssemblyPlan, StepInstance, StepSub } from '@3db/io';
 import type { ShadeImage } from '@3db/drawing';
 import type { EntityFreedom, EntityStatus, SketchStatus, SolvedGeometry, SolveOptions } from '@3db/sketch';
@@ -51,6 +51,29 @@ export interface JobApi {
    * what was made and how near it is. Rejects with the reason the user is told when the body cannot be rebuilt the same, or the job went past its limits.
    */
   recognizeFeatures(doc: PartDoc, featureId: Id, blobs: Map<string, Uint8Array>, options?: { approximateSplines?: boolean }): Promise<{ commands: import('@3db/model').Command[]; report: import('@3db/regen').ReconstructReport }>;
+  /**
+   * A motion study swept with its collisions checked (ADR 0301 §3.5–§3.7): `parts` are what the kernel worker gave for each part key (`motionParts`),
+   * `components` the units compared. `progress` hears each frame's driver value as it is found. Rejects with a `MotionError`'s message when the study
+   * cannot run.
+   */
+  motionSweep(request: MotionSweepRequest, progress?: (value: number) => void): Promise<AssemblyMotionChecked>;
+}
+
+/** A part as a motion study's job needs it: what its mates are bound to, and its solid as OCCT binary B-rep (`Kernel.shapeBytes`). */
+export interface MotionPartData {
+  part: MatePart;
+  shape: Uint8Array;
+}
+
+export interface MotionSweepRequest {
+  doc: AssemblyDoc;
+  trees: Record<Id, SourceTree>;
+  studyId: Id;
+  /** By part key; null for a part that is not built or has no solid. */
+  parts: Record<string, MotionPartData | null>;
+  components: MotionComponent[];
+  /** What each unit is called, for the message of a contact. */
+  names: Record<string, string>;
 }
 
 export interface ProbeApi {
@@ -417,6 +440,8 @@ export interface KernelApi {
   /** The main views a built part can have, best first (ADR 0292). */
   mainViewChoices(part: string): Promise<MainViewChoice[]>;
   drawingElements(requests: { part: string; refs: DrawingRef[] }[]): Promise<DrawingElementsResult[]>;
+  /** What a motion study's job needs of each part (ADR 0301 §3.7): its mate data and its solid as bytes; null for one not built or without a solid. */
+  motionParts(keys: string[]): Promise<Record<string, MotionPartData | null>>;
   /** The clearance between components (E2.2): the pairs closer than `least` mm, the closest first; with `only`, just those with one of these components. */
   clearance(components: InterferenceComponent[], least: number, only?: string[]): Promise<ClearanceResult>;
   /** How far `mover` can move along `dir` before it meets another component, at most `length` mm (E2.2). */

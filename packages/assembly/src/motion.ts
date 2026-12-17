@@ -1,5 +1,5 @@
 import { t } from '@3db/i18n';
-import { ANGLE_DRIVER_MARGIN, motionRangeProblem, type Pose, type Vec3 } from '@3db/model';
+import { ANGLE_DRIVER_MARGIN, interferenceGroups, interferencePart, motionRangeProblem, relativePose, type Leaf, type Pose, type Vec3 } from '@3db/model';
 import { measureMate, measureTurn, turnHolds, turnProblem, turnResidual, type MateSpec, type TurnSpec } from './equations';
 import { placed, type MateGeometry } from './geometry';
 import { add, rotate, sub } from './math';
@@ -28,7 +28,63 @@ export type MotionStop =
   /** The mates that held at the start do not all hold past `value`, even in the smallest step (e.g. past a dead point). */
   | { reason: 'unsolvable'; value: number; message: string }
   /** Past `value` a component jumps further than the steps before it lead to expect, even in the smallest step: the mechanism went over to another solution. */
-  | { reason: 'branch'; value: number; message: string };
+  | { reason: 'branch'; value: number; message: string }
+  /** Past `value` two components would touch (ADR 0301 §3.5): `value` is the first driver value found where they are within `CONTACT_DISTANCE`. */
+  | { reason: 'contact'; value: number; message: string; a: string; b: string };
+
+/** Two components within this (mm) touch (ADR 0301 §3.5). */
+export const CONTACT_DISTANCE = 0.01;
+
+/** Where two components are closest at one frame (mm, the points in the assembly's frame). */
+export interface ClearancePoint {
+  value: number;
+  a: string;
+  b: string;
+  distance: number;
+  pointA: Vec3;
+  pointB: Vec3;
+}
+
+/** One pair that may collide, at one frame (ADR 0301 §3.5). */
+export interface ClearancePair {
+  /** The two, by the ids the caller reports them by (a component, a sub-assembly, a copy of a pattern). */
+  a: string;
+  b: string;
+  /** The solver bodies each moves with: how far they moved bounds how far the pair can have closed. */
+  bodies: [string, string];
+  /** A distance the pair is at least apart (mm): the exact one where measured, else what their boxes say. */
+  lower: number;
+  /** Measured exactly (`kernel.distance`): the distance and the closest points. */
+  exact: { distance: number; pointA: Vec3; pointB: Vec3 } | null;
+}
+
+/**
+ * What a sweep asks of the geometry to find collisions (ADR 0301 §3.5); the kernel's side lives in `@3db/regen`. Only pairs with at least one
+ * component that can move are asked about.
+ */
+export interface MotionClearance {
+  /** The pairs where the components are, each measured exactly when its lower bound is within `horizon` (mm). */
+  measure(poses: ReadonlyMap<string, Pose>, horizon: number): ClearancePair[];
+  /** How far from `pivot` (in the body's own coordinates) any point of the body is (mm): a turn of θ moves no point of it more than θ times this. */
+  reach(body: string, pivot: Vec3): number;
+  /** A pair member's name as the user knows it, for messages (default: its id). */
+  name?(id: string): string;
+}
+
+/** What a sweep found of the clearances (ADR 0301 §3.6). */
+export interface MotionClearanceReport {
+  /**
+   * The closest two components came, over the frames (and the contact search), of the pairs where at least one moves in the study; not counting
+   * pairs that touch at the start.
+   */
+  least: ClearancePoint | null;
+  /** Where the motion first brings two components into contact, when it does. */
+  contact: ClearancePoint | null;
+  /** Pairs already within `CONTACT_DISTANCE` at the start: not asked about after (ADR 0058: a pin seated in its hole). */
+  startContacts: { a: string; b: string; distance: number }[];
+  /** How many exact distances were measured. */
+  measured: number;
+}
 
 export interface MotionSweep {
   /** From the start value on, in order; the last is where it stopped. */
@@ -37,6 +93,8 @@ export interface MotionSweep {
   /** How many times the mates were solved (frames, and steps tried and halved). */
   solves: number;
   ms: number;
+  /** With `MotionSweepOptions.clearance`: what was found of the clearances. */
+  clearance?: MotionClearanceReport;
 }
 
 export interface MotionSweepOptions {
@@ -52,6 +110,12 @@ export interface MotionSweepOptions {
   floor?: number;
   /** A turn's nominal step is at most this (radians), however many turns it makes. Default 5°. */
   turnStep?: number;
+  /** Collisions and clearances (ADR 0301 §3.5): without it, the components are not asked about. */
+  clearance?: MotionClearance;
+  /** How closely the contact's driver value is found: the driver's units (mm, radians). Default 1e-3 mm, or 1e-3° for an angle or a turn. */
+  contactTolerance?: number;
+  /** Hears each frame's driver value as it is kept (ADR 0301 §3.7: the job's progress). */
+  progress?: (value: number) => void;
 }
 
 /** A study that cannot be swept, and why (said in the user's language). */
@@ -184,6 +248,62 @@ export function sweepMotion(bodies: SolverBody[], specs: MateSpec[], drive: Moti
   const markers = new Map(bodies.map((b) => [b.id, markersOf(b)]));
   let solves = 0;
 
+  // ---- clearances (ADR 0301 §3.5)
+  const clearance = options.clearance ?? null;
+  const contactTolerance = options.contactTolerance ?? (type === 'distance' ? 1e-3 : (1e-3 * Math.PI) / 180);
+  if (clearance && !(contactTolerance > 0)) throw new RangeError('sweepMotion: bad options');
+  const pivots = new Map(bodies.map((b) => [b.id, b.pivot ?? ([0, 0, 0] as Vec3)]));
+  const reach = new Map(clearance ? bodies.map((b) => [b.id, clearance.reach(b.id, pivots.get(b.id)!)]) : []);
+  /** How far any point of a body can have moved from one pose to another: its pivot's move, and the turn times its reach. */
+  const moveBound = (id: string, p: ReadonlyMap<string, Pose>, q: ReadonlyMap<string, Pose>) => {
+    const a = p.get(id);
+    const b = q.get(id);
+    if (!a || !b) return 0;
+    const pivot = pivots.get(id) ?? [0, 0, 0];
+    const d = sub(at(b, pivot), at(a, pivot));
+    const cosHalf = Math.min(1, Math.abs(a.rotation[0] * b.rotation[0] + a.rotation[1] * b.rotation[1] + a.rotation[2] * b.rotation[2] + a.rotation[3] * b.rotation[3]));
+    return Math.hypot(d[0], d[1], d[2]) + 2 * Math.acos(cosHalf) * (reach.get(id) ?? 0);
+  };
+  const pairKey = (p: { a: string; b: string }) => `${p.a}|${p.b}`;
+  const excluded = new Set<string>();
+  const report: MotionClearanceReport = { least: null, contact: null, startContacts: [], measured: 0 };
+  const watched = (pairs: ClearancePair[]) => pairs.filter((p) => !excluded.has(pairKey(p)));
+  /** The closest each pair came; which bodies have moved from the start (a pair of two that never move is no part of the study's clearances). */
+  const closest = new Map<string, ClearancePoint>();
+  const movedBodies = new Set<string>();
+  let startPoses: ReadonlyMap<string, Pose> | null = null;
+  const leastOfMoving = () => {
+    let least: ClearancePoint | null = null;
+    for (const [key, c] of closest) {
+      if (!pairBodies.get(key)?.some((b) => movedBodies.has(b))) continue;
+      if (!least || c.distance < least.distance) least = c;
+    }
+    return least;
+  };
+  const pairBodies = new Map<string, [string, string]>();
+  const measure = (p: ReadonlyMap<string, Pose>, horizon = Math.max(CONTACT_DISTANCE, leastOfMoving()?.distance ?? Infinity)) => {
+    const pairs = clearance!.measure(p, horizon);
+    report.measured += pairs.filter((x) => x.exact).length;
+    return pairs;
+  };
+  const point = (pair: ClearancePair, value: number): ClearancePoint => ({ value, a: pair.a, b: pair.b, distance: pair.exact!.distance, pointA: pair.exact!.pointA, pointB: pair.exact!.pointB });
+  const noteLeast = (pairs: ClearancePair[], value: number, poses: ReadonlyMap<string, Pose>) => {
+    if (startPoses) for (const b of bodies) if (!movedBodies.has(b.id) && moveBound(b.id, startPoses, poses) > 0) movedBodies.add(b.id);
+    for (const p of watched(pairs)) {
+      const key = pairKey(p);
+      pairBodies.set(key, p.bodies);
+      const was = closest.get(key);
+      if (p.exact && (!was || p.exact.distance < was.distance)) closest.set(key, point(p, value));
+    }
+  };
+  /** The closest pair within `CONTACT_DISTANCE`, if any. */
+  const touching = (pairs: ClearancePair[]) =>
+    watched(pairs)
+      .filter((p) => p.exact && p.exact.distance <= CONTACT_DISTANCE)
+      .sort((x, y) => x.exact!.distance - y.exact!.distance)[0];
+  /** The pairs of the frame the march stands on. */
+  let standing: ClearancePair[] = [];
+
   // the mates that hold in the assembly as it is must go on holding, and so must the driver
   solves++;
   const asIs = solve(bodies, specs);
@@ -204,7 +324,7 @@ export function sweepMotion(bodies: SolverBody[], specs: MateSpec[], drive: Moti
    * Drives the value from `from` to `to`, starting from `poses` (where the driver is at `from`), each step from the one before. Hands each frame
    * to `keep`; returns where it got to, and why it stopped there if that is not `to`.
    */
-  const march = (from: number, to: number, poses: ReadonlyMap<string, Pose>, keep: (frame: MotionFrame) => void) => {
+  const march = (from: number, to: number, poses: ReadonlyMap<string, Pose>, keep: (frame: MotionFrame) => void, watch = false) => {
     let nominal = (to - from) / steps;
     if (turn && Math.abs(nominal) > turnStep) nominal = Math.sign(nominal) * turnStep;
     const smallest = Math.abs(nominal) / refine;
@@ -231,11 +351,57 @@ export function sweepMotion(bodies: SolverBody[], specs: MateSpec[], drive: Moti
         step = taken / 2;
         continue;
       }
+      let cap = Infinity;
+      if (watch && clearance) {
+        // a step may not move a pair further than it was apart: then no part can have passed through another unseen (ADR 0301 §3.5)
+        const bound = new Map(bodies.map((b) => [b.id, moveBound(b.id, poses, s.poses)]));
+        const closes = (p: ClearancePair) => (bound.get(p.bodies[0]) ?? 0) + (bound.get(p.bodies[1]) ?? 0);
+        // bounded by the geometry, not by `refine`: the pairs' gaps (> CONTACT_DISTANCE) keep it from going to nothing
+        if (watched(standing).some((p) => closes(p) > p.lower)) {
+          step = taken / 2;
+          continue;
+        }
+        const pairs = measure(s.poses);
+        const hit = touching(pairs);
+        if (hit) {
+          // between `value` (apart) and `next` (touching): halve to the contact
+          let lo = value;
+          let loPoses: Map<string, Pose> = new Map(poses);
+          let hi = next;
+          let hiPair = hit;
+          while (Math.abs(hi - lo) > contactTolerance) {
+            const mid = (lo + hi) / 2;
+            const m = solveAt(mid, loPoses);
+            if (broken(m.mates, m.poses, mid) !== undefined) break;
+            const there = measure(m.poses);
+            const h = touching(there);
+            if (h) {
+              hi = mid;
+              hiPair = h;
+            } else {
+              lo = mid;
+              loPoses = m.poses;
+              noteLeast(there, mid, m.poses);
+            }
+          }
+          if (lo !== value) keep({ value: lo, poses: loPoses });
+          report.contact = point(hiPair, hi);
+          for (const b of hiPair.bodies) movedBodies.add(b);
+          return { value: hi, poses: loPoses, stop: 'contact' as const };
+        }
+        noteLeast(pairs, next, s.poses);
+        standing = pairs;
+        // the next step no more than closes any pair by half its gap, at the rate its two moved in this one
+        for (const p of watched(pairs)) {
+          const rate = closes(p) / Math.abs(taken);
+          if (rate > 0) cap = Math.min(cap, (0.5 * p.lower) / rate);
+        }
+      }
       rate = moved / Math.abs(taken);
       value = next;
       poses = s.poses;
       keep({ value, poses: s.poses });
-      step = Math.sign(nominal) * Math.min(Math.abs(nominal), Math.abs(taken) * 2);
+      step = Math.sign(nominal) * Math.min(Math.abs(nominal), Math.abs(taken) * 2, cap);
     }
     return { value, poses, stop: null };
   };
@@ -261,9 +427,77 @@ export function sweepMotion(bodies: SolverBody[], specs: MateSpec[], drive: Moti
   if (gone !== undefined) refuseStart(gone, first.mates.get(gone));
 
   const frames: MotionFrame[] = [{ value: drive.from, poses: first.poses }];
-  const end = march(drive.from, drive.to, first.poses, (f) => frames.push(f));
+  if (clearance) {
+    // at the start every pair is measured; those already touching are reported apart and not asked about again
+    const pairs = measure(first.poses, Infinity);
+    for (const p of pairs) {
+      if (p.exact && p.exact.distance <= CONTACT_DISTANCE) {
+        excluded.add(pairKey(p));
+        report.startContacts.push({ a: p.a, b: p.b, distance: p.exact.distance });
+      }
+    }
+    startPoses = first.poses;
+    noteLeast(pairs, drive.from, first.poses);
+    standing = pairs;
+  }
+  const end = march(
+    drive.from,
+    drive.to,
+    first.poses,
+    (f) => {
+      frames.push(f);
+      options.progress?.(f.value);
+    },
+    true,
+  );
   const ms = performance.now() - t0;
-  if (!end.stop) return { frames, stop: { reason: 'done' }, solves, ms };
+  report.least = leastOfMoving();
+  const found = clearance ? { clearance: report } : {};
+  if (!end.stop) return { frames, stop: { reason: 'done' }, solves, ms, ...found };
+  if (end.stop === 'contact') {
+    const c = report.contact!;
+    const name = (id: string) => clearance!.name?.(id) ?? id;
+    const message = t('motion.stopContact', { value: show(c.value), a: name(c.a), b: name(c.b) });
+    return { frames, stop: { reason: 'contact', value: c.value, message, a: c.a, b: c.b }, solves, ms, ...found };
+  }
   const message = t(end.stop === 'branch' ? 'motion.stopBranch' : 'motion.stopUnsolvable', { value: show(end.value) });
-  return { frames, stop: { reason: end.stop, value: end.value, message }, solves, ms };
+  return { frames, stop: { reason: end.stop, value: end.value, message }, solves, ms, ...found };
+}
+
+// ---- the collision units (pure: the main thread builds them before the job worker sweeps)
+
+/** A part of a component of a motion study: its file by its key (a mirror: the file's own, with `mirrored`) and where it is in its component. */
+export interface MotionPart {
+  part: string;
+  mirrored: boolean;
+  /** In the coordinates of the solver body it moves with (the component of the assembly it is in; for a part in a sub-assembly, the sub-assembly). */
+  pose: Pose;
+}
+
+/** One unit of the collision check (a component of the assembly, or a part of a sub-assembly when they are compared within it) and its parts. */
+export interface MotionComponent {
+  id: string;
+  /** The solver body it moves with: the component of the assembly it is, or is in. */
+  body: string;
+  parts: MotionPart[];
+}
+
+/**
+ * The collision units of an assembly for a motion study, from its parts where they are now (`leaves`, as `leavesOf` gives them): each component
+ * (with `within`, each part) as for interference (`interferenceGroups`), its parts in the coordinates of the component of the assembly they move
+ * with. A copy made by a pattern or a mirror follows its seed through the pattern's axis or plane, not rigidly with a body: it is left out and
+ * listed in `unchecked`.
+ */
+export function motionComponentsOf(leaves: readonly Leaf[], topPose: (componentId: string) => Pose | null, unmirror: (key: string) => string, within = false): { components: MotionComponent[]; unchecked: string[] } {
+  const components: MotionComponent[] = [];
+  const unchecked: string[] = [];
+  for (const g of interferenceGroups(leaves, { parts: within })) {
+    const top = topPose(g.top);
+    if (g.instance || !top) {
+      unchecked.push(g.id);
+      continue;
+    }
+    components.push({ id: g.id, body: g.top, parts: g.leaves.map((l) => ({ ...interferencePart(l, unmirror), pose: relativePose(top, l.pose) })) });
+  }
+  return { components, unchecked };
 }

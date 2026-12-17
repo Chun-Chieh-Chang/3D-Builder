@@ -17,7 +17,7 @@ import { mergeMeshes } from './mergeMesh';
 import { reportingCrashes } from './crash';
 import { heapOf } from './heap';
 import { partFeatures } from './partOutline';
-import type { AssemblyStepRequest, AutoDrawingResult, MainViewChoice, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
+import type { AssemblyStepRequest, AutoDrawingResult, MainViewChoice, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, MotionPartData, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -884,6 +884,24 @@ const api: KernelApi = {
       }
     }
     return out;
+  },
+
+  async motionParts(keys): Promise<Record<string, MotionPartData | null>> {
+    await api.init();
+    const temp: ShapeId[] = [];
+    try {
+      const shapes = await shapesOf([{ parts: keys.map((part) => ({ part })) }], temp);
+      const out: Record<string, MotionPartData | null> = {};
+      for (const key of keys) {
+        const shape = shapes.get(key) ?? null;
+        const built = await parts.get(key)?.catch(() => null);
+        const body = built?.result.body;
+        out[key] = shape === null || !built || !body ? null : { part: { topology: body.topology, names: body.names, frames: built.result.frames }, shape: kernel.shapeBytes(shape) };
+      }
+      return Comlink.transfer(out, Object.values(out).flatMap((d) => (d ? [d.shape.buffer as ArrayBuffer] : [])));
+    } finally {
+      for (const s of temp) kernel.release(s);
+    }
   },
 
   async clearance(components, least, only): Promise<ClearanceResult> {

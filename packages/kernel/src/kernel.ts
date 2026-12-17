@@ -2473,6 +2473,33 @@ export class Kernel {
   }
 
   /**
+   * The shape `id` moved by the turn and shift `m` (row-major 3 × 4, as `transformed`), sharing its geometry: only its location changes, nothing is
+   * copied (ADR 0301 S3: a motion study moves each part every frame; copies with `transformed` were most of the heap it grew). A mirror is refused:
+   * a location holds a proper turn only. The caller releases it.
+   */
+  located(id: ShapeId, m: readonly number[]): ShapeId {
+    if (m.length !== 12 || !m.every(Number.isFinite)) throw new KernelError(t('kernel.badMotion'));
+    const rows = [m.slice(0, 3), m.slice(4, 7), m.slice(8, 11)] as [number[], number[], number[]];
+    const square = rows.every((a, i) => rows.every((b, j) => Math.abs(a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! - (i === j ? 1 : 0)) < 1e-9));
+    const [r0, r1, r2] = rows;
+    const det = r0[0]! * (r1[1]! * r2[2]! - r1[2]! * r2[1]!) - r0[1]! * (r1[0]! * r2[2]! - r1[2]! * r2[0]!) + r0[2]! * (r1[0]! * r2[1]! - r1[1]! * r2[0]!);
+    if (!square || det < 0) throw new KernelError(t('kernel.motionNotRigid'));
+    const oc = this.oc;
+    const arena = new Arena();
+    try {
+      const trsf = arena.own(new oc.gp_Trsf());
+      try {
+        (trsf as unknown as { SetValues(...a: number[]): void }).SetValues(...m);
+      } catch (e) {
+        throw new KernelError(t('kernel.badMotionWhy', { why: this.errorText(e) }));
+      }
+      return this.put(this.get(id).Moved(arena.own(new oc.TopLoc_Location(trsf)), false));
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  /**
    * A copy of the shape moved by a transformation of space (patterns, C6.1–C6.3): the 3 × 4 matrix `m` in rows (a11 a12 a13 a14, a21 …, a31 …),
    * its first three columns square and of length one. A turn or a slide keeps the faces, edges and vertices in the order they had; a mirror (a matrix whose
    * determinant is −1) turns the solid inside out and OCCT makes it right again, so a mirrored solid has the volume of the one it came from.
@@ -8021,6 +8048,56 @@ export class Kernel {
     } finally {
       oc.Interface_Static.SetCVal('write.step.schema', 'AP214IS');
       doc.delete();
+      try {
+        oc.FS.unlink(path);
+      } catch (e) {
+        rethrowTrap(e);
+        // not written
+      }
+      arena.dispose();
+    }
+  }
+
+  /**
+   * A shape as bytes (OCCT's binary B-rep, `BinTools`), to hand to another worker: unlike `exportBrep` it is the shape as it is (no seams cut), so
+   * `shapeFromBytes` gives back the same faces and edges (ADR 0301 S3: a motion study's job worker gets the parts this way).
+   */
+  shapeBytes(id: ShapeId): Uint8Array {
+    const oc = this.oc;
+    const arena = new Arena();
+    const path = `/shape-${++this.fileSeq}.bin`;
+    try {
+      const ok = oc.BinTools.Write(this.get(id), path, arena.own(new oc.Message_ProgressRange()));
+      if (!ok) throw new KernelError('BinTools.Write failed');
+      return new Uint8Array(oc.FS.readFile(path) as Uint8Array);
+    } finally {
+      try {
+        oc.FS.unlink(path);
+      } catch (e) {
+        rethrowTrap(e);
+        // not written
+      }
+      arena.dispose();
+    }
+  }
+
+  /** A shape from `shapeBytes`; the caller releases it. */
+  shapeFromBytes(bytes: Uint8Array): ShapeId {
+    const oc = this.oc;
+    const arena = new Arena();
+    const path = `/shape-${++this.fileSeq}.bin`;
+    try {
+      oc.FS.writeFile(path, bytes);
+      const shape = new oc.TopoDS_Shape();
+      let read = false;
+      try {
+        read = oc.BinTools.Read(shape, path, arena.own(new oc.Message_ProgressRange())) && !shape.IsNull();
+      } finally {
+        if (!read) shape.delete();
+      }
+      if (!read) throw new KernelError('BinTools.Read failed');
+      return this.put(shape);
+    } finally {
       try {
         oc.FS.unlink(path);
       } catch (e) {

@@ -1,4 +1,4 @@
-import { proxy, type Remote } from 'comlink';
+import { proxy, wrap, type Remote } from 'comlink';
 import {
   AssemblyHistory,
   assemblyIdsInUse,
@@ -85,6 +85,7 @@ import {
   TRIAD_NO_STEPS,
   type GoalTerm,
   type MateGeometry,
+  motionComponentsOf,
   type TriadAxis,
   type TriadGrab,
   type TriadHandle,
@@ -95,10 +96,11 @@ import {
 import { contentKey, gatherSources } from './sources';
 import { ASSEMBLY_FILE_EXTENSION, assemblyFileName, assemblyName, componentName, PART_FILE_EXTENSION, readDocumentFile, sha256Hex, stepStructure, writeAssemblyFile, writePartFile } from '@3db/io';
 import type { DisassemblySnapshot } from '../disassembly/export';
-import { t } from '@3db/i18n';
+import { getLocale, t } from '@3db/i18n';
 import type { MassProps } from '@3db/kernel';
-import type { AssemblyResult } from '@3db/regen';
-import type { AssemblyStepRequest, KernelApi, PartBuildPayload, PartStage } from '../worker/protocol';
+import type { AssemblyMotionChecked, AssemblyResult } from '@3db/regen';
+import type { AssemblyStepRequest, JobApi, KernelApi, PartBuildPayload, PartStage } from '../worker/protocol';
+import { startJob, type RunningJob } from '../worker/job';
 import { fileIn, listFiles, pathIn, pickAssemblySaveTarget, pickPartFile, writeFile, writeFilesInto } from '../files';
 import { standardName, standardPartDoc, standardProblem, type StandardSpec } from '@3db/library';
 import { immovable } from './movability';
@@ -314,6 +316,14 @@ export interface AssemblySource {
 }
 
 const round = (v: number) => Math.round(v * 1000) / 1000 + 0; // µm; "+ 0" turns −0 into 0
+
+/** The longest a motion study may run (ADR 0301 §3.7), after its worker has loaded. */
+export const MOTION_LIMIT_MS = 10 * 60 * 1000;
+
+/** A motion study run (ADR 0301 §3.6): the sweep with its collisions, and the units the check could not follow (copies of patterns and mirrors). */
+export interface MotionRun extends AssemblyMotionChecked {
+  unchecked: string[];
+}
 /** Two poses alike to within `tol` (mm, and quaternion components; the solver keeps w ≥ 0). */
 const samePose = (a: Pose, b: Pose, tol: number) => a.position.every((v, i) => Math.abs(v - b.position[i]!) <= tol) && a.rotation.every((v, i) => Math.abs(v - b.rotation[i]!) <= tol);
 const sameRef = (x: MateRef | null, y: MateRef) => !!x && x.component === y.component && (x.path ?? []).join('/') === (y.path ?? []).join('/') && x.ref.kind === y.ref.kind && x.ref.name === y.ref.name;
@@ -907,6 +917,47 @@ export class AssemblyStore {
     const doc = this.history.doc;
     const base = leavesOf(doc, this.trees(), (id) => this.poseOf(id), this.state.solution?.inner);
     return [...base, ...patternLeavesOf(this.shownDoc(), base, (axis) => this.lineOf(axis, base)).leaves];
+  }
+
+  /** The motion study running, to cancel (ADR 0301 §3.7). */
+  private motionJob: RunningJob<AssemblyMotionChecked> | null = null;
+  motionLimitMs = MOTION_LIMIT_MS;
+
+  /**
+   * Runs the motion study `studyId` with its collisions checked (ADR 0301 §3.5–§3.7), in a worker of its own: the parts on screen and their worker
+   * are not touched, and a cancel terminates only the study's worker. `progress` hears each frame's driver value. Rejects with why the study cannot
+   * run, with `JobStopped` when it is cancelled, runs out of time or its worker crashes, and with `motion.stale` when the assembly changed meanwhile.
+   */
+  async runMotionStudy(studyId: Id, progress?: (value: number) => void): Promise<MotionRun> {
+    if (this.motionJob) throw new Error(t('motion.running'));
+    const doc = this.history.doc;
+    const trees = this.trees();
+    const unmirror = (key: string) => key.slice(0, -mirrorKey('').length);
+    const { components, unchecked } = motionComponentsOf(this.assembledLeaves(), (id) => this.poseOf(id), unmirror);
+    const names = Object.fromEntries(this.interferenceInput().names);
+    const keys = [...new Set(components.flatMap((c) => c.parts.map((p) => p.part)))];
+    const parts = await this.host.api.motionParts(keys);
+    // one wrap, kept to the end: a second wrap of the same worker would never be answered (AGENTS 2026-11-07)
+    let jobApi: Remote<JobApi>;
+    const job = startJob(
+      () => new Worker(new URL('../worker/job.worker.ts', import.meta.url), { type: 'module' }),
+      (worker) => (jobApi = wrap<JobApi>(worker)).init(getLocale()),
+      () => jobApi.motionSweep({ doc, trees, studyId, parts, components, names }, progress ? proxy(progress) : undefined),
+      this.motionLimitMs,
+    );
+    this.motionJob = job;
+    try {
+      const swept = await job.answer;
+      if (this.history.doc !== doc) throw new Error(t('motion.stale'));
+      return { ...swept, unchecked };
+    } finally {
+      this.motionJob = null;
+    }
+  }
+
+  /** Stops the motion study running: its worker is terminated; nothing else is. */
+  cancelMotionStudy(): void {
+    this.motionJob?.cancel();
   }
 
   /**
