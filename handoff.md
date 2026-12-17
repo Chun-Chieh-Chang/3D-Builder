@@ -12,8 +12,8 @@
 - **已驗**：typecheck、`lint:rules`／`deps`／`i18n` 通過；運動相關 137/137；突變 15/15 轉紅（`scratch/motion-s3/mutate.mjs`）；真實瀏覽器跑過一次 job（`scratch/motion-s3/browser-run.js`：接觸 15.0095，真值 15.01；進度 158 次；取消後重跑相同；0 Console 錯誤）。
 - **全量 vitest 與逾時（已結案）**：第一輪含 S3 的整批 633 檔中 632 通過，`tests/phase6/section-offset-cost.test.ts` 的「module 3, 40 teeth, bore 20, gap 0.05」逾時（178 s／預算 175 s）。乾淨 HEAD `0f808a96` 整批 628 檔全過、該測試 111 s，所以不是既有失敗。最可能的成因是新增的 heap 測試（約 85–100 s、Heap 到 2 GiB）與同批重型檔爭資源：縮為 12 次掃描（約 20 s，對照組 +330.9 MiB、斷言不變）後整批重跑，633 檔全過（7205 項通過、30 略過、3336 s），該測試 118 s。**只重跑一次轉綠，成因未再重複驗證**；未放寬任何門檻。證據：`out/motion-s3/run-1.keep.log`、`run-2.log`、`out/clean-suite/run-1.log`（`out/` 不入庫，只在這台電腦）。
 - **待辦（依序）**：
-  1. 看 CI：S3 與文件兩輪的三個平台都要綠，**macOS 要真的跑過**（`gh run list --branch main`，`gh run view <id>`）；macOS 再次「not acquired」就重跑失敗的工作，不當成通過。
-  2. 在新 HEAD 跑完整 `npm run verify:ui`：S3 改了 `assembly.ts` 的狀態與三個 Worker。開跑前確認 9333／5393 沒被佔用、CPU 安靜（不同時跑單元測試）、跑的時候不改原始碼。
+  1. （已做，2026-12-17）CI：`d20d94dc` 那一輪（run 50016529367）重跑後三個平台都 success，macOS 17 個步驟真的跑完；先前 S3 提交那一輪的 macOS 未取得 runner 已由此輪補上。
+  2. （已做，2026-12-17）在 `d20d94dc` 跑完整 `npm run verify:ui`：**304/304 通過**，0 失敗、0 項帶已知缺陷，結束碼 0；開跑前 9333／5393 空閒、工作樹乾淨，執行期間未改原始碼，跑完 HEAD 仍是 `d20d94dc`。涵蓋 ADR 0299、0300 與運動研究 S1–S3。日誌在 `out/verify-ui-run.log`（不入庫）。之後只要又改到 `apps`／`packages`／`scripts`，發行前要重跑。
   3. S4：研究對話框與碰撞零件標紅（只需兩個零組件 id，不算干涉體積，ADR 0301 §9.2 第 3 點）；要有 e2e、說明字典與 `docs/help-links.json`；`unchecked` 的陣列與鏡射複本要在介面上說清楚。S5：MCP。
   4. 收拾（先問使用者）：乾淨 worktree `.claude/worktrees/clean-suite`（`git worktree remove`）、備份分支 `backup/motion-before-rebase`、`out/clean-suite/`、`out/motion-s3/`（皆 `.gitignore`）。進度頁伺服器（埠 5481、5482）已停。
   5. 0.12.0 發行仍擱置（2026-12-16 使用者裁定）：升版、標籤、Release 先問使用者。擱置的小項（卡片拖曳縮放 e2e、代理基準缺口、T 型接頭草圖欠定義）只在動到那一塊時才處理。
