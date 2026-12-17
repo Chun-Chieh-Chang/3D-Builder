@@ -39,3 +39,6 @@ probe.txt
 tests/kit/debug-p2.kit.ts
 tests/kit/standard-baseline.kit.ts
 *.tsbuildinfo
+
+# ISO standards are licensed single-user documents; keep them out of the repository
+isodoc/
