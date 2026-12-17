@@ -1,6 +1,6 @@
 /**
- * Motion studies on real parts (ADR 0301 S1): the diamond pin in the locating plate (tests/golden), its mates bound by persistent names, driven
- * by a distance (the pin lifted out of its hole) and by an angle (the pin turned about it). The truth is the plate's geometry: the hole's axis at
+ * Motion studies on real parts (ADR 0301 S1, S2): the diamond pin in the locating plate (tests/golden), its mates bound by persistent names, driven
+ * by a distance (the pin lifted out of its hole), by an angle (the pin turned about it) and by a turn (the pin turned round twice). The truth is the plate's geometry: the hole's axis at
  * x = −40, its top at y = 15, its side's normal along +x.
  */
 import { readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { readPartFile } from '@3db/io';
 import { PlaneGcsSolver } from '@3db/sketch';
 import { Kernel } from '@3db/kernel';
 import { MotionError } from '@3db/assembly';
-import { Regenerator, sweepAssemblyMotion, type MatePart } from '@3db/regen';
+import { mateGeometry, Regenerator, sweepAssemblyMotion, type MatePart } from '@3db/regen';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -99,6 +99,37 @@ describe('a motion study on the golden pin and plate (ADR 0301 S1)', () => {
       // |cos φ − cos θ| ≤ 1e-6 where a mate holds (ADR 0012): the flat's normal is the pin's +x
       expect(Math.abs(dir[0] - Math.cos(f.value))).toBeLessThan(1e-6);
     }
+  });
+
+  it('turning round: a turn about the hole axis takes the flat from 0° to 720° (S2); every frame on the axis, the flat at its value about the axis', () => {
+    // the hole's axis as the plate's topology has it (its direction says which way is positive), and the side's normal along +x
+    const hole = mateGeometry({ kind: 'face', name: HOLE }, parts.plate!);
+    if (typeof hole === 'string' || hole.kind !== 'cylinder') throw new Error(`the hole is not a cylinder: ${JSON.stringify(hole)}`);
+    const s = Math.sign(hole.axis[1]);
+    expect(Math.abs(hole.axis[1])).toBeCloseTo(1, 12);
+    const driver: MotionStudy['driver'] = {
+      kind: 'turn',
+      axis: { component: 'plate', ref: { kind: 'face', name: HOLE } },
+      a: { component: 'plate', ref: { kind: 'face', name: SIDE } },
+      b: { component: 'pin', ref: { kind: 'face', name: FLAT } },
+    };
+    const r = sweep(jig([shank, seat], { id: 'motion1', name: '運動1', driver, from: '0', to: '720', suppressed: false }));
+    expect(r.stop).toEqual({ reason: 'done' });
+    expect(r.frames.at(-1)!.value).toBeCloseTo((720 * Math.PI) / 180, 12);
+    for (const f of r.frames) {
+      const pose = f.poses.get('pin')!;
+      const o = transformPoint(pose, [0, 0, 0]);
+      const x = transformPoint(pose, [1, 0, 0]);
+      const dir: Vec3 = [x[0] - o[0], x[1] - o[1], x[2] - o[2]];
+      expect(o[0]).toBeCloseTo(-40, 7);
+      expect(o[2]).toBeCloseTo(0, 7);
+      // +x turned by θ about (0, s, 0), right-handed: (cos θ, 0, −s·sin θ). A turn holds at L·|sin Δ| ≤ 1e-6·max(1, L) (ADR 0012).
+      const want: Vec3 = [Math.cos(f.value), 0, -s * Math.sin(f.value)];
+      expect(Math.hypot(dir[0] - want[0], dir[1] - want[1], dir[2] - want[2])).toBeLessThan(1e-6);
+    }
+    // a turn's face gone from the part is said, never bound to another face
+    const lost = { ...driver, b: { component: 'pin', ref: { kind: 'face' as const, name: 'cut1:cap:nowhere' } } };
+    expect(() => sweep(jig([shank, seat], { id: 'motion1', name: '運動1', driver: lost, from: '0', to: '90', suppressed: false }))).toThrow(/cut1:cap:nowhere/);
   });
 
   it('refuses a study that cannot run, saying why', () => {

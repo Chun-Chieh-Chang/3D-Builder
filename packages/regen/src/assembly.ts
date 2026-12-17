@@ -1,5 +1,5 @@
-import { composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, motionDriver, motionValues, type AssemblyDoc, type Id, type InnerPoses, type Mate, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
-import { MotionError, placed, solve, sweepMotion, type BodyResult, type MateGeometry, type MateSpec, type MateState, type MotionSweep, type MotionSweepOptions, type MoveGoal, type SolverBody } from '@3db/assembly';
+import { composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, motionDriver, motionProblem, motionValues, type AssemblyDoc, type Id, type InnerPoses, type Mate, type MateRef, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
+import { MotionError, placed, solve, sweepMotion, type BodyResult, type MateEnd, type MateGeometry, type MateSpec, type MateState, type MotionSweep, type MotionSweepOptions, type MoveGoal, type SolverBody } from '@3db/assembly';
 import { rethrowTrap, type EdgeInfo, type FaceInfo, type Topology } from '@3db/kernel';
 import { resolveRef, type ElementNames } from '@3db/naming';
 import { t } from '@3db/i18n';
@@ -143,7 +143,31 @@ export function sweepAssemblyMotion(doc: AssemblyDoc, partOf: (componentId: Id) 
   const study = doc.motions?.find((m) => m.id === studyId);
   if (!study) throw new MotionError(t('motion.notFound', { id: studyId }));
   if (study.suppressed) throw new MotionError(t('motion.suppressed', { name: study.name }));
-  const mate = motionDriver(doc, study);
+  const nameOf = (id: Id) => doc.mates.find((m) => m.id === id)?.name ?? id;
+  const driver = study.driver;
+  if (driver.kind === 'turn') {
+    const problem = motionProblem(doc, study);
+    if (problem) throw new MotionError(problem);
+    let values: ReturnType<typeof motionValues>;
+    try {
+      values = motionValues(study);
+    } catch (e) {
+      rethrowTrap(e);
+      throw new MotionError(e instanceof Error ? e.message : String(e));
+    }
+    const { bodies, specs, parts } = assemblyProblem(doc, partOf);
+    const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
+    const ends: MateEnd[] = [];
+    for (const [side, what] of [[driver.axis, t('motion.turnAxis')], [driver.a, t('motion.turnFrom')], [driver.b, t('motion.turnTo')]] as const) {
+      if (side.component !== null && (leftOut.has(side.component) || pathLeftOut(parts.get(side.component) ?? null, side.path))) throw new MotionError(t('motion.turnSuppressed', { what }));
+      const g = endGeometry(side, parts, what);
+      if (typeof g === 'string') throw new MotionError(g);
+      ends.push({ body: side.component, geom: g });
+    }
+    const [axis, a, b] = ends as [MateEnd, MateEnd, MateEnd];
+    return { ...sweepMotion(bodies, specs, { turn: { axis, a, b }, from: values.from, to: values.to }, { nameOf, ...options }), ...innerOf(parts) };
+  }
+  const mate = motionDriver(doc, { ...study, driver });
   if (typeof mate === 'string') throw new MotionError(mate);
   let values: ReturnType<typeof motionValues>;
   try {
@@ -155,7 +179,6 @@ export function sweepAssemblyMotion(doc: AssemblyDoc, partOf: (componentId: Id) 
   const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf);
   const state = mates.get(mate.id);
   if (state && state.status !== 'ok') throw new MotionError(state.status === 'missing' || state.status === 'unsupported' ? state.message : t('motion.mateSuppressed', { name: mate.name }));
-  const nameOf = (id: Id) => doc.mates.find((m) => m.id === id)?.name ?? id;
   return { ...sweepMotion(bodies, specs, { mate: mate.id, from: values.from, to: values.to }, { nameOf, ...options }), ...innerOf(parts) };
 }
 
@@ -182,11 +205,14 @@ function pathLeftOut(source: MateSource | null, path: readonly Id[] | undefined)
   return false;
 }
 
+/** The geometry of one element of a mate (or of a study's turn), in its component's coordinates; `what` names it in a message. */
+function endGeometry(side: MateRef, parts: ReadonlyMap<Id, MateSource | null>, what: string): MateGeometry | string {
+  if (side.component === null) return mateGeometry(side.ref, null, what); // the assembly itself: its planes and origin
+  return mateGeometryIn(side.ref, side.path, parts.get(side.component) ?? null, what);
+}
+
 function specOf(m: Mate, parts: ReadonlyMap<Id, MateSource | null>): MateSpec | string {
-  const end = (side: Mate['a'], what: string) => {
-    if (side.component === null) return mateGeometry(side.ref, null, what); // the assembly itself: its planes and origin
-    return mateGeometryIn(side.ref, side.path, parts.get(side.component) ?? null, what);
-  };
+  const end = (side: Mate['a'], what: string) => endGeometry(side, parts, what);
   const a = end(m.a, '第一個元素');
   if (typeof a === 'string') return a;
   const b = end(m.b, '第二個元素');

@@ -338,3 +338,81 @@ export function measureMate(m: MateSpec, a: MateGeometry, b: MateGeometry): numb
   if (straight(A) && straight(B)) return Math.acos(unit1(sign * dot(d(A), d(B))));
   return null;
 }
+
+/**
+ * A motion study's turn about an axis (ADR 0301 §3.3): `axis` and `a` on one component (or the assembly itself), `b` on another. Not a mate: it
+ * is given to the solver as an extra equation (`ExtraEquation`), in the order axis, b, a (the first two on different components).
+ */
+export interface TurnSpec {
+  axis: MateEnd;
+  a: MateEnd;
+  b: MateEnd;
+}
+
+/** The direction an element gives a turn: a plane's normal, a line, or an axis (of a circle, a cylinder, a cone). Null for a point or a sphere. */
+export const turnDirection = (g: MateGeometry): Vec3 | null => (g.kind === 'plane' ? g.normal : (axisOf(g)?.d ?? null));
+
+/** `v` across the unit `d`, and how long that is. */
+const acrossLength = (v: Vec3, d: Vec3): [Vec3, number] => {
+  const p = across(v, d);
+  return [p, norm(p)];
+};
+
+/**
+ * Why a turn's elements cannot measure an angle, as placed, or null: the axis is not straight, a direction is a point, or a direction is within
+ * `margin` (radians) of the axis — there its angle about the axis is not defined, or so sensitive that the solver could not hold it.
+ */
+export function turnProblem(axis: MateGeometry, a: MateGeometry, b: MateGeometry, margin: number): string | null {
+  const ax = axisOf(axis);
+  if (!ax || axis.kind === 'point' || axis.kind === 'sphere') return t('motion.turnAxisKind', { kind: axis.kind });
+  for (const g of [a, b]) if (!turnDirection(g)) return t('motion.turnDirKind', { kind: g.kind });
+  const d = ax.d;
+  for (const g of [a, b]) {
+    const v = turnDirection(g)!;
+    if (acrossLength(v, d)[1] / norm(v) < Math.sin(margin)) return t('motion.turnParallel', { min: `${+((margin * 180) / Math.PI).toFixed(6)}°` });
+  }
+  return null;
+}
+
+/**
+ * The turn's angle, as placed (radians, in (−π, π]): from a's direction to b's, both seen along the axis, positive by the right-hand rule about
+ * the axis's direction. Null where it is not defined (see `turnProblem`).
+ */
+export function measureTurn(axis: MateGeometry, a: MateGeometry, b: MateGeometry): number | null {
+  const ax = axisOf(axis);
+  const u = turnDirection(a);
+  const v = turnDirection(b);
+  if (!ax || !u || !v) return null;
+  const d = scale(ax.d, 1 / norm(ax.d));
+  const [pu, lu] = acrossLength(u, d);
+  const [pv, lv] = acrossLength(v, d);
+  if (!(lu > 0 && lv > 0)) return null;
+  const theta = Math.atan2(dot(cross(pu, pv), d) / (lu * lv), dot(pu, pv) / (lu * lv));
+  return theta === -Math.PI ? Math.PI : theta; // atan2(−0, −1) is −π: half a turn is π
+}
+
+/**
+ * The turn's equation (ADR 0301 §3.3): L·sin(θ − θ*), with the ends in the order axis, b, a. It is zero at θ* and also half a turn from it; which
+ * one a solve found is for the caller to ask (cos(θ − θ*) > 0, `turnHolds`). θ* may be any number of turns: only its angle counts.
+ */
+export function turnResidual(target: number): ResidualN {
+  const c = Math.cos(target);
+  const s = Math.sin(target);
+  return (g, _p, L) => {
+    const ax = axisOf(g[0]!);
+    const u = turnDirection(g[2]!);
+    const v = turnDirection(g[1]!);
+    if (!ax || !u || !v) return [L];
+    const d = scale(ax.d, 1 / norm(ax.d));
+    const [pu, lu] = acrossLength(u, d);
+    const [pv, lv] = acrossLength(v, d);
+    // where a direction lies along the axis the angle is not defined: as far from holding as the equation goes
+    if (!(lu > 0 && lv > 0)) return [L];
+    const cos = dot(pu, pv) / (lu * lv);
+    const sin = dot(cross(pu, pv), d) / (lu * lv);
+    return [L * (sin * c - cos * s)];
+  };
+}
+
+/** Whether a turn solved to θ is at its target θ* rather than half a turn from it (ADR 0301 §3.3): cos(θ − θ*) > 0. */
+export const turnHolds = (theta: number, target: number): boolean => Math.cos(theta - target) > 0;

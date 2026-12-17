@@ -1,11 +1,11 @@
 /**
- * Motion studies (ADR 0301 S1): the sweep against closed forms. Every truth here is worked out from the mechanism's geometry, never read back from
+ * Motion studies (ADR 0301 S1, S2): the sweep against closed forms. Every truth here is worked out from the mechanism's geometry, never read back from
  * the solver: the slider of a slider-crank at x = r·cosθ + √(l² − r²·sin²θ); a short rod (l < r) that cannot pass r·sinθ = l; an arm whose limit
  * leaves it only the other solution.
  */
 import { describe, expect, it } from 'vitest';
 import { axisAngle, IDENTITY_ROTATION, transformPoint, type Pose, type Vec3 } from '@3db/model';
-import { driverValue, measureMate, MotionError, placed, sweepMotion, type MateGeometry, type MateSpec, type MateType, type SolverBody } from '../src';
+import { driverValue, measureMate, measureTurn, MotionError, placed, sweepMotion, turnValue, type MateGeometry, type MateSpec, type MateType, type MotionDrive, type SolverBody, type TurnSpec } from '../src';
 
 const at = (position: Vec3, rotation = IDENTITY_ROTATION): Pose => ({ position, rotation: [...rotation] });
 const aboutZ = (position: Vec3, deg: number): Pose => at(position, axisAngle([0, 0, 1], (deg * Math.PI) / 180));
@@ -214,5 +214,200 @@ describe('measureMate and driverValue read the value a mate compares (ADR 0301 �
   });
   it('a component without a pose reads as null', () => {
     expect(driverValue(D, new Map())).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- the turn driver (ADR 0301 S2, §3.3)
+
+/** x brought into (−π, π]. */
+const wrapPi = (x: number) => x - 2 * Math.PI * Math.ceil((x - Math.PI) / (2 * Math.PI));
+const WHEEL_X = line([0, 0, 0], [1, 0, 0]);
+
+/**
+ * A wheel on the z axis, flat on the base: it can only turn about z. Its turn is from the assembly's x axis to the wheel's own x line, about +z, so
+ * placed at `deg` about z it is at `deg`. Its far mark is 30 mm out along its x.
+ */
+function wheel(deg: number) {
+  const bodies: SolverBody[] = [
+    { id: 'base', fixed: true, pose: at([0, 0, 0]) },
+    { id: 'wheel', fixed: false, pose: aboutZ([0.2, -0.1, 0.3], deg), pivot: [0, 0, 0], size: 30 },
+  ];
+  const specs: MateSpec[] = [
+    mate('axis', 'concentric', [null, Z_AXIS], ['wheel', hole([0, 0, 0])]),
+    mate('flat', 'coincident', [null, BASE_TOP], ['wheel', BOTTOM], { align: 'antiAligned' }),
+  ];
+  const turn: TurnSpec = { axis: { body: null, geom: Z_AXIS }, a: { body: null, geom: X_AXIS }, b: { body: 'wheel', geom: WHEEL_X } };
+  return { bodies, specs, turn };
+}
+
+/**
+ * The solver stops at every residual ≤ 1e-10·max(1, L) (ADR 0012), L the mean of the components' sizes (50 for one without). The turn's residual is
+ * L·sin(θ − θ*) with directions square to the axis, so θ is good to 1e-10·max(1, L) / L.
+ */
+const turnTolerance = (bodies: SolverBody[]) => {
+  const L = bodies.reduce((s, b) => s + (b.size && b.size > 0 ? b.size : 50), 0) / bodies.length;
+  return (1e-10 * Math.max(1, L)) / L;
+};
+
+/** Checks every frame against its value: the angle the components show is the value (mod a turn), and the unwrapped angle follows the values. */
+function followsValues(frames: { value: number; poses: ReadonlyMap<string, Pose> }[], turn: TurnSpec, tol: number) {
+  let unwrapped = frames[0]!.value + wrapPi(turnValue(turn, frames[0]!.poses)! - frames[0]!.value);
+  let worst = Math.abs(unwrapped - frames[0]!.value);
+  for (const [i, f] of frames.entries()) {
+    if (i === 0) continue;
+    const theta = turnValue(turn, f.poses)!;
+    unwrapped += wrapPi(theta - turnValue(turn, frames[i - 1]!.poses)!);
+    worst = Math.max(worst, Math.abs(unwrapped - f.value));
+  }
+  return worst;
+}
+
+describe('the turn driver against closed forms (ADR 0301 S2)', () => {
+  it('a wheel from 0° to 720°: two turns, every frame at its value, the values rising, through 0° and 180° without a jump', () => {
+    const { bodies, specs, turn } = wheel(0);
+    const sweep = sweepMotion(bodies, specs, { turn, from: 0, to: rad(720) });
+    expect(sweep.stop).toEqual({ reason: 'done' });
+    expect(sweep.frames[0]!.value).toBe(0);
+    expect(sweep.frames.at(-1)!.value).toBe(rad(720));
+    // 200 nominal steps of 3.6° (under the 5° most a turn's step may be), the first ones smaller
+    expect(sweep.frames.length).toBeGreaterThanOrEqual(201);
+    expect(sweep.frames.length).toBeLessThan(220);
+    for (const [i, f] of sweep.frames.entries()) if (i > 0) expect(f.value).toBeGreaterThan(sweep.frames[i - 1]!.value);
+    // the values cross 180°, 360°, 540°: the angle shown passes ±180° and 0° on the way
+    for (const k of [1, 2, 3]) expect(sweep.frames.some((f, i) => i > 0 && sweep.frames[i - 1]!.value < k * Math.PI && f.value >= k * Math.PI)).toBe(true);
+    expect(followsValues(sweep.frames, turn, 0)).toBeLessThanOrEqual(turnTolerance(bodies));
+    // and the wheel only turns: its mark 30 mm out is on the circle at its value
+    for (const f of sweep.frames) {
+      const m = transformPoint(f.poses.get('wheel')!, [30, 0, 0]);
+      expect(Math.hypot(m[0] - 30 * Math.cos(f.value), m[1] - 30 * Math.sin(f.value), m[2])).toBeLessThan(1e-6);
+    }
+  });
+
+  it('backwards and through zero: from 360° to −360°, every frame at its value', () => {
+    const { bodies, specs, turn } = wheel(0);
+    const sweep = sweepMotion(bodies, specs, { turn, from: rad(360), to: rad(-360) });
+    expect(sweep.stop).toEqual({ reason: 'done' });
+    for (const [i, f] of sweep.frames.entries()) if (i > 0) expect(f.value).toBeLessThan(sweep.frames[i - 1]!.value);
+    expect(followsValues(sweep.frames, turn, 0)).toBeLessThanOrEqual(turnTolerance(bodies));
+  });
+
+  it('a slider-crank (r = 20, l = 60) turned by its crank through two full turns: the slider at r·cosθ + √(l² − r²·sin²θ) in every frame, 0° and 180° included', () => {
+    // the angle mate can only drive 1°…179°; a turn drives the whole way round
+    const r = 20;
+    const l = 60;
+    const { bodies, specs } = sliderCrank(r, l, 10);
+    const free = specs.filter((s) => s.id !== 'drive');
+    const turn: TurnSpec = { axis: { body: null, geom: Z_AXIS }, a: { body: null, geom: X_AXIS }, b: { body: 'crank', geom: line([0, 0, 0], [1, 0, 0]) } };
+    const sweep = sweepMotion(bodies, free, { turn, from: rad(10), to: rad(730) });
+    expect(sweep.stop).toEqual({ reason: 'done' });
+    let worst = 0;
+    for (const f of sweep.frames) {
+      const th = f.value;
+      const s = sliderX(f.poses);
+      worst = Math.max(worst, Math.abs(s[0] - (r * Math.cos(th) + Math.sqrt(l * l - r * r * Math.sin(th) ** 2))), Math.abs(s[1]), Math.abs(s[2]));
+    }
+    expect(worst).toBeLessThan(1e-7);
+    expect(followsValues(sweep.frames, turn, 0)).toBeLessThanOrEqual(turnTolerance(bodies));
+    // the crank passes both dead centres of the slider (0° and 180° of the crank, twice each)
+    for (const k of [1, 2, 3, 4]) expect(sweep.frames.some((f, i) => i > 0 && sweep.frames[i - 1]!.value < k * Math.PI && f.value >= k * Math.PI)).toBe(true);
+  });
+
+  it('a start half a turn from where the assembly is: frame 0 is reached by turning there, not left half a turn off', () => {
+    // placed at 170°; a solve at 0° straight from there would find the equation's other zero, 180° (L·sin(θ − θ*) is zero there too)
+    const { bodies, specs, turn } = wheel(170);
+    const sweep = sweepMotion(bodies, specs, { turn, from: 0, to: rad(90) });
+    expect(sweep.stop).toEqual({ reason: 'done' });
+    expect(Math.abs(wrapPi(turnValue(turn, sweep.frames[0]!.poses)! - 0))).toBeLessThanOrEqual(turnTolerance(bodies));
+    expect(followsValues(sweep.frames, turn, 0)).toBeLessThanOrEqual(turnTolerance(bodies));
+    // the start may be given as any number of turns: 720° is where 0° is
+    const turns = sweepMotion(bodies, specs, { turn, from: rad(720), to: rad(800) });
+    expect(Math.abs(wrapPi(turnValue(turn, turns.frames[0]!.poses)!))).toBeLessThanOrEqual(turnTolerance(bodies));
+  });
+
+  it('ten turns: each nominal step at most 5° (here 3600° / 200 would be 18°), so about 720 frames, every one at its value', () => {
+    const { bodies, specs, turn } = wheel(0);
+    const sweep = sweepMotion(bodies, specs, { turn, from: 0, to: rad(3600) });
+    expect(sweep.stop).toEqual({ reason: 'done' });
+    expect(sweep.frames.length).toBeGreaterThanOrEqual(721);
+    expect(sweep.frames.length).toBeLessThan(740);
+    for (const [i, f] of sweep.frames.entries()) if (i > 0) expect(f.value - sweep.frames[i - 1]!.value).toBeLessThanOrEqual(rad(5) + 1e-12);
+    expect(followsValues(sweep.frames, turn, 0)).toBeLessThanOrEqual(turnTolerance(bodies));
+  });
+
+  it('a step that lands half a turn from its target is not a frame: the sweep says the mechanism went over to another solution', () => {
+    // One step from 0° to 170° (steps 1, no smaller step, a turn's step allowed up to 180°): from 0° the solve goes to −10°, where
+    // sin(θ − 170°) is zero too. The jump check cannot see it (the first step has no step before it), so only cos(θ − θ*) > 0 does.
+    const { bodies, specs, turn } = wheel(0);
+    const sweep = sweepMotion(bodies, specs, { turn, from: 0, to: rad(170) }, { steps: 1, refine: 1, turnStep: Math.PI });
+    expect(sweep.stop.reason).toBe('branch');
+    expect(sweep.frames).toHaveLength(1);
+    expect(followsValues(sweep.frames, turn, 0)).toBeLessThanOrEqual(turnTolerance(bodies));
+  });
+
+  it('a turn its mates do not let happen: locked at 30°, the sweep from 30° stops at once as not assembled; a start of 60° is refused, naming the turn', () => {
+    const { bodies, specs, turn } = wheel(30);
+    const locked = [...specs, mate('stop', 'parallel', [null, line([0, 0, 0], [Math.cos(rad(30)), Math.sin(rad(30)), 0])], ['wheel', WHEEL_X], { align: 'aligned' })];
+    const sweep = sweepMotion(bodies, locked, { turn, from: rad(30), to: rad(60) });
+    expect(sweep.stop.reason).toBe('unsolvable');
+    expect(sweep.frames).toHaveLength(1);
+    expect(() => sweepMotion(bodies, locked, { turn, from: rad(60), to: rad(90) })).toThrow(MotionError);
+  });
+});
+
+describe('the turn driver refuses what cannot run (ADR 0301 S2, §3.2, §3.3)', () => {
+  const { bodies, specs, turn } = wheel(0);
+  const refused = (drive: MotionDrive) => {
+    try {
+      sweepMotion(bodies, specs, drive);
+    } catch (e) {
+      expect(e).toBeInstanceOf(MotionError);
+      return (e as Error).message;
+    }
+    throw new Error('not refused');
+  };
+  it('NaN, infinities, equal ends, more than 100 turns; any number of turns up to that is a value', () => {
+    expect(refused({ turn, from: Number.NaN, to: 1 })).toBeTruthy();
+    expect(refused({ turn, from: 0, to: Number.NEGATIVE_INFINITY })).toBeTruthy();
+    expect(refused({ turn, from: rad(30), to: rad(30) })).toBeTruthy();
+    expect(refused({ turn, from: 0, to: rad(36000) + 1e-9 })).toMatch(/100/);
+    expect(refused({ turn, from: rad(-18000), to: rad(18001) })).toMatch(/100/);
+  });
+  it('an axis that is not straight, a direction that is a point, a direction along the axis (within 1°)', () => {
+    expect(refused({ turn: { ...turn, axis: { body: null, geom: BASE_TOP } }, from: 0, to: 1 })).toMatch(/plane/);
+    expect(refused({ turn: { ...turn, b: { body: 'wheel', geom: point([1, 0, 0]) } }, from: 0, to: 1 })).toMatch(/point/);
+    const tilt = rad(0.5);
+    expect(refused({ turn: { ...turn, b: { body: 'wheel', geom: line([0, 0, 0], [Math.sin(tilt), 0, Math.cos(tilt)]) } }, from: 0, to: 1 })).toMatch(/1°/);
+    expect(refused({ turn: { ...turn, a: { body: null, geom: Z_AXIS } }, from: 0, to: 1 })).toMatch(/1°/);
+  });
+  it('the axis and its reference direction on different components; the direction that turns on the axis\'s component; a component that is not there', () => {
+    // the reference on the wheel and the turning direction on the assembly: only the axis's side differs
+    const axisSide = refused({ turn: { ...turn, a: { body: 'wheel', geom: WHEEL_X }, b: { body: null, geom: X_AXIS } }, from: 0, to: 1 });
+    expect(axisSide).toMatch(/same component|同一個零組件/);
+    expect(refused({ turn: { ...turn, b: { body: null, geom: X_AXIS } }, from: 0, to: 1 })).toMatch(/another component|另一個零組件/);
+    expect(refused({ turn: { ...turn, b: { body: 'ghost', geom: WHEEL_X } }, from: 0, to: 1 })).toMatch(/ghost/);
+  });
+});
+
+describe('measureTurn and turnValue read a signed angle about an axis (ADR 0301 §3.2, §3.3)', () => {
+  it('right-handed about the axis\'s direction, in (−π, π]; the other way round about the reversed axis', () => {
+    // exactly half a turn is π, never −π (atan2 of a negative zero)
+    expect(measureTurn(Z_AXIS, X_AXIS, line([0, 0, 0], [-1, -0, 0]))).toBe(Math.PI);
+    for (const deg of [0, 30, 90, 179, 180, -179, -90, -1]) {
+      const b = placed(WHEEL_X, aboutZ([0, 0, 0], deg));
+      expect(measureTurn(Z_AXIS, X_AXIS, b)).toBeCloseTo(wrapPi(rad(deg)), 12);
+      expect(measureTurn(line([0, 0, 0], [0, 0, -1]), X_AXIS, b)).toBeCloseTo(wrapPi(-rad(deg)), 12);
+    }
+  });
+  it('directions tilted out of the plane square to the axis are seen along the axis; plane normals and cylinder axes are directions', () => {
+    const tilted = line([5, 5, 5], [Math.cos(rad(40)), Math.sin(rad(40)), 3]);
+    expect(measureTurn(Z_AXIS, X_AXIS, tilted)).toBeCloseTo(rad(40), 12);
+    expect(measureTurn(pin([0, 0, 0]), plane([0, 0, 0], [0, 1, 0]), plane([1, 1, 1], [-1, 0, 0]))).toBeCloseTo(rad(90), 12);
+    expect(measureTurn(Z_AXIS, X_AXIS, Z_AXIS)).toBeNull();
+    expect(measureTurn(BASE_TOP, X_AXIS, X_AXIS)).toBeNull();
+  });
+  it('turnValue reads it where the components are; null for one without a pose', () => {
+    const { turn } = wheel(0);
+    expect(turnValue(turn, new Map([['wheel', aboutZ([1, 2, 3], -135)]]))).toBeCloseTo(rad(-135), 12);
+    expect(turnValue(turn, new Map())).toBeNull();
   });
 });

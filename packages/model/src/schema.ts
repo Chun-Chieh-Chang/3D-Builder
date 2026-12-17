@@ -1616,10 +1616,15 @@ export interface ExplodeView {
 }
 
 /**
- * What drives a motion study (ADR 0301): a distance or angle mate of the assembly, whose value the study sets frame by frame. The mate itself is
- * not changed; the study only overrides its value while it is run.
+ * What drives a motion study (ADR 0301):
+ * - `mate`: a distance or angle mate of the assembly, whose value the study sets frame by frame. The mate itself is not changed; the study only
+ *   overrides its value while it is run.
+ * - `turn` (§3.3): a signed angle about an axis, which may go round any number of times. `axis` (a straight edge, a circle, a cylinder or cone)
+ *   and `a` (a direction: a plane's normal, a line or an axis) are on one component, or both of the assembly itself; `b` (a direction) on
+ *   another. The angle is from `a` to `b` seen along the axis, positive by the right-hand rule about the axis's direction. Exists only in studies:
+ *   it is not a mate.
  */
-export type MotionDriver = { kind: 'mate'; mate: Id };
+export type MotionDriver = { kind: 'mate'; mate: Id } | { kind: 'turn'; axis: MateRef; a: MateRef; b: MateRef };
 
 /**
  * A motion study (ADR 0301, v9): the assembly moved by its driver from one value to another, its mates solved at every frame. Only the intent

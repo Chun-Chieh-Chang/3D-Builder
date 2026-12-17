@@ -1,6 +1,6 @@
 import type { Id, Mate, Pose, Quat, Vec3 } from '@3db/model';
-import { compileMate, type MateEnd, type MateSpec, type ResidualN } from './equations';
-import { placed } from './geometry';
+import { compileMate, type Compiled, type MateEnd, type MateSpec, type ResidualN } from './equations';
+import { placed, type MateGeometry } from './geometry';
 import { across, add, cross, dot, expRotation, qmul, qnormalize, rotate, scale, sub, unit } from './math';
 import { nullSpace, rank, solveDamped } from './linalg';
 
@@ -83,10 +83,22 @@ export interface MoveGoal {
   terms: GoalTerm[];
 }
 
+/**
+ * An equation that is not a mate (ADR 0301 §3.3: a motion study's turn about an axis): elements of components and what must be zero between them,
+ * placed after the mates, so a conflict is judged as for a mate after all the others. Its result is reported under `id` with the mates'.
+ */
+export interface ExtraEquation {
+  id: string;
+  ends: MateEnd[];
+  residual: ResidualN;
+}
+
 export interface SolveOptions {
   maxIterations?: number;
   /** Moves a component toward the goal through the freedoms its mates leave; the rest is solved as usual. */
   goal?: MoveGoal;
+  /** Equations solved with the mates, after them (ADR 0301). */
+  extra?: ExtraEquation[];
 }
 
 interface Body {
@@ -101,9 +113,13 @@ interface Body {
 }
 
 interface Live {
-  spec: MateSpec;
+  id: string;
+  /** The elements, in the order a, b, `more` for a mate. */
+  elements: MateEnd[];
+  /** A mate with limits (C15.9): its rows may sit on a limit. */
+  limited: boolean;
   residual: ResidualN;
-  /** The body of each element, in the order a, b, `more` (null: the assembly itself); a body may be the body of several. */
+  /** The body of each element (null: the assembly itself); a body may be the body of several. */
   ends: (Body | null)[];
   rows: number;
 }
@@ -117,7 +133,7 @@ const pose = (b: Body | null): Pose => (b ? { position: b.t, rotation: b.q } : O
 
 function evaluate(m: Live, L: number): number[] {
   const poses = m.ends.map(pose);
-  return m.residual(endsOf(m.spec).map((e, i) => placed(e.geom, poses[i]!)), poses, L);
+  return m.residual(m.elements.map((e, i) => placed(e.geom, poses[i]!)), poses, L);
 }
 
 /** The body moved by x[o … o+5]: a translation of its pivot, then a turn about it (scaled by its size). */
@@ -153,23 +169,27 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
 
   const mates = new Map<string, MateResult>();
   const live: Live[] = [];
-  for (const spec of specs) {
-    const ends = endsOf(spec).map((e) => (e.body === null ? null : bodies.get(e.body)));
+  const sources = [
+    ...specs.map((spec) => ({ id: spec.id, elements: endsOf(spec), limited: spec.min !== undefined || spec.max !== undefined, compile: (starts: MateGeometry[]) => compileMate(spec, starts) })),
+    ...(options.extra ?? []).map((x) => ({ id: x.id, elements: x.ends, limited: false, compile: (): Compiled => ({ residual: x.residual }) })),
+  ];
+  for (const source of sources) {
+    const ends = source.elements.map((e) => (e.body === null ? null : bodies.get(e.body)));
     if (ends.some((e) => e === undefined)) {
-      mates.set(spec.id, { status: 'unsupported', message: '結合參考的零組件不存在' });
+      mates.set(source.id, { status: 'unsupported', message: '結合參考的零組件不存在' });
       continue;
     }
     const [a, b] = ends as (Body | null)[];
     if ((a === null && b === null) || a === b) {
-      mates.set(spec.id, { status: 'unsupported', message: '結合的兩個元素必須在不同的零組件上' });
+      mates.set(source.id, { status: 'unsupported', message: '結合的兩個元素必須在不同的零組件上' });
       continue;
     }
-    const compiled = compileMate(spec, endsOf(spec).map((e, i) => placed(e.geom, pose(ends[i]!))));
+    const compiled = source.compile(source.elements.map((e, i) => placed(e.geom, pose(ends[i]!))));
     if ('unsupported' in compiled) {
-      mates.set(spec.id, { status: 'unsupported', message: compiled.unsupported });
+      mates.set(source.id, { status: 'unsupported', message: compiled.unsupported });
       continue;
     }
-    const m: Live = { spec, residual: compiled.residual, ends: ends as (Body | null)[], rows: 0 };
+    const m: Live = { id: source.id, elements: source.elements, limited: source.limited, residual: compiled.residual, ends: ends as (Body | null)[], rows: 0 };
     m.rows = evaluate(m, L).length;
     live.push(m);
   }
@@ -221,7 +241,7 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
 
   for (const m of live) {
     const r = conflicts.get(m);
-    mates.set(m.spec.id, r === undefined ? { status: 'ok' } : { status: 'conflict', residual: r });
+    mates.set(m.id, r === undefined ? { status: 'ok' } : { status: 'conflict', residual: r });
   }
   const over = new Set<Body>();
   for (const m of conflicts.keys()) for (const b of involved(m)) if (floating(b)) over.add(b);
@@ -358,7 +378,7 @@ function blocks(mates: Live[], r: number[][], L: number, free = false): Block[] 
   const derivative = (m: Live, b: Body) => {
     const d = new Float64Array(m.rows * 6);
     const home = { q: b.q, t: b.t };
-    const limited = free && (m.spec.min !== undefined || m.spec.max !== undefined);
+    const limited = free && m.limited;
     const oneSided = new Array<boolean>(m.rows).fill(false);
     for (let j = 0; j < 6; j++) {
       const at = (step: number) => {

@@ -1,5 +1,5 @@
 /**
- * Motion studies in the document (ADR 0301 S1): the commands, their refusals (the same rule the sweep uses), undo, and the file (v9).
+ * Motion studies in the document (ADR 0301 S1, S2): the commands, their refusals (the same rule the sweep uses), undo, and the file (v9).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -141,5 +141,51 @@ describe('motion studies in the file (v9)', () => {
     const read = parseAssembly(JSON.stringify(raw));
     expect(read.motions).toBeUndefined();
     expect(read).toEqual({ ...doc, schemaVersion: ASSEMBLY_SCHEMA_VERSION });
+  });
+});
+
+describe('a study driven by a turn about an axis (ADR 0301 S2)', () => {
+  // the axis and its reference direction on the base, the direction that turns on the slide; any number of turns, in degrees
+  const turn = (extra: Partial<Extract<MotionStudy['driver'], { kind: 'turn' }>> = {}): MotionStudy['driver'] => ({
+    kind: 'turn',
+    axis: { component: 'comp1', ref: { kind: 'edge', name: 'extrude1:edge1' } },
+    a: plane('comp1', 'plane:right'),
+    b: plane('comp2', 'plane:right'),
+    ...extra,
+  });
+  it('is inserted, written and read back with its elements; undo takes it out', () => {
+    const h = new History<AssemblyDoc, AssemblyCommand>(jig(), mutateAssembly);
+    h.execute({ type: 'insertMotion', motion: study({ driver: turn(), from: '-90', to: '720' }) });
+    const doc = h.doc;
+    expect(doc.motions![0]!.driver).toEqual(turn());
+    expect(parseAssembly(serializeAssembly(doc))).toEqual(doc);
+    h.undo();
+    expect(h.doc.motions).toBeUndefined();
+  });
+  it('refuses the axis and its reference direction on different components, the turning direction on theirs, a component not there', () => {
+    const doc = jig();
+    const insert = (driver: MotionStudy['driver']) => refusal(doc, { type: 'insertMotion', motion: study({ driver, from: '0', to: '360' }) });
+    // the reference on the slide, the turning direction on the base: only the axis's side differs from the reference's
+    expect(insert(turn({ a: plane('comp2', 'plane:right'), b: plane('comp1', 'plane:front') }))).toMatch(/same component|同一個零組件/);
+    expect(insert(turn({ b: plane('comp1', 'plane:front') }))).toMatch(/another component|另一個零組件/);
+    expect(insert(turn({ b: plane('comp9', 'plane:front') }))).toMatch(/comp9/);
+    // the assembly itself may hold the axis and its reference (both of it), turning a component
+    expect(() => applyAssemblyCommand(doc, { type: 'insertMotion', motion: study({ driver: turn({ axis: { component: null, ref: { kind: 'datum', name: 'plane:top' } }, a: plane(null, 'plane:right') }), from: '0', to: '360' }) })).not.toThrow();
+  });
+  it('the range rule: equal ends, non-numbers, more than 100 turns refused; no limit on sign or on turns up to 100', () => {
+    const doc = jig();
+    const insert = (from: string, to: string) => refusal(doc, { type: 'insertMotion', motion: study({ driver: turn(), from, to }) });
+    expect(insert('30', '30')).toBeTruthy();
+    expect(insert('x', '30')).toBeTruthy();
+    expect(insert('0', '36000.001')).toMatch(/100/);
+    expect(motionRangeProblem('turn', -Math.PI * 100, Math.PI * 100)).toBeNull();
+    expect(motionRangeProblem('turn', 0, Number.NaN)).not.toBeNull();
+    expect(motionProblem(doc, study({ driver: turn(), from: '-18000', to: '18000' }))).toBeNull();
+  });
+  it('a study whose turn is on a component that was deleted is kept, and says so when checked', () => {
+    let doc = applyAssemblyCommand(jig(), { type: 'insertMotion', motion: study({ driver: turn(), from: '0', to: '90' }) });
+    doc = applyAssemblyCommand(doc, { type: 'deleteComponents', componentIds: ['comp2'] });
+    expect(doc.motions).toHaveLength(1);
+    expect(motionProblem(doc, doc.motions![0]!)).toMatch(/comp2/);
   });
 });
