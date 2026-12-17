@@ -64,7 +64,7 @@ describe('t-connector rebuild (ISO 80369-7 Luer lugs, variant A)', () => {
     expect(Math.max(...beyond.map(rad))).toBeLessThanOrEqual(3.2 + 1e-3);
   });
 
-  it('lugs: Y >= 2.71 at the crest, X <= 3.5 on the D7.0 chord, Q <= 0.3, M >= 0.3, bearing angle 25-30 deg, N <= 1.3', () => {
+  it('lugs: Y >= 2.71 at the crest, X <= 3.5 on the D7.0 chord, Q <= 0.3, M >= 0.3, bearing angle 25-30 deg, N1 <= 1.2, N2 <= 2.07, non-bearing side 0-7.5 deg', () => {
     const { V } = load();
     const lug = V.filter((v) => v[0]! > 27.3 && v[0]! < 28.4);
     const crest = lug.filter((v) => rad(v) > 3.885);
@@ -84,16 +84,86 @@ describe('t-connector rebuild (ISO 80369-7 Luer lugs, variant A)', () => {
     const crestX0 = Math.min(...crest.map((v) => v[0]!));
     expect(FACE_X - flatX).toBeLessThanOrEqual(0.3); // Q
     expect(flatX - crestX0).toBeGreaterThanOrEqual(0.3); // M
-    const cone = lug.filter((v) => v[0]! > 27.45 && v[0]! < crestX0 - 0.05 && rad(v) > 3.21 && Math.abs(v[2]!) < 1.4);
-    expect(cone.length).toBeGreaterThan(4);
-    const ks = cone.map((v) => (crestX0 - v[0]!) / (3.89 - rad(v)));
-    const k = ks.reduce((a, b) => a + b, 0) / ks.length;
-    expect(Math.max(...ks) - Math.min(...ks)).toBeLessThan(0.01); // one cone, not a scatter
+    // the lug's section in the +y lug, between its walls; the body there is r 3.2. Taken from x 27.0, so a longer lug is still seen whole
+    const crestR = Math.max(...crest.map(rad));
+    const mid = V.filter((v) => v[0]! > 27.0 && v[0]! < FACE_X && v[1]! > 0 && Math.abs(v[2]!) < 1.4);
+    const onBody = (v: number[]) => Math.abs(rad(v) - 3.2) < 0.005; // the mesh tolerance: a body point may sit that far off r 3.2
+    // the bearing cone: from where it leaves the body (the last body point before the crest) up to the crest's start
+    const before = mid.filter((v) => onBody(v) && v[0]! < crestX0);
+    expect(before.length).toBeGreaterThan(0);
+    const xBase = Math.max(...before.map((v) => v[0]!));
+    const k = (crestX0 - xBase) / (crestR - 3.2);
+    expect(k).toBeGreaterThan(0);
     const angle = (Math.atan(k) * 180) / Math.PI;
     expect(angle).toBeGreaterThanOrEqual(25);
     expect(angle).toBeLessThanOrEqual(30);
-    const N = flatX - (crestX0 - (3.89 - 6.73 / 2) * k);
-    expect(N).toBeLessThanOrEqual(1.3);
+    // one cone, not a scatter: the points the mesh has between body and crest (a ring at r 3.545) lie on the same slope
+    const between = mid.filter((v) => v[0]! > xBase && v[0]! < crestX0 && rad(v) > 3.21 && rad(v) < crestR - 0.005);
+    expect(between.length).toBeGreaterThan(0);
+    for (const v of between) expect(Math.abs((crestX0 - v[0]!) / (crestR - rad(v)) - k)).toBeLessThan(0.01);
+    // N1, N2 (Table B.6, variant A): from the connector face to the leading / trailing end of the lug on Ø6.730. The lugs are at a right
+    // angle to the axis, so both ends sit at the same x, where the bearing cone crosses r 3.365
+    const xEnd = crestX0 - (crestR - 6.73 / 2) * k;
+    expect(FACE_X - xEnd).toBeLessThanOrEqual(1.2); // N1
+    expect(FACE_X - xEnd).toBeLessThanOrEqual(2.07); // N2
+    // the non-bearing side (toward the face): 0° to 7.5° from a plane at a right angle to the axis, from where it leaves the body (the first
+    // body point after the crest) up to the crest's end
+    const after = mid.filter((v) => onBody(v) && v[0]! > crestX0);
+    expect(after.length).toBeGreaterThan(0);
+    const xBack = Math.min(...after.map((v) => v[0]!));
+    const backAngle = (Math.atan(Math.abs(flatX - xBack) / (crestR - 3.2)) * 180) / Math.PI;
+    expect(backAngle).toBeGreaterThanOrEqual(0);
+    expect(backAngle).toBeLessThanOrEqual(7.5);
+  });
+
+  it('J: the minor outside diameter under the lugs is 5.515-6.730 for 5.5 mm from the hub face', () => {
+    const { V } = load();
+    // outside the lugs (|z| > 1.75 on the lug band) and everywhere else within 5.5 mm of the face
+    const zone = V.filter((v) => v[0]! >= FACE_X - 5.5 && v[0]! <= FACE_X && !(v[0]! > 27.3 && v[0]! < 28.4 && Math.abs(v[2]!) <= 1.75));
+    expect(zone.length).toBeGreaterThan(100);
+    const outside = Math.max(...zone.map(rad));
+    expect(outside * 2).toBeGreaterThanOrEqual(5.515);
+    expect(outside * 2).toBeLessThanOrEqual(6.73);
+  });
+
+  it('STEP round trip: one valid solid with the same volume, area, centre and extent; only the full torus is split', () => {
+    const { body } = load();
+    const step = kernel.exportStep(body.shape, 'A01-210-111');
+    const back = kernel.importStep(step).shape;
+    try {
+      const check = kernel.check(back);
+      expect(check.valid).toBe(true);
+      expect(check.solids).toBe(1);
+      expect(check.freeEdges).toBe(0);
+      const a = kernel.massProps(body.shape);
+      const b = kernel.massProps(back);
+      expect(a.volume).toBeGreaterThan(0);
+      // measured 2026-12-17: volume 6.7e-10, area 2.4e-9 relative; centre 4e-8 mm
+      expect(Math.abs(b.volume - a.volume) / a.volume).toBeLessThan(1e-8);
+      expect(Math.abs(b.area - a.area) / a.area).toBeLessThan(1e-8);
+      for (let i = 0; i < 3; i++) expect(Math.abs(b.center[i]! - a.center[i]!)).toBeLessThan(1e-6);
+      const ea = kernel.extent(body.shape);
+      const eb = kernel.extent(back);
+      for (let i = 0; i < 3; i++) {
+        expect(Math.abs(eb.min[i]! - ea.min[i]!)).toBeLessThan(1e-6);
+        expect(Math.abs(eb.max[i]! - ea.max[i]!)).toBeLessThan(1e-6);
+      }
+      // the exporter splits faces closed in both directions (a torus, a sphere) so other CAD read them right (AGENTS §4 2026-10-27);
+      // every other face comes back as the same kind of surface
+      const kinds = (id: typeof back) => {
+        const n = new Map<string, number>();
+        for (const f of kernel.topology(id).faces) n.set(f.surface, (n.get(f.surface) ?? 0) + 1);
+        return n;
+      };
+      const ka = kinds(body.shape);
+      const kb = kinds(back);
+      expect(ka.get('torus')).toBe(1); // fillet-0.2 rounds a full ring
+      expect(kb.get('torus')).toBe(2 * ka.get('torus')!);
+      for (const [s, n] of ka) if (s !== 'torus' && s !== 'sphere') expect(kb.get(s)).toBe(n);
+      expect([...kb.keys()].every((s) => ka.has(s))).toBe(true);
+    } finally {
+      kernel.release(back);
+    }
   });
 
   it('fillet-0.2 rounds the outer corner of the x = 12.51 shoulder with radius 0.2', () => {
