@@ -41,3 +41,4 @@ export * from './threadStandards';
 export * from './gears';
 
 export * from './sheetState';
+export * from './motion';

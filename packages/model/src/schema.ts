@@ -1436,7 +1436,7 @@ export function findFeature(doc: PartDoc, id: Id): Feature | undefined {
 // ---------------------------------------------------------------- assembly (C15, A3.1, B9.4)
 
 /** Assemblies have their own version line: a part and an assembly change for different reasons. */
-export const ASSEMBLY_SCHEMA_VERSION = 8;
+export const ASSEMBLY_SCHEMA_VERSION = 9;
 
 /** Unit quaternion [x, y, z, w]. */
 export type Quat = [number, number, number, number];
@@ -1615,6 +1615,26 @@ export interface ExplodeView {
   steps: ExplodeStep[];
 }
 
+/**
+ * What drives a motion study (ADR 0301): a distance or angle mate of the assembly, whose value the study sets frame by frame. The mate itself is
+ * not changed; the study only overrides its value while it is run.
+ */
+export type MotionDriver = { kind: 'mate'; mate: Id };
+
+/**
+ * A motion study (ADR 0301, v9): the assembly moved by its driver from one value to another, its mates solved at every frame. Only the intent
+ * is stored; the frames are derived and never written. `from` and `to` are in the units of the driver: mm for a distance, degrees for an angle.
+ */
+export interface MotionStudy {
+  id: Id;
+  /** 「運動1」 … */
+  name: string;
+  driver: MotionDriver;
+  from: Expr;
+  to: Expr;
+  suppressed: boolean;
+}
+
 export interface AssemblyDoc {
   kind: 'assembly';
   schemaVersion: number;
@@ -1630,6 +1650,8 @@ export interface AssemblyDoc {
   explosions?: ExplodeView[];
   /** The one of `explosions` that is shown and made; absent when there is none (or, as a file written by hand, the first). */
   activeExplosion?: Id;
+  /** Motion studies (ADR 0301, v9), in the order they were made. Absent: none. */
+  motions?: MotionStudy[];
   /** As in parts (B1.3): ids are never reused. */
   idCounters: Record<string, number>;
 }

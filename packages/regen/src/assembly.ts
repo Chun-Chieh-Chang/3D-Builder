@@ -1,5 +1,5 @@
-import { composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, type AssemblyDoc, type Id, type InnerPoses, type Mate, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
-import { placed, solve, type BodyResult, type MateGeometry, type MateSpec, type MateState, type MoveGoal, type SolverBody } from '@3db/assembly';
+import { composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, motionDriver, motionValues, type AssemblyDoc, type Id, type InnerPoses, type Mate, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
+import { MotionError, placed, solve, sweepMotion, type BodyResult, type MateGeometry, type MateSpec, type MateState, type MotionSweep, type MotionSweepOptions, type MoveGoal, type SolverBody } from '@3db/assembly';
 import { rethrowTrap, type EdgeInfo, type FaceInfo, type Topology } from '@3db/kernel';
 import { resolveRef, type ElementNames } from '@3db/naming';
 import { t } from '@3db/i18n';
@@ -84,6 +84,26 @@ export interface AssemblySolveOptions {
  * never bound to something else. Components whose part is not there keep their placement.
  */
 export function solveAssembly(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, options: AssemblySolveOptions = {}): AssemblyResult {
+  const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf, options.start);
+  const s = solve(bodies, specs, options.goal ? { goal: options.goal } : {});
+  for (const [id, r] of s.mates) mates.set(id, r);
+  // FeatureManager order.
+  const ordered = new Map(doc.mates.map((m) => [m.id, mates.get(m.id)!] as const));
+  return { poses: s.poses, components: s.bodies, mates: ordered, ...(s.group ? { group: s.group } : {}), ...innerOf(parts), ms: s.ms };
+}
+
+/** Where the components of each sub-assembly are inside it (shown, never stored), when there is one. */
+function innerOf(parts: ReadonlyMap<Id, MateSource | null>): { inner?: Map<Id, InnerPoses> } {
+  const inner = new Map<Id, InnerPoses>();
+  for (const [id, part] of parts) if (part && isSubAssembly(part)) inner.set(id, innerPosesOf(part));
+  return inner.size > 0 ? { inner } : {};
+}
+
+/**
+ * What the solver is given for an assembly: its components that are not suppressed (starting at `start` where given, else at their placements),
+ * the mates that can be solved, the state of the others (suppressed, or an element not found), and each component's part.
+ */
+function assemblyProblem(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, start?: ReadonlyMap<Id, Pose>) {
   // A suppressed component (C15.5) is left out: nobody asks for its part, it is not solved, and its mates are suppressed with it.
   const active = doc.components.filter((c) => !c.suppressed);
   const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
@@ -91,7 +111,7 @@ export function solveAssembly(doc: AssemblyDoc, partOf: (componentId: Id) => Mat
   const bodies: SolverBody[] = active.map((c) => {
     const part = parts.get(c.id);
     const extent = part ? extentOfSource(part) : null;
-    return { id: c.id, fixed: c.fixed, pose: options.start?.get(c.id) ?? c.placement, ...(extent ? { pivot: extent.center, size: extent.size } : {}) };
+    return { id: c.id, fixed: c.fixed, pose: start?.get(c.id) ?? c.placement, ...(extent ? { pivot: extent.center, size: extent.size } : {}) };
   });
   const mates = new Map<Id, MateState>();
   const specs: MateSpec[] = [];
@@ -106,13 +126,37 @@ export function solveAssembly(doc: AssemblyDoc, partOf: (componentId: Id) => Mat
     if (typeof spec === 'string') mates.set(m.id, { status: 'missing', message: spec });
     else specs.push(spec);
   }
-  const s = solve(bodies, specs, options.goal ? { goal: options.goal } : {});
-  for (const [id, r] of s.mates) mates.set(id, r);
-  // FeatureManager order.
-  const ordered = new Map(doc.mates.map((m) => [m.id, mates.get(m.id)!] as const));
-  const inner = new Map<Id, InnerPoses>();
-  for (const [id, part] of parts) if (part && isSubAssembly(part)) inner.set(id, innerPosesOf(part));
-  return { poses: s.poses, components: s.bodies, mates: ordered, ...(s.group ? { group: s.group } : {}), ...(inner.size > 0 ? { inner } : {}), ms: s.ms };
+  return { bodies, specs, mates, parts };
+}
+
+/** A motion study swept (ADR 0301), with where the components of each sub-assembly are inside it (rigid: the same in every frame). */
+export interface AssemblyMotion extends MotionSweep {
+  inner?: Map<Id, InnerPoses>;
+}
+
+/**
+ * Sweeps the motion study `studyId` of an assembly (ADR 0301 §3.4): its driving mate set from the study's start value to its end value, frame by
+ * frame. A study that cannot run (not found, suppressed, its mate gone, suppressed, of another type or with an element not found, values that do
+ * not read or are refused) throws a `MotionError` that says why; nothing is solved then.
+ */
+export function sweepAssemblyMotion(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, studyId: Id, options: MotionSweepOptions = {}): AssemblyMotion {
+  const study = doc.motions?.find((m) => m.id === studyId);
+  if (!study) throw new MotionError(t('motion.notFound', { id: studyId }));
+  if (study.suppressed) throw new MotionError(t('motion.suppressed', { name: study.name }));
+  const mate = motionDriver(doc, study);
+  if (typeof mate === 'string') throw new MotionError(mate);
+  let values: ReturnType<typeof motionValues>;
+  try {
+    values = motionValues(study, mate);
+  } catch (e) {
+    rethrowTrap(e);
+    throw new MotionError(e instanceof Error ? e.message : String(e));
+  }
+  const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf);
+  const state = mates.get(mate.id);
+  if (state && state.status !== 'ok') throw new MotionError(state.status === 'missing' || state.status === 'unsupported' ? state.message : t('motion.mateSuppressed', { name: mate.name }));
+  const nameOf = (id: Id) => doc.mates.find((m) => m.id === id)?.name ?? id;
+  return { ...sweepMotion(bodies, specs, { mate: mate.id, from: values.from, to: values.to }, { nameOf, ...options }), ...innerOf(parts) };
 }
 
 /**

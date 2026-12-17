@@ -1,0 +1,21 @@
+/** motion: motion studies of an assembly (ADR 0301). */
+export const motion = {
+  'motion.nameEmpty': '運動研究的名稱不可空白',
+  'motion.idInUse': 'ID 已被使用：{id}',
+  'motion.notFound': '找不到運動研究：{id}',
+  'motion.badDriver': '運動研究的驅動無效',
+  'motion.mateNotFound': '找不到驅動配合：{id}',
+  'motion.mateSuppressed': '驅動配合「{name}」已抑制',
+  'motion.badDriverType': '只有距離與角度配合可以驅動運動（這個配合是 {type}）',
+  'motion.notFinite': '起值與終值必須是有限的數',
+  'motion.sameEnds': '起值與終值相同，沒有運動',
+  'motion.negativeDistance': '距離的起值與終值不可為負數',
+  'motion.angleRange': '角度配合只能在 {lo} 到 {hi} 之間驅動；要轉過 0° 或 180°，請用繞軸角度驅動',
+  'motion.outsideLimits': '起值與終值必須在驅動配合的限制範圍內（{min} 到 {max}）',
+  'motion.suppressed': '運動研究「{name}」已抑制',
+  'motion.startUnsolvable': '在起值無法組裝：{message}',
+  'motion.stopUnsolvable': '在驅動值 {value} 之後無法組裝',
+  'motion.stopBranch': '在驅動值 {value} 附近，機構換到另一種組裝方式',
+  'motion.mateConflict': '配合不成立（殘差 {residual}）',
+  'motion.viewName': '運動{n}',
+} as const;

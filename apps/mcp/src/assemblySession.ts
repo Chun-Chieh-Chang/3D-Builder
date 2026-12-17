@@ -29,6 +29,7 @@ export interface LiveAssembly {
 export function subsetProblem(doc: AssemblyDoc): string | null {
   if (doc.patterns?.length) return 'it has component patterns';
   if (doc.explosions?.length) return 'it has exploded views';
+  if (doc.motions?.length) return 'it has motion studies'; // ADR 0301: the headless session does not carry them yet (S5)
   if (doc.components.some((c) => c.suppressed || c.hidden || c.transparent)) return 'some components are suppressed, hidden or transparent';
   if (doc.mates.some((m) => m.suppressed)) return 'some mates are suppressed';
   const other = doc.mates.find((m) => !['coincident', 'concentric', 'distance'].includes(m.type));

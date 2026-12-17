@@ -310,3 +310,31 @@ const n = (g: MateGeometry): Vec3 => (g as Extract<MateGeometry, { kind: 'plane'
 const o = (g: MateGeometry): Vec3 => (g.kind === 'plane' ? g.origin : axisOf(g)!.p);
 const d = (g: MateGeometry): Vec3 => axisOf(g)!.d;
 const c = (g: MateGeometry): Vec3 => centerOf(g)!;
+
+/**
+ * The value a distance or angle mate has between its elements as placed (ADR 0301 §3.2): what `value` would have to be for the mate to hold
+ * there, in the mate's own sense (mm, or radians; the side or the reversed direction of `flip` included). Null for any other mate, or for a pair
+ * the mate has no equations for. It reads the elements in the order `compileMate` does, so it measures what the residual compares.
+ */
+export function measureMate(m: MateSpec, a: MateGeometry, b: MateGeometry): number | null {
+  if (m.type !== 'distance' && m.type !== 'angle') return null;
+  const [A, B] = ORDER.indexOf(a.kind) > ORDER.indexOf(b.kind) ? [b, a] : [a, b];
+  const sign = m.flip ? -1 : 1;
+  const straight = (g: MateGeometry) => STRAIGHT_AXIS.includes(g.kind);
+  const centerLike = (g: MateGeometry) => g.kind === 'point' || g.kind === 'sphere' || g.kind === 'circle';
+  // a cosine or sine from unit vectors may stray past ±1 by rounding
+  const unit1 = (x: number) => Math.min(1, Math.max(-1, x));
+  if (m.type === 'distance') {
+    if (A.kind === 'plane' && (B.kind === 'plane' || straight(B))) return sign * dot(n(A), sub(o(B), o(A)));
+    if (A.kind === 'plane' && centerLike(B)) return sign * dot(n(A), sub(c(B), o(A)));
+    if (straight(A) && straight(B)) return norm(across(sub(o(B), o(A)), d(A)));
+    if (straight(A) && centerLike(B)) return norm(across(sub(c(B), o(A)), d(A)));
+    if (A.kind === 'circle' && straight(B)) return norm(across(sub(c(A), o(B)), d(B)));
+    if (centerLike(A) && centerLike(B)) return norm(sub(c(B), c(A)));
+    return null;
+  }
+  if (A.kind === 'plane' && B.kind === 'plane') return Math.acos(unit1(sign * dot(n(A), n(B))));
+  if (A.kind === 'plane' && straight(B)) return Math.asin(unit1(sign * dot(n(A), d(B))));
+  if (straight(A) && straight(B)) return Math.acos(unit1(sign * dot(d(A), d(B))));
+  return null;
+}

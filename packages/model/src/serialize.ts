@@ -361,6 +361,8 @@ const assemblyMigrations: Record<number, (doc: Json) => Json> = {
   },
   // v8: the link state of each file (B4.4, ADR 0274 §5): absent `link` means linked, so nothing in a version-7 file changes.
   7: (doc) => doc,
+  // v9: motion studies (ADR 0301): an optional list, absent in older files. The version keeps older programs from dropping them unseen.
+  8: (doc) => doc,
 };
 
 export function parseAssembly(text: string): AssemblyDoc {
@@ -369,7 +371,7 @@ export function parseAssembly(text: string): AssemblyDoc {
   raw = upgrade(raw, ASSEMBLY_SCHEMA_VERSION, assemblyMigrations);
   if (!Array.isArray(raw.files) || !Array.isArray(raw.components)) throw new FormatError(t('format.noComponents'));
   if (!Array.isArray(raw.mates)) throw new FormatError(t('format.noMates'));
-  const ids = [...(raw.files as Json[]), ...(raw.components as Json[]), ...(raw.mates as Json[]), ...((raw.patterns as Json[] | undefined) ?? []), ...((raw.explosions as { id: string; steps?: Json[] }[] | undefined) ?? []).flatMap((v) => [v as Json, ...(v.steps ?? [])])].map((x) => x.id as string);
+  const ids = [...(raw.files as Json[]), ...(raw.components as Json[]), ...(raw.mates as Json[]), ...((raw.patterns as Json[] | undefined) ?? []), ...((raw.motions as Json[] | undefined) ?? []), ...((raw.explosions as { id: string; steps?: Json[] }[] | undefined) ?? []).flatMap((v) => [v as Json, ...(v.steps ?? [])])].map((x) => x.id as string);
   // As for parts: counters cover every id in the file, even one edited by hand or by a script.
   raw.idCounters = countersFor(ids, { ...((raw.idCounters as Record<string, number> | undefined) ?? {}) });
   raw.properties ??= {};

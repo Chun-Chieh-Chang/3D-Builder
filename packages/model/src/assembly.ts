@@ -9,7 +9,8 @@ import { isValidPose } from './pose';
 import { componentPatternProblem } from './componentPatterns';
 import { activeExplosion, explodeStepProblem } from './explosion';
 import { formSubAssembly } from './subAssembly';
-import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type ComponentPattern, type ExplodeStep, type ExplodeView, type FileLink, type FileRef, type Mate, type MateRef, type MateType, type Pose } from './schema';
+import { motionProblem } from './motion';
+import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type ComponentPattern, type ExplodeStep, type ExplodeView, type FileLink, type FileRef, type Mate, type MateRef, type MateType, type MotionStudy, type Pose } from './schema';
 
 /**
  * Assembly commands (B7.1): the only way to change an assembly document. As with parts, new objects
@@ -64,6 +65,13 @@ export type AssemblyCommand =
   | { type: 'deleteExplosion'; explosionId: Id }
   | { type: 'setActiveExplosion'; explosionId: Id }
   /**
+   * Motion studies (ADR 0301): a new one at the end, one replaced (its name, driver, values or suppression), some deleted. A study refers to its
+   * driving mate by id; deleting that mate leaves the study, which then reports the mate missing when it is run.
+   */
+  | { type: 'insertMotion'; motion: MotionStudy }
+  | { type: 'setMotion'; motion: MotionStudy }
+  | { type: 'deleteMotions'; motionIds: Id[] }
+  /**
    * Forms a sub-assembly (E-3): the components go into a new assembly file (written by the caller), and the assembly keeps one component for it at the origin, with the
    * mates that reach into it now going through it. `placements` is where each of the components is (the sub-assembly starts from it). See `formSubAssembly`.
    */
@@ -77,7 +85,7 @@ export function createEmptyAssembly(): AssemblyDoc {
 }
 
 export function assemblyIdsInUse(doc: AssemblyDoc): Id[] {
-  return [...doc.files.map((f) => f.id), ...doc.components.map((c) => c.id), ...doc.mates.map((m) => m.id), ...(doc.patterns ?? []).map((p) => p.id), ...(doc.explosions ?? []).flatMap((v) => [v.id, ...v.steps.map((s) => s.id)])];
+  return [...doc.files.map((f) => f.id), ...doc.components.map((c) => c.id), ...doc.mates.map((m) => m.id), ...(doc.patterns ?? []).map((p) => p.id), ...(doc.explosions ?? []).flatMap((v) => [v.id, ...v.steps.map((s) => s.id)]), ...(doc.motions ?? []).map((m) => m.id)];
 }
 
 const MATE_TYPES: MateType[] = ['coincident', 'parallel', 'perpendicular', 'tangent', 'concentric', 'lock', 'distance', 'angle', 'width', 'symmetric'];
@@ -420,6 +428,32 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
       const { parent } = formSubAssembly(draft as AssemblyDoc, cmd.componentIds, { file: cmd.file, componentId: cmd.componentId, placements: new Map(cmd.placements.map((p) => [p.componentId, p.placement])) });
       for (const key of Object.keys(draft)) delete (draft as Record<string, unknown>)[key];
       Object.assign(draft, parent);
+      return;
+    }
+    case 'insertMotion': {
+      const m = cmd.motion;
+      if (!m.id || assemblyIdsInUse(draft as AssemblyDoc).includes(m.id)) throw new CommandError(t('motion.idInUse', { id: m.id }));
+      const problem = motionProblem(draft as AssemblyDoc, m);
+      if (problem) throw new CommandError(problem);
+      (draft.motions ??= []).push(m as Draft<MotionStudy>);
+      countersFor([m.id], draft.idCounters);
+      return;
+    }
+    case 'setMotion': {
+      const at = draft.motions?.findIndex((x) => x.id === cmd.motion.id) ?? -1;
+      if (!draft.motions || at < 0) throw new CommandError(t('motion.notFound', { id: cmd.motion.id }));
+      const problem = motionProblem(draft as AssemblyDoc, cmd.motion);
+      if (problem) throw new CommandError(problem);
+      draft.motions[at] = cmd.motion as Draft<MotionStudy>;
+      return;
+    }
+    case 'deleteMotions': {
+      const ids = new Set(cmd.motionIds);
+      for (const id of ids) if (!draft.motions?.some((x) => x.id === id)) throw new CommandError(t('motion.notFound', { id }));
+      if (ids.size === 0) return;
+      countersFor([...ids], draft.idCounters); // deleted ids are never handed out again
+      draft.motions = draft.motions!.filter((x) => !ids.has(x.id));
+      if (draft.motions.length === 0) delete draft.motions;
       return;
     }
     case 'setActiveExplosion': {
