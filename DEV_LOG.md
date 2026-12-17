@@ -41,6 +41,10 @@
   4. **工作中被 rebase 與改號**：另一工作階段經使用者同意把 S1–S2 rebase 到 origin/main、ADR 0299→0301，並把 `motionComponentsOf` 搬到 `@3db/assembly`（`lint:deps`）。已重讀檔案、確認沒有被突變備份蓋回舊號。
 - **驗證**：typecheck、`lint:rules`／`deps`／`i18n` 通過；運動相關 11 檔 137 項通過；突變 15/15 轉紅；真實瀏覽器一次（接觸 15.0095／真值 15.01、取消後可重跑、0 Console 錯誤）。**全量 vitest（含 S3）633 檔：632 通過、1 檔失敗**（`section-offset-cost` 整批 178 s／預算 175 s 逾時）。**乾淨 HEAD `0f808a96` 整批 628 檔全過，該測試 111 s，因此不是既有失敗**；四檔同跑含 S3 三次 135／101／113 s、乾淨 105 s，單點重現不了，成因未證明。最可疑是新增的 heap 測試（約 85–100 s、Heap 到 2 GiB）與同批重型檔爭奪資源，見 handoff）；文件（ADR §9、藍圖、project-state、AGENTS §3.5）未更新。
 - **逾時結案（2026-12-17）**：heap 測試由 60 次縮為 12 次（85–100 s → 約 20 s，對照組 +330.9 MiB，斷言不變）後整批重跑：633 檔全過（7205 項通過、30 略過、3336 s），`section-offset-cost` 通過、module 3 為 118 s（先前 178 s 逾時；乾淨 HEAD 111 s）。最可能的成因是新增的重型 heap 測試與同批重型檔爭資源（只重跑一次轉綠，未再重複驗證）；未放寬任何門檻。
+- **推送與 CI（2026-12-17）**：S3 與只改文件的後續提交都已推送。S3 那一輪 Windows、Ubuntu 通過；macOS 第一次沒取得 runner（15 分鐘、0 步驟、「not acquired … capacity constraints」，PR #17 也發生過），這不是測試失敗，但也不算 macOS 通過，已重跑失敗的工作；撰寫時兩輪的 macOS 都已取得 runner、仍在執行，結果未知。
+- **未驗**：新 HEAD 上完整 `verify:ui` 沒跑；macOS 結果；逾時成因只重跑一次轉綠，未重複驗證。
+- **環境**：乾淨 worktree `.claude/worktrees/clean-suite`（實體 `npm ci`）、備份分支 `backup/motion-before-rebase` 仍在，待使用者同意後移除；進度頁伺服器已停。
+
 
 ## 2026-12-17 — 運動研究 S2：繞軸有號角度驅動（ADR 0301 §8）
 

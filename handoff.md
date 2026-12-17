@@ -2,19 +2,21 @@
 
 ## 2026-12-17 — 運動研究 S3：逐格碰撞、餘隙與接觸（ADR 0301，已推送到 origin/main）
 
-- **狀態**：S3 已推送（見 `git log`）。Repository integrity：Windows、Ubuntu 通過；**macOS 該輪未取得 runner**（15 分鐘、0 步驟，註記「not acquired … capacity constraints」，PR #17 也發生過），已重跑失敗的工作，結果要再看；S1–S2（三個提交）已 rebase 到 PR #18 之後並**推送**（origin/main `0f808a96`）；分支 `backup/motion-before-rebase` 仍在，可刪。**全量 vitest 正在跑**（`out/motion-s3/run-suite.mjs`，可續跑；結果在 `out/motion-s3/progress.jsonl`、儀表板 `node out/motion-s3/server.mjs` → 127.0.0.1:5481）。中斷了就再執行 `node out/motion-s3/run-suite.mjs`，只會跑沒有結果的檔。
-- **已做（未提交的檔）**：
+- **狀態**：S3 已推送到 origin/main（S3 提交 `228c8778`，其後是只改文件的 `208c9319`）。S1–S3 都在 main；S4（介面與標紅）、S5（MCP）未開始。**CI：** S3 那一輪 Windows、Ubuntu 通過，macOS 第一次未取得 runner（15 分鐘、0 步驟，註記「not acquired … capacity constraints」，PR #17 也發生過）；已重跑，重跑與文件提交那一輪的 macOS 在撰寫時都已取得 runner、仍在執行，**結果要再看**（`gh run list --branch main`）。
+- **已做**：
   - `packages/assembly/src/motion.ts`：`MotionClearance` 注入、步前檢查（每對的位移上界不得超過間隙，否則減半）、依上一步速率決定下一步（0.5·間隙／速率，逐對計算）、接觸 ≤ 0.01 mm 二分到 1e-3、起點已接觸的對另列、最小餘隙只計有零組件在動的對、`progress` 回呼。`motionComponentsOf` 也在這裡（另一工作階段為 `lint:deps` 從 regen 搬來）。
   - `packages/regen/src/motionClearance.ts`：外框粗篩、`kernel.distance` 分枝界定（最近外框優先，直到外框間距 ≥ 已知最短）、`sweepAssemblyCollisions`。
   - `packages/kernel/src/kernel.ts`：`shapeBytes`／`shapeFromBytes`（BinTools，不切縫）、`located`（只改位置、共用幾何、拒絕鏡射）。
   - Web：`kernel.worker` 的 `motionParts`、`job.worker` 的 `motionSweep`、`AssemblyState.runMotionStudy`／`cancelMotionStudy`（ADR 0240 的 job，取消＝終止 job 的 Worker，限時 10 分鐘）、`motion.stopContact`／`running`／`stale` 中英訊息。
   - 測試：`packages/assembly/test/motion-clearance.test.ts`（11）、`tests/phase4/motion-collision.test.ts`（4）、`motion-clearance-kernel.test.ts`（4）、`motion-collision-heap.test.ts`（1）。
 - **已驗**：typecheck、`lint:rules`／`deps`／`i18n` 通過；運動相關 137/137；突變 15/15 轉紅（`scratch/motion-s3/mutate.mjs`）；真實瀏覽器跑過一次 job（`scratch/motion-s3/browser-run.js`：接觸 15.0095，真值 15.01；進度 158 次；取消後重跑相同；0 Console 錯誤）。
-- **未做**：
-  1. **全量 vitest：含 S3 的工作樹 633 檔中 632 通過，`tests/phase6/section-offset-cost.test.ts` 的「module 3, 40 teeth, bore 20, gap 0.05」整批逾時（178 s／預算 175 s）。乾淨 HEAD `0f808a96`（不含 S3）整批 628 檔全過，該測試 111 s——所以這不是既有失敗，S3 這一輪才出現（2026-12-17 實測，`out/clean-suite/run-1.log`）。** 整批總時間 3946 s（乾淨）對 4798 s（含 S3，多 5 個檔）。**未證明是 S3 造成**：四檔同跑時含 S3 的工作樹為 135／101／113 s、乾淨為 105 s，單獨跑 98 s，單點重現不了；且 S3 的 diff 沒有動截面路徑（kernel.ts 只增 77 行）。最可疑的是新增的 `motion-collision-heap.test.ts`（約 85–100 s，對照組 Common 把 Heap 推到 2 GiB）與同批的重型檔爭奪 CPU 與記憶體。**使用者裁定縮小並重跑（2026-12-17）：已把 `motion-collision-heap.test.ts` 由 60 次掃描縮為 12 次（85–100 s → 18.5 s，對照組 +330.9 MiB、斷言不變）；整批重跑：633 檔全過（623 通過、5 略過；7205 項通過、30 略過；3336 s），`section-offset-cost` 通過、module 3 為 118 s，heap 測試 20 s（`out/motion-s3/run-2.log`）。逾時解決，推送只差使用者同意。** 原提議：把該測試縮到足夠證明「對照組成長 > 0 且 `liveShapes` 不變」的規模（不放寬任何斷言，量測數字改由探針記錄），再整批重跑一次確認；不得放寬 `section-offset-cost` 的預算（§3.3）。乾淨 worktree `.claude/worktrees/clean-suite` 仍在，用完要移除（先問）。
-  2. 文件**已寫完**（ADR 0301 §9、藍圖 C15.19、`project-state.md`、AGENTS §3.5；`docs:sync`、`lint:repo` 通過）。
-  3. 推送已完成（整批全量 vitest 綠後）。待辦：確認 macOS 真的跑過並通過；在新 HEAD 跑完整 `npm run verify:ui`；S4（介面與標紅）、S5（MCP）。
-  4. **S1–S2 推送後待辦**（接手自「轉移工作到新電腦」工作階段）：在新 HEAD 跑完整 `npm run verify:ui`；確認 CI 綠且 macOS 真的跑過。0.12.0 發行仍擱置（2026-12-16 使用者裁定），升版、標籤、Release 先問使用者。
+- **全量 vitest 與逾時（已結案）**：第一輪含 S3 的整批 633 檔中 632 通過，`tests/phase6/section-offset-cost.test.ts` 的「module 3, 40 teeth, bore 20, gap 0.05」逾時（178 s／預算 175 s）。乾淨 HEAD `0f808a96` 整批 628 檔全過、該測試 111 s，所以不是既有失敗。最可能的成因是新增的 heap 測試（約 85–100 s、Heap 到 2 GiB）與同批重型檔爭資源：縮為 12 次掃描（約 20 s，對照組 +330.9 MiB、斷言不變）後整批重跑，633 檔全過（7205 項通過、30 略過、3336 s），該測試 118 s。**只重跑一次轉綠，成因未再重複驗證**；未放寬任何門檻。證據：`out/motion-s3/run-1.keep.log`、`run-2.log`、`out/clean-suite/run-1.log`（`out/` 不入庫，只在這台電腦）。
+- **待辦（依序）**：
+  1. 看 CI：S3 與文件兩輪的三個平台都要綠，**macOS 要真的跑過**（`gh run list --branch main`，`gh run view <id>`）；macOS 再次「not acquired」就重跑失敗的工作，不當成通過。
+  2. 在新 HEAD 跑完整 `npm run verify:ui`：S3 改了 `assembly.ts` 的狀態與三個 Worker。開跑前確認 9333／5393 沒被佔用、CPU 安靜（不同時跑單元測試）、跑的時候不改原始碼。
+  3. S4：研究對話框與碰撞零件標紅（只需兩個零組件 id，不算干涉體積，ADR 0301 §9.2 第 3 點）；要有 e2e、說明字典與 `docs/help-links.json`；`unchecked` 的陣列與鏡射複本要在介面上說清楚。S5：MCP。
+  4. 收拾（先問使用者）：乾淨 worktree `.claude/worktrees/clean-suite`（`git worktree remove`）、備份分支 `backup/motion-before-rebase`、`out/clean-suite/`、`out/motion-s3/`（皆 `.gitignore`）。進度頁伺服器（埠 5481、5482）已停。
+  5. 0.12.0 發行仍擱置（2026-12-16 使用者裁定）：升版、標籤、Release 先問使用者。擱置的小項（卡片拖曳縮放 e2e、代理基準缺口、T 型接頭草圖欠定義）只在動到那一塊時才處理。
 - **S4／S5 未開始**：介面與 e2e（S4）、MCP（S5）。
 
 ## 2026-12-17 — T 型接頭（A01-210-111）鎖耳與圓角（已合併進 main）
