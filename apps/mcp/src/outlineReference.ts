@@ -183,7 +183,13 @@ export async function extractPdfOutlineReference(bytes: Uint8Array, options: Out
     const height = Math.max(1, Math.ceil((y1 - y0) * scale));
     if (width * height > MAX_PNG_PIXELS) throw new Error('PDF page is too large');
     const operations = await page.getOperatorList();
-    const contours = pdfVectorContours(operations, { save: OPS.save, restore: OPS.restore, transform: OPS.transform, constructPath: OPS.constructPath }, [x0, y0, x1, y1], scale);
+    const contours = pdfVectorContours(
+      operations,
+      { save: OPS.save, restore: OPS.restore, transform: OPS.transform, constructPath: OPS.constructPath, setLineWidth: OPS.setLineWidth },
+      [x0, y0, x1, y1],
+      scale,
+      options.minLineWidth,
+    );
     if (contours.length === 0) {
       const hasRaster = operations.fnArray.some(
         (fn) => fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject,

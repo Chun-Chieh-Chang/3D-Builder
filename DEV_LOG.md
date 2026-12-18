@@ -16,7 +16,11 @@
   3. 依賴鏈：共用核心 `@3db/regen`、MCP `apps/mcp` 與 Web `apps/web` 三端同步接線並共用 `validatePdfPage`／`validateCrop`。
   4. 真值：於 `R1-8032-MC_08_mdx.pdf` 以建置後的 `apps/mcp/dist/server.mjs` 執行 `extract`（裁切 SECTION E-E `{ x: 2550, y: 1350, width: 430, height: 430 }`）→ `calibrate`（4:1 比例）→ `confirm`，`candidate-1` 實測外徑 `8.8882 mm`，對照圖面 `Ø.350 in`（`8.8900 mm`）誤差 `0.0018 mm`；並以迴歸斷言鎖死 `sha256` 不得等於空緩衝區雜湊。
 - **驗收**：`apps/mcp/test/outline-formats.test.ts` 9/9、`instructions-2d-flow.test.ts` 15/15、`outline-tools.test.ts` 13/13、`npm -w @3db/mcp run build` 與 `npm run prepush` 全數通過。
-- **已知限制**：多分支 T 型交點（degree ≥ 3）的外輪廓追蹤目前優先取第一條未走邊，複雜重疊剖面仍可能先收斂成子環；`.mcp.json` 維持不動，並聯 `pdfcraft` 由本機依需設定。
+- **後續補強（同日，`minLineWidth` 與重建指引）**：
+  - 於 `out/R1-10226-MC_04_mdx.pdf`（4 頁 Aspose.PDF）實測發現 `0.60 pt`（170 條粗實線）與 `0.48 pt`（1,179 條剖面／尺寸／圖框線），遂在 `@3db/regen`、MCP 與 Web 補齊可選 `minLineWidth`（追蹤 `q`/`Q` 線寬狀態與 CTM 縮放，正有限數嚴格檢查，非 PDF 拒絕），於 `outline-formats.test.ts` 新增 10/10 測試。
+  - 同時實測證實該檔將 `SECTION A-A` 外框與 45° 剖面線壓成同線寬 `0.48 pt`；依使用者裁決，不在向量縫合器內硬寫複雜多分支外包絡，改將「外部 `pdfcraft` 300–600 DPI 渲染＋區域文字核對，以及同線寬密集剖面線改走 300 DPI PNG 裁切點陣輪廓」寫入 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.rebuild`），`.mcp.json` 維持不變；PDF 匯入 `DrawingPage.cad` 暫不排入。
+  - 本機 `out/pdfcraft-eval/` 已清理試跑截圖與壓縮包，僅保留 `v0.23.2` 執行檔資料夾。
+- **已知限制**：多分支 T 型交點（degree ≥ 3）在同線寬密集剖面線下仍會優先收斂成子環，由 `TOPIC_GUIDES.rebuild` 引導改走高 DPI PNG 裁切點陣輪廓。
 
 ## 2026-12-18 — 運動研究 S4：面板、時間軸、預覽拖曳、繞軸點選、接觸標紅（ADR 0301 §10，已推送到 origin/main）
 

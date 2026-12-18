@@ -64,6 +64,8 @@ export interface OutlineExtractionOptions {
   sourceName?: string;
   /** 1-based page number for multi-page PDF references (default 1). */
   page?: number;
+  /** Minimum effective PDF stroke width in points; skips thinner hatch/dimension paths when set. */
+  minLineWidth?: number;
 }
 
 export const MAX_OUTLINE_CANDIDATES = 64;
@@ -97,6 +99,7 @@ export interface PdfOperatorCodes {
   restore: number;
   transform: number;
   constructPath: number;
+  setLineWidth?: number;
 }
 
 export interface PdfOperatorList {
@@ -230,14 +233,17 @@ export function pdfVectorContours(
   ops: PdfOperatorCodes,
   view: readonly [number, number, number, number],
   scale: number,
+  minLineWidth?: number,
 ): Point2[][] {
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = view;
   if (![x0, y0, x1, y1, scale].every(Number.isFinite) || x1 <= x0 || y1 <= y0 || !(scale > 0)) throw new Error('invalid PDF vector view');
+  if (minLineWidth !== undefined && !(Number.isFinite(minLineWidth) && minLineWidth > 0)) throw new Error('minLineWidth must be a positive finite number');
   if (operations.fnArray.length > MAX_PDF_OPS) throw new Error('PDF has too many drawing operations');
   const contours: Point2[][] = [];
   const openPaths: Point2[][] = [];
-  const stack: Matrix[] = [];
+  const stack: { matrix: Matrix; lineWidth: number }[] = [];
   let matrix: Matrix = IDENTITY_MATRIX;
+  let lineWidth = 1;
   let points = 0;
   const pixel = (x: number, y: number): Point2 => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('invalid PDF path coordinate');
@@ -275,16 +281,24 @@ export function pdfVectorContours(
   for (let index = 0; index < operations.fnArray.length; index++) {
     const op = operations.fnArray[index]!;
     const args = (operations.argsArray[index] ?? []) as readonly unknown[];
-    if (op === ops.save) stack.push(matrix);
+    if (op === ops.save) stack.push({ matrix, lineWidth });
     else if (op === ops.restore) {
       const previous = stack.pop();
       if (!previous) throw new Error('unbalanced PDF graphics state');
-      matrix = previous;
+      matrix = previous.matrix;
+      lineWidth = previous.lineWidth;
     } else if (op === ops.transform) {
       const [a, b, c, d, e, f] = args as number[];
       if (![a, b, c, d, e, f].every(Number.isFinite)) throw new Error('invalid PDF transform');
       matrix = multiplyMatrix(matrix, [a!, b!, c!, d!, e!, f!]);
+    } else if (ops.setLineWidth !== undefined && op === ops.setLineWidth) {
+      const w = args[0] as number;
+      if (Number.isFinite(w) && w >= 0) lineWidth = w;
     } else if (op === ops.constructPath) {
+      if (minLineWidth !== undefined) {
+        const ctmScale = Math.sqrt(Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]));
+        if (lineWidth * ctmScale + 1e-6 < minLineWidth) continue;
+      }
       const raw = args[1];
       const chunks = raw instanceof Float32Array ? [raw] : Array.isArray(raw) ? raw.filter((chunk): chunk is Float32Array => chunk instanceof Float32Array) : [];
       if (chunks.length === 0) throw new Error('invalid PDF vector path');

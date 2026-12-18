@@ -64,7 +64,7 @@ function decodeJpegInBrowser(bytes: Uint8Array): RgbaImage {
   return { width: decoded.width, height: decoded.height, rgba: new Uint8ClampedArray(decoded.data) };
 }
 
-async function loadPdfContours(bytes: Uint8Array, page?: number): Promise<{ contours: ReturnType<typeof pdfVectorContours>; width: number; height: number }> {
+async function loadPdfContours(bytes: Uint8Array, page?: number, minLineWidth?: number): Promise<{ contours: ReturnType<typeof pdfVectorContours>; width: number; height: number }> {
   const task = getDocument({ data: bytes.slice(), useSystemFonts: true, disableFontFace: true, stopAtErrors: true });
   const doc = await task.promise;
   try {
@@ -77,7 +77,13 @@ async function loadPdfContours(bytes: Uint8Array, page?: number): Promise<{ cont
     const height = Math.max(1, Math.ceil((y1 - y0) * scale));
     if (width * height > MAX_REFERENCE_PIXELS) throw new Error('the PDF page is too large');
     const operations = await pdfPage.getOperatorList();
-    const contours = pdfVectorContours(operations, { save: OPS.save, restore: OPS.restore, transform: OPS.transform, constructPath: OPS.constructPath }, [x0, y0, x1, y1], scale);
+    const contours = pdfVectorContours(
+      operations,
+      { save: OPS.save, restore: OPS.restore, transform: OPS.transform, constructPath: OPS.constructPath, setLineWidth: OPS.setLineWidth },
+      [x0, y0, x1, y1],
+      scale,
+      minLineWidth,
+    );
     if (contours.length === 0) {
       const hasRaster = operations.fnArray.some(
         (fn) => fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject,
@@ -96,10 +102,11 @@ async function loadPdfContours(bytes: Uint8Array, page?: number): Promise<{ cont
 export async function loadOutlineReferenceFile(name: string, bytes: Uint8Array, options: OutlineExtractionOptions = {}): Promise<LoadedOutlineReference> {
   const format = outlineReferenceFormat(bytes);
   if (options.page !== undefined && format !== 'pdf') throw new Error('page is only supported for PDF references');
+  if (options.minLineWidth !== undefined && format !== 'pdf') throw new Error('minLineWidth is only supported for PDF references');
   const sha256 = await sha256Hex(bytes);
   const withName = { ...options, sourceName: name };
   if (format === 'pdf') {
-    const { contours, width, height } = await loadPdfContours(bytes, options.page);
+    const { contours, width, height } = await loadPdfContours(bytes, options.page, options.minLineWidth);
     return { reference: extractOutlineFromPaths(contours, width, height, withName, sha256), format, previewUrl: null };
   }
   const image = format === 'png' ? await decodePngInBrowser(bytes) : decodeJpegInBrowser(bytes);

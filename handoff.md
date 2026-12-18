@@ -11,9 +11,10 @@
      - 多頁 PDF 選頁（`page` 1-based 嚴格整數驗證，非 PDF 明確拒絕）；
      - 光柵／掃描 PDF 頁明確診斷錯誤；
      - 修復 `pdfjs-dist` detach 呼叫端緩衝區導致 `sha256` 算成空緩衝區的隱性缺陷（改先算雜湊並傳 `bytes.slice()`）；
-     - 開放向量 PDF 支援單視圖 `crop` 視窗過濾（排除圖框與標題欄）。
-- **已驗**：`outline-formats.test.ts` 9/9、`instructions-2d-flow.test.ts` 15/15、`outline-tools.test.ts` 13/13、`npm -w @3db/mcp run build`、`npm run prepush` 全綠；並以 `R1-8032-MC_08_mdx.pdf` 實跑 SECTION E-E 的 `extract`（`crop`）→ `calibrate` → `confirm`，實測外徑 `8.8882 mm` 對照圖面 `Ø.350 in`（`8.8900 mm`）誤差 `0.0018 mm`。
-- **本機殘留（git 忽略，不入庫）**：`out/pdfcraft-eval/`（`v0.23.2` portable 與 `R1-8032` 實測產物）。
+     - 開放向量 PDF 支援單視圖 `crop` 視窗過濾（排除圖框與標題欄）與有效線寬過濾 `minLineWidth`（追蹤 `q`/`Q` 與 CTM 縮放）。
+  3. 更新 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.rebuild`）：補充外部 `pdfcraft` 300–600 DPI 渲染＋區域文字核對指引，以及 `page`/`crop`/`minLineWidth` 與同線寬密集剖面線改走 300 DPI PNG 裁切點陣輪廓的退路；`.mcp.json` 維持不變，PDF 匯入 `DrawingPage.cad` 暫不做。
+- **已驗**：`outline-formats.test.ts` 10/10、`instructions-2d-flow.test.ts` 15/15、`outline-tools.test.ts` 13/13、`npm -w @3db/mcp run build`、`npm run prepush` 全綠；並以 `R1-8032-MC_08_mdx.pdf`（SECTION E-E 實測外徑 `8.8882 mm` vs `Ø.350 in` = `8.8900 mm`，誤差 `0.0018 mm`）與 `R1-10226-MC_04_mdx.pdf`（4 頁＋`minLineWidth`）完成實機驗證。
+- **本機殘留（git 忽略，不入庫）**：`out/pdfcraft-eval/v0.23.2/bin/`（僅保留 `pdfcraft-cli.exe` 與授權檔，試跑截圖與壓縮包已清理）。
 - **既有待辦（承接下一節）**：運動研究 S5（MCP）、UI 刪除研究、陣列／鏡射複本碰撞、0.12.0 發行擱置（升版、標籤、Release 先問使用者）。
 
 ## 2026-12-18 — 運動研究 S4：面板、時間軸、預覽拖曳、繞軸點選、接觸標紅（ADR 0301 §10，已推送到 origin/main）

@@ -239,4 +239,37 @@ trailer << /Root 1 0 R >>
 `;
     await expect(extractPdfOutlineReference(new Uint8Array(Buffer.from(rasterPdf, 'latin1')))).rejects.toThrow('contains raster images and no vector outlines');
   });
+
+  it('filters thin hatch lines by minLineWidth while respecting PDF graphics state save/restore', async () => {
+    // Outer 120x80 rectangle drawn in 0.8 pt segments split at x=80 where a thin 0.3 pt hatch line crosses top-to-bottom.
+    // Without minLineWidth, the thin hatch splits the rectangle into two 60x80 halves (area 43200 each);
+    // with minLineWidth: 0.7, the thin hatch is skipped and the full 120x80 rectangle (area 86400) is stitched cleanly.
+    const content = [
+      '0.8 w',
+      '20 20 m 80 20 l S',
+      '80 20 m 140 20 l S',
+      '140 20 m 140 100 l S',
+      '140 100 m 80 100 l S',
+      '80 100 m 20 100 l S',
+      'q 0.3 w 80 20 m 80 100 l S Q',
+      // After Q, lineWidth must restore to 0.8 pt so the closing left edge is kept!
+      '20 100 m 20 20 l S',
+    ].join('\n') + '\n';
+    const pdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(content)} >> stream
+${content}endstream endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+    const bytes = new Uint8Array(Buffer.from(pdf));
+    const filtered = await extractPdfOutlineReference(bytes, { minLineWidth: 0.7 });
+    expect(filtered.reference.candidates).toHaveLength(1);
+    expect(filtered.reference.candidates[0]!.pixelArea).toBeCloseTo(360 * 240, 0);
+    await expect(extractPdfOutlineReference(bytes, { minLineWidth: 0 })).rejects.toThrow('positive finite');
+    await expect(extractPdfOutlineReference(bytes, { minLineWidth: -0.5 })).rejects.toThrow('positive finite');
+    await expect(extractPdfOutlineReference(bytes, { minLineWidth: Number.NaN })).rejects.toThrow('positive finite');
+  });
 });
