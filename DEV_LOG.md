@@ -1,5 +1,17 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-18 — T 型接頭（A01-210-111）草圖完全定義補齊
+
+- **做了什麼**：
+  - 補齊 `tests/fixtures/t-connector/doc.json` 全部 6 張草圖的幾何與尺寸拘束（共 96 條，0 個 `fix`/`block`）：`s_body`（24）、`s_branch`（11）、`s_bore`（16）、`s_bbore`（15）、`s_lug`（11，含 `27.5°` 承載角）、`s_notch`（19，含 `@axisH`/`@axisV` 雙向對稱、`equal` 弧半徑、`pointOnCurve` 徑向延伸與四側 `15°` 牆面角）。
+  - 於 `tests/phase3/t-connector-rebuild.test.ts` 新增草圖完全定義與突變負對照測試。
+- **紅隊四問**：
+  1. 零靜默鎖死：禁用 `fix`/`block`，改以 `@origin`、`@axisH`、`@axisV` 搭配工程幾何關係與設計尺寸定位；對 6 張草圖所有頂點施加 ±0.02 mm 初始擾動，全部收斂至完全相同座標（`perturbMaxDiff = 0`），無分歧翻轉。
+  2. 幾何與拓樸一致：與未拘束 `HEAD` 基準相比，頂點最大偏差 `4.16e-7 mm`（原 6 位小數四捨五入），3D 體積相對差 `1.15e-9`、表面積相對差 `3.57e-10`、質心差 `4.20e-8 mm`、外框差 `0`，ISO 80369-7 鎖耳量測、圓角 `0.2` 與 STEP 往返全數無退步。
+  3. 依賴鏈：所有既有圖元 ID 與基準軸 ID（`bax`/`nax`/`cax`/`eax`/`lax`）維持不變，下游 `fillet_shoulder` 拓樸名稱 `{r_body:side:s_body.l56|r_body:side:s_body.l67}` 正常解析。
+  4. 真值與突變：以真實 `PlaneGcsSolver`（`analyze: true`）驗證全數 6 張草圖 `status === 'fully'`、`dof === 0`、`conflicting === []`、`redundant === []`、`entityStatus` 全為 `'fully'`；每張草圖移除任一拘束之突變負對照皆轉為 `under`（`dof > 0`）。
+- **驗收**：`tests/phase3/t-connector-rebuild.test.ts` 7/7 通過，`npm run prepush` 全綠。
+
 ## 2026-12-18 — 運動研究 S5（MCP）與 UI 刪除研究按鈕（ADR 0301 §11）
 
 - **做了什麼**：

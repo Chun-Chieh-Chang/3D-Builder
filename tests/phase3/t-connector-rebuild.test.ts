@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { parsePart, type PartDoc } from '@3db/model';
+import { parsePart, type PartDoc, type SketchFeature } from '@3db/model';
 import { Regenerator, type RebuildResult } from '@3db/regen';
 import { Kernel } from '@3db/kernel';
 import { PlaneGcsSolver } from '@3db/sketch';
@@ -163,6 +163,52 @@ describe('t-connector rebuild (ISO 80369-7 Luer lugs, variant A)', () => {
       expect([...kb.keys()].every((s) => ka.has(s))).toBe(true);
     } finally {
       kernel.release(back);
+    }
+  });
+
+  it('every sketch is fully defined (dof === 0, no redundant/conflicting constraints) and matches stored coordinates', () => {
+    const doc = parsePart(readFileSync(DOC_PATH, 'utf8'));
+    const sketches = doc.features.filter((f): f is SketchFeature => f.type === 'sketch');
+    expect(sketches.map((s) => s.id)).toEqual(['s_body', 's_branch', 's_bore', 's_bbore', 's_lug', 's_notch']);
+
+    const result = rebuild(doc);
+    const byId = new Map(result.features.map((f) => [f.id, f]));
+
+    for (const sk of sketches) {
+      expect(sk.constraints.length, `${sk.id} constraints`).toBeGreaterThan(0);
+      expect(sk.constraints.some((c) => c.type === 'fix' || c.type === 'block'), `${sk.id} avoids fix/block`).toBe(false);
+
+      const feat = byId.get(sk.id);
+      expect(feat?.status, `${sk.id} feature status`).toBe('ok');
+      expect(feat?.sketch?.status, `${sk.id} rebuild status`).toBe('fully');
+      expect(feat?.sketch?.dof, `${sk.id} rebuild dof`).toBe(0);
+      expect(feat?.sketch?.conflicting, `${sk.id} rebuild conflicting`).toEqual([]);
+      expect(feat?.sketch?.redundant, `${sk.id} rebuild redundant`).toEqual([]);
+      expect(feat?.sketch?.problems, `${sk.id} rebuild problems`).toEqual([]);
+
+      const solved = solver.solve(sk, { analyze: true });
+      expect(solved.status, `${sk.id} solver status`).toBe('fully');
+      expect(solved.dof, `${sk.id} solver dof`).toBe(0);
+      expect(solved.conflicting, `${sk.id} solver conflicting`).toEqual([]);
+      expect(solved.redundant, `${sk.id} solver redundant`).toEqual([]);
+      const nonFully = [...(solved.entityStatus?.entries() ?? [])].filter(([, st]) => st !== 'fully');
+      expect(nonFully, `${sk.id} entityStatus`).toEqual([]);
+
+      for (const e of sk.entities) {
+        if (e.type !== 'point') continue;
+        const g = solved.geometry.get(e.id);
+        expect(g?.type, `${sk.id}.${e.id}`).toBe('point');
+        if (g?.type === 'point') {
+          expect(Math.abs(g.p[0] - e.x), `${sk.id}.${e.id}.x`).toBeLessThan(1e-5);
+          expect(Math.abs(g.p[1] - e.y), `${sk.id}.${e.id}.y`).toBeLessThan(1e-5);
+        }
+      }
+
+      // Negative control (mutation): removing any one constraint makes the sketch under-defined (dof > 0).
+      const mutated: SketchFeature = { ...sk, constraints: sk.constraints.slice(0, -1) };
+      const ms = solver.solve(mutated);
+      expect(ms.status, `${sk.id} mutated status`).toBe('under');
+      expect(ms.dof, `${sk.id} mutated dof`).toBeGreaterThan(0);
     }
   });
 

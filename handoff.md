@@ -1,5 +1,15 @@
 # 交接與接續工作
 
+## 2026-12-18 — T 型接頭（A01-210-111）6 張草圖拘束補齊（已推送到 origin/main）
+
+- **做了什麼**：
+  - 補齊 `tests/fixtures/t-connector/doc.json` 全部 6 張草圖（`s_body` 24、`s_branch` 11、`s_bore` 16、`s_bbore` 15、`s_lug` 11、`s_notch` 19，共 96 條工程拘束，無 `fix`/`block`），包含原點／軸線重合共線、水平／垂直、對稱、徑向 `pointOnCurve`、鎖耳承載角 `27.5°` 與缺口牆斜度 `15°`。
+  - 在 `tests/phase3/t-connector-rebuild.test.ts` 新增自動化斷言：驗證全部 6 張草圖於重建與真實 `PlaneGcsSolver`（含 `analyze: true`）下皆達 `status === 'fully'`、`dof === 0`、`conflicting === []`、`redundant === []`、`problems === []`、全部圖元 `entityStatus === 'fully'`、不使用 `fix`/`block`、頂點與原座標誤差 `< 1e-5 mm`，並以每張草圖移除任一拘束作為突變負對照（必轉為 `under`、`dof > 0`）。
+- **已驗**：
+  - 3D 幾何對照未拘束基準：體積 `552.7785527` vs `552.7785533 mm³`（相對差 `1.15e-9`）、表面積相對差 `3.57e-10`、質心差 `4.20e-8 mm`、外框差 `0`；±0.02 mm 初始座標擾動全數收斂至同解（`perturbMaxDiff = 0`）。
+  - `npx vitest run tests/phase3/t-connector-rebuild.test.ts` **7/7 通過**；`npm run prepush` 全綠。
+  - 僅改動測試夾具與測試檔，未動 `apps/`／`packages/`／`scripts/`。
+
 ## 2026-12-18 — v0.12.0 正式發行（GitHub Release `v0.12.0` Latest）
 
 > **接手先讀這一節。**
@@ -95,7 +105,7 @@
   - ~~沒有 STEP 來回比對~~（2026-12-17 已補，OCCT 讀回一致；其他 CAD 的顯示未驗）；沒有 fuzz（固定文件，不是參數化核心特徵）。
   - 缺口內徑 3.2 與本體圓柱同面，布林有效（`check` valid、1 個實體、0 自由邊），但沒有對這個共面做壓力測試。
   - 圓角只加在 B 外側。~~ISO 附錄 C 寫鎖耳外緣邊要有 0.15～0.20 mm 圓角~~：**2026-12-17 更正**，那是附錄 C 參考接頭（測試量規）的要求，不適用於產品，見 DEV_LOG 同日。
-  - `doc.json` 的草圖仍是欠定義（`constraints` 為空）。
+  - ~~`doc.json` 的草圖仍是欠定義（`constraints` 為空）。~~（2026-12-18 已補齊全部 6 張草圖拘束並達 `fully`／`dof === 0`，見本檔頂部。）
 - **換電腦要注意**：
   - `isodoc/`（ISO_80369-7_2021_en.pdf、ISO_80369-20_2024_en.pdf）有授權限制，已加進 `.gitignore`，**不在版本庫**；要核對規範請自行複製到 `isodoc/`。
   - 舊電腦的 `out/agent/t-connector/`（原始 PDF、STEP、STL、`.3dbx`）與 `scratch/` 的探針、產生腳本不在版本庫；測試只用已提交的 `doc.json`。
