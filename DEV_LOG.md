@@ -1,6 +1,6 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
-## 2026-12-18 — 運動研究 S4：面板、時間軸、預覽拖曳、繞軸點選、接觸標紅（ADR 0301 §10，未提交）
+## 2026-12-18 — 運動研究 S4：面板、時間軸、預覽拖曳、繞軸點選、接觸標紅（ADR 0301 §10，已推送到 origin/main）
 
 - **使用者裁定**：起訖以研究內預覽拖曳取得（驅動配合暫放、不寫入）；繞軸點選介面一起做。
 - **做了什麼**：`motionDriverValue`（regen＋Worker）、`state.motion` 與鎖定、預覽拖曳、執行／取消、播放與往返、作廢（文件或零件內容變更）、`MotionPanel.tsx`、選單、說明、標紅。細節見 ADR 0301 §10。
@@ -13,8 +13,18 @@
   - 往返的 e2e 判斷寫成「取樣到最後一格」，50 ms 取樣抓不到；改成過九成後下降即為折返。產品無變更。
   - 重新計算會先清空檔案再逐一讀，第一版在清空的瞬間判定零件已變而作廢；改為全部讀完才判斷，並以「內容未變的重新計算保留結果」鎖住。
   - 開著面板時復原是停用的（全 app 規則），原本計畫以復原驗證作廢不可行，改以零件變更驗證，並補上零件變更作廢（原本只看文件）。
-- **驗收**：單元 5/5；e2e 全綠、0 Console 錯誤；突變：單元 3 種、e2e 2 種皆紅。typecheck、lint:rules／deps／i18n／repo 通過。全量 vitest 與完整 `verify:ui` 結果記在 `handoff.md`。
+- **驗收**：單元 5/5；e2e 全綠、0 Console 錯誤；突變：單元 3 種、e2e 2 種皆紅。全量 vitest 633 檔中 628 通過、5 略過、0 失敗；完整 `verify:ui` 305/305、0 失敗、結束碼 0。推送前 `prepush` 通過；推送後 CI 三平台 integrity 通過。
+- **推送**：S4 提交後以 `npm run prepush` 檢查，再推送到 origin/main（`e35302ee..` 之後）。commit 本身不在此記錄雜湊，見 `git log`。
 - **未做**：MCP（S5）、刪除研究的介面、陣列與鏡射複本的碰撞、影片。
+
+## 2026-12-18 — 清理：舊 worktree、備份分支、過時的 out 檔案（只刪除，沒改程式）
+
+- **worktree**：`.claude/worktrees/clean-suite`（乾淨 HEAD 全量測試用）已移除。它的 `node_modules/@3db/{desktop,mcp,web}` 是指向 worktree 內部 `apps/*` 的 junction，移除前逐一核對目標都在 worktree 內，才以 `rmdir`（不加 `/s`）先拆掉連結，再刪資料夾。資料夾曾被一個行程佔用，第二次才刪除成功。
+- **分支**：`backup/motion-before-rebase` 以 `-D` 強制刪除。`-d` 拒絕，因為它有 3 個提交不在 main：那是 S1–S2 在 rebase 前的舊版，內容已由 main 上的新雜湊涵蓋。這是使用者明確同意的刪除。
+- **`out/` 過時檔**：先列出「沒有任何已追蹤文件提及其檔名」的 `out/` 檔案（140 個，80.5 MiB），再限定修改時間早於 2026-12-10 者（134 個，約 81 MiB）刪除。清單寫入 `out/cleanup-removed-list.txt`（git 忽略）。仍保留的大項：`out/dwg-engine`（752 MB，已追蹤文件有引用）、`out/agent`、`out/approved-20261122`、`out/motion-*`、`scratch/`、`apps/web/dist`、`isodoc/`（文件引用）。
+- **build cache**：刪除 `tsconfig.tsbuildinfo`（可由 `tsc` 重建）。
+- **驗證**：`lint:repo` 通過（385 文件、17 工作區）。
+- **未決**：`packages/kernel/test/zz-hlr-spike.test.ts`（未入庫的舊 spike 測試）是否刪除，待使用者裁定。
 
 ## 2026-12-17 — 運動研究 S3 之後的完整 `verify:ui` 與 CI（只記錄，沒改程式）
 
