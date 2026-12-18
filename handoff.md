@@ -1,6 +1,21 @@
 # 交接與接續工作
 
-## 2026-12-18 — 運動研究 S5（MCP）與 UI 刪除研究按鈕（ADR 0301 §11，已本地提交、待推送）
+## 2026-12-18 — v0.12.0 正式發行（GitHub Release `v0.12.0` Latest）
+
+> **接手先讀這一節。**
+
+- **已發行**：`v0.12.0`（升版提交 `9cee6efc`，標籤 `v0.12.0`，基於 `03bfe362`）已於 `2026-12-18T08:29:05Z` 正式公開於 [GitHub Release v0.12.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.12.0)（`Latest`）。
+  - 安裝檔：`3D-Builder_0.12.0_x64-setup.exe`（`53,511,160 B`，未簽章），SHA-256 `1a47c67ac95fedfb764d74773a231560b4fa852bb7a78b73de10034cb1fbdeb9`（CI 產物、`SHA256SUMS.txt` 與 Release 附件 digest 三方一致）。
+  - 格式版本：零件 `97`、組合件 `9`（8 → 9，運動研究 ADR 0301）、工程圖 `51`（50 → 51，未指定公差表 ADR 0299）。
+- **已驗**：
+  - `03bfe362` 三平台 `Repository integrity`（run `50242139927`，含 `macos-latest` 完整 17 步）與 `9cee6efc`（run `50253569509`）全綠；
+  - `03bfe362` 完整 `npm run verify:ui` **305/305 通過**（0 失敗、0 已知缺陷、結束碼 0，期間未改原始碼）；
+  - `windows-release-package`（run `50255160914`）全綠（`0.11.4 → 0.12.0` 靜默原地升級、外殼 Rust 測試、唯讀目錄拒絕、MCP 端對端驗收、payload 比對、解除安裝驗證）。
+- **已同步**：[docs/desktop-release-history.md](docs/desktop-release-history.md) 已補齊 `0.12.0` 履歷，`.github/workflows/windows-release-package.yml` 預設升級基準已更新為 `0.12.0`。
+- **本機暫存（git 忽略，不入庫）**：`out/release-v0.12.0/`（發行儀表板與下載產物）。
+- **未驗／後續待辦**：實機覆蓋安裝重測、舊版 WebView2、真正的 NAS 共用資料夾；陣列／鏡射複本碰撞與運動研究影片輸出（暫不做）。
+
+## 2026-12-18 — 運動研究 S5（MCP）與 UI 刪除研究按鈕（ADR 0301 §11，已隨 v0.12.0 發行）
 
 > **接手先讀這一節。**
 

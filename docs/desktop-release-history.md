@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.11.4 | 2026-12-15 17:20 | `741933fe` | 53,293,845 B | GitHub Release `v0.11.4`（Latest，正式公開 2026-12-15T09:20:57Z） |
+| 0.12.0 | 2026-12-18 16:26 | `9cee6efc` | 53,511,160 B | GitHub Release `v0.12.0`（Latest，正式公開 2026-12-18T08:29:05Z） |
+| 0.11.4 | 2026-12-15 17:20 | `741933fe` | 53,293,845 B | GitHub Release `v0.11.4`（正式公開 2026-12-15T09:20:57Z） |
 | 0.11.3 | 2026-12-15 14:23 | `7ddfc5f3` | 53,288,668 B | GitHub Release `v0.11.3`（正式公開 2026-12-15T06:25:37Z） |
 | 0.11.2 | 2026-12-14 21:14 | `18f535d8` | 53,258,967 B | GitHub Release `v0.11.2`（正式公開 2026-12-14T13:17:29Z） |
 | 0.11.1 | 2026-12-13 20:48 | `55af301b` | 53,254,888 B | GitHub Release `v0.11.1`（正式公開 2026-12-13T12:51:06Z） |
@@ -50,6 +51,16 @@
 - 輸出方式：開啟有爆炸步驟的組合件，選「檔案 → 輸出互動拆解示意」，再用支援 WebGL 2 的瀏覽器開啟下載的 HTML。
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
+
+## 0.12.0（2026-12-18）
+
+- **升版提交**：`9cee6efc`（標籤 `v0.12.0`；前驅 `03bfe362` 運動研究 S5 與 UI 刪除研究按鈕、`f4fb0a19`／`0414f4a7`／`3cd8dc3b` 向量 PDF 輪廓管線升級、`acacf9d5` 運動研究 S4、`228c8778`／`0f808a96`／`1c38e416` 運動研究 S1–S3 ADR 0301、`723e844b` 參數面板貼右側 ADR 0300、`3b4275d2` 工程圖未指定公差表 ADR 0299、`b9e5343b` 斜面位置與 45° 導角 C 值 ADR 0298）。
+- **重點變更**：組合件運動研究完整交付（S1–S5：面板、時間軸、預覽拖曳取起訖值、繞軸驅動點選、逐格碰撞／餘隙／接觸掃描、接觸標紅、UI 刪除研究與 MCP 工具）；工程圖「未指定公差」表與自動出圖斜面位置／45° C 值；參數面板預設貼右側（保留浮動）；向量 PDF 輪廓管線升級（散段縫合、多頁選頁、`crop` 視窗與 `minLineWidth` 線寬過濾）；內建 MCP 同步 `0.12.0`。
+- **格式相容性**：組合件格式版本 `8 → 9`（新增 `motions`）、工程圖格式版本 `50 → 51`（新增 `generalTolerance`），舊版程式無法開啟新版組合件與工程圖，故升第二碼；零件格式版本 `97` 不變。
+- **發佈**：[GitHub Release v0.12.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.12.0)（`Latest`，`2026-12-18T08:29:05Z`）；`3D-Builder_0.12.0_x64-setup.exe` 53,511,160 B（未簽章），SHA-256 `1a47c67ac95fedfb764d74773a231560b4fa852bb7a78b73de10034cb1fbdeb9`（下載的 CI 產物、`SHA256SUMS.txt` 與 Release 附件 digest 三方一致）。
+- **CI**：[`windows-release-package` run 50255160914](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/50255160914)（外殼 Rust 測試、唯讀目錄拒絕、`0.11.4 → 0.12.0` 靜默原地升級、MCP 端對端驗收、payload 比對與解除安裝驗證全綠）；[`Repository integrity` run 50242139927](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/50242139927)（`03bfe362` 三平台全綠，含 `macos-latest` 完整 17 步驟）與 [`Repository integrity` run 50253569509](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/50253569509)（`9cee6efc` success）。
+- **瀏覽器驗收**：`03bfe362`（與升版提交只差版號）完整 `npm run verify:ui` **305／305 通過**（0 失敗、0 項帶已知缺陷、結束碼 0，期間未改原始碼，含 `phase4-motion.js __motion.run`）。
+- **未驗**：本版安裝檔未在實機安裝重測；舊版 WebView2、真正的 NAS 共用資料夾。
 
 ## 0.11.4（2026-12-15）
 
