@@ -124,7 +124,7 @@ export interface HelpContext {
   /** The feature a PropertyManager is open on. */
   feature?: { type: string; op?: string; patternKind?: string } | null;
   /** What an assembly is busy with. */
-  assembly?: 'insert' | 'mate' | 'move' | 'pattern' | 'explode' | null;
+  assembly?: 'insert' | 'mate' | 'move' | 'pattern' | 'explode' | 'motion' | null;
   /** The analysis or check that is on. */
   analysis?: 'measure' | 'draft' | 'undercut' | 'thickness' | 'check' | 'interference' | 'clearance' | 'cavity' | null;
   active?: 'part' | 'assembly' | 'drawing';
@@ -202,6 +202,7 @@ export function contextTopic(c: HelpContext): string {
   if (c.assembly === 'move') return 'move-component';
   if (c.assembly === 'pattern') return 'pattern-linear';
   if (c.assembly === 'explode') return 'explode';
+  if (c.assembly === 'motion') return 'motion-study';
   return 'concept.overview';
 }
 

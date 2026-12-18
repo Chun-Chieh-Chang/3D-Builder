@@ -15,6 +15,8 @@ import {
   findReferenceCycle,
   IDENTITY_ROTATION,
   IdAllocator,
+  MOTION_DRIVER_TYPES,
+  type MotionStudy,
   isDatumPlaneName,
   isFilePath,
   joinPath,
@@ -100,7 +102,7 @@ import { getLocale, t } from '@3db/i18n';
 import type { MassProps } from '@3db/kernel';
 import type { AssemblyMotionChecked, AssemblyResult } from '@3db/regen';
 import type { AssemblyStepRequest, JobApi, KernelApi, PartBuildPayload, PartStage } from '../worker/protocol';
-import { startJob, type RunningJob } from '../worker/job';
+import { JobStopped, startJob, type RunningJob } from '../worker/job';
 import { fileIn, listFiles, pathIn, pickAssemblySaveTarget, pickPartFile, writeFile, writeFilesInto } from '../files';
 import { standardName, standardPartDoc, standardProblem, type StandardSpec } from '@3db/library';
 import { immovable } from './movability';
@@ -203,6 +205,46 @@ export interface ExplodeDraft {
   picking: boolean;
 }
 
+/** A motion study's driver while it is being chosen (ADR 0301 §3.8): a mate not yet picked, or a turn with some of its elements not yet picked. */
+export type MotionDriverDraft = { kind: 'mate'; mate: Id | null } | { kind: 'turn'; axis: MateRef | null; a: MateRef | null; b: MateRef | null };
+
+/** The motion study PropertyManager (ADR 0301 §3.8): the study being made or edited, where a drag in it left the components, and its run. */
+export interface MotionDraft {
+  /** The study in the document; null until 「執行」 first puts it there (under `id`). */
+  editing: Id | null;
+  id: Id;
+  name: string;
+  driver: MotionDriverDraft;
+  /** As typed: mm, or degrees. */
+  from: string;
+  to: string;
+  /** Which element of a turn the graphics area picks next. */
+  picking: 'axis' | 'a' | 'b' | null;
+  /** Where a drag in the study left the components (ADR 0301 §3.2): shown, never written to the document. */
+  preview: ReadonlyMap<Id, Pose> | null;
+  run: MotionRunView | null;
+  /** Playback goes back and forth (往返) instead of stopping at the end. */
+  pingPong: boolean;
+}
+
+/** A motion study's run as the PropertyManager shows it (ADR 0301 §3.6–§3.8). */
+export interface MotionRunView {
+  status: 'running' | 'done' | 'failed' | 'stale';
+  /** While running: the driver value of the newest frame (mm or radians). */
+  value: number | null;
+  result: MotionRun | null;
+  error: string | null;
+  /** The document it ran on, and its parts (the trees, by content): once either changes its frames are void (ADR 0301 §5). */
+  doc: AssemblyDoc;
+  parts: string;
+  /** The frame shown (an index of `result.frames`). */
+  frame: number;
+  playing: boolean;
+}
+
+/** How long playing the whole of a study takes (ms), whatever its number of frames. */
+export const MOTION_PLAY_MS = 4000;
+
 /** The id a pattern being defined has while it is only previewed. */
 export const PREVIEW_PATTERN = 'pattern-preview';
 
@@ -284,6 +326,8 @@ export interface AssemblyState {
   explodeLines: boolean;
   /** The PropertyManager that forms a sub-assembly (E-3): the components picked and the file name; null while it is closed. */
   formSub: FormSubDraft | null;
+  /** The motion study PropertyManager (ADR 0301 §3.8); null while it is closed. While it is open nothing but the study may change the assembly. */
+  motion: MotionDraft | null;
 }
 
 export interface FormSubDraft {
@@ -323,6 +367,8 @@ export const MOTION_LIMIT_MS = 10 * 60 * 1000;
 /** A motion study run (ADR 0301 §3.6): the sweep with its collisions, and the units the check could not follow (copies of patterns and mirrors). */
 export interface MotionRun extends AssemblyMotionChecked {
   unchecked: string[];
+  /** For each unit checked (as the contact and clearances name them), the component of the assembly it moves with: what is marked in the view. */
+  bodies: Record<string, Id>;
 }
 /** Two poses alike to within `tol` (mm, and quaternion components; the solver keeps w ≥ 0). */
 const samePose = (a: Pose, b: Pose, tol: number) => a.position.every((v, i) => Math.abs(v - b.position[i]!) <= tol) && a.rotation.every((v, i) => Math.abs(v - b.rotation[i]!) <= tol);
@@ -429,6 +475,7 @@ export class AssemblyStore {
       explodeT: 0,
       explodeLines: true,
       formSub: null,
+      motion: null,
     };
     this.history.subscribe(() => this.onDocChanged());
     this.loadFiles();
@@ -459,6 +506,20 @@ export class AssemblyStore {
     }
     this.state = { ...this.state, ...patch };
     this.host.changed(this.state);
+    if ('files' in patch) this.motionPartsChanged();
+  }
+
+  /** A part file read again with other content (重新計算 after it changed on disk): a motion study's frames are of the parts as they were. */
+  private motionPartsChanged(): void {
+    const m = this.state.motion;
+    const r = m?.run;
+    if (!m || !r || r.status === 'running' || r.status === 'stale') return;
+    // 重新計算 empties the files and reads each again: what was read is judged once every file of the assembly has been read
+    const files = this.state.files;
+    const settled = this.history.doc.files.every((f) => files.has(joinPath(this.folder, f.path))) && [...files.values()].every((f) => f.status !== 'loading');
+    if (!settled || JSON.stringify(this.trees()) === r.parts) return;
+    this.stopMotionPlayback();
+    this.set({ motion: { ...m, preview: null, run: { ...r, status: 'stale', playing: false, error: t('motion.staleParts') } } });
   }
 
   private onDocChanged(): void {
@@ -478,12 +539,15 @@ export class AssemblyStore {
       viewPick: viewPick && !exists(viewPick) ? null : viewPick,
       picks: this.state.picks.filter((r) => r.component === null || doc.components.some((c) => c.id === r.component && !c.suppressed)),
     });
+    this.motionDocChanged(doc);
     this.loadFiles();
     this.requestSolve();
   }
 
   execute(cmd: AssemblyCommand): boolean {
     if (this.refuseLocked()) return false;
+    // a motion study's frames are of the assembly as it is: while one is open only the study itself is changed (ADR 0301 §3.8)
+    if (cmd.type !== 'insertMotion' && cmd.type !== 'setMotion' && this.refuseStudying()) return false;
     try {
       this.history.execute(cmd);
       return true;
@@ -500,6 +564,13 @@ export class AssemblyStore {
   private refuseLocked(): boolean {
     if (!this.host.locked?.()) return false;
     this.host.notify(t('assembly.lockedWhileEditingPart'), 'error');
+    return true;
+  }
+
+  /** While a motion study is open nothing else may change the assembly (ADR 0301 §3.8). True when refused (and said). */
+  private refuseStudying(): boolean {
+    if (!this.state.motion) return false;
+    this.host.notify(t('motion.closeFirst'), 'error');
     return true;
   }
 
@@ -535,7 +606,7 @@ export class AssemblyStore {
         const s = this.state;
         // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2): the agent may not change it then
         if (this.host.locked?.()) return true;
-        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.confirmDetach || s.relink || s.pattern || s.explode || s.exploded || s.formSub);
+        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.confirmDetach || s.relink || s.pattern || s.explode || s.exploded || s.formSub || s.motion);
       },
       sources: async (doc) => {
         const out = new Map<Id, Uint8Array>();
@@ -875,7 +946,7 @@ export class AssemblyStore {
     return trees;
   }
 
-  private leafCache: { doc: AssemblyDoc; files: AssemblyState['files']; solution: AssemblyResult | null; drag: AssemblyState['drag']; pattern: PatternDraft | null; explodeT: number; leaves: Leaf[]; problems: Map<Id, string>; explodeProblems: Map<Id, string> } | null = null;
+  private leafCache: { doc: AssemblyDoc; files: AssemblyState['files']; solution: AssemblyResult | null; drag: AssemblyState['drag']; pattern: PatternDraft | null; explodeT: number; shown: ReadonlyMap<Id, Pose> | null; leaves: Leaf[]; problems: Map<Id, string>; explodeProblems: Map<Id, string> } | null = null;
 
   /** The document with the pattern being defined in it (as a preview), for what is drawn. */
   private shownDoc(): AssemblyDoc {
@@ -891,8 +962,9 @@ export class AssemblyStore {
   leaves(): Leaf[] {
     const { files, solution, drag, pattern, explodeT } = this.state;
     const doc = this.history.doc;
+    const shown = this.motionPoses();
     const c = this.leafCache;
-    if (c && c.doc === doc && c.files === files && c.solution === solution && c.drag === drag && c.pattern === pattern && c.explodeT === explodeT) return c.leaves;
+    if (c && c.doc === doc && c.files === files && c.solution === solution && c.drag === drag && c.pattern === pattern && c.explodeT === explodeT && c.shown === shown) return c.leaves;
     const base = leavesOf(doc, this.trees(), (id) => this.poseOf(id), solution?.inner);
     // the parts patterns and mirrors add (C15.13); their axes are found among the parts of the components themselves
     const made = patternLeavesOf(this.shownDoc(), base, (axis) => this.lineOf(axis, base));
@@ -900,7 +972,7 @@ export class AssemblyStore {
     // the exploded view (C15.14): each component's leaves, its sub-assembly's parts and its pattern's instances moved by its offset; no pose is changed
     const exploding = explosionOffsets(doc, (axis) => this.lineOf(axis, base));
     if (explodeT > 0) leaves = explodeLeaves(leaves, exploding.offsets, explodeT);
-    this.leafCache = { doc, files, solution, drag, pattern, explodeT, leaves, problems: made.problems, explodeProblems: exploding.problems };
+    this.leafCache = { doc, files, solution, drag, pattern, explodeT, shown, leaves, problems: made.problems, explodeProblems: exploding.problems };
     this.ensureMirrors(leaves);
     return leaves;
   }
@@ -949,7 +1021,7 @@ export class AssemblyStore {
     try {
       const swept = await job.answer;
       if (this.history.doc !== doc) throw new Error(t('motion.stale'));
-      return { ...swept, unchecked };
+      return { ...swept, unchecked, bodies: Object.fromEntries(components.map((c) => [c.id, c.body])) };
     } finally {
       this.motionJob = null;
     }
@@ -1174,9 +1246,15 @@ export class AssemblyStore {
     return { ...doc, mates: d.editing ? doc.mates.map((x) => (x.id === d.editing ? m : x)) : [...doc.mates, m] };
   }
 
-  /** Where a component is now: as dragged, as solved, or its placement until the first solve. */
+  /** Where a component is now: as dragged, as a motion study shows it, as solved, or its placement until the first solve. */
   poseOf(componentId: Id): Pose | null {
-    return this.state.drag?.poses?.get(componentId) ?? this.state.solution?.poses.get(componentId) ?? this.history.doc.components.find((c) => c.id === componentId)?.placement ?? null;
+    return (
+      this.state.drag?.poses?.get(componentId) ??
+      this.motionPoses()?.get(componentId) ??
+      this.state.solution?.poses.get(componentId) ??
+      this.history.doc.components.find((c) => c.id === componentId)?.placement ??
+      null
+    );
   }
 
   /**
@@ -1278,7 +1356,7 @@ export class AssemblyStore {
 
   /** 「結合」: opens the PropertyManager; elements are then picked in the graphics area or the flyout tree. */
   startMate(): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     if (this.state.insert) this.cancelInsert();
     if (this.state.move) this.closeMove();
     if (this.state.pattern) this.cancelPattern();
@@ -1360,7 +1438,7 @@ export class AssemblyStore {
 
   /** 「編輯結合」: the PropertyManager with the mate's definition; ✓ replaces it. */
   editMate(id: Id): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     const m = this.history.doc.mates.find((x) => x.id === id);
     if (!m) return;
     if (this.state.insert) this.cancelInsert();
@@ -1388,6 +1466,14 @@ export class AssemblyStore {
    * third replaces the second. With both chosen, the mate SolidWorks would suggest is set up.
    */
   pickElement(ref: MateRef): void {
+    const md = this.state.motion;
+    if (md?.picking && md.driver.kind === 'turn') {
+      // an element of a turn (ADR 0301 §3.3): the next one not yet picked is asked for next
+      const driver = { ...md.driver, [md.picking]: ref };
+      const next = (['axis', 'a', 'b'] as const).find((k) => !driver[k]) ?? null;
+      this.set({ motion: { ...md, driver, picking: next, run: null } });
+      return;
+    }
     const ed = this.state.explode;
     if (ed?.picking) {
       // the direction of an explode step: an element of any component
@@ -1653,7 +1739,7 @@ export class AssemblyStore {
 
   /** 「線性複製排列」, 「環狀複製排列」, 「鏡射零組件」: opens the PropertyManager with the selected component (or the first) as the seed. */
   startPattern(kind: ComponentPattern['kind']): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     const doc = this.history.doc;
     const seed = doc.components.find((c) => c.id === this.state.selected && !c.suppressed) ?? doc.components.find((c) => !c.suppressed);
     if (!seed) return this.host.notify(t('pattern.noComponent'), 'error');
@@ -1675,7 +1761,7 @@ export class AssemblyStore {
 
   /** 「編輯」: the PropertyManager with the pattern's definition; ✓ replaces it. */
   editPattern(id: Id): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     const p = this.history.doc.patterns?.find((x) => x.id === id);
     if (!p) return;
     if (this.state.insert) this.cancelInsert();
@@ -1713,6 +1799,268 @@ export class AssemblyStore {
     if (patternIds.length > 0) this.execute({ type: 'deletePatterns', patternIds });
   }
 
+  // ------------------------------------------------------------ motion studies (ADR 0301 §3.8)
+
+  /** Where a motion study shows the components: the frame played, or where a drag in the study left them; null when it shows none. */
+  motionPoses(): ReadonlyMap<Id, Pose> | null {
+    const m = this.state.motion;
+    if (!m) return null;
+    const r = m.run;
+    if (r?.status === 'done' && r.result) return r.result.frames[r.frame]?.poses ?? null;
+    return m.preview;
+  }
+
+  /** The assembly changed: what a drag in the study showed, and the frames of a run, are of the assembly as it was (ADR 0301 §5). */
+  private motionDocChanged(doc: AssemblyDoc): void {
+    const m = this.state.motion;
+    if (!m) return;
+    const stale = !!m.run && m.run.status !== 'running' && m.run.doc !== doc;
+    if (!stale && !m.preview) return;
+    if (stale) this.stopMotionPlayback();
+    this.set({ motion: { ...m, preview: null, run: stale && m.run ? { ...m.run, status: 'stale', playing: false, error: t('motion.stale') } : m.run } });
+  }
+
+  /** As `cannotMove`, but a component its mates fully define may still be dragged: the study's driving mate is let go for the drag. */
+  private cannotMoveInStudy(componentId: Id): string | null {
+    const c = this.history.doc.components.find((x) => x.id === componentId);
+    return !c || c.suppressed || c.fixed ? this.cannotMove(componentId) : null;
+  }
+
+  /** What a drag solves: the document, with a motion study's driving mate let go (ADR 0301 §3.2) so the drag can go where the study will. */
+  private dragDoc(): AssemblyDoc {
+    const doc = this.history.doc;
+    const d = this.state.motion?.driver;
+    if (d?.kind !== 'mate' || !d.mate) return doc;
+    return { ...doc, mates: doc.mates.map((x) => (x.id === d.mate ? { ...x, suppressed: true } : x)) };
+  }
+
+  /**
+   * 「運動研究」: opens the PropertyManager with the study `id` of the document; with no id, the last study of the document, or a new one when there
+   * is none; with null, a new one, driven by the first mate that can drive (or a turn, its elements to pick in the view).
+   */
+  startMotion(id?: Id | null): void {
+    if (this.refuseLocked()) return;
+    if (this.state.motion) this.closeMotion();
+    if (this.state.insert) this.cancelInsert();
+    if (this.state.mate) this.cancelMate();
+    if (this.state.move) this.closeMove();
+    if (this.state.pattern) this.cancelPattern();
+    if (this.state.formSub) this.cancelFormSub();
+    this.leaveExplode();
+    const doc = this.history.doc;
+    const kept = id === null ? undefined : id === undefined ? doc.motions?.at(-1) : doc.motions?.find((m) => m.id === id);
+    let draft: MotionDraft;
+    if (kept) {
+      const driver: MotionDriverDraft = kept.driver.kind === 'mate' ? { kind: 'mate', mate: kept.driver.mate } : { ...kept.driver };
+      draft = { editing: kept.id, id: kept.id, name: kept.name, driver, from: kept.from, to: kept.to, picking: null, preview: null, run: null, pingPong: false };
+    } else {
+      const newId = new IdAllocator(doc.idCounters, assemblyIdsInUse(doc)).take('motion');
+      const mate = doc.mates.find((m) => !m.suppressed && MOTION_DRIVER_TYPES.includes(m.type));
+      const driver: MotionDriverDraft = mate ? { kind: 'mate', mate: mate.id } : { kind: 'turn', axis: null, a: null, b: null };
+      const n = (doc.motions?.length ?? 0) + 1;
+      draft = { editing: null, id: newId, name: t('motion.viewName', { n }), driver, from: '0', to: mate?.type === 'angle' ? '90' : '10', picking: mate ? null : 'axis', preview: null, run: null, pingPong: false };
+    }
+    this.set({ motion: draft, selected: null, picks: [] });
+  }
+
+  /** Closes the PropertyManager: a run going on is cancelled; the study stays in the document as 「執行」 left it. The view shows the assembly as solved. */
+  closeMotion(): void {
+    if (!this.state.motion) return;
+    if (this.dragging) this.endDrag(true);
+    this.stopMotionPlayback();
+    this.cancelMotionStudy();
+    this.motionToken++;
+    this.set({ motion: null });
+  }
+
+  /** Changing what the study is voids its run and what a drag showed. */
+  private editMotion(change: Partial<MotionDraft>): void {
+    const m = this.state.motion;
+    if (!m || m.run?.status === 'running') return;
+    this.stopMotionPlayback();
+    this.set({ motion: { ...m, run: null, ...change } });
+  }
+
+  setMotionName(name: string): void {
+    this.editMotion({ name });
+  }
+
+  /** The driver: a mate of the assembly, or a turn whose elements are picked in the view next. */
+  setMotionDriver(driver: MotionDriverDraft): void {
+    this.editMotion({ driver, picking: driver.kind === 'turn' ? ((['axis', 'a', 'b'] as const).find((k) => !driver[k]) ?? null) : null, preview: null });
+  }
+
+  setMotionValue(which: 'from' | 'to', text: string): void {
+    this.editMotion({ [which]: text });
+  }
+
+  /** Which element of a turn the view picks next (null: none). */
+  pickMotionElement(which: 'axis' | 'a' | 'b' | null): void {
+    const m = this.state.motion;
+    if (!m || m.driver.kind !== 'turn') return;
+    this.set({ motion: { ...m, picking: which } });
+  }
+
+  /** The study the draft makes, or why it does not make one yet. */
+  motionStudyOf(m: MotionDraft): MotionStudy | string {
+    const d = m.driver;
+    let driver: MotionStudy['driver'];
+    if (d.kind === 'mate') {
+      if (!d.mate) return t('motion.pickMate');
+      driver = { kind: 'mate', mate: d.mate };
+    } else {
+      if (!d.axis || !d.a || !d.b) return t('motion.pickTurn');
+      driver = { kind: 'turn', axis: d.axis, a: d.a, b: d.b };
+    }
+    return { id: m.id, name: m.name, driver, from: m.from, to: m.to, suppressed: false };
+  }
+
+  /** Whether the driver is read in degrees (an angle mate, a turn) or in mm. */
+  motionInDegrees(driver: MotionDriverDraft): boolean {
+    return driver.kind === 'turn' || (!!driver.mate && this.history.doc.mates.find((x) => x.id === driver.mate)?.type === 'angle');
+  }
+
+  /** 「設為起點」「設為終點」: the driver's value where the components are shown now (ADR 0301 §3.2), to a ten-thousandth of a mm or degree. */
+  async captureMotionValue(which: 'from' | 'to'): Promise<void> {
+    const m = this.state.motion;
+    if (!m || m.run?.status === 'running') return;
+    const study = this.motionStudyOf(m);
+    if (typeof study === 'string') return this.host.notify(study, 'error');
+    const poses = new Map([...(this.state.solution?.poses ?? []), ...(this.motionPoses() ?? [])]);
+    const token = this.motionToken;
+    let v: number;
+    try {
+      v = await this.host.api.motionDriverValue(this.history.doc, this.trees(), study.driver, poses);
+    } catch (e) {
+      return this.host.notify(e instanceof Error ? e.message : String(e), 'error');
+    }
+    const now = this.state.motion;
+    if (!now || token !== this.motionToken) return;
+    const shownValue = this.motionInDegrees(now.driver) ? (v * 180) / Math.PI : v;
+    this.set({ motion: { ...now, [which]: String(+shownValue.toFixed(4) + 0) } });
+  }
+
+  /** Bumped when the PropertyManager closes or a run starts: what an older one answers is not shown. */
+  private motionToken = 0;
+
+  /** 「執行」: the study goes into the document (one undo step, when it changed), then it is swept with its collisions checked (ADR 0301 §3.4–§3.7). */
+  async runMotion(): Promise<void> {
+    const m = this.state.motion;
+    if (!m || m.run?.status === 'running' || this.dragging) return;
+    const study = this.motionStudyOf(m);
+    if (typeof study === 'string') return this.host.notify(study, 'error');
+    const kept = this.history.doc.motions?.find((x) => x.id === study.id);
+    if (!kept) {
+      if (!this.execute({ type: 'insertMotion', motion: study })) return;
+    } else if (JSON.stringify(kept) !== JSON.stringify({ ...study, suppressed: kept.suppressed })) {
+      if (!this.execute({ type: 'setMotion', motion: { ...study, suppressed: kept.suppressed } })) return;
+    }
+    this.stopMotionPlayback();
+    const token = ++this.motionToken;
+    const doc = this.history.doc;
+    const parts = JSON.stringify(this.trees());
+    const base: MotionRunView = { status: 'running', value: null, result: null, error: null, doc, parts, frame: 0, playing: false };
+    this.set({ motion: { ...this.state.motion!, editing: study.id, preview: null, picking: null, run: base } });
+    const update = (run: Partial<MotionRunView>) => {
+      const now = this.state.motion;
+      if (now && token === this.motionToken && now.run) this.set({ motion: { ...now, run: { ...now.run, ...run } } });
+    };
+    try {
+      const result = await this.runMotionStudy(study.id, (value) => update({ value }));
+      if (JSON.stringify(this.trees()) !== parts) return update({ status: 'stale', error: t('motion.staleParts') });
+      update({ status: 'done', result, frame: result.frames.length - 1 });
+    } catch (e) {
+      if (this.history.doc !== doc) return update({ status: 'stale', error: t('motion.stale') });
+      const error = e instanceof JobStopped ? (e.reason === 'cancelled' ? t('motion.cancelled') : e.reason === 'time' ? t('motion.timeLimit', { min: this.motionLimitMs / 60000 }) : t('motion.crashed')) : e instanceof Error ? e.message : String(e);
+      update({ status: 'failed', error });
+    }
+  }
+
+  /** 「停止」 while it runs. */
+  cancelMotionRun(): void {
+    this.cancelMotionStudy();
+  }
+
+  /** Shows frame `index` of the run (scrubbing the timeline stops playing). */
+  setMotionFrame(index: number): void {
+    const m = this.state.motion;
+    const r = m?.run;
+    if (!m || r?.status !== 'done' || !r.result) return;
+    this.stopMotionPlayback();
+    const frame = Math.max(0, Math.min(r.result.frames.length - 1, Math.trunc(index)));
+    this.set({ motion: { ...m, run: { ...r, frame, playing: false } } });
+  }
+
+  setMotionPingPong(on: boolean): void {
+    const m = this.state.motion;
+    if (m) this.set({ motion: { ...m, pingPong: on } });
+  }
+
+  private motionPlayFrame: number | null = null;
+
+  private stopMotionPlayback(): void {
+    if (this.motionPlayFrame !== null) this.frameCancel(this.motionPlayFrame);
+    this.motionPlayFrame = null;
+    const m = this.state.motion;
+    if (m?.run?.playing) this.set({ motion: { ...m, run: { ...m.run, playing: false } } });
+  }
+
+  pauseMotion(): void {
+    this.stopMotionPlayback();
+  }
+
+  /**
+   * 「播放」: the frames are shown at even steps of the driver's value, the whole study in `MOTION_PLAY_MS`; only the poses shown change. From the
+   * end it starts again from the start; with 往返 it goes back and forth until paused. Where there are no animation frames it goes to the end.
+   */
+  playMotion(): void {
+    const m = this.state.motion;
+    const r = m?.run;
+    if (!m || r?.status !== 'done' || !r.result || r.result.frames.length < 2) return;
+    this.stopMotionPlayback();
+    const frames = r.result.frames;
+    const v0 = frames[0]!.value;
+    const v1 = frames.at(-1)!.value;
+    const nearest = (target: number) => {
+      let best = 0;
+      for (let i = 1; i < frames.length; i++) if (Math.abs(frames[i]!.value - target) < Math.abs(frames[best]!.value - target)) best = i;
+      return best;
+    };
+    let at = r.frame >= frames.length - 1 ? 0 : (frames[r.frame]!.value - v0) / (v1 - v0);
+    let dir = 1;
+    const show = (frame: number, playing: boolean) => {
+      const now = this.state.motion;
+      if (now?.run?.status === 'done') this.set({ motion: { ...now, run: { ...now.run, frame, playing } } });
+    };
+    if (!this.frameRequest) return show(frames.length - 1, false);
+    show(nearest(v0 + at * (v1 - v0)), true);
+    let last: number | null = null;
+    const tick = (time: number) => {
+      this.motionPlayFrame = null;
+      const now = this.state.motion;
+      if (!now?.run?.playing) return;
+      const dt = last === null ? 0 : time - last;
+      last = time;
+      at += (dir * dt) / MOTION_PLAY_MS;
+      let playing = true;
+      if (at >= 1) {
+        if (now.pingPong) {
+          at = 2 - at;
+          dir = -1;
+        } else {
+          at = 1;
+          playing = false;
+        }
+      } else if (at <= 0 && dir < 0) {
+        at = -at;
+        dir = 1;
+      }
+      show(nearest(v0 + at * (v1 - v0)), playing);
+      if (playing) this.motionPlayFrame = this.frameRequest!(tick);
+    };
+    this.motionPlayFrame = this.frameRequest(tick);
+  }
+
   // ------------------------------------------------------------ the exploded view (C15.14)
 
   /** Why an explode step moves nothing (its axis is gone, its distance does not read); empty when all is well. Derived. */
@@ -1723,7 +2071,7 @@ export class AssemblyStore {
 
   /** 「爆炸視圖」: opens the PropertyManager with a new step, the selected component first. Opening it shows the view exploded. */
   startExplode(): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     if (this.state.insert) this.cancelInsert();
     if (this.state.mate) this.cancelMate();
     if (this.state.move) this.closeMove();
@@ -1837,7 +2185,7 @@ export class AssemblyStore {
 
   /** 「形成次組合件…」: opens the PropertyManager, the selected component picked. */
   startFormSub(): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     const doc = this.history.doc;
     if (doc.components.length < 2) return this.host.notify(t('subassembly.form.tooFew'), 'error');
     if (this.state.insert) this.cancelInsert();
@@ -1955,7 +2303,7 @@ export class AssemblyStore {
 
   /** 「編輯」 on a step of the list. */
   editExplodeStep(id: Id): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     const s = explosionSteps(this.history.doc).find((x) => x.id === id);
     if (!s) return;
     if (!this.state.explode) this.startExplode();
@@ -1981,7 +2329,7 @@ export class AssemblyStore {
 
   /** 「確認刪除」 for components or mates. */
   requestDelete(ids: Id[] | null): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     if (ids && ids.length === 0) return;
     this.set({ confirmDelete: ids });
   }
@@ -2001,6 +2349,7 @@ export class AssemblyStore {
 
   /** Opens the PropertyManager with the part files of the project folder. */
   async startInsert(): Promise<void> {
+    if (this.refuseStudying()) return;
     if (this.getState().insert) return; // not this.state.insert: TypeScript would keep that narrowing past the awaits below
     if (this.state.mate) this.cancelMate();
     if (this.state.move) this.closeMove();
@@ -2242,10 +2591,20 @@ export class AssemblyStore {
       this.host.notify(t('explode.cannotWhileExploded'));
       return false;
     }
-    const why = this.cannotMove(componentId);
+    const study = this.state.motion;
+    if (study?.run?.status === 'running') return false;
+    // in a motion study a drag only shows where the components could be, its driving mate let go (ADR 0301 §3.2): fully defined or not, it may move
+    const why = study ? this.cannotMoveInStudy(componentId) : this.cannotMove(componentId);
     if (why) {
       this.host.notify(why);
       return false;
+    }
+    let latest = solution.poses;
+    if (study) {
+      this.stopMotionPlayback();
+      latest = new Map([...solution.poses, ...(this.motionPoses() ?? [])]);
+      // the drag goes on from what is shown (a frame played, or the last drag); the run's frames are no longer what is shown
+      this.set({ motion: { ...study, run: null, preview: latest } });
     }
     const mode = button === 'right' || this.state.move?.tool === 'rotate' ? 'rotate' : 'move';
     const center = this.centerOf(componentId);
@@ -2256,7 +2615,7 @@ export class AssemblyStore {
       center,
       centerAt: transformPoint(pose, center),
       rotation: pose.rotation,
-      latest: solution.poses,
+      latest,
       result: null,
       goal: null,
       running: false,
@@ -2301,7 +2660,7 @@ export class AssemblyStore {
       while (d.goal && this.dragging === d) {
         const terms = d.goal;
         d.goal = null;
-        const solved = await this.host.api.solveAssembly(this.history.doc, this.trees(), { start: d.latest, goal: { body: d.component, terms } });
+        const solved = await this.host.api.solveAssembly(this.dragDoc(), this.trees(), { start: d.latest, goal: { body: d.component, terms } });
         if (this.dragging !== d) return;
         // a triad handle offers one motion: what the mates allow only as another one is not taken, the component stays where it last held (ADR 0179)
         const reached = solved.poses.get(d.component);
@@ -2403,6 +2762,12 @@ export class AssemblyStore {
   private finishDrag(): void {
     const d = this.dragging!;
     this.dragging = null;
+    const study = this.state.motion;
+    if (study) {
+      // a drag in a motion study is a preview (ADR 0301 §3.2): where it left the components is shown, and nothing is written
+      this.set({ drag: null, ...(d.result ? { motion: { ...study, preview: d.result.poses } } : {}) });
+      return;
+    }
     if (d.result) this.commitMove(d.result);
     else this.set({ drag: null });
   }
@@ -2429,7 +2794,7 @@ export class AssemblyStore {
 
   /** 「移動零組件」 / 「旋轉零組件」: the PropertyManager for moving by numbers (dragging works with it open too). */
   startMove(tool: MoveState['tool'], mode?: MoveState['mode']): void {
-    if (this.refuseLocked()) return;
+    if (this.refuseLocked() || this.refuseStudying()) return;
     if (this.state.insert) this.cancelInsert();
     if (this.state.mate) this.cancelMate();
     if (this.state.pattern) this.cancelPattern();
@@ -2524,6 +2889,7 @@ export class AssemblyStore {
 
   /** A handle of the triad is taken hold of: a drag like a component drag, held to the handle's motion. False when it cannot move. */
   startTriadDrag(componentId: Id, handle: TriadHandle, ray: TriadRay): boolean {
+    if (this.state.motion) return false;
     if (this.host.locked?.()) return false;
     const solution = this.state.solution;
     if (!solution || this.state.mate || this.state.insert || this.dragging) return false;

@@ -252,10 +252,14 @@ export function AssemblyViewport() {
     v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : []);
   }, [asm.mate, asm.selected, asm.selectedComponents, asm.picks, asm.doc, asm.solution, asm.drag, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
 
-  // What a dragged component has run into (A3.6): those components are red
+  // What a dragged component has run into (A3.6) is red; so are the two a motion study's last frame brings into contact (ADR 0301 §3.8)
+  const motionRun = asm.motion?.run;
   useEffect(() => {
-    store.viewer?.setCollidedComponents(asm.drag?.blocked?.tops ?? []);
-  }, [asm.drag]);
+    const r = motionRun?.status === 'done' ? motionRun.result : null;
+    const stop = r?.stop;
+    const contact = r && stop?.reason === 'contact' && motionRun!.frame === r.frames.length - 1 ? [r.bodies[stop.a] ?? stop.a, r.bodies[stop.b] ?? stop.b] : [];
+    store.viewer?.setCollidedComponents(asm.drag?.blocked?.tops ?? contact);
+  }, [asm.drag, motionRun]);
 
   // 以座標軸移動 (ADR 0179): the triad on the component asked for (or the selected one while 移動零組件 is open), at its middle as it is now, also mid-drag
   useEffect(() => {
@@ -329,14 +333,15 @@ export function AssemblyViewport() {
 
   // Whole components are picked (and dragged) normally; elements while a mate is being defined.
   const mating = !!asm.mate;
-  const pickingAxis = !!asm.pattern?.picking || !!asm.explode?.picking; // a pattern's direction or axis is picked from the elements in the view (C15.13)
+  // a pattern's direction or axis is picked from the elements in the view (C15.13); so are the elements of a motion study's turn (ADR 0301 §3.8)
+  const pickingAxis = !!asm.pattern?.picking || !!asm.explode?.picking || !!asm.motion?.picking;
   const patterning = !!asm.pattern || !!asm.explode;
   const placing = !!asm.insert;
   useEffect(() => {
     const v = store.viewer;
     if (!v) return;
     v.setComponentPicking(!locked && !mating && !pickingAxis && !measuring && !ghost && !subChosen);
-    v.setComponentDragging(!locked && !mating && !placing && !patterning && !measuring);
+    v.setComponentDragging(!locked && !mating && !placing && !patterning && !pickingAxis && !measuring);
     v.setElementPicking(!locked && (mating || pickingAxis || measuring));
   }, [mating, pickingAxis, patterning, measuring, ghost, placing, subChosen, locked]);
 

@@ -1,6 +1,6 @@
 import type { Locale } from '@3db/i18n';
 import type { DrawingDoc, DrawingStandard, GeneralTolerance, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
-import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
+import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, MotionStudy, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
 import type { DraftReport, ThicknessReport, UndercutReport, GeometryReport, MassProps, MeshData } from '@3db/kernel';
 import type { AssemblyMotionChecked, AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, MatePart, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
 import type { MateGeometry, MotionComponent } from '@3db/assembly';
@@ -474,4 +474,6 @@ export interface KernelApi {
    * (dragging, numeric moves).
    */
   solveAssembly(doc: AssemblyDoc, trees: Record<Id, SourceTree>, options?: AssemblySolveOptions): Promise<AssemblyResult>;
+  /** A motion study's driver measured where the components are (ADR 0301 §3.2): mm, or radians (a turn: in (−π, π]). Rejects saying why it cannot be. */
+  motionDriverValue(doc: AssemblyDoc, trees: Record<Id, SourceTree>, driver: MotionStudy['driver'], poses: Map<Id, Pose>): Promise<number>;
 }

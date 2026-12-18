@@ -10,7 +10,7 @@ import { readPartFile } from '@3db/io';
 import { PlaneGcsSolver } from '@3db/sketch';
 import { Kernel } from '@3db/kernel';
 import { MotionError } from '@3db/assembly';
-import { mateGeometry, Regenerator, sweepAssemblyMotion, type MatePart } from '@3db/regen';
+import { mateGeometry, motionDriverValue, Regenerator, sweepAssemblyMotion, type MatePart } from '@3db/regen';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -130,6 +130,40 @@ describe('a motion study on the golden pin and plate (ADR 0301 S1)', () => {
     // a turn's face gone from the part is said, never bound to another face
     const lost = { ...driver, b: { component: 'pin', ref: { kind: 'face' as const, name: 'cut1:cap:nowhere' } } };
     expect(() => sweep(jig([shank, seat], { id: 'motion1', name: '運動1', driver: lost, from: '0', to: '90', suppressed: false }))).toThrow(/cut1:cap:nowhere/);
+  });
+
+  it('reads the driver where the components are (S4: 「設為起點」「設為終點」): each frame of a sweep gives back its own value', () => {
+    const doc = jig([shank, lift], study('lift', '2', '12'));
+    const r = sweep(doc);
+    const partOf = (c: string) => parts[c] ?? null;
+    // a distance mate holds at L·|residual| ≤ 1e-10·max(1, L) (ADR 0012); 1e-7 mm is far above that and far below anything a user types
+    for (const f of r.frames) expect(Math.abs(motionDriverValue(doc, partOf, { kind: 'mate', mate: 'lift' }, f.poses) - f.value)).toBeLessThan(1e-7);
+    // a turn reads the angle the components show, in (−π, π]: two turns round read as their angle within one
+    const driver: MotionStudy['driver'] = {
+      kind: 'turn',
+      axis: { component: 'plate', ref: { kind: 'face', name: HOLE } },
+      a: { component: 'plate', ref: { kind: 'face', name: SIDE } },
+      b: { component: 'pin', ref: { kind: 'face', name: FLAT } },
+    };
+    const turned = jig([shank, seat], { id: 'motion1', name: '運動1', driver, from: '0', to: '720', suppressed: false });
+    const round = sweep(turned);
+    const wrap = (x: number) => x - 2 * Math.PI * Math.ceil((x - Math.PI) / (2 * Math.PI));
+    let crossed = 0;
+    for (const f of round.frames) {
+      const v = motionDriverValue(turned, partOf, driver, f.poses);
+      expect(v).toBeGreaterThan(-Math.PI);
+      expect(v).toBeLessThanOrEqual(Math.PI);
+      expect(Math.abs(wrap(v - f.value))).toBeLessThan(1e-6);
+      if (f.value > Math.PI) crossed++;
+    }
+    expect(crossed).toBeGreaterThan(0); // frames past half a turn were read, so the wrap was asked
+    // what cannot be read is said: a mate that is not there, a mate of another type, a face gone, a direction along the axis
+    const at0 = r.frames[0]!.poses;
+    expect(() => motionDriverValue(doc, partOf, { kind: 'mate', mate: 'nowhere' }, at0)).toThrow(/nowhere/);
+    expect(() => motionDriverValue(doc, partOf, { kind: 'mate', mate: 'shank' }, at0)).toThrow(MotionError);
+    const lost = jig([shank, mate('lift', 'distance', 'extrude1:cap:nowhere', FLANGE_UNDERSIDE, { value: '0', align: 'antiAligned' })], study('lift', '2', '12'));
+    expect(() => motionDriverValue(lost, partOf, { kind: 'mate', mate: 'lift' }, at0)).toThrow(/extrude1:cap:nowhere/);
+    expect(() => motionDriverValue(turned, partOf, { ...driver, b: { component: 'pin', ref: { kind: 'face', name: SHANK } } }, at0)).toThrow(MotionError);
   });
 
   it('refuses a study that cannot run, saying why', () => {

@@ -1,5 +1,5 @@
-import { composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, motionDriver, motionProblem, motionValues, type AssemblyDoc, type Id, type InnerPoses, type Mate, type MateRef, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
-import { MotionError, placed, solve, sweepMotion, type BodyResult, type MateEnd, type MateGeometry, type MateSpec, type MateState, type MotionSweep, type MotionSweepOptions, type MoveGoal, type SolverBody } from '@3db/assembly';
+import { ANGLE_DRIVER_MARGIN, MOTION_DRIVER_TYPES, turnSidesProblem, type MotionStudy, composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, motionDriver, motionProblem, motionValues, type AssemblyDoc, type Id, type InnerPoses, type Mate, type MateRef, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
+import { driverValue, turnProblem, turnValue, MotionError, placed, solve, sweepMotion, type BodyResult, type MateEnd, type MateGeometry, type MateSpec, type MateState, type MotionSweep, type MotionSweepOptions, type MoveGoal, type SolverBody } from '@3db/assembly';
 import { rethrowTrap, type EdgeInfo, type FaceInfo, type Topology } from '@3db/kernel';
 import { resolveRef, type ElementNames } from '@3db/naming';
 import { t } from '@3db/i18n';
@@ -180,6 +180,42 @@ export function sweepAssemblyMotion(doc: AssemblyDoc, partOf: (componentId: Id) 
   const state = mates.get(mate.id);
   if (state && state.status !== 'ok') throw new MotionError(state.status === 'missing' || state.status === 'unsupported' ? state.message : t('motion.mateSuppressed', { name: mate.name }));
   return { ...sweepMotion(bodies, specs, { mate: mate.id, from: values.from, to: values.to }, { nameOf, ...options }), ...innerOf(parts) };
+}
+
+/**
+ * The value a study's driver has where the components are (ADR 0301 §3.2, 「設為起點」「設為終點」): the driving mate's measured value (mm or radians), or
+ * the turn's angle (radians, in (−π, π]). The driver need not be in the document yet (the study being edited); its mate must be. Throws a
+ * `MotionError` saying why when it cannot be measured (the mate is gone, of another type, an element is not found, a component has no pose).
+ */
+export function motionDriverValue(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, driver: MotionStudy['driver'], poses: ReadonlyMap<Id, Pose>): number {
+  const parts = new Map(doc.components.filter((c) => !c.suppressed).map((c) => [c.id, partOf(c.id)] as const));
+  const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
+  let value: number | null;
+  if (driver.kind === 'turn') {
+    const sides = turnSidesProblem(doc, driver);
+    if (sides) throw new MotionError(sides);
+    const ends: MateEnd[] = [];
+    for (const [side, what] of [[driver.axis, t('motion.turnAxis')], [driver.a, t('motion.turnFrom')], [driver.b, t('motion.turnTo')]] as const) {
+      if (side.component !== null && (leftOut.has(side.component) || pathLeftOut(parts.get(side.component) ?? null, side.path))) throw new MotionError(t('motion.turnSuppressed', { what }));
+      const g = endGeometry(side, parts, what);
+      if (typeof g === 'string') throw new MotionError(g);
+      ends.push({ body: side.component, geom: g });
+    }
+    const [axis, a, b] = ends as [MateEnd, MateEnd, MateEnd];
+    const problem = turnProblem(axis.geom, a.geom, b.geom, ANGLE_DRIVER_MARGIN);
+    if (problem) throw new MotionError(problem);
+    value = turnValue({ axis, a, b }, poses);
+  } else {
+    const mate = doc.mates.find((m) => m.id === driver.mate);
+    if (!mate) throw new MotionError(t('motion.mateNotFound', { id: driver.mate }));
+    if (!MOTION_DRIVER_TYPES.includes(mate.type)) throw new MotionError(t('motion.badDriverType', { type: mate.type }));
+    if (mateEnds(mate).some((side) => side.component !== null && leftOut.has(side.component))) throw new MotionError(t('motion.mateSuppressed', { name: mate.name }));
+    const spec = specOf(mate, parts);
+    if (typeof spec === 'string') throw new MotionError(spec);
+    value = driverValue(spec, poses);
+  }
+  if (value === null || !Number.isFinite(value)) throw new MotionError(t('motion.noValue'));
+  return value;
 }
 
 /**

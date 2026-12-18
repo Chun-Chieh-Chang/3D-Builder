@@ -4,11 +4,11 @@ import { setLocale as setWorkerLocale, t } from '@3db/i18n';
 import { AutoDrawer } from '@3db/autodraw';
 import occtWasm from 'libcascade/single/wasm?url';
 import gcsWasm from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
-import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree } from '@3db/model';
+import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree, type Pose, type MotionStudy } from '@3db/model';
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
-import { findEntrance, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, type ReferenceScope, solveAssemblyTree, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits } from '@3db/regen';
+import { findEntrance, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, type ReferenceScope, solveAssemblyTree, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
 import { exportAssemblyStep, placedParts, placeMesh, writeStl, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
 import type { SnapItem, SourcePart, SourceProvider } from '@3db/regen';
@@ -281,6 +281,22 @@ async function viewEdgesOf(r: DrawingViewRequest): Promise<ViewEdgeSet> {
     set.vertices.push(...one.vertices);
   }
   return set;
+}
+
+/** The parts an assembly's trees use, built (or null where a part cannot be): what solving its mates reads of each part, by its key. */
+async function matePartsOf(trees: Record<Id, SourceTree>): Promise<(key: string) => MatePart | null> {
+  await api.init();
+  const built = new Map<string, BuiltPart>();
+  const want = (tree: SourceTree): string[] => (tree.kind === 'part' ? [tree.key] : Object.values(tree.children).flatMap(want));
+  for (const key of new Set(Object.values(trees).flatMap(want))) {
+    const part = await parts.get(key)?.catch(() => null);
+    if (part) built.set(key, part);
+  }
+  return (key) => {
+    const part = built.get(key);
+    const body = part?.result.body;
+    return body ? { topology: body.topology, names: body.names, frames: part!.result.frames } : null;
+  };
 }
 
 const api: KernelApi = {
@@ -601,23 +617,16 @@ const api: KernelApi = {
   },
 
   async solveAssembly(doc: AssemblyDoc, trees: Record<Id, SourceTree>, options: AssemblySolveOptions = {}): Promise<AssemblyResult> {
-    await api.init();
-    const built = new Map<string, BuiltPart>();
-    const want = (tree: SourceTree): string[] => (tree.kind === 'part' ? [tree.key] : Object.values(tree.children).flatMap(want));
-    for (const key of new Set(Object.values(trees).flatMap(want))) {
-      const part = await parts.get(key)?.catch(() => null);
-      if (part) built.set(key, part);
-    }
-    return solveAssemblyTree(
-      doc,
-      trees,
-      (key) => {
-        const part = built.get(key);
-        const body = part?.result.body;
-        return body ? { topology: body.topology, names: body.names, frames: part!.result.frames } : null;
-      },
-      options,
-    );
+    return solveAssemblyTree(doc, trees, await matePartsOf(trees), options);
+  },
+
+  async motionDriverValue(doc: AssemblyDoc, trees: Record<Id, SourceTree>, driver: MotionStudy['driver'], poses: Map<Id, Pose>): Promise<number> {
+    const partOfKey = await matePartsOf(trees);
+    const sources = new Map<Id, ReturnType<typeof sourceFromTree>>();
+    return motionDriverValue(doc, (id) => {
+      if (!sources.has(id)) sources.set(id, sourceFromTree(trees[id], partOfKey));
+      return sources.get(id) ?? null;
+    }, driver, poses);
   },
 
   async exportAssemblyStep({ name, parts: used, subs, instances }: AssemblyStepRequest): Promise<StepOutput> {

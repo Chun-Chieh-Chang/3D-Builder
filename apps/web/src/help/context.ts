@@ -13,7 +13,7 @@ export function currentContext(s: UiState = store.getState()): HelpContext {
     sketching: s.editing?.kind === 'sketch',
     sketchTool: s.editing?.kind === 'sketch' ? (store.sketcher?.getView().tool ?? null) : null,
     feature: feature && feature.type !== 'sketch' ? { type: feature.type, ...(op ? { op } : {}), ...(feature.type === 'pattern' ? { patternKind: feature.def.mode } : {}) } : null,
-    assembly: asm?.mate ? 'mate' : asm?.insert ? 'insert' : asm?.move ? 'move' : asm?.pattern ? 'pattern' : asm?.explode ? 'explode' : null,
+    assembly: asm?.mate ? 'mate' : asm?.insert ? 'insert' : asm?.move ? 'move' : asm?.pattern ? 'pattern' : asm?.explode ? 'explode' : asm?.motion ? 'motion' : null,
     analysis,
   };
 }

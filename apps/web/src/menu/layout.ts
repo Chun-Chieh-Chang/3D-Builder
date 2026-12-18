@@ -141,7 +141,7 @@ const ASSEMBLY: DocMenu = {
         g('mate', ['mate']),
         g('position', ['move-component', 'rotate-component', 'move-with-triad', 'fix-component', 'float-component']),
         g('componentPattern', ['pattern-linear', 'pattern-circular', 'mirror-component']),
-        g('presentation', ['explode', 'bom']),
+        g('presentation', ['explode', 'motion-study', 'bom']),
       ],
     },
     {

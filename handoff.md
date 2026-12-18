@@ -1,5 +1,23 @@
 # 交接與接續工作
 
+## 2026-12-18 — 運動研究 S4：面板、時間軸、預覽拖曳、繞軸點選、接觸標紅（ADR 0301 §3.8，進行中，未提交）
+
+> **接手先讀這一節。** 每完成一步就更新本節；最後更新時間寫在下面。進度頁 `out/motion-s4/`（`node out/motion-s4/server.mjs`，埠 5483）讀同一份步驟，僅本機。
+
+- **使用者裁定（2026-12-18）**：起訖值用「研究內預覽拖曳」取得（拖曳時暫放驅動配合、只預覽、不寫入文件，「設為起點／終點」讀量到的值）；繞軸驅動的點選介面在 S4 一起做。
+- **基準**：HEAD `e35302ee`（S3 已推送）。S4 全部改動都還在工作樹，未提交、未推送；提交與推送要使用者明說。
+- **步驟與狀態**（✓ 完成／● 進行中／○ 未開始）：
+  1. ✓ 讀 ADR S4 範圍與現有介面（爆炸視圖面板為範本：`ExplodePanel.tsx`、`App.tsx` 依狀態選面板、`actions.ts` 的 `explode` 項）。
+  2. ✓ 量驅動值：`packages/regen/src/assembly.ts` 新增 `motionDriverValue(doc, partOf, driver, poses)`；Worker `motionDriverValue`（`kernel.worker.ts`，共用新的 `matePartsOf`）與 `protocol.ts`；訊息 `motion.noValue`（中英）。測試在 `tests/phase4/motion-study.test.ts`「reads the driver where the components are」，5/5 通過，typecheck 通過。
+  3. ✓ 狀態（`apps/web/src/state/assembly.ts`）：`MotionDraft`／`MotionDriverDraft`／`MotionRunView`／`MOTION_PLAY_MS`、`state.motion`；`refuseStudying`（execute 除研究本身的 insertMotion／setMotion 外一律拒絕，各 start* 也拒絕）；`poseOf` 先取 `motionPoses()`、leaves 快取加 `shown`；研究內拖曳（`cannotMoveInStudy` 只擋固定與抑制、`dragDoc` 抑制驅動配合、`finishDrag` 不提交只存 preview）；`pickElement` 依序填繞軸 axis→a→b；`motionDocChanged` 讓結果作廢（stale）並清 preview；方法 `startMotion(id?)`／`closeMotion`／`setMotionName`／`setMotionDriver`／`setMotionValue`／`pickMotionElement`／`motionStudyOf`／`motionInDegrees`／`captureMotionValue`（toFixed(4) 只是量測值的顯示位數）／`runMotion`（先 insertMotion 或 setMotion 一個復原步驟，再 `runMotionStudy`，完成時顯示最後一格）／`cancelMotionRun`／`setMotionFrame`／`setMotionPingPong`／`playMotion`（依驅動值等速，整段 4 秒）／`pauseMotion`；`MotionRun.bodies`（檢查單位 → 組合件零組件，給標紅用）；i18n `motion.closeFirst`／`pickMate`／`pickTurn`／`cancelled`／`timeLimit`／`crashed`。typecheck 通過。尚無單元測試。
+  4. ✓ 面板與接線：`MotionPanel.tsx`（研究選單、名稱、驅動、繞軸三個點選鈕、起訖、設為起點／終點、執行／停止、報告、時間軸）；`App.tsx`；`actions.ts`（`motion-study`、Esc／Enter、`assemblyFree`）；`menu/layout.ts`（組合件頁籤「presentation」群組）；`manifest.json`（`motion-study` → `revolve`）；`AssemblyViewport.tsx`（點選、點選時不拖曳）。
+  5. ✓ 接觸標紅：最後一格且 `stop.reason === 'contact'` 時，`setCollidedComponents` 用 `run.result.bodies`；其他格不紅。另加：零件內容變了（重新計算讀到不同內容）結果作廢（`motionPartsChanged`，`MotionRunView.parts`；重新計算會先清空檔案再逐一讀，全部讀完才判斷）。開著面板時復原是停用的（全 app 規則），所以「變更後作廢」以零件變更驗證。
+  6. ✓ 說明：`help.motionStudy.*`（中英）、`help/context.ts`、`help/topics.ts`、`docs/help-links.json` 的 `_untied`（尚無手冊項目）。help／action-icons 測試通過，`docs:sync` 已跑。
+  7. ✓ 測試：單元 `motion-study.test.ts` 5/5，突變 3 種全紅；e2e `tests/e2e/phase4-motion.js` 真實瀏覽器全綠、0 Console 錯誤，突變 2 種皆紅（研究內拖曳寫入放置、標紅不限最後一格）；`verify:ui` 會以 `__motion.run` 跑到它。
+  8. ✓ 收尾（verify:ui 305/305）：ADR 0301 §10、藍圖 C15.19、`docs/project-state.md`、DEV_LOG 已寫。**待做**：全量 vitest、完整 `verify:ui`（期間不改原始碼），結果寫回本節；提交與推送要使用者明說。
+- **未決**：清理 `.claude/worktrees/clean-suite`、分支 `backup/motion-before-rebase`、`out/clean-suite/`、`out/motion-s3/` 待使用者同意。0.12.0 仍擱置。
+- **最後更新**：2026-12-18，全量 vitest 633 檔中 628 通過、5 略過（7206 項通過、0 失敗）；完整 `verify:ui` 305/305 通過、0 失敗、結束碼 0（日誌 `out/motion-s4/verify-ui.log`）。S4 待提交與推送。
+
 ## 2026-12-17 — 運動研究 S3：逐格碰撞、餘隙與接觸（ADR 0301，已推送到 origin/main）
 
 - **狀態**：S3 已推送到 origin/main（S3 提交 `228c8778`，其後是只改文件的 `208c9319`）。S1–S3 都在 main；S4（介面與標紅）、S5（MCP）未開始。**CI：** S3 那一輪 Windows、Ubuntu 通過，macOS 第一次未取得 runner（15 分鐘、0 步驟，註記「not acquired … capacity constraints」，PR #17 也發生過）；已重跑，重跑與文件提交那一輪的 macOS 在撰寫時都已取得 runner、仍在執行，**結果要再看**（`gh run list --branch main`）。

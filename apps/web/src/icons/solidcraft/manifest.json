@@ -643,6 +643,7 @@
     "mate": "joint",
     "rotate-component": "reorder",
     "explode": "explode",
+    "motion-study": "revolve",
     "interference": "interference",
     "clearance": "contact_sets",
     "fix-component": "c_fix",
