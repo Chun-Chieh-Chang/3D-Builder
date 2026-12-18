@@ -57,7 +57,7 @@ export function solveAssemblyTree(doc: AssemblyDoc, trees: Readonly<Record<Id, S
 }
 
 
-export type { MateState } from '@3db/assembly';
+export { MotionError, type ClearancePoint, type MateState } from '@3db/assembly';
 
 /** The solved assembly (A3.2, A3.4): derived from the document and its parts, never stored. */
 export interface AssemblyResult {

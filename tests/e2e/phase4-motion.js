@@ -246,11 +246,23 @@ motion.run = async () => {
   H.check(Math.abs(Math.abs(turned) - 90) < 1e-4, `the pin turned 90° about the hole axis: ${turned.toFixed(6)}°`);
   H.check(H.asm().doc.motions.length === 2, 'a second study is in the document');
 
+  // ---- deleting a saved study via the panel button; disabled on an unsaved new draft; undo after closing restores it
+  H.check(!button('deleteMotion').disabled, 'delete button is enabled for a saved study');
+  const deletedId = draft().editing;
+  await click('deleteMotion');
+  H.check(H.asm().doc.motions.length === 1 && !H.asm().doc.motions.some((m) => m.id === deletedId), 'deleteMotion removes the open study');
+  H.check(draft().editing === H.asm().doc.motions[0].id, `panel switches to the remaining study: ${draft().editing}`);
+  await H.pmSelect('運動研究', '');
+  H.check(draft().editing === null && button('deleteMotion').disabled, 'delete button is disabled on a new unsaved draft');
+
   // ---- closing: Esc; the view shows the assembly as solved, and nothing but the studies was written
   await H.key('Escape');
   await H.wait(200);
   H.check(!H.asm().motion && !panel(), 'Esc closes the panel');
   H.check(placements() === placed && mates() === mated, 'placements and mates are the same bytes as before the study was opened');
   H.check(Math.abs(liftShown() - 10) < 1e-6, 'the view shows the assembly as solved');
+  await H.ctrl('z');
+  await H.wait(200);
+  H.check(H.asm().doc.motions.length === 2 && H.asm().doc.motions.some((m) => m.id === deletedId), 'Ctrl+Z after closing restores the deleted study');
   return { frames: frames.length, contact: stop.value, turned };
 };

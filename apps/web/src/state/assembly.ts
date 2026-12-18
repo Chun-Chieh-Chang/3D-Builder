@@ -547,7 +547,7 @@ export class AssemblyStore {
   execute(cmd: AssemblyCommand): boolean {
     if (this.refuseLocked()) return false;
     // a motion study's frames are of the assembly as it is: while one is open only the study itself is changed (ADR 0301 §3.8)
-    if (cmd.type !== 'insertMotion' && cmd.type !== 'setMotion' && this.refuseStudying()) return false;
+    if (cmd.type !== 'insertMotion' && cmd.type !== 'setMotion' && cmd.type !== 'deleteMotions' && this.refuseStudying()) return false;
     try {
       this.history.execute(cmd);
       return true;
@@ -1861,6 +1861,16 @@ export class AssemblyStore {
       draft = { editing: null, id: newId, name: t('motion.viewName', { n }), driver, from: '0', to: mate?.type === 'angle' ? '90' : '10', picking: mate ? null : 'axis', preview: null, run: null, pingPong: false };
     }
     this.set({ motion: draft, selected: null, picks: [] });
+  }
+
+  /** Deletes the open saved study (one undo step) and switches the panel to the last remaining study, or a new draft if none left. */
+  deleteMotion(): void {
+    const m = this.state.motion;
+    if (!m || !m.editing || m.run?.status === 'running' || this.dragging) return;
+    this.stopMotionPlayback();
+    this.motionToken++;
+    if (!this.execute({ type: 'deleteMotions', motionIds: [m.editing] })) return;
+    this.startMotion();
   }
 
   /** Closes the PropertyManager: a run going on is cancelled; the study stays in the document as 「執行」 left it. The view shows the assembly as solved. */

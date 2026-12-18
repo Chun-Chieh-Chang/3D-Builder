@@ -1,5 +1,21 @@
 # 交接與接續工作
 
+## 2026-12-18 — 運動研究 S5（MCP）與 UI 刪除研究按鈕（ADR 0301 §11，已本地提交、待推送）
+
+> **接手先讀這一節。**
+
+- **做了什麼**：
+  1. 解除 `apps/mcp/src/assemblySession.ts` 的 `subsetProblem` 對 `doc.motions` 的阻擋（僅拒絕跨次組合件路徑的 `turn` 驅動），加入 `MAX_ASSEMBLY_MOTIONS = 32`，並在 `solve()` 回傳 `motions` 清單。
+  2. `apps/mcp/src/assemblyTools.ts` 的 `assembly_apply_commands` 新增 `insertMotion`、`setMotion`、`deleteMotions`；`assembly_inspect` 與 `assembly_apply_commands` 均支援 `motion: "<studyId>"` 執行 `sweepAssemblyCollisions` 並回報 `unit`（`mm`/`deg`）、`stop`、`frames`、`start`、`end`、`solves`、`ms`、`clearance`、`unknown`；同步更新 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.assembly`）。
+  3. 補齊 UI 刪除運動研究按鈕：`apps/web/src/state/assembly.ts`（`execute` 放行 `deleteMotions`、新增 `deleteMotion()`）、`apps/web/src/components/MotionPanel.tsx`（`[data-action="deleteMotion"]`）、`packages/i18n/src/{en,zh-TW}/motion.ts`（`motion.deleteStudy`）與 `tests/e2e/phase4-motion.js` 驗證（刪除、切回剩餘研究、新草稿停用、關閉後 `Ctrl+Z` 復原）。
+  4. 依使用者指示刪除未入庫的舊 spike 測試 `packages/kernel/test/zz-hlr-spike.test.ts`。
+  5. 更新 `docs/adr/0301-assembly-motion-study.md` §11、`docs/blueprint.md` C15.19、`docs/project-state.md` 與 `DEV_LOG.md`。
+- **已驗**：`apps/mcp/test/assembly-motion.test.ts` 3/3（含同一份 `.3dba` 的 Web vs MCP 逐欄一致比對、紅隊輸入破壞、`liveShapes` 守恆與 Live Link `insertMotion`→`inspect`→`undo`）、3 種突變全紅、`live-assembly.test.ts` 4/4、`e2e.test.ts` 9/9、真實瀏覽器 `verify:ui --only phase4-motion` 1/1（0 Console 錯誤）、`npm -w @3db/mcp run build`、`npm run prepush` 全綠。
+- **未做／待辦**：
+  - 推送到 `origin/main`（待使用者確認）；
+  - 0.12.0 發行仍擱置（發行前須重跑完整 `verify:ui` 並確認 HEAD 三平台 CI 含 macOS，升版／標籤／Release 先問使用者）；
+  - 陣列／鏡射複本碰撞與影片輸出（暫不做）。
+
 ## 2026-12-18 — PDF 工程圖解析評估（`pdfcraft`）與向量輪廓管線升級（已提交並推送到 origin/main）
 
 > **接手先讀這一節。**

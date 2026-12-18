@@ -74,6 +74,7 @@ export function MotionPanel() {
             value={draft.editing ?? ''}
             disabled={running}
             onChange={(e) => a.startMotion(e.target.value === '' ? null : e.target.value)}
+            style={{ flex: 1 }}
           >
             {(asm.doc.motions ?? []).map((m) => (
               <option key={m.id} value={m.id}>
@@ -82,6 +83,9 @@ export function MotionPanel() {
             ))}
             <option value="">{draft.editing ? t('motion.newStudy') : draft.name}</option>
           </select>
+          <button className="pm-button" data-action="deleteMotion" disabled={running || !draft.editing} onClick={() => a.deleteMotion()}>
+            {t('motion.deleteStudy')}
+          </button>
         </div>
         <div className="pm-row">
           <input

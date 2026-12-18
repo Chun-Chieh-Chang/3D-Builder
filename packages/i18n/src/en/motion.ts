@@ -46,6 +46,7 @@ export const motion: Translation = {
   'motion.title': 'Motion Study',
   'motion.studies': 'Motion studies',
   'motion.newStudy': 'New motion study',
+  'motion.deleteStudy': 'Delete',
   'motion.nameLabel': 'Name',
   'motion.driver': 'Driver',
   'motion.assemblyItself': 'assembly',

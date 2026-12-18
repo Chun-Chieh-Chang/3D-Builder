@@ -1,5 +1,21 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-18 — 運動研究 S5（MCP）與 UI 刪除研究按鈕（ADR 0301 §11）
+
+- **做了什麼**：
+  - `packages/regen/src/assembly.ts`：匯出 `MotionError` 與 `ClearancePoint`，維持 `@3db/mcp` 不直接依賴 `@3db/assembly` 的分層規則。
+  - `apps/mcp/src/assemblySession.ts`：`subsetProblem` 解除 `doc.motions?.length` 阻擋並改檢查 `turn` 驅動不得跨入次組合件路徑；新增 `MAX_ASSEMBLY_MOTIONS = 32`；`solve()` 回傳 `motions` 清單；`evaluate()` 支援 `options.motion` 呼叫 `sweepAssemblyCollisions` 並將角度／繞軸值換算為度（`unit: 'deg'`）、距離為毫米（`unit: 'mm'`），`MotionError` 轉 `AgentError`。
+  - `apps/mcp/src/assemblyTools.ts`：`assembly_apply_commands` 新增 `insertMotion`、`setMotion`、`deleteMotions` 與 `motion` 試跑選項；`assembly_inspect` 新增 `motion` 掃描選項；更新工具說明與 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.assembly`）。
+  - `apps/web/src/state/assembly.ts`、`apps/web/src/components/MotionPanel.tsx`、`packages/i18n/src/*/motion.ts`：`execute` 放行 `deleteMotions`，新增 `AssemblyState.deleteMotion()`（刪除後切換至剩餘最後一筆研究或新草稿，一個復原步驟）與面板 `[data-action="deleteMotion"]` 按鈕（計算中或未存新草稿停用）。
+  - 依使用者指示刪除未入庫的舊 spike 測試 `packages/kernel/test/zz-hlr-spike.test.ts`。
+- **紅隊四問**：
+  1. 輸入破壞：重複 id、空白名稱、`from === to`、非法運算式、錯誤配合種類、不存在配合、超過 100 圈、`turn` 同側／異側錯誤、空或未知研究 id、抑制研究，一律顯式拒絕且不改動狀態。
+  2. 拓樸與幾何：不存在的 `turn` 面參照搭配 `motion` 立即掃描原子回滾；`subsetProblem` 拒絕次組合件 `turn` 路徑；掃描前後 `liveShapes` 嚴格相等。
+  3. 依賴鏈：`@3db/model`（`insertMotion`／`setMotion`／`deleteMotions`）→ `@3db/regen`（`sweepAssemblyCollisions`／`MotionError`）→ `@3db/mcp`（headless 與 Live Link `LiveBridge`＋`AiBridge`）全鏈路接線。
+  4. 真值：`apps/mcp/test/assembly-motion.test.ts` 以 `locating-plate.3dbx`＋`diamond-pin.3dbx` 驗證接觸真值 `120 − 31 = 89 mm`、`turn` 0° → 90°，並讀回同一份 `.3dba` 對照 Web 管線（`Regenerator` → `sourceFromTree` → `motionComponentsOf` → `sweepAssemblyCollisions`），`stop`、`frames`、`solves`、`clearance`、`unknown` 逐欄一致。
+- **突變與驗收**：3 種突變（角度不轉度、`subsetProblem` 重拒 `motions`、碰撞單元清空）全部轉紅；`assembly-motion.test.ts` 3/3、`live-assembly.test.ts` 4/4、`e2e.test.ts` 9/9、真實瀏覽器 `tests/e2e/phase4-motion.js`（含 UI 刪除研究、新草稿停用與關閉後 `Ctrl+Z` 復原）1/1（0 Console 錯誤）、`npm -w @3db/mcp run build`、`npm run prepush` 全綠。
+- **未做**：陣列與鏡射複本碰撞；影片輸出；尚未推送。
+
 ## 2026-12-18 — PDF 工程圖解析評估（`pdfcraft`）與向量輪廓管線升級（散段縫合、多頁、單視圖裁切、buffer detach 修正）
 
 - **緣起**：評估 `storytold/pdfcraft`（純 Rust PDF 工作台，MIT/Apache-2.0）對 AI 代理從客戶 PDF 工程圖重建 3D 模型的助益，並同步補齊本專案既有向量 PDF 輪廓提取的實際缺口。

@@ -1,6 +1,6 @@
 # ADR 0301：組合件運動模擬（運動學）——驅動配合的起訖值、逐格求解、碰撞與餘隙報告
 
-日期：2026-12-16。狀態：**S1 已實作（2026-12-16，§7）；S2 已實作（2026-12-17，§8）；S3 核心與 Worker 已實作（2026-12-17，§9，介面未做）；S4–S5 未實作**。藍圖 C15.19 由 X 改為 P2，只做運動學（使用者 2026-12-16 裁定）。
+日期：2026-12-16。狀態：**S1–S5 全數已實作（S1 §7、S2 §8、S3 §9、S4 §10、S5 §11，2026-12-18）**。藍圖 C15.19 由 X 改為 P2，只做運動學（使用者 2026-12-16 裁定）。
 
 組合件 Schema 由 8 升為 9（S1 開工時取號）。
 
@@ -426,4 +426,32 @@
 
 ### 10.5 未做
 
-- MCP（S5）；刪除研究的介面；陣列與鏡射複本的碰撞；影片輸出。
+- MCP（S5，見 §11）；刪除研究的介面；陣列與鏡射複本的碰撞；影片輸出。
+
+## 11. S5 實作紀錄（2026-12-18）
+
+### 11.1 交付內容
+
+- **解除 headless 阻擋**：`apps/mcp/src/assemblySession.ts` 的 `subsetProblem` 移除 `doc.motions?.length` 拒絕，改為僅拒絕 `turn` 驅動跨入次組合件路徑（`path?.length`）；`MAX_ASSEMBLY_MOTIONS = 32` 納入 `checkSize`。
+- **MCP 命令**（`apps/mcp/src/assemblyTools.ts`）：`assembly_apply_commands` 新增 `insertMotion`、`setMotion`、`deleteMotions`（Zod 嚴格校驗，`driver` 支援 `mate` 與 `turn`），並同步支援 `motion: "<studyId>"` 選項（可搭配 `dry_run: true` 試跑研究）。
+- **MCP 檢視與掃描**（`apps/mcp/src/assemblySession.ts`、`packages/regen/src/assembly.ts`）：
+  - `assembly_inspect`／`assembly_apply_commands`／`assembly_open` 在 `doc.motions` 非空時回傳已定義研究清單 `motions`。
+  - `assembly_inspect({ motion: "<studyId>" })` 以與 Web 相同的 `sweepAssemblyCollisions` 執行逐格求解與碰撞／餘隙掃描；`MotionError` 轉為 `AgentError` 回報原因；角度與繞軸驅動值統一換算為度（`unit: 'deg'`），距離驅動為毫米（`unit: 'mm'`），不傾倒全量影格姿態，僅回傳 `stop`、`frames`、`start`、`end`、`solves`、`ms`、`clearance`（`least`、`contact`、`startContacts`、`measured`）與 `unknown`。
+  - `packages/regen/src/assembly.ts` 匯出 `MotionError` 與 `ClearancePoint`，不新增 `@3db/mcp` 對 `@3db/assembly` 的直接依賴。
+- **UI 刪除研究按鈕**（`apps/web/src/state/assembly.ts`、`apps/web/src/components/MotionPanel.tsx`、`packages/i18n/src/*/motion.ts`）：`execute` 在研究開啟時放行 `deleteMotions`，新增 `AssemblyState.deleteMotion()`（一個復原步驟，刪除後自動切至剩餘最後一筆研究或新草稿），面板研究選單旁新增 `[data-action="deleteMotion"]` 按鈕（計算中或未存新草稿時停用）。
+- **指引**：更新 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.assembly`）與工具說明。
+
+### 11.2 驗收
+
+- **測試**（`apps/mcp/test/assembly-motion.test.ts`，3/3 通過）：
+  - CRUD（`insertMotion`／`setMotion`／`deleteMotions`）、`dry_run + motion` 不改動狀態、`.3dba` 儲存與重開往返、`liveShapes` 掃描前後嚴格相等。
+  - 幾何真值：`lift-hit`（10 → 100 mm）停在接觸 `pin`/`stop`，驅動值與 `120 − 31 = 89 mm` 吻合（容差內）；`spin`（`turn` 0° → 90°）以 `unit: 'deg'` 回報 `start ≈ 0`、`end ≈ 90`。
+  - **Web 與 MCP 一致性**：讀回同一份已存 `.3dba`，以 Web 相同管線（`Regenerator` → `sourceFromTree` → `motionComponentsOf` → `sweepAssemblyCollisions`）對照 MCP `assembly_inspect({ motion })`，`lift-hit` 與 `spin` 之 `stop`、`frames`、`solves`、`clearance`（`least`、`contact`、`startContacts`、`measured`）與 `unknown` 逐欄完全一致。
+  - **紅隊輸入破壞**：重複 id、空白名稱、`from === to`、非法運算式、錯誤配合種類、不存在配合、超過 100 圈、`turn` 同側／異側錯誤、不存在面名＋立即掃描原子回滾、抑制研究、未知／空研究 id、`subsetProblem` 拒絕次組合件 `turn` 路徑，全部拒絕且不汙染狀態。
+  - **Live Link**：`LiveBridge`＋`AiBridge` 實測 `insertMotion` → `assembly_inspect({ motion })` → `undo` 完整復原。
+- **突變驗證**：3 種突變（角度不轉度、`subsetProblem` 重拒 `motions`、碰撞單元清空）全部轉紅。
+- **既有測試與守門**：`live-assembly.test.ts` 4/4、`e2e.test.ts` 9/9、`tests/e2e/phase4-motion.js`（含 UI 刪除研究、新草稿停用與關閉後 `Ctrl+Z` 復原）1/1（0 Console 錯誤）、`npm -w @3db/mcp run build` 與 `npm run prepush` 全綠。
+
+### 11.3 未做
+
+- 陣列與鏡射複本的碰撞；影片輸出。

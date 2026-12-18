@@ -44,6 +44,7 @@ export const motion = {
   'motion.title': '運動研究',
   'motion.studies': '運動研究',
   'motion.newStudy': '新的運動研究',
+  'motion.deleteStudy': '刪除',
   'motion.nameLabel': '名稱',
   'motion.driver': '驅動',
   'motion.assemblyItself': '組合件',

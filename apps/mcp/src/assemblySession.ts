@@ -4,7 +4,7 @@ import { applyAssemblyCommand, buildBom, createEmptyAssembly, DATUM_PLANES, isFi
 import { bomCsv, exportAssemblyStep, portableShape, readDocumentFile, readPartFile, stepStructure, writeAssemblyFile } from '@3db/io';
 import { t } from '@3db/i18n';
 import { faceFingerprint } from '@3db/naming';
-import { faceColors, findInterference, faceMateGeometry, mateGeometry, Regenerator, solveAssembly, type MatePart, type ViewPart } from '@3db/regen';
+import { faceColors, findInterference, faceMateGeometry, mateGeometry, MotionError, Regenerator, solveAssembly, sweepAssemblyCollisions, type ClearancePoint, type MatePart, type ViewPart } from '@3db/regen';
 import type { Kernel, ShapeId } from '@3db/kernel';
 import { AgentError, type CadSession } from './session';
 import { renderPlacedView, type RenderOptions } from './render';
@@ -12,7 +12,8 @@ import { renderPlacedView, type RenderOptions } from './render';
 /** A source part as rebuilt for one call: what mates and drawing need, and what a delivery file needs (face colors, the part's properties). */
 type Source = MatePart & { shape: ShapeId; colors: (string | null)[]; properties: Record<string, string> };
 export type ExportFormat = 'step' | 'bom_csv';
-type Options = { preview?: RenderOptions; interference?: boolean };
+type Options = { preview?: RenderOptions; interference?: boolean; motion?: Id };
+const IDENTITY_POSE = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0, 1] as [number, number, number, number] };
 
 /**
  * The open app's side of an assembly the agent works on through the live link (ADR 0253): the part files it has sent, by hash; a part file read
@@ -29,7 +30,9 @@ export interface LiveAssembly {
 export function subsetProblem(doc: AssemblyDoc): string | null {
   if (doc.patterns?.length) return 'it has component patterns';
   if (doc.explosions?.length) return 'it has exploded views';
-  if (doc.motions?.length) return 'it has motion studies'; // ADR 0301: the headless session does not carry them yet (S5)
+  if (doc.motions?.some((m) => m.driver.kind === 'turn' && (m.driver.axis.path?.length || m.driver.a.path?.length || m.driver.b.path?.length))) {
+    return 'some motion studies refer to parts inside sub-assemblies';
+  }
   if (doc.components.some((c) => c.suppressed || c.hidden || c.transparent)) return 'some components are suppressed, hidden or transparent';
   if (doc.mates.some((m) => m.suppressed)) return 'some mates are suppressed';
   const other = doc.mates.find((m) => !['coincident', 'concentric', 'distance'].includes(m.type));
@@ -41,6 +44,7 @@ export function subsetProblem(doc: AssemblyDoc): string | null {
 }
 export const MAX_ASSEMBLY_COMPONENTS = 32;
 export const MAX_ASSEMBLY_MATES = 64;
+export const MAX_ASSEMBLY_MOTIONS = 32;
 /** While the app's assembly is followed, which document is open is the user's choice, and so is saving it (ADR 0253). */
 export const LIVE_ONLY = 'the app is connected and shows an assembly: you work on that assembly. The user opens, starts or saves assemblies in the app, or ends the link.';
 
@@ -109,8 +113,13 @@ export class AssemblySession {
   }
 
   private checkSize(doc: AssemblyDoc) {
-    if (doc.components.length > MAX_ASSEMBLY_COMPONENTS || doc.mates.length > MAX_ASSEMBLY_MATES || doc.files.length > MAX_ASSEMBLY_COMPONENTS) {
-      throw new AgentError(`assembly limits: ${MAX_ASSEMBLY_COMPONENTS} components and files, ${MAX_ASSEMBLY_MATES} mates`);
+    if (
+      doc.components.length > MAX_ASSEMBLY_COMPONENTS ||
+      doc.mates.length > MAX_ASSEMBLY_MATES ||
+      doc.files.length > MAX_ASSEMBLY_COMPONENTS ||
+      (doc.motions?.length ?? 0) > MAX_ASSEMBLY_MOTIONS
+    ) {
+      throw new AgentError(`assembly limits: ${MAX_ASSEMBLY_COMPONENTS} components and files, ${MAX_ASSEMBLY_MATES} mates, ${MAX_ASSEMBLY_MOTIONS} motion studies`);
     }
   }
 
@@ -216,13 +225,50 @@ export class AssemblySession {
           for (const overlap of result.overlaps) kernel.release(overlap.shape);
         }
       }
+      let motion;
+      if (options.motion !== undefined) {
+        const sourceOf = (id: Id) => sources.get(doc.components.find((item) => item.id === id)?.file ?? '') ?? null;
+        const units = doc.components.map((c) => ({
+          id: c.id, body: c.id, parts: [{ part: c.file, pose: IDENTITY_POSE, mirrored: false }],
+        }));
+        let swept;
+        try {
+          swept = sweepAssemblyCollisions(kernel, doc, sourceOf, options.motion, units, (id) => sources.get(id)?.shape ?? null);
+        } catch (e) {
+          if (e instanceof MotionError) throw new AgentError(e.message);
+          throw e;
+        }
+        const study = doc.motions!.find((m) => m.id === options.motion)!;
+        const degrees = study.driver.kind === 'turn' || (study.driver.kind === 'mate' && doc.mates.find((m) => m.id === (study.driver as { kind: 'mate'; mate: Id }).mate)?.type === 'angle');
+        const toUnit = (v: number) => (degrees ? (v * 180) / Math.PI : v);
+        const point = (p: ClearancePoint | null) => p && { ...p, value: toUnit(p.value) };
+        const stop = swept.stop.reason === 'done' ? swept.stop : { ...swept.stop, value: toUnit(swept.stop.value) };
+        motion = {
+          id: study.id,
+          name: study.name,
+          unit: degrees ? 'deg' : 'mm',
+          stop,
+          frames: swept.frames.length,
+          start: swept.frames.length ? toUnit(swept.frames[0]!.value) : null,
+          end: swept.frames.length ? toUnit(swept.frames[swept.frames.length - 1]!.value) : null,
+          solves: swept.solves,
+          ms: swept.ms,
+          clearance: swept.clearance ? {
+            least: point(swept.clearance.least),
+            contact: point(swept.clearance.contact),
+            startContacts: swept.clearance.startContacts,
+            measured: swept.clearance.measured,
+          } : null,
+          unknown: swept.unknown,
+        };
+      }
       let image;
       if (options.preview) {
         if (placed.length === 0) throw new AgentError('the assembly has no components to preview');
         const parts: ViewPart[] = placed.map((item) => ({ ...item, shape: sources.get(item.part)!.shape }));
         image = await renderPlacedView(kernel, parts, options.preview);
       }
-      return { report: { ...report, ...(interference ? { interference } : {}) }, image };
+      return { report: { ...report, ...(interference ? { interference } : {}), ...(motion ? { motion } : {}) }, image };
     }, fetched);
   }
 
@@ -261,7 +307,8 @@ export class AssemblySession {
       id: component.id, file: component.file, pose: solved.poses.get(component.id), ...solved.components.get(component.id),
     }));
     const valid = mates.every((mate) => mate.status === 'ok');
-    return { sources, solved, report: { components, mates, valid } };
+    const motions = doc.motions?.length ? doc.motions.map(({ id, name, driver, from, to, suppressed }) => ({ id, name, driver, from, to, suppressed })) : undefined;
+    return { sources, solved, report: { components, mates, ...(motions ? { motions } : {}), valid } };
   }
 
   /**
