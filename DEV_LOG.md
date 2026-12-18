@@ -1,5 +1,28 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-18 — UI 質感改善規劃（視窗質感／設計 token／圖示）
+
+- **緣起**：對比 FreeCAD 與 SolidCraft，本專案既有 OKLCH 單色相調色盤系統並不差，缺乏高級感的主因集中於三處：
+  1. **3D 視窗平淡**：`packages/render/src/viewer.ts` 以與面板同色的純色 `0xf3f5f8` 清屏、僅設 `AmbientLight(1.1)`＋單一頭燈（`1.8`）、未掛環境貼圖使 `MeshStandardMaterial` 失去金屬／粗糙層次，且模型邊線仍為固定 1px 的 `LineBasicMaterial`。
+  2. **設計系統僅定義顏色**：`apps/web/src/app.css` 存在 14 種字級（含 `10.5px`、`11.5px`、`12.5px`）、10+ 種圓角、15 種陰影寫法與零散外露色彩，且無靜態守門防止寫死回歸。
+  3. **特徵樹圖示與分類層次太平**：工具列已採用多色 SolidCraft `actionIconUrl` 圖示，但 `Icon.tsx` 在特徵樹仍全數渲染 16px 單色線框，且鈑金與參考幾何缺少類別副色區隔。
+- **三階段實作規劃**（ADR 編號於開工時取號，不預先佔用）：
+  - **Phase 1（3D 視窗質感）**：改動 `packages/render/src/viewer.ts`、`apps/web/src/theme.ts`、`apps/web/src/app.css`。
+    - 1a：以獨立 `backgroundScene`／`backgroundCamera` 繪製頂／底漸層背景（`--view-bg-top`／`--view-bg-bottom`），保留 `--view-bg` 供 `paintEdges` 淡化混合，確保 `snapshot()` 截圖包含漸層且零件主體對比清晰。
+    - 1b：透過 `RoomEnvironment`＋`PMREMGenerator` 建立 `scene.environment`（`environmentIntensity` 約 `0.6`），下調 `AmbientLight`（`1.1 → ~0.45`）與調整頭燈／材質參數；顯式保留 `THREE.NoToneMapping`，避免 `MeshBasic`/`Line` 與樣式表 token 色偏。
+    - 1c：實作「畫粗撿細（draw fat, pick thin）」：零件、剖面、輪廓與組合件實例邊線改以 `LineSegments2`／`LineMaterial`（`EDGE_WIDTH_PX = 1.5`）繪製並隨 `resize()` 更新 `resolution`，保留原 `LineSegments` 作為 `visible = false` 的拾取代理與隱藏線來源。
+    - 1d：將網格線（`0xc4d3ce`）與量測端點（`0x111111`）收斂至 `Palette`／CSS token。
+    - **驗收**：`npm run typecheck`、相關 `vitest`、`npm run check:perf`、完整 `npm run verify:ui`（0 失敗／0 Console 錯誤）、`out/ui-polish/before` vs `out/ui-polish/phase1` 截圖對照、`npm run prepush`。
+  - **Phase 2（設計 token 刻度與守門）**：改動 `apps/web/src/app.css`、`apps/web/src/**/*.tsx` 內聯樣式、`scripts/check-anti-patterns.mjs`。
+    - 定義 `--fs-xs/sm/md/lg/xl`（`11/12/13/14/16px`）、`--r-xs/sm/md/lg/pill`（`2/4/6/8/999px`）與 `--shadow-1/2/3/drawer`（`color-mix` 導出），替換散落字級、圓角、陰影、外露色彩及 `.tsx` 內聯字面量；於 `check-anti-patterns.mjs` 新增 `checkCssTokens()` 守門並做突變驗證。
+    - **驗收**：`npm run prepush`、完整 `npm run verify:ui`、檢查屬性編輯器標籤是否溢出、`out/ui-polish/phase2` 截圖對照。
+  - **Phase 3（圖示分色與特徵樹圖示升級）**：改動 `apps/web/src/components/Icon.tsx`、`apps/web/src/icons/actionIcons.ts`、`apps/web/src/components/FeatureTree.tsx`、`tests/phase8/action-icons.test.ts`。
+    - 為特徵圖示建立 `FEATURE_ART` 映射至 `actionIconUrl`（支援 `action` 覆寫讓除料特徵於特徵樹顯示紅減號徽章）；於 `actionIcons.ts` 為鈑金套用 `form` 副色、參考幾何套用 `construction` 副色；補充單元與突變測試。
+    - **驗收**：`tests/phase8/action-icons.test.ts`、`npm run prepush`、完整 `npm run verify:ui`、`out/ui-polish/phase3` 截圖對照。
+- **明確不做（Non-goals）**：
+  - 間距／padding 全面 4px 格線化暫緩（會牽動大量版面與 305 支 e2e 座標點擊，視覺邊際收益低）。
+  - 啟用 WebGL ACESFilmic 等全域 `toneMapping` 不採用（會連帶偏移 `MeshBasic`／線段／草圖的既有設計 token 色準）。
+
 ## 2026-12-18 — T 型接頭（A01-210-111）草圖完全定義補齊
 
 - **做了什麼**：

@@ -1,5 +1,55 @@
 # 交接與接續工作
 
+## 2026-12-18 — UI 質感改善（進行中）
+
+> **接手先讀這一節。**
+
+- **階段進度**：
+  - [ ] Phase 1：3D 視窗質感（漸層背景、`RoomEnvironment` 光照與材質、`LineSegments2` 寬邊線、寫死色彩 token 化）
+  - [ ] Phase 2：設計 token 刻度（`--fs-*`／`--r-*`／`--shadow-*`、內聯字面量收斂、`checkCssTokens()` 守門）
+  - [ ] Phase 3：圖示層次（特徵樹 `actionIconUrl` 映射與除料徽章、鈑金 `form`／參考幾何 `construction` 副色）
+- **做了什麼**：已完成三階段架構盤點與實作規劃並寫入 `DEV_LOG.md`；ADR 編號於 Phase 1 開工時取號（不預佔）。
+- **已驗**：尚未動碼；基線截圖未完成（本 session 已中止，交由新 session 從「基線」步驟開始）。
+- **未做／延後項目**：間距／padding 格線化（暫緩，視覺收益低且版面擾動大）；全域 `toneMapping`（為維持線段與草圖色彩 token 精準度而刻意不啟用）；所有變更僅本機提交，`git push` 須待使用者明確同意。
+- **接手注意**：新 session 開工前先 `git pull`／`git status`，並確認本 session 已停止（同一資料夾一次只有一個 session 改碼，AGENTS §4 2026-10-20）。
+
+### 執行細節（新 session 依此執行）
+
+- **通用紀律**：全程繁體中文溝通；修改含中文的檔案（如 `DEV_LOG.md`、`handoff.md`、`tests/e2e/*.js`）僅使用編輯工具或 UTF-8 API，勿用 PowerShell `Get-Content | Set-Content`（AGENTS §4 2026-10-21）；執行 `verify:ui` 前確認埠 `9333`／`5393` 未被佔用，且執行期間不得修改原始碼；每階段在本機獨立提交，未經使用者明確同意絕不執行 `git push`；所有截圖路徑（`out/ui-polish/...`）一律寫成行內程式碼，不得寫成 Markdown 連結（AGENTS §2.2）。
+- **基線（動碼前先跑）**：
+  - `npm run verify:ui -- --only "phase3-fillet-face|phase4-mates|manual-asm-section|manual-asm-silhouettes|phase3-sketch-tools|manual-feature-tree-0254" --shots out/ui-polish/before`
+  - **注意**：`verify:ui` 需在沙盒外執行（沙盒內啟動 Chrome 會以退出碼 `4294930433` 失敗）。保留 `out/ui-polish/before` 供對照；若乾淨 `HEAD` 上任一腳本已失敗，須先保留乾淨重現證據（AGENTS §3.6）並回報使用者，不得略過或掩蓋。
+- **Phase 1 — 3D 視窗質感（`packages/render/src/viewer.ts`、`apps/web/src/app.css`、`apps/web/src/theme.ts`）**：
+  - 開工時取 `docs/adr/` 下一個可用編號（目前最新為 `0301`），建立 `docs/adr/<n>-viewport-look-and-visual-tokens.md` 記錄三階段決策；跑 `npm run lint:repo`，若要求更新索引則跑 `npm run docs:sync`。
+  - **1a 漸層背景**：在 `viewer.ts` `COLORS`（~L81）新增 `backgroundTop`（如 `0xfafbfc`）／`backgroundBottom`（如 `0xd5dde3`），並在 `theme.ts` `VIEW` 映射 `--view-bg-top`／`--view-bg-bottom`（未宣告時 `theme.ts` 會顯式拋錯）。在 `app.css` `:root` 定義 `--view-bg-top: oklch(98.8% 0.004 var(--hue))`、`--view-bg-bottom: oklch(88% 0.02 var(--hue))`，將 `--view-bg` 調為中點（約 `oklch(93.5% 0.012 var(--hue))`，保留供 `paintEdges` L2923 淡化邊線混合使用），並更新 CSS 註解中「視窗底色等於面板色」之舊敘述。於建構子建立獨立 `backgroundScene`＋`backgroundCamera`（`OrthographicCamera(-1,1,1,-1,0,1)`，z=`0.5`），掛載帶頂點色屬性 `color`（由 `new THREE.Color(hex)` 轉換以正確處理色彩管理）的 `PlaneGeometry(2,2)`，材質用 `MeshBasicMaterial({ vertexColors: true, depthTest: false, depthWrite: false, dithering: true })`、`frustumCulled = false`。於 `render()`（L4047）在 `r.clear()` 之後、網格之前繪製並執行 `r.clearDepth()`，於 `dispose()` 釋放（確保 `snapshot()` L4009 `toBlob` 包含漸層，**不可**用透明畫布＋CSS 漸層）。微調色階確保 `--view-body`（80.5%）與上下端皆有清楚對比。
+  - **1b 光照與環境貼圖**：引入 `RoomEnvironment`（`three/examples/jsm/environments/RoomEnvironment.js`），於建構子以 `PMREMGenerator(this.renderer)` 建立 `this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture` 後 `pmrem.dispose()`，掛至 `this.scene.environment = this.envMap`、`this.scene.environmentIntensity = 0.6`（確認組合件／元件也在 `this.scene`；若在其他場景亦須補上），於 `dispose()` 釋放 `envMap`。燈光（L954–957）起始值：`AmbientLight` `1.1 → ~0.45`、headlight `1.8 → ~1.6`；`bodyMaterial`（L585）起始值：`metalness 0.15 → ~0.1`、`roughness 0.55 → ~0.45`，依截圖調整並記錄終值於 ADR。**顯式設定** `renderer.toneMapping = THREE.NoToneMapping` 並加註解：避免 tone mapping 波及 `MeshBasic`/`Line` 導致草圖／標註／邊線偏離 CSS token（`scene.environment` 僅作用於 PBR `MeshStandardMaterial`）。
+  - **1c 寬邊線「畫粗撿細（draw fat, pick thin）」**：定義 `EDGE_WIDTH_PX = 1.5`，沿用專案已引入的 `LineSegments2`/`LineSegmentsGeometry`/`LineMaterial`（比照量測線 L2114）。
+    - 零件邊線（`buildEdges` L1060–1070）：保留原 `this.edges` `LineSegments` 作為隱藏拾取代理（`this.edges.visible = false`；Raycaster 會忽略 `visible`，故 `pick()` L2942–2955、框選 L1790、隱藏線克隆 L3385 皆維持原行為）；新增 `this.edgeLines: LineSegments2`，以同一 `segs` 建立並用 `geometry.setColors(new Float32Array(segCount * 6))` 初始化一次，在 `paintEdges`（L2911–2933）原地寫入 `instanceColorStart` 交錯緩衝區（`.data.array`，每段 6 float）並設 `.data.needsUpdate = true`（hover 不重建幾何）；材質為 `LineMaterial({ vertexColors: true, linewidth: EDGE_WIDTH_PX, worldUnits: false })`。
+    - `grep` 全部 `this.edges`，將所有渲染相關操作同步至 `this.edgeLines`：`clear()`（L1073 移除與釋放）、`layers`（L3235）、`clippingPlanes`（L3365–3381，數量變化時補 `needsUpdate = true`）、顯示模式切換與 `shaded` 模式著色邏輯。
+    - 同步寬線化：`sectionEdges`（L3509）、`silhouetteEdges`（L3574，視角改變時重建）與組合件實例邊線（L906–908 `instanceEdges`/`fadedEdges`、L1187、L1216、L1358、L1463、L3378–3381）：建立對應 `LineMaterial`（faded 設 `transparent: true`、`opacity: FOCUS_OPACITY.faded`、`depthWrite: false`），每個零件幾何快取一份 `LineSegmentsGeometry`，並保留細 `LineSegments` 作為 L1358 隱藏拾取代理；`paintEdges` L2913–2916 同步更新 section／silhouette `LineMaterial.color`。
+    - 集中管理 `edgeMaterials`，於建立時與 `resize()`（緊鄰 L3758–3759）呼叫 `resolution.set(w, h)`。隱藏線（虛線 ghost）維持細線。
+  - **1d 寫死色彩 token 化**：網格線 `0xc4d3ce`（L4041）→ `Palette.grid`／`--view-grid`（對應 `--line-2`）；量測端點 `0x111111`（L2123）→ `Palette.edge`／`--view-edge`。三軸 Triad 保留語意色。
+  - **Phase 1 驗收**：`npm run typecheck`、`npx vitest run tests/phase3/appearance.test.ts tests/phase5/part-colors.test.ts tests/phase3/step-assembly-colors.test.ts packages/render`（視既有 render 測試調整）、`npm run check:perf`、完整 `npm run verify:ui`（305/305 通過、0 Console 錯誤；像素計數腳本若失敗須追根因，嚴禁放寬門檻）、擷取 `out/ui-polish/phase1` 對照 `before`、`npm run prepush`、更新 ADR／`DEV_LOG.md`（紅隊四問）／`handoff.md`，本機提交 `feat(render): gradient viewport, environment lighting and wide edges (ADR <n>)`。
+- **Phase 2 — 設計 token 刻度與守門（`apps/web/src/app.css`、`apps/web/src/**/*.tsx`、`scripts/check-anti-patterns.mjs`）**：
+  - `:root` 新增 `--fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 14px; --fs-xl: 16px;`、`--r-xs: 2px; --r-sm: 4px; --r-md: 6px; --r-lg: 8px; --r-pill: 999px;`、`--shadow-1: 0 1px 2px color-mix(in oklab, var(--text) 8%, transparent);`、`--shadow-2: 0 4px 12px color-mix(in oklab, var(--text) 14%, transparent);`、`--shadow-3: 0 12px 32px color-mix(in oklab, var(--text) 24%, transparent);`、`--shadow-drawer: -4px 0 14px color-mix(in oklab, var(--text) 16%, transparent);`。
+  - 映射規則：字級 `10/10.5/11→xs`、`11.5/12→sm`、`12.5/13→md`、`14→lg`、`15/16→xl`，`--pe-fs-xs/sm/md` 與根 `font-size` 一併收斂；圓角 `2→xs`、`3/4→sm`、`5/6→md`、`8/9/10→lg`、`999px→pill`（保留 `0`/`50%`，多值寫法改用 token，`--pe-r`／`--pe-r-card` 同步切換）；陰影依模糊半徑 `≤2px→1`、`4–16px→2`、`≥24px→3`、左側抽屜→`drawer`（保留既有 token focus ring 與 `inset`）；`:root` 外之原生色彩（`rgba(...)`、`#0003` 等）改用 `color-mix(in oklab, var(--text) N%, transparent)` 或 `--scrim*`；`.tsx` 內約 12 處 `fontSize`/`borderRadius`/`boxShadow` 字面量改為 `var(--...)`。
+  - 守門：於 `scripts/check-anti-patterns.mjs` 新增 `checkCssTokens()` 並納入結尾檢查：讀取 `apps/web/src/app.css`，去註解、略過第一個 `:root { ... }` 區塊後，禁止出現 `font-size:\s*[\d.]+px`、含 `\d+(\.\d+)?px` 的 `border-radius`（允許 `0`、`%`）與任何 `#hex`／`rgb()`／`rgba()` 字面量；並做突變測試（暫時加入 `font-size: 15px` 確認 lint 失敗，還原後通過）。
+  - 間距／padding 格線化維持延後（Non-goal）。
+  - **Phase 2 驗收**：`npm run prepush`、完整 `npm run verify:ui` 305/305、檢查屬性編輯器（`--pe-label: 68px`）標籤是否因字級調整而溢出、擷取 `out/ui-polish/phase2` 對照、更新文件並本機提交 `style(web): font, radius and shadow scales as tokens (ADR <n>)`。
+- **Phase 3 — 圖示與分類副色（`apps/web/src/components/Icon.tsx`、`apps/web/src/icons/actionIcons.ts`、`apps/web/src/components/FeatureTree.tsx`、`tests/phase8/action-icons.test.ts`）**：
+  - 在 `Icon.tsx` 建立 `FEATURE_ART: Partial<Record<IconName, string>>` 映射既有 `solidcraft/manifest.json` `actions` 鍵（僅限 manifest 已存在之鍵；UI 控制圖示如 `eye`/`chevron`/`pin`/`search`/`error`/`warning`/`ok`/`cancel`/`tree`/`properties`/`link*` 及無對應圖素之圖紙圖示維持單色 SVG）。為 `Icon` 新增可選 `action?: string` prop；若對應 `actionIconUrl(id)` 存在，改渲染 `<img className={\`icon icon-art ${className ?? ''}\`} src=... width={16} height={16} alt="" aria-hidden="true" draggable={false} />`，並檢查 `app.css` 內 `.icon`／`svg.icon` 樣式補上 `.icon-art` 尺寸對齊規則。
+  - 在 `FeatureTree.tsx`（L163/296/347/348/382/420）查明除料特徵的 schema 判斷方式，傳入 `action="extrude-cut"` 等覆寫，使特徵樹同步顯示紅減號徽章。
+  - 在 `actionIcons.ts` 新增鈑金集合（`base-flange`、`sheet-unfold`、`sheet-unfold-selected`、`sheet-refold`、`mid-bend`、`jog`、`edge-flange`、`hem`、`break-corner`、`flat-pattern`）套用 `manifest.accents.form`，參考幾何（`ref-plane`、`ref-axis`、`ref-point`、`coord-sys`）套用 `manifest.accents.construction`（工具列與特徵樹同步生效）。
+  - 於 `tests/phase8/action-icons.test.ts` 補測：（1）`FEATURE_ART` 所有值皆存在於 manifest 且 `actionIconUrl` 回傳有效 URL；（2）鈑金圖示含 `form` light 色票而 `extrude` 不含，參考幾何含 `construction` 色票；（3）突變測試（移除鈑金副色行須轉紅）。
+  - **Phase 3 驗收**：`npx vitest run tests/phase8/action-icons.test.ts`、`npm run prepush`、完整 `npm run verify:ui` 305/305（重點檢視 `manual-action-icons`、`manual-feature-tree-0254`）、擷取 `out/ui-polish/phase3` 對照、更新 ADR／`DEV_LOG.md`／`handoff.md`（標註三階段完成、`out/ui-polish/<phase>` 寫為行內程式碼、註明延後項目）、本機提交 `feat(web): feature-tree artwork and category accents (ADR <n>)`。完成後向使用者摘要回報並詢問是否需要 `git push`。
+- **遇到以下情況先停下問使用者**：
+  1. 寬邊線造成選取、框選、剖面或隱藏線 e2e 破壞且無法靠同步屬性修復，或 `check:perf`／輪廓線重建在螺牙／壓花件旋轉時出現明顯卡頓退步。
+  2. 任一像素計數 e2e 僅能靠放寬門檻才能通過。
+  3. `scene.environment` 明顯改變使用者自訂外觀／面色彩（`part-colors`）導致視覺失真。
+  4. 乾淨 `HEAD` 基線 e2e 即已失敗。
+  5. 特徵樹 16px 多色圖示在截圖中難以辨識，或呼叫端無法區分除料特徵。
+  6. Phase 2 字級調整造成屬性編輯器或標籤溢出而需重設計版面。
+
 ## 2026-12-18 — T 型接頭（A01-210-111）6 張草圖拘束補齊（已推送到 origin/main）
 
 - **做了什麼**：
