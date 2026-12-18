@@ -1,5 +1,21 @@
 # 交接與接續工作
 
+## 2026-12-18 — PDF 工程圖解析評估（`pdfcraft`）與向量輪廓管線升級（已提交並推送到 origin/main）
+
+> **接手先讀這一節。**
+
+- **做了什麼**：
+  1. 評估並實測 `storytold/pdfcraft`（`v0.23.2` Windows portable，置於本機被忽略的 `out/pdfcraft-eval/v0.23.2/`）對 5 份 `out/` 工程圖與 `R1-8032-MC_08_mdx.pdf` 的讀圖效果：300 DPI 渲染 33–139 ms、繁中／工程符號與區域 `text_extract`（`rect`）表現佳，適合以「外部並聯 MCP」補強 AI 讀圖前段（`.mcp.json` 未改動）。
+  2. 升級 3D-Builder 既有向量 PDF 輪廓管線（`packages/regen/src/outlineReferenceCore.ts`、`apps/mcp/src/outlineReference.ts`、`apps/mcp/src/outlineTools.ts`、`apps/web/src/outlineAcceptance.ts`、`apps/mcp/test/outline-formats.test.ts`）：
+     - 開放散段端點縫合（`stitchOpenPaths`＋度數 1 葉節點修剪，解決 SOLIDWORKS／CAD 逐段輸出 2 點線段被丟棄的問題）；
+     - 多頁 PDF 選頁（`page` 1-based 嚴格整數驗證，非 PDF 明確拒絕）；
+     - 光柵／掃描 PDF 頁明確診斷錯誤；
+     - 修復 `pdfjs-dist` detach 呼叫端緩衝區導致 `sha256` 算成空緩衝區的隱性缺陷（改先算雜湊並傳 `bytes.slice()`）；
+     - 開放向量 PDF 支援單視圖 `crop` 視窗過濾（排除圖框與標題欄）。
+- **已驗**：`outline-formats.test.ts` 9/9、`instructions-2d-flow.test.ts` 15/15、`outline-tools.test.ts` 13/13、`npm -w @3db/mcp run build`、`npm run prepush` 全綠；並以 `R1-8032-MC_08_mdx.pdf` 實跑 SECTION E-E 的 `extract`（`crop`）→ `calibrate` → `confirm`，實測外徑 `8.8882 mm` 對照圖面 `Ø.350 in`（`8.8900 mm`）誤差 `0.0018 mm`。
+- **本機殘留（git 忽略，不入庫）**：`out/pdfcraft-eval/`（`v0.23.2` portable 與 `R1-8032` 實測產物）。
+- **既有待辦（承接下一節）**：運動研究 S5（MCP）、UI 刪除研究、陣列／鏡射複本碰撞、0.12.0 發行擱置（升版、標籤、Release 先問使用者）。
+
 ## 2026-12-18 — 運動研究 S4：面板、時間軸、預覽拖曳、繞軸點選、接觸標紅（ADR 0301 §10，已推送到 origin/main）
 
 > **接手先讀這一節。** 每完成一步就更新本節；最後更新時間寫在下面。進度頁 `out/motion-s4/`（`node out/motion-s4/server.mjs`，埠 5483）讀同一份步驟，僅本機。

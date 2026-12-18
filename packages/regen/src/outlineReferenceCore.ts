@@ -348,9 +348,13 @@ function extractionSettings(options: OutlineExtractionOptions, threshold: number
   return settings;
 }
 
-export function cropImage(image: RgbaImage, crop: PixelCrop): RgbaImage {
+function validateCrop(crop: PixelCrop, width: number, height: number): void {
   for (const [name, value] of Object.entries(crop)) if (!Number.isInteger(value) || value < 0) throw new Error(`crop ${name} must be a non-negative integer`);
-  if (crop.width <= 0 || crop.height <= 0 || crop.x + crop.width > image.width || crop.y + crop.height > image.height) throw new Error('crop is outside the image');
+  if (crop.width <= 0 || crop.height <= 0 || crop.x + crop.width > width || crop.y + crop.height > height) throw new Error('crop is outside the image');
+}
+
+export function cropImage(image: RgbaImage, crop: PixelCrop): RgbaImage {
+  validateCrop(crop, image.width, image.height);
   const rgba = new Uint8ClampedArray(crop.width * crop.height * 4);
   for (let y = 0; y < crop.height; y++) {
     const source = ((crop.y + y) * image.width + crop.x) * 4;
@@ -534,16 +538,22 @@ export function extractOutlineFromImage(image: RgbaImage, options: OutlineExtrac
 
 /** Makes a reference from vector paths already simplified by the host PDF decoder. */
 export function extractOutlineFromPaths(contours: readonly Point2[][], width: number, height: number, options: OutlineExtractionOptions, sha256: string): OutlineReference {
-  if (options.crop) throw new Error('a vector PDF reference cannot be cropped as a raster image');
   if (!(Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0)) throw new Error('invalid reference dimensions');
+  const crop = options.crop ?? null;
+  if (crop) validateCrop(crop, width, height);
   const settings = extractionSettings(options, 0, false, 0.5);
+  const inCrop = (contour: readonly Point2[]): boolean => {
+    if (!crop) return true;
+    const b = polygonBounds(contour);
+    return b.min[0] >= crop.x && b.max[0] <= crop.x + crop.width && b.min[1] >= crop.y && b.max[1] <= crop.y + crop.height;
+  };
   const candidates: OutlineCandidate[] = contours
     .map((contour) => simplifyClosedContour(contour, settings.simplifyTolerance, MAX_OUTLINE_SAMPLES))
-    .filter((contour) => new Set(contour.slice(0, -1).map(([x, y]) => `${x},${y}`)).size >= 3 && contourLength(contour) >= settings.minPerimeterPx && polygonArea(contour) >= settings.minAreaPx)
+    .filter((contour) => inCrop(contour) && new Set(contour.slice(0, -1).map(([x, y]) => `${x},${y}`)).size >= 3 && contourLength(contour) >= settings.minPerimeterPx && polygonArea(contour) >= settings.minAreaPx)
     .sort((a, b) => polygonArea(b) - polygonArea(a))
     .slice(0, settings.maxCandidates)
     .map((contour, i) => ({ id: `candidate-${i + 1}`, pixel: contour, model: null, bbox: polygonBounds(contour), pixelLength: contourLength(contour), pixelArea: polygonArea(contour) }));
-  return referenceOf(sha256, width, height, null, settings, candidates, options);
+  return referenceOf(sha256, width, height, crop, settings, candidates, options);
 }
 
 export function calibrateOutlineReference(reference: OutlineReference, correspondences: readonly PixelModelPoint[], reflection = false): OutlineReference {

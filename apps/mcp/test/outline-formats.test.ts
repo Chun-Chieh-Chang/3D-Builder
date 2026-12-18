@@ -95,11 +95,45 @@ describe('P4 reference formats', () => {
     expect([decodePng(overlayPng).width, decodePng(overlayPng).height]).toEqual([600, 360]);
   });
 
-  it('does not silently accept an unsupported source or a raster-only option on a vector PDF', async () => {
+  it('does not silently accept an unsupported source or an out-of-bounds crop on a vector PDF', async () => {
     await expect(extractOutlineReference(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).rejects.toThrow('PNG or JPEG');
     await expect(extractOutlineReference(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow('PNG or JPEG');
     await expect(extractPdfOutlineReference(rasterImage(160, 120, 20, 20, 140, 100))).rejects.toThrow('not a PDF');
-    await expect(extractPdfOutlineReference(vectorPdf(), { crop: { x: 0, y: 0, width: 10, height: 10 } })).rejects.toThrow('cannot be cropped');
+    await expect(extractPdfOutlineReference(vectorPdf(), { crop: { x: 0, y: 0, width: 700, height: 100 } })).rejects.toThrow('crop is outside the image');
+    await expect(extractPdfOutlineReference(vectorPdf(), { crop: { x: -1, y: 0, width: 10, height: 10 } })).rejects.toThrow('non-negative integer');
+    await expect(extractPdfOutlineReference(vectorPdf(), { crop: { x: 0, y: 0, width: 10.5, height: 10 } })).rejects.toThrow('non-negative integer');
+  });
+
+  it('crops a multi-view vector PDF to a single view and excludes sheet borders outside the crop window', async () => {
+    // MediaBox 200x120 -> pseudo-raster 600x360 (scale 3):
+    // Sheet border: [5..195, 5..115] -> px [15..585, 15..345]
+    // View A (left): [20..80, 20..100] -> px [60..240, 60..300]
+    // View B (right): [120..180, 30..90] -> px [360..540, 90..270]
+    const content = [
+      '5 5 m 195 5 l 195 115 l 5 115 l h S',
+      '20 20 m 80 20 l 80 100 l 20 100 l h S',
+      '120 30 m 180 30 l 180 90 l 120 90 l h S',
+    ].join('\n') + '\n';
+    const pdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(content)} >> stream
+${content}endstream endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+    const bytes = new Uint8Array(Buffer.from(pdf));
+    const full = await extractPdfOutlineReference(bytes);
+    expect(full.reference.candidates).toHaveLength(3);
+    const crop = { x: 350, y: 80, width: 200, height: 200 };
+    const cropped = await extractPdfOutlineReference(bytes, { crop });
+    expect(cropped.reference.crop).toEqual(crop);
+    expect(cropped.reference.candidates).toHaveLength(1);
+    expect(cropped.reference.candidates[0]!.bbox.min[0]).toBeCloseTo(360, 4);
+    expect(cropped.reference.candidates[0]!.bbox.max[0]).toBeCloseTo(540, 4);
+    expect(cropped.reference.candidates[0]!.bbox.min[1]).toBeCloseTo(90, 4);
+    expect(cropped.reference.candidates[0]!.bbox.max[1]).toBeCloseTo(270, 4);
   });
 
   it('stitches CAD-style open 2-point segments into closed contours and strips dangling lines', async () => {

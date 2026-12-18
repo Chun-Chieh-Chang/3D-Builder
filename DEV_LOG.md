@@ -1,5 +1,23 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-18 — PDF 工程圖解析評估（`pdfcraft`）與向量輪廓管線升級（散段縫合、多頁、單視圖裁切、buffer detach 修正）
+
+- **緣起**：評估 `storytold/pdfcraft`（純 Rust PDF 工作台，MIT/Apache-2.0）對 AI 代理從客戶 PDF 工程圖重建 3D 模型的助益，並同步補齊本專案既有向量 PDF 輪廓提取的實際缺口。
+- **第一步實測（`pdfcraft-cli v0.23.2`）**：
+  - 下載 Windows portable（SHA-256 `8ff837be...` 與官方 `SHA256SUMS.txt` 吻合，置於本機 `out/pdfcraft-eval/v0.23.2/`，不入庫），驗證 `pdfcraft-cli mcp --compact --root out` stdio 握手（217 個工具）。
+  - 以 `out/` 內 5 份真實工程圖與 `R1-8032-MC_08_mdx.pdf`（SOLIDWORKS 2021 輸出）對照 `pdfjs-dist`：`pdfcraft-cli` 在 300 DPI 渲染（33–139 ms）、繁中／工程符號與區域 `text_extract`（`rect`）表現優異，且對 `R1-16148_02.pdf` 缺 ToUnicode 的控制字元亂碼能乾淨過濾；但在 `R1-8032-MC_08_mdx.pdf` 標題欄中，SOLIDWORKS 特殊符號字型的 `°`／`±` 在文字層會遺漏，證實須採「300 DPI 渲染讀圖＋區域文字層交叉核對」。
+  - 評估結論：不將 `pdfcraft` 嵌入 Web/Tauri，短期以並聯外部 MCP 協助 AI 讀圖；系統內建向量幾何抽取則直接升級既有 `pdfjs-dist` 管線。
+- **第二步改動（3D-Builder 內建管線）**：
+  - `packages/regen/src/outlineReferenceCore.ts`：`pdfVectorContours` 新增空間雜湊格端點縫合 `stitchOpenPaths`（容差 `0.25` px），先修剪度數 1 葉節點（尺寸線／中心線／引線），再將 CAD 逐段輸出的 2 點開放線段與開放貝茲圓弧縫合成封閉輪廓；新增 `validatePdfPage` 與共用 `validateCrop`，使 `extractOutlineFromPaths` 支援 `crop` 單視圖外框過濾（排除圖框與標題欄）。
+  - `apps/mcp/src/outlineReference.ts`、`apps/mcp/src/outlineTools.ts`、`apps/web/src/outlineAcceptance.ts`：支援可選 `page`（1-based 整數，PNG/JPEG 傳入明確拒絕）；無向量輪廓但含影像繪製運算子時回報明確的光柵 PDF 診斷訊息；**修復 `pdfjs-dist` `getDocument({ data: bytes })` transfer/detach 緩衝區導致 `sha256` 雜湊到 0 位元組與重用失效的隱性缺陷**（改為先算 `sha256` 並傳入 `bytes.slice()`）。
+- **紅隊四問**：
+  1. 輸入破壞：`page` 拒絕 `0`、負數、非整數（`1.5`）、`NaN`、越界及用於非 PDF；`crop` 拒絕負數、非整數、零寬高與越界，無任何 `Math.round` 或靜默截斷。
+  2. 拓樸與幾何：純開放線段不強行封閉（回傳 0 候選）；接觸角點的懸空線段經度數 1 修剪排除；雙半圓貝茲弧（2 頂點多邊）可正確縫合成圓；遵守 `MAX_PDF_PATH_POINTS` 預算上限。
+  3. 依賴鏈：共用核心 `@3db/regen`、MCP `apps/mcp` 與 Web `apps/web` 三端同步接線並共用 `validatePdfPage`／`validateCrop`。
+  4. 真值：於 `R1-8032-MC_08_mdx.pdf` 以建置後的 `apps/mcp/dist/server.mjs` 執行 `extract`（裁切 SECTION E-E `{ x: 2550, y: 1350, width: 430, height: 430 }`）→ `calibrate`（4:1 比例）→ `confirm`，`candidate-1` 實測外徑 `8.8882 mm`，對照圖面 `Ø.350 in`（`8.8900 mm`）誤差 `0.0018 mm`；並以迴歸斷言鎖死 `sha256` 不得等於空緩衝區雜湊。
+- **驗收**：`apps/mcp/test/outline-formats.test.ts` 9/9、`instructions-2d-flow.test.ts` 15/15、`outline-tools.test.ts` 13/13、`npm -w @3db/mcp run build` 與 `npm run prepush` 全數通過。
+- **已知限制**：多分支 T 型交點（degree ≥ 3）的外輪廓追蹤目前優先取第一條未走邊，複雜重疊剖面仍可能先收斂成子環；`.mcp.json` 維持不動，並聯 `pdfcraft` 由本機依需設定。
+
 ## 2026-12-18 — 運動研究 S4：面板、時間軸、預覽拖曳、繞軸點選、接觸標紅（ADR 0301 §10，已推送到 origin/main）
 
 - **使用者裁定**：起訖以研究內預覽拖曳取得（驅動配合暫放、不寫入）；繞軸點選介面一起做。
