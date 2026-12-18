@@ -1,7 +1,7 @@
 import jpeg from 'jpeg-js';
 import { getDocument, GlobalWorkerOptions, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { extractOutlineFromImage, extractOutlineFromPaths, pdfVectorContours, type OutlineExtractionOptions, type OutlineReference, type RgbaImage } from '@3db/regen/outline';
+import { extractOutlineFromImage, extractOutlineFromPaths, pdfVectorContours, validatePdfPage, type OutlineExtractionOptions, type OutlineReference, type RgbaImage } from '@3db/regen/outline';
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -64,20 +64,28 @@ function decodeJpegInBrowser(bytes: Uint8Array): RgbaImage {
   return { width: decoded.width, height: decoded.height, rgba: new Uint8ClampedArray(decoded.data) };
 }
 
-async function loadPdfContours(bytes: Uint8Array): Promise<{ contours: ReturnType<typeof pdfVectorContours>; width: number; height: number }> {
-  const task = getDocument({ data: bytes, useSystemFonts: true, disableFontFace: true, stopAtErrors: true });
+async function loadPdfContours(bytes: Uint8Array, page?: number): Promise<{ contours: ReturnType<typeof pdfVectorContours>; width: number; height: number }> {
+  const task = getDocument({ data: bytes.slice(), useSystemFonts: true, disableFontFace: true, stopAtErrors: true });
   const doc = await task.promise;
   try {
-    if (doc.numPages < 1) throw new Error('the PDF has no pages');
-    const page = await doc.getPage(1);
-    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
+    const pageNumber = validatePdfPage(page, doc.numPages);
+    const pdfPage = await doc.getPage(pageNumber);
+    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = pdfPage.view;
     if (![x0, y0, x1, y1].every(Number.isFinite) || x1 <= x0 || y1 <= y0) throw new Error('the PDF page has an invalid view');
     const scale = Math.min(PDF_VECTOR_SCALE, PDF_MAX_EXTENT / Math.max(x1 - x0, y1 - y0));
     const width = Math.max(1, Math.ceil((x1 - x0) * scale));
     const height = Math.max(1, Math.ceil((y1 - y0) * scale));
     if (width * height > MAX_REFERENCE_PIXELS) throw new Error('the PDF page is too large');
-    const operations = await page.getOperatorList();
+    const operations = await pdfPage.getOperatorList();
     const contours = pdfVectorContours(operations, { save: OPS.save, restore: OPS.restore, transform: OPS.transform, constructPath: OPS.constructPath }, [x0, y0, x1, y1], scale);
+    if (contours.length === 0) {
+      const hasRaster = operations.fnArray.some(
+        (fn) => fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject,
+      );
+      if (hasRaster) {
+        throw new Error(`PDF page ${pageNumber} contains raster images and no vector outlines; render the page to PNG or export a vector PDF`);
+      }
+    }
     return { contours, width, height };
   } finally {
     await task.destroy();
@@ -87,10 +95,11 @@ async function loadPdfContours(bytes: Uint8Array): Promise<{ contours: ReturnTyp
 /** Decodes an uploaded reference and extracts review candidates with the same core the MCP tools use. */
 export async function loadOutlineReferenceFile(name: string, bytes: Uint8Array, options: OutlineExtractionOptions = {}): Promise<LoadedOutlineReference> {
   const format = outlineReferenceFormat(bytes);
+  if (options.page !== undefined && format !== 'pdf') throw new Error('page is only supported for PDF references');
   const sha256 = await sha256Hex(bytes);
   const withName = { ...options, sourceName: name };
   if (format === 'pdf') {
-    const { contours, width, height } = await loadPdfContours(bytes);
+    const { contours, width, height } = await loadPdfContours(bytes, options.page);
     return { reference: extractOutlineFromPaths(contours, width, height, withName, sha256), format, previewUrl: null };
   }
   const image = format === 'png' ? await decodePngInBrowser(bytes) : decodeJpegInBrowser(bytes);

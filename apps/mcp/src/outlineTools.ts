@@ -39,6 +39,7 @@ const extraction = {
   minAreaPx: z.number().finite().positive().optional(),
   minPerimeterPx: z.number().finite().positive().optional(),
   maxCandidates: z.number().int().positive().max(MAX_OUTLINE_CANDIDATES).optional(),
+  page: z.number().int().positive().optional(),
 } as const;
 
 const schemas = {
@@ -244,6 +245,7 @@ async function outlineReferenceTool(session: CadSession, raw: unknown): Promise<
     const paths = await outputPaths(session, sidecarPath, overlayPath);
     await distinct([image, paths.sidecar, paths.overlay!]);
     const bytes = await readLimitedFile(image, MAX_PNG_BYTES, `${kind.toUpperCase()} reference`);
+    if (a.page !== undefined && kind !== 'pdf') throw new AgentError('page is only supported for PDF references');
     const options = {
       sourceName: await session.workspaceRelative(a.imagePath),
       ...(a.crop ? { crop: a.crop } : {}),
@@ -252,6 +254,7 @@ async function outlineReferenceTool(session: CadSession, raw: unknown): Promise<
       ...(a.minAreaPx !== undefined ? { minAreaPx: a.minAreaPx } : {}),
       ...(a.minPerimeterPx !== undefined ? { minPerimeterPx: a.minPerimeterPx } : {}),
       ...(a.maxCandidates !== undefined ? { maxCandidates: a.maxCandidates } : {}),
+      ...(a.page !== undefined ? { page: a.page } : {}),
     };
     const extracted = kind === 'pdf' ? await extractPdfOutlineReference(bytes, options) : await extractOutlineReference(bytes, options);
     await writeReference(session, paths.sidecar, extracted.reference, { path: paths.overlay!, png: extracted.overlayPng });

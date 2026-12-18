@@ -62,6 +62,8 @@ export interface OutlineExtractionOptions {
   minPerimeterPx?: number;
   maxCandidates?: number;
   sourceName?: string;
+  /** 1-based page number for multi-page PDF references (default 1). */
+  page?: number;
 }
 
 export const MAX_OUTLINE_CANDIDATES = 64;
@@ -69,6 +71,17 @@ export const MAX_OUTLINE_CORRESPONDENCES = 64;
 const MAX_CANDIDATE_POINTS = 1_000_000;
 const MAX_PDF_OPS = 200_000;
 const MAX_PDF_PATH_POINTS = 1_000_000;
+const PDF_STITCH_TOL = 0.25;
+
+/** Strictly validates an optional 1-based PDF page number without rounding or clamping. */
+export function validatePdfPage(page: number | undefined, numPages: number): number {
+  if (!Number.isInteger(numPages) || numPages < 1) throw new Error('PDF has no pages');
+  if (page === undefined) return 1;
+  if (!Number.isInteger(page) || page < 1 || page > numPages) {
+    throw new Error(`PDF page ${String(page)} is out of range (1..${numPages})`);
+  }
+  return page;
+}
 
 type Matrix = readonly [number, number, number, number, number, number];
 const IDENTITY_MATRIX: Matrix = [1, 0, 0, 1, 0, 0];
@@ -91,6 +104,126 @@ export interface PdfOperatorList {
   argsArray: ArrayLike<unknown>;
 }
 
+/** Stitches open CAD vector segments/curves whose endpoints meet within `tol` into closed loops. */
+function stitchOpenPaths(openPaths: readonly Point2[][], tol: number, maxPoints: number, usedPoints: number): Point2[][] {
+  if (openPaths.length < 2) return [];
+  const tolSq = tol * tol;
+  const grid = new Map<string, number[]>();
+  const coords: Point2[] = [];
+  const cellOf = (x: number, y: number): [number, number] => [Math.floor(x / tol), Math.floor(y / tol)];
+  const keyOf = (cx: number, cy: number) => `${cx},${cy}`;
+  const vertexOf = (pt: Point2): number => {
+    const [cx, cy] = cellOf(pt[0], pt[1]);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const bucket = grid.get(keyOf(cx + dx, cy + dy));
+        if (!bucket) continue;
+        for (const id of bucket) {
+          const v = coords[id]!;
+          const ddx = v[0] - pt[0];
+          const ddy = v[1] - pt[1];
+          if (ddx * ddx + ddy * ddy <= tolSq) return id;
+        }
+      }
+    }
+    const id = coords.length;
+    coords.push(pt);
+    const key = keyOf(cx, cy);
+    const bucket = grid.get(key);
+    if (bucket) bucket.push(id);
+    else grid.set(key, [id]);
+    return id;
+  };
+
+  interface Edge { u: number; v: number; pts: Point2[]; alive: boolean }
+  const edges: Edge[] = [];
+  const adj: number[][] = [];
+  const ensureAdj = (id: number) => { while (adj.length <= id) adj.push([]); };
+
+  for (const pts of openPaths) {
+    if (pts.length < 2) continue;
+    const u = vertexOf(pts[0]!);
+    const v = vertexOf(pts[pts.length - 1]!);
+    if (u === v) continue;
+    ensureAdj(Math.max(u, v));
+    const eid = edges.length;
+    edges.push({ u, v, pts, alive: true });
+    adj[u]!.push(eid);
+    adj[v]!.push(eid);
+  }
+  if (edges.length < 2) return [];
+
+  // Strip degree-1 dangling vertices (dimension lines, leaders, centerlines) in O(V+E).
+  const deg = adj.map((list) => list.length);
+  const queue: number[] = [];
+  for (let v = 0; v < deg.length; v++) if (deg[v] === 1) queue.push(v);
+  for (let head = 0; head < queue.length; head++) {
+    const v = queue[head]!;
+    if (deg[v] !== 1) continue;
+    for (const eid of adj[v]!) {
+      const e = edges[eid]!;
+      if (!e.alive) continue;
+      e.alive = false;
+      const other = e.u === v ? e.v : e.u;
+      deg[v]!--;
+      deg[other]!--;
+      if (deg[other] === 1) queue.push(other);
+    }
+  }
+
+  const loops: Point2[][] = [];
+  let totalPoints = usedPoints;
+
+  for (let startEid = 0; startEid < edges.length; startEid++) {
+    const first = edges[startEid]!;
+    if (!first.alive) continue;
+    first.alive = false;
+    const walkEdges: { eid: number; forward: boolean }[] = [{ eid: startEid, forward: true }];
+    const walkVerts: number[] = [first.u, first.v];
+    const seenAt = new Map<number, number>([[first.u, 0], [first.v, 1]]);
+    let curr = first.v;
+
+    for (;;) {
+      let nextEid = -1;
+      for (const eid of adj[curr]!) {
+        if (edges[eid]!.alive) { nextEid = eid; break; }
+      }
+      if (nextEid < 0) break;
+      const e = edges[nextEid]!;
+      e.alive = false;
+      const forward = e.u === curr;
+      const nextVert = forward ? e.v : e.u;
+      walkEdges.push({ eid: nextEid, forward });
+
+      const loopStart = seenAt.get(nextVert);
+      if (loopStart !== undefined) {
+        const cycle = walkEdges.slice(loopStart);
+        const poly: Point2[] = [];
+        for (const step of cycle) {
+          const seg = edges[step.eid]!.pts;
+          if (step.forward) {
+            for (let k = poly.length === 0 ? 0 : 1; k < seg.length; k++) poly.push(seg[k]!);
+          } else {
+            for (let k = poly.length === 0 ? seg.length - 1 : seg.length - 2; k >= 0; k--) poly.push(seg[k]!);
+          }
+        }
+        if (poly.length >= 3) {
+          totalPoints += poly.length;
+          if (totalPoints > maxPoints) throw new Error('PDF path point budget exceeded');
+          const closed = closeContour(poly);
+          if (new Set(closed.slice(0, -1).map(([x, y]) => `${x},${y}`)).size >= 3) loops.push(closed);
+        }
+        break;
+      }
+      seenAt.set(nextVert, walkVerts.length);
+      walkVerts.push(nextVert);
+      curr = nextVert;
+    }
+  }
+
+  return loops;
+}
+
 /** Turns pdfjs path operators into closed contours in a bounded pseudo-raster. The host owns pdfjs and the page box. */
 export function pdfVectorContours(
   operations: PdfOperatorList,
@@ -102,6 +235,7 @@ export function pdfVectorContours(
   if (![x0, y0, x1, y1, scale].every(Number.isFinite) || x1 <= x0 || y1 <= y0 || !(scale > 0)) throw new Error('invalid PDF vector view');
   if (operations.fnArray.length > MAX_PDF_OPS) throw new Error('PDF has too many drawing operations');
   const contours: Point2[][] = [];
+  const openPaths: Point2[][] = [];
   const stack: Matrix[] = [];
   let matrix: Matrix = IDENTITY_MATRIX;
   let points = 0;
@@ -110,12 +244,20 @@ export function pdfVectorContours(
     const [tx, ty] = applyMatrix(matrix, x, y);
     return [(tx - x0) * scale, (y1 - ty) * scale];
   };
-  const push = (path: Point2[]) => {
-    if (path.length < 3) return;
+  const push = (path: Point2[], explicitClose: boolean) => {
+    if (path.length < 2) return;
     points += path.length;
     if (points > MAX_PDF_PATH_POINTS) throw new Error('PDF path point budget exceeded');
-    const closed = closeContour(path);
-    if (new Set(closed.slice(0, -1).map(([x, y]) => `${x},${y}`)).size >= 3) contours.push(closed);
+    const first = path[0]!;
+    const last = path[path.length - 1]!;
+    const alreadyClosed = (first[0] - last[0]) ** 2 + (first[1] - last[1]) ** 2 <= PDF_STITCH_TOL * PDF_STITCH_TOL;
+    if (explicitClose || alreadyClosed) {
+      if (path.length < 3) return;
+      const closed = closeContour(path);
+      if (new Set(closed.slice(0, -1).map(([x, y]) => `${x},${y}`)).size >= 3) contours.push(closed);
+    } else {
+      openPaths.push(path);
+    }
   };
   const samples = (from: Point2, c1: Point2, c2: Point2 | null, to: Point2, parts: number): Point2[] => {
     const out: Point2[] = [];
@@ -151,7 +293,7 @@ export function pdfVectorContours(
         for (let i = 0; i < data.length;) {
           const instruction = data[i++]!;
           if (instruction === 0) {
-            push(path);
+            push(path, false);
             path = [pixel(data[i++]!, data[i++]!)];
           } else if (instruction === 1) path.push(pixel(data[i++]!, data[i++]!));
           else if (instruction === 2) {
@@ -164,14 +306,16 @@ export function pdfVectorContours(
             const to = pixel(data[i++]!, data[i++]!);
             path.push(...samples(path.at(-1) ?? c1, c1, null, to, 12));
           } else if (instruction === 4) {
-            push(path);
+            push(path, true);
             path = [];
           } else throw new Error('unrecognised PDF vector path instruction');
         }
-        push(path);
+        push(path, false);
       }
     }
   }
+  const stitched = stitchOpenPaths(openPaths, PDF_STITCH_TOL, MAX_PDF_PATH_POINTS, points);
+  if (stitched.length > 0) contours.push(...stitched);
   return contours;
 }
 

@@ -77,9 +77,13 @@ describe('P4 reference formats', () => {
 
   it('reads a closed PDF vector path without rasterising it', async () => {
     const bytes = vectorPdf();
+    const expectedHash = sha256(bytes);
     expect(isPdfReference(bytes)).toBe(true);
     const { reference, overlayPng } = await extractPdfOutlineReference(bytes, { sourceName: 'drawing.pdf' });
-    expect(reference.source).toMatchObject({ sha256: sha256(bytes), width: 600, height: 360, name: 'drawing.pdf' });
+    expect(bytes.length).toBeGreaterThan(0);
+    expect(reference.source.sha256).toBe(expectedHash);
+    expect(reference.source.sha256).not.toBe(sha256(new Uint8Array(0)));
+    expect(reference.source).toMatchObject({ sha256: expectedHash, width: 600, height: 360, name: 'drawing.pdf' });
     expect(reference.crop).toBeNull();
     expect(reference.candidates).toHaveLength(1);
     const candidate = reference.candidates[0]!;
@@ -96,5 +100,109 @@ describe('P4 reference formats', () => {
     await expect(extractOutlineReference(new Uint8Array([1, 2, 3, 4]))).rejects.toThrow('PNG or JPEG');
     await expect(extractPdfOutlineReference(rasterImage(160, 120, 20, 20, 140, 100))).rejects.toThrow('not a PDF');
     await expect(extractPdfOutlineReference(vectorPdf(), { crop: { x: 0, y: 0, width: 10, height: 10 } })).rejects.toThrow('cannot be cropped');
+  });
+
+  it('stitches CAD-style open 2-point segments into closed contours and strips dangling lines', async () => {
+    // 4 separate 2-point strokes forming a 120x80 rectangle, plus a dangling centerline touching one corner
+    const content = [
+      '20 20 m 140 20 l S',
+      '140 20 m 140 100 l S',
+      '140 100 m 20 100 l S',
+      '20 100 m 20 20 l S',
+      '20 20 m 5 5 l S',
+      '10 60 m 190 60 l S',
+    ].join('\n') + '\n';
+    const pdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(content)} >> stream
+${content}endstream endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+    const { reference } = await extractPdfOutlineReference(new Uint8Array(Buffer.from(pdf)), { sourceName: 'cad-segments.pdf' });
+    expect(reference.candidates).toHaveLength(1);
+    const candidate = reference.candidates[0]!;
+    expect(candidate.bbox.min[0]).toBeCloseTo(60, 4);
+    expect(candidate.bbox.min[1]).toBeCloseTo(60, 4);
+    expect(candidate.bbox.max[0]).toBeCloseTo(420, 4);
+    expect(candidate.bbox.max[1]).toBeCloseTo(300, 4);
+  });
+
+  it('stitches two open semicircular Bezier arcs into one closed circle and never force-closes dangling lines', async () => {
+    const k = 40 * 0.55228475;
+    const circleContent = [
+      `60 60 m 60 ${60 + k} ${100 - k} 100 100 100 c ${100 + k} 100 140 ${60 + k} 140 60 c S`,
+      `140 60 m 140 ${60 - k} ${100 + k} 20 100 20 c ${100 - k} 20 60 ${60 - k} 60 60 c S`,
+    ].join('\n') + '\n';
+    const circlePdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(circleContent)} >> stream
+${circleContent}endstream endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+    const { reference } = await extractPdfOutlineReference(new Uint8Array(Buffer.from(circlePdf)));
+    expect(reference.candidates).toHaveLength(1);
+    // Radius = 40 pt * scale 3 = 120 px -> area ≈ pi * 120^2 ≈ 45239 px^2
+    expect(reference.candidates[0]!.pixelArea).toBeGreaterThan(44_000);
+    expect(reference.candidates[0]!.pixelArea).toBeLessThan(46_000);
+
+    const openOnly = '10 10 m 190 10 l S\n10 50 m 190 50 l S\n';
+    const openPdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(openOnly)} >> stream
+${openOnly}endstream endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+    const empty = await extractPdfOutlineReference(new Uint8Array(Buffer.from(openPdf)));
+    expect(empty.reference.candidates).toHaveLength(0);
+  });
+
+  it('supports multi-page PDF selection and strictly rejects invalid or out-of-range page numbers', async () => {
+    const p1 = '10 10 m 50 10 l 50 50 l 10 50 l h S\n';
+    const p2 = '20 20 m 180 20 l 180 100 l 20 100 l h S\n';
+    const multiPdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(p1)} >> stream
+${p1}endstream endobj
+5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 6 0 R /Resources << >> >> endobj
+6 0 obj << /Length ${Buffer.byteLength(p2)} >> stream
+${p2}endstream endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+    const bytes = new Uint8Array(Buffer.from(multiPdf));
+    const page1 = await extractPdfOutlineReference(bytes, { page: 1 });
+    const page2 = await extractPdfOutlineReference(bytes, { page: 2 });
+    expect(page1.reference.candidates[0]!.bbox.max[0]).toBeCloseTo(150, 4);
+    expect(page2.reference.candidates[0]!.bbox.max[0]).toBeCloseTo(540, 4);
+    await expect(extractPdfOutlineReference(bytes, { page: 0 })).rejects.toThrow('out of range');
+    await expect(extractPdfOutlineReference(bytes, { page: 3 })).rejects.toThrow('out of range');
+    await expect(extractPdfOutlineReference(bytes, { page: 1.5 })).rejects.toThrow('out of range');
+    await expect(extractPdfOutlineReference(bytes, { page: Number.NaN })).rejects.toThrow('out of range');
+  });
+
+  it('reports a clear diagnostic error for a raster-only scanned PDF page', async () => {
+    // 2x2 grayscale inline image with no vector paths
+    const content = 'q 100 0 0 100 20 10 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x00\xff\xff\x00 EI Q\n';
+    const rasterPdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Contents 4 0 R /Resources << >> >> endobj
+4 0 obj << /Length ${Buffer.byteLength(content, 'latin1')} >> stream
+${content}endstream endobj
+trailer << /Root 1 0 R >>
+%%EOF
+`;
+    await expect(extractPdfOutlineReference(new Uint8Array(Buffer.from(rasterPdf, 'latin1')))).rejects.toThrow('contains raster images and no vector outlines');
   });
 });

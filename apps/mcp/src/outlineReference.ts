@@ -10,6 +10,7 @@ import {
   extractOutlineFromPaths,
   parseOutlineReference,
   pdfVectorContours,
+  validatePdfPage,
   type OutlineExtractionOptions,
   type OutlineReference,
   type RgbaImage,
@@ -162,18 +163,19 @@ function blankImage(width: number, height: number): RgbaImage {
 }
 
 /**
- * Read the closed vector paths of the first PDF page instead of rasterising it. A CAD drawing exported as vector
- * PDF keeps its exact edges. Coordinates are mapped into a bounded pseudo-raster, so calibration and comparison
- * work unchanged on both the MCP and Web surfaces.
+ * Read the vector paths of one PDF page (default page 1) instead of rasterising it. A CAD drawing exported as vector
+ * PDF keeps its exact edges (both closed paths and open segments stitched into closed loops). Coordinates are mapped
+ * into a bounded pseudo-raster, so calibration and comparison work unchanged on both the MCP and Web surfaces.
  */
 export async function extractPdfOutlineReference(bytes: Uint8Array, options: OutlineExtractionOptions = {}): Promise<{ reference: OutlineReference; overlayPng: Uint8Array }> {
   if (bytes.length > MAX_PNG_BYTES) throw new Error('PDF file is too large');
   if (!isPdfReference(bytes)) throw new Error('not a PDF file');
-  const task = getDocument({ data: bytes, useSystemFonts: true, disableFontFace: true, stopAtErrors: true });
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const task = getDocument({ data: bytes.slice(), useSystemFonts: true, disableFontFace: true, stopAtErrors: true });
   const doc = await task.promise;
   try {
-    if (doc.numPages < 1) throw new Error('PDF has no pages');
-    const page = await doc.getPage(1);
+    const pageNumber = validatePdfPage(options.page, doc.numPages);
+    const page = await doc.getPage(pageNumber);
     const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
     if (![x0, y0, x1, y1].every(Number.isFinite) || x1 <= x0 || y1 <= y0) throw new Error('invalid PDF page view');
     const scale = Math.min(PDF_VECTOR_SCALE, MAX_PDF_EXTENT / Math.max(x1 - x0, y1 - y0));
@@ -182,7 +184,14 @@ export async function extractPdfOutlineReference(bytes: Uint8Array, options: Out
     if (width * height > MAX_PNG_PIXELS) throw new Error('PDF page is too large');
     const operations = await page.getOperatorList();
     const contours = pdfVectorContours(operations, { save: OPS.save, restore: OPS.restore, transform: OPS.transform, constructPath: OPS.constructPath }, [x0, y0, x1, y1], scale);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (contours.length === 0) {
+      const hasRaster = operations.fnArray.some(
+        (fn) => fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject,
+      );
+      if (hasRaster) {
+        throw new Error(`PDF page ${pageNumber} contains raster images and no vector outlines; render the page to PNG or export a vector PDF`);
+      }
+    }
     const reference = extractOutlineFromPaths(contours, width, height, options, sha256);
     return { reference, overlayPng: await overlayPng(blankImage(width, height), reference.candidates, []) };
   } finally {
