@@ -1,5 +1,24 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-19 — UI 質感改造：現代淺灰 CAD 視覺語言、常駐可收合 SolidCraft Ribbon 與面板層次（ADR 0303）
+
+### 變更摘要
+- **現代淺灰 CAD 配色系統（`apps/web/src/app.css`）**：將 `--hue` 由 `172`（薄荷綠）改為 `248`（鋼藍），全面降低背景、側欄（`--chrome`）、3D 工作室漸層背景與格線彩度至中性冷灰（`chroma 0.003–0.008`），重整 `.sw-tabs`、`.feature-tree`、`.tree-row` 與 `.status-bar` 表面階層。
+- **常駐緊湊可收合 SolidCraft Ribbon（`apps/web/src/components/CommandBar.tsx`）**：改為「頂部應用／頁籤列＋固定 `66px` 常駐緊湊 Ribbon」兩層結構，右上提供收合／展開切換（`3db.ribbonCollapsed`）；各分組於 Ribbon 直接呈現常用指令並以固定錨點彈窗（`position: fixed`）展開其餘指令，不遮蔽全畫布、不因水平捲動遭裁切。
+- **停用項摺疊與多語系（`CommandBar.tsx`、`packages/i18n/src/{zh-TW,en}/app.ts`）**：檔案下拉選單與分組彈窗將不可用指令摺疊至底部 `目前無法使用（N）▾`，大幅縮減選單高度並消除大片灰牆；補齊 4 組繁中／英文 i18n 鍵。
+- **E2E 測試同步（`tests/e2e/manual-menu-layout.js`）**：補齊 Ribbon 分組彈窗、檔案選單停用項摺疊與 Ribbon 收合／展開驗收。
+
+### 自我紅隊對抗檢驗（ADR 0303 / AGENTS.md §2.1）
+1. **輸入與狀態破壞**：`localStorage` 讀取／寫入包覆容錯避免私密瀏覽異常；切換文件種類或開新檔時自動關閉彈窗並重設 `showDisabled`。
+2. **幾何／版面溢出與高度跳動**：實測抓出切換頁籤時因單／雙行文字導致 Ribbon 高度跳動 14 px 使 3D 畫布尺寸改變（`manual-grid-visibility` 報錯），已鎖定 Ribbon 固定 `66px` 高度（不裁切底部組名且零畫布跳動），窄視窗（720 px / 900 px）維持無水平溢出且觸控高度 ≥ 44 px。
+3. **依賴鏈完整性**：`menu/layout.ts`（222 指令不變條件）→ `CommandBar.tsx` → `app.css` → `packages/i18n` → `tests/phase8/menu-layout.test.ts` 與 `manual-menu-layout.js` 全鏈路一致；`aria-expanded` 與 `Esc` 分層（不誤關量測、不搶搜尋／自訂對話框）皆經實測驗證。
+4. **規格真實性與零 Mock**：所有 E2E 皆於真實 Vite＋Chromium 實景運行並實圖檢查 `out/ui-polish/adr0303` 與 `out/ui-polish/adr0303-check` 截圖；未放寬任何既有測試門檻或跳過測試。
+
+### 驗證結果
+- 單元測試：`menu-layout.test.ts`（12）、`menu-custom.test.ts`（6）、`action-icons.test.ts`（5）共 **23/23 通過**。
+- `npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）：全數通過。
+- 全量 `verify:ui` 與修復重驗：全量跑完 305 項（304/305 通過，僅 `manual-move-face-target` 受 60 px 高度微差影響），調整 Ribbon 固定高度為 `66px` 後，針對 `manual-move-face-target`、`manual-dof-canvas`、`manual-sketch-entry`、`manual-grid-visibility`（**6/6 通過**）及 `manual-d6`、`phase3-measure`、`manual-menu-layout`（**8/8 通過**）全數驗證綠燈。
+
 ## 2026-12-19 — UI 質感改善 Phase 3：圖示層次與分類副色（ADR 0302）
 
 ### 變更摘要

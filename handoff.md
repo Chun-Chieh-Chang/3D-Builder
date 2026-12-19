@@ -1,5 +1,14 @@
 # 交接與接續工作
 
+## 2026-12-19 — UI 質感改造：現代淺灰 CAD 與常駐可收合 SolidCraft Ribbon（ADR 0303，已完成）
+
+- **做了什麼**：依使用者選擇完成 [ADR 0303](docs/adr/0303-modern-cad-ribbon-and-light-gray-theme.md) 一次到位改造：
+  - `apps/web/src/app.css`：全面切換為現代淺灰 CAD 視覺階層（`--hue: 248` 鋼藍強調色＋中性冷灰側欄／面板／3D 漸層背景），重整 `.sw-tabs`、特徵樹與狀態列層次。
+  - `apps/web/src/components/CommandBar.tsx`：改為「頂列＋固定 `66px` 常駐緊湊可收合 Ribbon」兩層結構（記憶於 `3db.ribbonCollapsed`），分組其餘指令以固定錨點彈窗開啟；檔案選單與分組彈窗將不可用指令摺疊至底部 `目前無法使用（N）▾`。
+  - `packages/i18n/src/{zh-TW,en}/app.ts`：補齊 4 組 Ribbon／停用項摺疊多語系鍵；`tests/e2e/manual-menu-layout.js` 補齊 Ribbon 互動驗收。
+- **已驗**：單元測試 23/23、`npm run prepush` 全綠、實圖檢視 `out/ui-polish/adr0303` 與 `out/ui-polish/adr0303-check`；全量 `verify:ui` 304/305 並修正 60 px→66 px 固定高度後，`manual-move-face-target`／`manual-dof-canvas`／`manual-sketch-entry`／`manual-grid-visibility`（6/6）與 `manual-d6`／`phase3-measure`／`manual-menu-layout`（8/8）全數通過。
+- **未推送狀態**：ADR 0303 變更已於本機提交，**尚未執行 `git push`**，須待使用者明確同意（ADR 0302 之 Phase 1–3 提交 `d733bd8b`／`17b11473`／`c7510be8` 已推送至 `origin/main`）。
+
 ## 2026-12-18 — UI 質感改善（進行中）
 
 > **接手先讀這一節。**

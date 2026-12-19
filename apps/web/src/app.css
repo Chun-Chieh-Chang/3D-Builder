@@ -1,45 +1,43 @@
 /* ------------------------------------------------------------------ the theme
-   One hue, and everything else is a step of lightness on it. This is how Qoder lays its own
-   interface out: the greys are not grey, they are the accent washed almost out (#737F76 sits at
-   hue 153 beside the mint's 172), so a change of hue moves the whole application at once.
-   Change --hue and the app changes; 172 is the mint, 250 was the blue this file used before.
-   The chroma of each step is tuned for a green-to-blue hue; a yellow or violet hue would want less. */
+   Modern neutral light-gray CAD hierarchy (Onshape / Fusion light, ADR 0303):
+   neutral cool-gray surfaces with minimal chroma so 3D geometry and multi-color tool icons lead,
+   paired with a crisp CAD steel-blue accent (--hue: 248). */
 :root {
-  --hue: 172;
+  --hue: 248;
 
   /* the accent: what is selected, what is live, what asks for the pointer */
-  --accent: oklch(48% 0.11 var(--hue));
-  --accent-strong: oklch(40% 0.12 var(--hue));
-  --accent-bright: oklch(64% 0.11 var(--hue));
-  --accent-line: oklch(80% 0.06 var(--hue));
-  --accent-hover: oklch(88% 0.055 var(--hue));
-  --accent-soft: oklch(94% 0.033 var(--hue));
-  --accent-faint: oklch(96.5% 0.02 var(--hue));
+  --accent: oklch(50% 0.145 var(--hue));
+  --accent-strong: oklch(41% 0.155 var(--hue));
+  --accent-bright: oklch(62% 0.14 var(--hue));
+  --accent-line: oklch(80% 0.065 var(--hue));
+  --accent-hover: oklch(91.5% 0.032 var(--hue));
+  --accent-soft: oklch(94.5% 0.025 var(--hue));
+  --accent-faint: oklch(97% 0.012 var(--hue));
   --on-accent: oklch(99.5% 0.004 var(--hue));
 
-  /* the rail: the sidebar and the window chrome, one saturated step above the surfaces */
-  --chrome: oklch(90.5% 0.036 var(--hue));
-  --chrome-line: oklch(85.5% 0.034 var(--hue));
-  --chrome-ink: oklch(38% 0.055 var(--hue));
+  /* the rail: neutral cool-gray sidebar and structural chrome, cleanly separated from white cards */
+  --chrome: oklch(95.2% 0.004 var(--hue));
+  --chrome-line: oklch(86.5% 0.007 var(--hue));
+  --chrome-ink: oklch(28% 0.016 var(--hue));
 
   /* surfaces, lightest to darkest of the working areas */
   --card: oklch(100% 0 0);
-  --bg: oklch(98.6% 0.006 var(--hue));
-  --surface: oklch(97.2% 0.01 var(--hue));
-  --surface-2: oklch(95.6% 0.013 var(--hue));
-  --surface-3: oklch(93.4% 0.015 var(--hue));
+  --bg: oklch(97.6% 0.003 var(--hue));
+  --surface: oklch(96% 0.004 var(--hue));
+  --surface-2: oklch(93% 0.005 var(--hue));
+  --surface-3: oklch(89.5% 0.006 var(--hue));
 
   /* the rules between them */
-  --line: oklch(92.6% 0.013 var(--hue));
-  --line-2: oklch(89% 0.017 var(--hue));
-  --line-strong: oklch(84% 0.021 var(--hue));
+  --line: oklch(89% 0.006 var(--hue));
+  --line-2: oklch(84% 0.008 var(--hue));
+  --line-strong: oklch(75% 0.01 var(--hue));
 
   /* ink */
-  --text: oklch(26% 0.02 var(--hue));
-  --text-2: oklch(45% 0.025 var(--hue));
-  --muted: oklch(55% 0.022 var(--hue));
-  --faint: oklch(71% 0.018 var(--hue));
-  --disabled: oklch(77% 0.014 var(--hue));
+  --text: oklch(20% 0.01 var(--hue));
+  --text-2: oklch(38% 0.012 var(--hue));
+  --muted: oklch(50% 0.01 var(--hue));
+  --faint: oklch(66% 0.008 var(--hue));
+  --disabled: oklch(72% 0.006 var(--hue));
 
   /* what went wrong, what to look at, what is done: the same lightness rhythm on their own hue */
   --error: oklch(50% 0.16 27);
@@ -70,20 +68,20 @@
   --child-faint: oklch(96.9% 0.016 293);
 
   /* the sheet the drawing lies on, and the dark behind a dialog */
-  --desk: oklch(65.4% 0.017 var(--hue));
+  --desk: oklch(66% 0.008 var(--hue));
   --scrim: oklch(30% 0.02 250 / 0.25);
   --scrim-heavy: oklch(30% 0.02 250 / 0.6);
 
   /* The graphics areas. WebGL and the 2D canvas are handed numbers, not strings, and cannot read a
      custom property, so apps/web/src/theme.ts resolves these through a probe element and a canvas
      and gives them to the renderer. They live here all the same so the theme has one home. */
-  --view-bg-top: oklch(98.8% 0.004 var(--hue));
-  --view-bg-bottom: oklch(89.5% 0.018 var(--hue));
-  --view-bg: oklch(94% 0.011 var(--hue));
-  --view-grid: oklch(70% 0.02 var(--hue));
-  --view-body: oklch(80.5% 0.02 var(--hue));
-  --view-edge: oklch(26% 0.02 var(--hue));
-  --view-ghost: oklch(68% 0.02 var(--hue));
+  --view-bg-top: oklch(98.5% 0.003 var(--hue));
+  --view-bg-bottom: oklch(90.5% 0.007 var(--hue));
+  --view-bg: oklch(94.5% 0.005 var(--hue));
+  --view-grid: oklch(72% 0.008 var(--hue));
+  --view-body: oklch(81% 0.008 var(--hue));
+  --view-edge: oklch(24% 0.01 var(--hue));
+  --view-ghost: oklch(68% 0.008 var(--hue));
   --view-hover: var(--warn);
   --view-selected: var(--accent);
   --view-cap: oklch(72% 0.11 75);
@@ -151,20 +149,55 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 
 .app { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); height: 100%; }
 
-/* CommandManager */
-.command-bar { display: flex; align-items: stretch; gap: 12px; padding: 0 10px; background: var(--card); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 600; color: var(--accent); align-self: center; padding-right: 8px; white-space: nowrap; }
-.brand-version { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; line-height: 1.1; }
+/* CommandManager & Collapsible SolidCraft Ribbon (ADR 0303) */
+.command-bar { position: relative; display: flex; flex-direction: column; background: var(--card); border-bottom: 1px solid var(--chrome-line); }
+.command-bar-top { position: relative; display: flex; align-items: stretch; gap: 10px; padding: 0 10px; background: var(--card); min-height: 32px; }
+.command-bar:not(.ribbon-collapsed) .command-bar-top { border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; color: var(--text); align-self: center; padding-right: 6px; white-space: nowrap; letter-spacing: -0.01em; line-height: 1.1; }
+.brand-version { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; line-height: 1.05; }
 .tabs { display: flex; flex: none; }
-.tab { white-space: nowrap; border: 0; background: none; padding: 9px 14px; border-bottom: 2px solid transparent; color: var(--muted); }
-.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab { white-space: nowrap; border: 0; background: none; padding: 6px 12px; border-bottom: 2px solid transparent; color: var(--text-2); font-weight: 500; transition: color 0.12s ease, background 0.12s ease; }
+.tab:hover { color: var(--text); background: var(--surface); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .pm-note { margin: 8px 10px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: var(--r-sm); }
 .quick-actions { display: flex; gap: 4px; align-items: center; padding-right: 8px; border-right: 1px solid var(--line); }
-.command-bar { position: relative; }
+.help-buttons { display: flex; gap: 2px; align-items: center; }
+.ribbon-toggle { align-self: center; flex: none; padding: 4px 7px; color: var(--muted); border: 1px solid transparent; }
+.ribbon-toggle:hover { color: var(--text); background: var(--surface); border-color: var(--line); }
 .menu { position: relative; display: flex; }
-.menu .tab.open { background: var(--accent-soft); }
-/* the commands of a menu drop down below its name, in columns, over the work area */
-.menu-panel { position: absolute; top: 100%; left: 0; z-index: 60; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; width: max-content; min-width: 220px; max-width: min(1120px, calc(100vw - 16px)); max-height: calc(100vh - 80px); overflow-y: auto; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 0 0 var(--r-md) var(--r-md); box-shadow: var(--shadow-2); }
+.menu .tab.open { background: var(--accent-soft); color: var(--accent); }
+/* Compact dropdown panel (File menu & collapsed-ribbon dropdowns) */
+.menu-panel { position: absolute; top: 100%; left: 0; z-index: 60; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; width: max-content; min-width: 220px; max-width: min(960px, calc(100vw - 16px)); max-height: calc(100vh - 80px); overflow-y: auto; padding: 10px; background: var(--card); border: 1px solid var(--line-2); border-radius: 0 0 var(--r-md) var(--r-md); box-shadow: var(--shadow-2); }
+.menu-panel.file-panel { max-width: min(860px, calc(100vw - 16px)); }
+.file-panel .with-icon, .ribbon-group-popover .with-icon { min-height: 34px; padding: 4px 6px; }
+.file-panel .action-icon, .ribbon-group-popover .action-icon { flex-basis: 22px; width: 22px; height: 22px; }
+/* Persistent compact Ribbon strip (Row 2): fixed height across all tabs so switching tabs never shifts the 3D viewport */
+.ribbon-bar.menu-panel { position: static; z-index: auto; display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; width: 100%; height: 66px; min-height: 66px; max-height: 66px; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding: 3px 8px 3px; background: var(--bg); border: 0; border-radius: 0; box-shadow: none; }
+.ribbon-group.menu-group { display: flex; flex-direction: column; justify-content: space-between; flex: 0 0 auto; min-width: 0; padding: 0 7px; border-right: 1px solid var(--line); gap: 1px; }
+.ribbon-group.menu-group:first-child { padding-left: 2px; }
+.ribbon-group.menu-group:last-child { border-right: 0; }
+.ribbon-group-tools { display: flex; align-items: stretch; gap: 2px; }
+.ribbon-tile.with-icon { flex-direction: column; justify-content: center; align-items: center; gap: 2px; height: 39px; min-height: 39px; min-width: 48px; max-width: 82px; padding: 2px 5px; text-align: center; }
+.ribbon-tile .action-icon { flex: 0 0 20px; width: 20px; height: 20px; }
+.ribbon-tile .tool-label { font-size: var(--fs-xs); line-height: 1.1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ribbon-tile.accent-tool { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-strong); font-weight: 600; }
+.ribbon-group-trigger, .ribbon-group-label { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; padding: 1px 4px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--muted); }
+.ribbon-group-trigger:hover, .ribbon-group-trigger.open { background: var(--surface-2); color: var(--text); }
+.ribbon-group-trigger .menu-group-title, .ribbon-group-label .menu-group-title { margin: 0; font-size: var(--fs-xs); font-weight: 500; color: inherit; letter-spacing: 0.01em; white-space: nowrap; }
+.ribbon-chevron { font-size: var(--fs-xs); line-height: 1; opacity: 0.75; }
+.ribbon-group-popover { position: fixed; z-index: 80; min-width: 210px; max-width: min(280px, calc(100vw - 16px)); overflow-y: auto; padding: 8px; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-md); box-shadow: var(--shadow-2); display: flex; flex-direction: column; gap: 4px; }
+.ribbon-group-popover.folded { display: none; }
+.ribbon-popover-heading { padding: 2px 6px 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+.ribbon-split { display: inline-flex; align-items: stretch; gap: 1px; }
+.ribbon-split .split-arrow { padding: 2px 4px; align-self: stretch; display: flex; align-items: center; }
+.ribbon-split-menu { position: fixed; z-index: 85; min-width: 220px; max-width: min(360px, calc(100vw - 16px)); overflow-y: auto; padding: 8px; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-md); box-shadow: var(--shadow-2); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; border-left: 1px solid var(--line-2); }
+/* Collapsible unavailable items inside File menu and group popovers */
+.disabled-fold-section { flex: 1 0 100%; display: flex; flex-direction: column; gap: 4px; padding-top: 6px; margin-top: 2px; border-top: 1px solid var(--line); }
+.disabled-fold-toggle { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 8px; font-size: var(--fs-xs); color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.disabled-fold-toggle:hover { background: var(--surface-2); color: var(--text-2); border-color: var(--line-2); }
+.disabled-fold-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 2px; padding-top: 4px; }
+.disabled-fold-list.folded { display: none; }
+.ribbon-group-popover .disabled-fold-list { grid-template-columns: 1fr; }
 /* a menu's commands by group (2026-12-03): each group is a column with its heading; a group never splits across columns */
 .menu-group { display: flex; flex-direction: column; gap: 2px; flex: 0 0 196px; min-width: 0; }
 .menu-group-title { margin: 2px 4px 2px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
@@ -173,7 +206,8 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 /* the tabs are measured on this row, out of sight, to know how many fit beside the rest of the bar */
 .menu-measure { position: absolute; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; display: flex; white-space: nowrap; }
 .command-bar .tabs { flex: 1 1 auto; min-width: 0; }
-.command-search-button { display: flex; align-items: center; gap: 6px; align-self: center; border: 1px solid var(--line); color: var(--muted); }
+.command-search-button { display: flex; align-items: center; gap: 6px; align-self: center; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); padding: 4px 10px; border-radius: var(--r-pill); }
+.command-search-button:hover { background: var(--card); border-color: var(--line-2); color: var(--text); }
 /* narrower: the search button keeps its icon, its name stays in its tooltip and accessible name, so the room goes to the tabs */
 @media (max-width: 1199px) { .command-search-button .tool-label { display: none; } }
 .command-search-backdrop { position: fixed; inset: 0; z-index: 200; display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; background: var(--scrim); }
@@ -226,6 +260,7 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .command-bar .with-icon { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; }
 .action-icon { display: inline-block; flex: 0 0 32px; width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
 .command-bar .tool-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.command-bar-top .tool-label { white-space: nowrap; overflow-wrap: normal; }
 .command-bar .tool:disabled .action-icon { opacity: 0.45; filter: grayscale(1); }
 .quick-actions .action-icon { flex-basis: 20px; width: 20px; height: 20px; }
 .quick-actions .with-icon { gap: 4px; }
@@ -241,13 +276,15 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .tool.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .tool:disabled { color: var(--disabled); cursor: default; }
 @media (max-width: 900px) {
-  .command-bar { flex-wrap: wrap; gap: 0 6px; }
+  .command-bar-top { flex-wrap: wrap; gap: 0 6px; }
   .command-bar .tabs { order: 1; flex: 1 0 100%; flex-wrap: nowrap; min-width: 0; }
   .command-bar .tab { min-height: 44px; padding-inline: 9px; font-size: var(--fs-lg); }
   .command-bar .menu { position: static; }
-  .command-bar .menu-panel { width: 100%; max-width: 100%; }
+  .command-bar-top .menu-panel { width: 100%; max-width: 100%; }
   .command-bar .quick-actions { flex-wrap: wrap; border-right: 0; padding-right: 0; }
   .command-bar .doc-title { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .ribbon-toggle { min-width: 44px; min-height: 44px; }
+  .file-panel .with-icon, .ribbon-group-popover .with-icon { min-height: 44px; }
   .menu-customize-row .tool, .menu-customize-footer .tool, .menu-customize-close, .menu-customize-trigger, .command-bar .quick-actions [data-pinned] { min-height: 44px; padding-inline: 10px; font-size: var(--fs-lg); }
   .menu-customize-hint, .menu-customize-empty, .menu-customize-badge, .menu-customize-limit, .menu-customize-path { font-size: var(--fs-lg); }
 }
@@ -265,12 +302,12 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .sidebar-overlay .left-panel[data-collapsed] { visibility: hidden; }
 .sidebar-backdrop { position: absolute; z-index: 40; inset: 48px 0 0; border: 0; background: var(--scrim); }
 /* FeatureManager */
-.feature-tree { padding: 6px 4px; user-select: none; }
-.tree-part { display: flex; gap: 6px; align-items: center; padding: 4px 6px; font-weight: 600; }
+.feature-tree { padding: 8px 6px; user-select: none; }
+.tree-part { display: flex; gap: 6px; align-items: center; padding: 5px 8px; font-weight: 600; color: var(--text); }
 .tree-list { list-style: none; margin: 0; padding: 0 0 0 10px; }
-.tree-row { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-radius: var(--r-sm); cursor: default; }
-.tree-row:hover { background: var(--accent-hover); }
-.tree-row.selected { background: var(--accent-soft); }
+.tree-row { display: flex; gap: 6px; align-items: center; padding: 4px 8px; border-radius: var(--r-sm); cursor: default; transition: background 0.1s ease; }
+.tree-row:hover { background: var(--surface-2); }
+.tree-row.selected { background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 2px 0 0 var(--accent); }
 .tree-row.editing { outline: 1px dashed var(--accent); }
 .tree-row.datum { color: var(--text-2); }
 .tree-row.error .name { color: var(--error); }
@@ -564,7 +601,7 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .interference-panel .muted { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Status bar */
-.status-bar { display: flex; gap: 16px; align-items: center; padding: 4px 10px; background: var(--card); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.status-bar { display: flex; gap: 14px; align-items: center; padding: 4px 12px; background: var(--surface); border-top: 1px solid var(--chrome-line); font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .status-bar .notice { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
 .status-bar .notice.error { color: var(--error); }
 .status-bar .notice.info { color: var(--ok); }
@@ -905,7 +942,7 @@ html[lang="en"] .view-cube .cube-label { font-size: var(--fs-md); }
 .with-task-pane.sidebar-overlay > .task-pane-backdrop { display: block; position: absolute; z-index: 42; inset: 48px 0 0; border: 0; background: var(--scrim); }
 .with-task-pane.sidebar-overlay input:is([data-field="revision"], [data-field="dimTextOffsetX"], [data-field="dimTextOffsetY"]) { min-height: 44px; font-size: var(--fs-lg); }
 .sw-panel { display: flex; flex-direction: column; min-height: 100%; background: var(--chrome); font-size: var(--fs-md); color: var(--text); }
-.sw-tabs { display: flex; gap: 0; padding: 4px 6px 0; background: linear-gradient(var(--chrome), var(--chrome-line)); border-bottom: 1px solid var(--chrome-line); position: sticky; top: 0; z-index: 3; }
+.sw-tabs { display: flex; gap: 2px; padding: 6px 6px 0; background: var(--chrome); border-bottom: 1px solid var(--chrome-line); position: sticky; top: 0; z-index: 3; }
 /* the drawing's 工具 tab (B2.6): the drawing's commands and the keys they answer to */
 .sw-keys { list-style: none; margin: 6px 0 0; padding: 0; }
 .sw-keys li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; font-size: var(--fs-md); color: var(--text); }

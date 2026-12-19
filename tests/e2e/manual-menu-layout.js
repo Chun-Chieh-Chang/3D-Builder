@@ -59,17 +59,30 @@ M.part = async () => {
   must(fits(panel), 'the menu is inside the window');
   await window.__shot?.('menu-modeling');
 
-  // Esc folds up the menu and gives the focus back to its name; the model's own Esc is not reached
+  // Esc in the Ribbon gives focus back to the active tab name; the model's own Esc is not reached
   panel.querySelector('[data-help="fillet"]').focus();
   key('Escape');
   await H.wait(100);
-  must(!document.querySelector('.menu.open'), 'Esc folds the menu up');
+  must(!document.querySelector('.menu.open'), 'Esc leaves no open dropdown');
   must(document.activeElement?.textContent === '建模', `the focus is back on 建模: ${document.activeElement?.textContent}`);
 
-  // the keyboard: → to the next name, Enter opens it at its first command that can be used, ↓ to the next, ← on the first back to the name
+  // Ribbon group popover opens compactly inside viewport and Esc closes it back to the group trigger
+  const modifyTrigger = document.querySelector('[data-group-trigger="modify"]');
+  must(modifyTrigger, 'modify group has a Ribbon overflow trigger');
+  modifyTrigger.click();
+  await H.wait(80);
+  const popover = document.querySelector('[data-group-popover="modify"].open');
+  must(popover && fits(popover) && popover.querySelector('[data-help="draft"]'), 'modify group popover opens inside viewport with overflow commands');
+  key('Escape');
+  await H.wait(80);
+  must(!document.querySelector('.ribbon-group-popover.open'), 'Esc closes group popover');
+
+  // the keyboard: Enter on 檔案 opens its compact dropdown (with unavailable items folded), ↓ to next, ← back to name, → switches to 建模 Ribbon
   document.querySelector('[data-menu="file"] > .tab').focus();
   key('Enter');
   await H.wait(80);
+  must(document.querySelector('[data-panel="file"]:not(.folded) [data-disabled-toggle]'), 'File menu folds unavailable commands behind toggle');
+  await window.__shot?.('menu-file-compact');
   must(document.activeElement?.dataset.help === 'new-part', `Enter: the first command of 檔案: ${document.activeElement?.dataset.help}`);
   key('ArrowDown');
   await H.wait(30);
@@ -80,9 +93,19 @@ M.part = async () => {
   must(document.activeElement?.textContent === '檔案', '← on the first command: back to 檔案');
   key('ArrowRight');
   await H.wait(80);
-  must(document.activeElement?.textContent === '建模' && document.querySelector('.menu.open')?.dataset.menu === 'modeling', '→ while open: the next menu opens');
+  must(document.activeElement?.textContent === '建模' && document.querySelector('.ribbon-bar[data-panel="modeling"]'), '→ moves to 建模 and shows its Ribbon');
   key('Escape');
   await H.wait(80);
+
+  // Ribbon collapse/expand toggle persists and restores cleanly
+  const ribbonToggle = document.querySelector('[data-ribbon-toggle]');
+  must(ribbonToggle && ribbonToggle.getAttribute('aria-expanded') === 'true', 'ribbon toggle starts expanded');
+  ribbonToggle.click();
+  await H.wait(80);
+  must(!document.querySelector('.ribbon-bar') && ribbonToggle.getAttribute('aria-expanded') === 'false', 'ribbon collapses cleanly');
+  ribbonToggle.click();
+  await H.wait(80);
+  must(document.querySelector('.ribbon-bar') && ribbonToggle.getAttribute('aria-expanded') === 'true', 'ribbon expands cleanly');
 
   // Ctrl+K: by name; one that cannot be used now is listed, greyed, with its reason; Enter runs the one chosen and closes the search
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
