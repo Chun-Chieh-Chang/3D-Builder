@@ -1,5 +1,16 @@
 # 交接與接續工作
 
+## 2026-12-19 — v0.13.0 正式發行（GitHub Release `v0.13.0` Latest）
+
+> **接手先讀這一節。**
+
+- **已發行**：`v0.13.0`（升版提交 `07974d64`，標籤 `v0.13.0`，由 `0.12.0` 升第二碼）已於 `2026-12-19T12:32:30Z` 正式公開於 [GitHub Release v0.13.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.0)（`Latest`）；發行說明相較 `v0.12.0` 涵蓋 ADR 0302／0303 UI 改造與 `F6` 清除濾器回饋，格式版本（零件 97、組合件 9、工程圖 51）不變。
+- **安裝檔**：`3D-Builder_0.13.0_x64-setup.exe`（53,536,327 B，未簽章），SHA-256 `a932f8577e97249598ff3cd88cfce9f98d4851328cd985d3f5bda0e6ff0da6f1`（CI 產物、`SHA256SUMS.txt`、Release 附件重新下載三方一致）。
+- **CI**：[`windows-release-package` run `50486940554`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/50486940554) 全綠（`0.12.0 → 0.13.0` 兩輪靜默原地升級、Rust 測試、MCP 驗收、payload 比對、解除安裝）；`07974d64` 三平台 `Repository integrity` run `50484562241` success。
+- **已同步**：[docs/desktop-release-history.md](docs/desktop-release-history.md) 補上 `0.13.0` 履歷；`.github/workflows/windows-release-package.yml` 的升級基準與 SHA-256 已改為 `0.13.0` 與新 digest（供下一版）。
+- **本機暫存（git 忽略，不入庫）**：`out/release-v0.13.0/`（發行說明、CI 產物與下載核對檔）。
+- **未驗**：本版安裝檔未在實機安裝重測；舊版 WebView2、真正的 NAS 共用資料夾。
+
 ## 2026-12-19 — 清除選擇濾器回饋提示與 v0.13.0 升版（已完成並推送）
 
 > **接手先讀這一節。**

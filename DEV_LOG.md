@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-19 — v0.13.0 正式發行
+
+- **動作**：觸發 `windows-release-package` CI（`50486940554`，`--ref v0.13.0`，升級基準 `0.12.0`／其 SHA-256），全綠後下載產物，核對 `SHA256SUMS.txt` 與實際檔案 digest 一致；建立 [GitHub Release v0.13.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.0) 並上傳安裝檔與 `SHA256SUMS.txt`，從 Release 重新下載再核對一次 digest（三方一致），確認為 `Latest`。
+- **產物**：`3D-Builder_0.13.0_x64-setup.exe` 53,536,327 B，SHA-256 `a932f8577e97249598ff3cd88cfce9f98d4851328cd985d3f5bda0e6ff0da6f1`；CI 的 `upgrade-verification.json` 記載 `0.12.0 → 0.13.0` 兩輪原地升級皆釋出連接埠。
+- **文件同步**：`docs/desktop-release-history.md` 新增 `0.13.0` 一覽列與章節；`.github/workflows/windows-release-package.yml` 的 `previous_version`／`previous_sha256` 預設改為 `0.13.0` 與新 digest；`handoff.md` 置頂發行紀錄。
+- **未驗**：安裝檔未在實機重測（延續歷版慣例）；舊版 WebView2 與真正 NAS 共用資料夾。
+
 ## 2026-12-19 — 清除選擇濾器回饋提示（F6）與 v0.13.0 升版
 
 ### 變更摘要

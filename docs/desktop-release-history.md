@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.12.0 | 2026-12-18 16:26 | `9cee6efc` | 53,511,160 B | GitHub Release `v0.12.0`（Latest，正式公開 2026-12-18T08:29:05Z） |
+| 0.13.0 | 2026-12-19 20:30 | `07974d64` | 53,536,327 B | GitHub Release `v0.13.0`（Latest，正式公開 2026-12-19T12:32:30Z） |
+| 0.12.0 | 2026-12-18 16:26 | `9cee6efc` | 53,511,160 B | GitHub Release `v0.12.0`（正式公開 2026-12-18T08:29:05Z） |
 | 0.11.4 | 2026-12-15 17:20 | `741933fe` | 53,293,845 B | GitHub Release `v0.11.4`（正式公開 2026-12-15T09:20:57Z） |
 | 0.11.3 | 2026-12-15 14:23 | `7ddfc5f3` | 53,288,668 B | GitHub Release `v0.11.3`（正式公開 2026-12-15T06:25:37Z） |
 | 0.11.2 | 2026-12-14 21:14 | `18f535d8` | 53,258,967 B | GitHub Release `v0.11.2`（正式公開 2026-12-14T13:17:29Z） |
@@ -51,6 +52,16 @@
 - 輸出方式：開啟有爆炸步驟的組合件，選「檔案 → 輸出互動拆解示意」，再用支援 WebGL 2 的瀏覽器開啟下載的 HTML。
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
+
+## 0.13.0（2026-12-19）
+
+- **升版提交**：`07974d64`（標籤 `v0.13.0`；以 `node scripts/version.mjs bump minor` 由 `0.12.0` 升第二碼；前驅 ADR 0302 UI 質感改善 `d733bd8b`／`17b11473`／`c7510be8`、ADR 0303 現代淺灰 CAD 與常駐可收合 Ribbon `182dd1ab` 及收尾、清除選擇濾器回饋 `ea1ec1a7`）。
+- **重點變更**：常駐 66 px 可收合 SolidCraft Ribbon（記憶收合狀態、分組錨點彈窗、停用指令摺疊）；現代淺灰 CAD 視覺階層（鋼藍強調色、中性冷灰側欄／面板／3D 背景）；3D 視窗漸層背景、工作室光源、`LineSegments2` 寬邊線與設計 token 刻度／CSS 守門；特徵樹多色圖示、除料徽章與分類副色；`F6` 清除選擇濾器在有／無濾器時皆給予明確回饋；內建 MCP 同步 `0.13.0`。
+- **格式相容性**：零件 `97`、組合件 `9`、工程圖 `51` 皆與 `0.12.0` 相同，可讀取上一版檔案；依版本規則因新增功能群（UI 改版）升第二碼。
+- **發佈**：[GitHub Release v0.13.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.0)（`Latest`，`2026-12-19T12:32:30Z`）；`3D-Builder_0.13.0_x64-setup.exe` 53,536,327 B（未簽章），SHA-256 `a932f8577e97249598ff3cd88cfce9f98d4851328cd985d3f5bda0e6ff0da6f1`（CI 產物、`SHA256SUMS.txt` 與 Release 附件重新下載三方一致）。
+- **CI**：[`windows-release-package` run 50486940554](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/50486940554)（外殼 Rust 測試、唯讀目錄拒絕、`0.12.0 → 0.13.0` 兩輪靜默原地升級、MCP 端對端驗收、payload 比對與解除安裝驗證全綠）；[`Repository integrity` run 50484562241](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/50484562241)（`07974d64` 三平台 success）。
+- **瀏覽器驗收**：完整 `npm run verify:ui` 305 項中 304 項通過（僅 `manual-move-face-target` 受 Ribbon 60 px 高度微差影響）；改為 66 px 後，受影響的 8 項重驗全數通過。`npm run prepush` 全綠。
+- **未驗**：本版安裝檔未在實機安裝重測；舊版 WebView2、真正的 NAS 共用資料夾。
 
 ## 0.12.0（2026-12-18）
 
