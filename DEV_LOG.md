@@ -18,6 +18,7 @@
 - 單元測試：`menu-layout.test.ts`（12）、`menu-custom.test.ts`（6）、`action-icons.test.ts`（5）共 **23/23 通過**。
 - `npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）：全數通過。
 - 全量 `verify:ui` 與修復重驗：全量跑完 305 項（304/305 通過，僅 `manual-move-face-target` 受 60 px 高度微差影響），調整 Ribbon 固定高度為 `66px` 後，針對 `manual-move-face-target`、`manual-dof-canvas`、`manual-sketch-entry`、`manual-grid-visibility`（**6/6 通過**）及 `manual-d6`、`phase3-measure`、`manual-menu-layout`（**8/8 通過**）全數驗證綠燈。
+- 收尾：依使用者指示關閉本機任務儀表板（`http://127.0.0.1:5485/`）、同步 `handoff.md` 與 `DEV_LOG.md`，並推送 ADR 0303 至 `origin/main`。
 
 ## 2026-12-19 — UI 質感改善 Phase 3：圖示層次與分類副色（ADR 0302）
 
