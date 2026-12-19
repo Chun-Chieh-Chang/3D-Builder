@@ -1,5 +1,23 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-19 — 清除選擇濾器回饋提示（F6）與 v0.13.0 升版
+
+### 變更摘要
+- **清除選擇濾器即時回饋（`apps/web/src/state/store.ts`）**：`clearPickFilter()` 於重設 `pickFilter` 後，依呼叫前是否存在任一濾器限制發送對應通知（`select.filterCleared`：「已清除選擇濾器：全部種類恢復可點」；`select.filterAlreadyClear`：「目前無啟用的選擇濾器」），涵蓋 Ribbon、頂部浮動檢視列、濾器列「清除」按鈕與 `F6` 快捷鍵，消除無濾器時點擊看似無反應的 UX 盲點。
+- **多語系同步（`packages/i18n/src/{zh-TW,en}/output.ts`）**：補齊 `select.filterCleared` 與 `select.filterAlreadyClear` 繁中／英文鍵。
+- **單元測試補齊（`tests/phase8/asm-view-normal-filter.test.ts`）**：新增雙分支測試驗證無濾器與有濾器啟用時 `clearPickFilter()` 之狀態重設與通知內容，同時保留既有 `enabled: true` 契約。
+- **發行升版**：以 `node scripts/version.mjs bump minor` 將版本由 `0.12.0` 升至 `0.13.0`（涵蓋 ADR 0302 UI 質感改造、ADR 0303 現代淺灰 CAD 主題與常駐可收合 SolidCraft Ribbon 及本次回饋修正）並建立標籤 `v0.13.0`。
+
+### 自我紅隊對抗檢驗（AGENTS.md §2.1）
+1. **輸入與狀態破壞**：檢查 `pickFilter` 四個布林欄位（`faces`/`edges`/`vertices`/`planes`）之布林短路判定，不更動既有啟用條件，亦不干擾選取中的幾何／特徵。
+2. **相交／渲染邊界**：僅新增狀態通知，不影響 3D 拾取、框選或畫面佈局。
+3. **依賴鏈完整性**：`actions.ts` (`clear-filters`) / `Viewport.tsx` → `store.ts` (`clearPickFilter`) → `packages/i18n` → `tests/phase8/asm-view-normal-filter.test.ts` 全鏈路一致。
+4. **規格真實性與零 Mock**：直接針對真實 `AppStore` 實例驗證兩種通知分支與 `pickFilter` 狀態，未放寬既有斷言。
+
+### 驗證結果
+- `npx vitest run tests/phase8/asm-view-normal-filter.test.ts`：**8/8 通過**。
+- `npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）：全數通過。
+
 ## 2026-12-19 — UI 質感改造：現代淺灰 CAD 視覺語言、常駐可收合 SolidCraft Ribbon 與面板層次（ADR 0303）
 
 ### 變更摘要

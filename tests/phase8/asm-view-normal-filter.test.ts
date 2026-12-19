@@ -111,4 +111,18 @@ describe('「正視於」 and the selection filter in an assembly (ADR 0148)', (
     const measuring = { ...asm, measure: { picks: [] } } as unknown as UiState;
     expect(action('view-normal').enabled(measuring)).toBe(true);
   });
+
+  it('clearPickFilter notifies whether a filter was cleared or none was active', () => {
+    store.clearPickFilter();
+    expect(store.getState().pickFilter).toEqual({ faces: true, edges: true, vertices: true, planes: true });
+    expect(store.getState().notice?.text).toBe('目前無啟用的選擇濾器');
+    expect(store.getState().notice?.kind).toBe('info');
+
+    store.setPickFilterKind('edges');
+    expect(store.getState().pickFilter).toEqual({ faces: false, edges: true, vertices: false, planes: false });
+    store.clearPickFilter();
+    expect(store.getState().pickFilter).toEqual({ faces: true, edges: true, vertices: true, planes: true });
+    expect(store.getState().notice?.text).toBe('已清除選擇濾器：全部種類恢復可點');
+    expect(store.getState().notice?.kind).toBe('info');
+  });
 });

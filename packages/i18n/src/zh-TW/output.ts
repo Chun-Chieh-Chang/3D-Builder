@@ -255,6 +255,8 @@ export const output = {
   'select.filterAll': '全部',
   'select.filterClear': '清除',
   'select.filterClearTitle': '清除所有濾器：全部種類恢復可點（F6）',
+  'select.filterCleared': '已清除選擇濾器：全部種類恢復可點',
+  'select.filterAlreadyClear': '目前無啟用的選擇濾器',
   'select.filterHide': '隱藏濾器列（F5）',
   'select.filterTitle': '只有選中的種類點得到（單選，比照 SolidWorks；還要看目前的指令需要什麼）',
   'select.other': '選取其他…（共 {count} 個面）',

@@ -1,8 +1,17 @@
 # 交接與接續工作
 
-## 2026-12-19 — UI 質感改造：現代淺灰 CAD 與常駐可收合 SolidCraft Ribbon（ADR 0303，已完成並推送）
+## 2026-12-19 — 清除選擇濾器回饋提示與 v0.13.0 升版（已完成並推送）
 
 > **接手先讀這一節。**
+
+- **做了什麼**：
+  - 修正「清除選擇濾器（`F6`）」於無濾器啟用時點擊無視覺回饋的 UX 問題：`apps/web/src/state/store.ts` `clearPickFilter()` 依清除前是否啟用濾器發送對應通知（`select.filterCleared`／`select.filterAlreadyClear`），同步補齊 `packages/i18n/src/{zh-TW,en}/output.ts` 與 `tests/phase8/asm-view-normal-filter.test.ts` 雙分支測試。
+  - 以 `node scripts/version.mjs bump minor` 完成版本升版 **`0.12.0 → 0.13.0`**（含 ADR 0302、ADR 0303 與本次修正），建立標籤 `v0.13.0` 並推送提交與標籤至 `origin`。
+  - 另依使用者指示將必要原始碼與測試複製建立獨立新專案 `D:\Self-developed_Apps\3D-Craft`（同步套用上述 4 檔修正並寫入 Rust + 原生 C++ 漸進式路線圖 `docs/3d-craft-roadmap.md`）。
+- **已驗**：`tests/phase8/asm-view-normal-filter.test.ts`（8/8 通過）、`npm run prepush` 全綠。
+- **接手注意**：新 session 開工前先執行 `git pull`／`git status`；若需發佈 Windows 桌面安裝包至 GitHub Release `v0.13.0`，可接續檢查 `v0.13.0` 觸發之 CI 建置結果並更新 [桌面版版本履歷](docs/desktop-release-history.md)。
+
+## 2026-12-19 — UI 質感改造：現代淺灰 CAD 與常駐可收合 SolidCraft Ribbon（ADR 0303，已完成並推送）
 
 - **做了什麼**：依使用者選擇完成 [ADR 0303](docs/adr/0303-modern-cad-ribbon-and-light-gray-theme.md) 一次到位改造：
   - `apps/web/src/app.css`：全面切換為現代淺灰 CAD 視覺階層（`--hue: 248` 鋼藍強調色＋中性冷灰側欄／面板／3D 漸層背景），重整 `.sw-tabs`、特徵樹與狀態列層次。

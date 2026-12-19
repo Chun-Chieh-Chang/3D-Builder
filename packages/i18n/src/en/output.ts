@@ -257,6 +257,8 @@ export const output: Translation = {
   'select.filterAll': 'All',
   'select.filterClear': 'Clear',
   'select.filterClearTitle': 'Clear all filters: every kind is pickable again (F6)',
+  'select.filterCleared': 'Selection filters cleared: all kinds are pickable',
+  'select.filterAlreadyClear': 'No selection filter is currently active',
   'select.filterHide': 'Hide Filter Bar (F5)',
   'select.filterTitle': 'Only the chosen kind can be picked (single choice, as in SolidWorks; and only what the current command needs)',
   'select.other': 'Select Other… ({count} faces)',

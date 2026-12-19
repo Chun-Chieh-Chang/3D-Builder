@@ -1863,7 +1863,10 @@ class AppStore {
 
   /** F6, as the SW「清除所有濾器」(ADR 0145): every kind is pickable again. */
   clearPickFilter(): void {
+    const f = this.state.pickFilter;
+    const active = !f.faces || !f.edges || !f.vertices || !f.planes;
     this.set({ pickFilter: { faces: true, edges: true, vertices: true, planes: true } });
+    this.notify(t(active ? 'select.filterCleared' : 'select.filterAlreadyClear'), 'info');
   }
 
   /** Programmatic filter toggle for tests and direct control */
