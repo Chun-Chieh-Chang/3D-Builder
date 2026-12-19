@@ -76,9 +76,11 @@
 
   /* The graphics areas. WebGL and the 2D canvas are handed numbers, not strings, and cannot read a
      custom property, so apps/web/src/theme.ts resolves these through a probe element and a canvas
-     and gives them to the renderer. They live here all the same so the theme has one home: the
-     clear colour of the viewport is the colour of the panels beside it. */
-  --view-bg: oklch(96.8% 0.007 var(--hue));
+     and gives them to the renderer. They live here all the same so the theme has one home. */
+  --view-bg-top: oklch(98.8% 0.004 var(--hue));
+  --view-bg-bottom: oklch(89.5% 0.018 var(--hue));
+  --view-bg: oklch(94% 0.011 var(--hue));
+  --view-grid: oklch(70% 0.02 var(--hue));
   --view-body: oklch(80.5% 0.02 var(--hue));
   --view-edge: oklch(26% 0.02 var(--hue));
   --view-ghost: oklch(68% 0.02 var(--hue));

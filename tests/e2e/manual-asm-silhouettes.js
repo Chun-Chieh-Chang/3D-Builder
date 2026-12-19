@@ -34,7 +34,9 @@ const setSelect = async (el, value) => {
 /** What the screen shows now: the silhouette segments as drawn (empty when hidden). */
 const shown = () => {
   const s = store.viewer.silhouetteEdges;
-  return s?.visible ? Array.from(s.geometry.getAttribute('position').array) : [];
+  if (!s?.visible) return [];
+  const attr = s.geometry.getAttribute('instanceStart');
+  return Array.from(attr ? attr.data.array : s.geometry.getAttribute('position').array);
 };
 /** What they should be for this camera: worked out again from nothing. */
 const fresh = () => {

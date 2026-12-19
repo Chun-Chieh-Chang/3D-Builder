@@ -91,6 +91,11 @@ export const COLORS = {
   edgeSelected: 0x1864ab,
   /** what the area behind the model is cleared to */
   background: 0xf3f5f8,
+  /** top and bottom colours of the viewport gradient */
+  backgroundTop: 0xfafbfc,
+  backgroundBottom: 0xd5dde3,
+  /** the reference work-plane grid */
+  grid: 0xc4d3ce,
   /** what fills the cut of a section */
   cap: 0xd9a45b,
   /** the line along that cut */
@@ -176,6 +181,7 @@ interface PartGeometry {
   mesh: ViewMesh;
   body: THREE.BufferGeometry;
   edges: THREE.BufferGeometry;
+  edgeLines: LineSegmentsGeometry | null;
   /** triangleFace[t] = face owning triangle t; segmentEdge[s] = edge owning line segment s. */
   triangleFace: Int32Array;
   segmentEdge: Int32Array;
@@ -210,7 +216,8 @@ interface Instance {
   color: string | null;
   group: THREE.Group;
   body: THREE.Mesh;
-  edges: THREE.LineSegments | null;
+  edges: LineSegments2 | null;
+  edgePick: THREE.LineSegments | null;
   /** Hovered and selected elements, drawn in the part's coordinates so they follow the component. */
   marks: THREE.Group;
   /** The part's reference meshes, shown with it. */
@@ -581,8 +588,10 @@ export function extractSilhouettes(
   return segs;
 }
 
+const EDGE_WIDTH_PX = 1.5;
+
 const bodyMaterial = (options: THREE.MeshStandardMaterialParameters = {}) =>
-  new THREE.MeshStandardMaterial({ color: COLORS.body, metalness: 0.15, roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options });
+  new THREE.MeshStandardMaterial({ color: COLORS.body, metalness: 0.1, roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, ...options });
 
 /** A reference mesh as it is drawn: each triangle on its own (flat shading); triangle t of the file is triangle t of the geometry, so a hit names it. */
 function referenceMeshGeometry(positions: Float32Array, indices: Uint32Array): THREE.BufferGeometry {
@@ -791,6 +800,9 @@ export interface CosmeticThreadDisplay {
 export class Viewer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly backgroundScene = new THREE.Scene();
+  private readonly backgroundCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly backgroundMesh: THREE.Mesh;
   private readonly overlayScene = new THREE.Scene();
   /** Reference geometry shares model depth, but stays outside content bounds and picking. */
   private readonly gridScene = new THREE.Scene();
@@ -805,7 +817,10 @@ export class Viewer {
   private readonly triadCamera = new THREE.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.1, 10);
   private readonly labelLayer: HTMLDivElement;
   private body: THREE.Mesh | null = null;
+  /** Hidden pick proxy for edges (draw fat, pick thin). */
   private edges: THREE.LineSegments | null = null;
+  private edgeLines: LineSegments2 | null = null;
+  private readonly edgeMaterials = new Set<LineMaterial>();
   /** segmentEdge[s] = edge index owning line segment s. */
   private segmentEdge = new Int32Array(0);
   private hovered = -1;
@@ -838,10 +853,10 @@ export class Viewer {
   /** What fills the cut of a section so that the solid does not look hollow (see updateCap), and what it was made for. */
   private cap: { key: string; objects: THREE.Object3D[]; planes: THREE.Mesh[]; materials: THREE.Material[] } | null = null;
   /** Outline edges produced at the section plane intersection. */
-  private sectionEdges: THREE.LineSegments | null = null;
+  private sectionEdges: LineSegments2 | null = null;
   /** Dynamic view-dependent silhouette edges for curved surfaces (SW style). */
   private bodySilIndex: SilhouetteIndex | null = null;
-  private silhouetteEdges: THREE.LineSegments | null = null;
+  private silhouetteEdges: LineSegments2 | null = null;
   private lastSilViewDir: THREE.Vector3 | null = null;
   /** The edges that lie behind the body, drawn dashed in 'hiddenVisible'. */
   private hiddenEdges: THREE.LineSegments | null = null;
@@ -903,9 +918,10 @@ export class Viewer {
   private hoveredElement: InstanceElement | null = null;
   private selectedElements: InstanceElement[] = [];
   private instances = new Map<string, Instance>();
-  private readonly instanceEdges = new THREE.LineBasicMaterial({ color: COLORS.edge });
+  private readonly instanceEdges: LineMaterial;
   /** The edges of a component faded while others are looked at (setComponentFocus 'transparent'). */
-  private readonly fadedEdges = new THREE.LineBasicMaterial({ color: COLORS.edge, transparent: true, opacity: FOCUS_OPACITY.faded, depthWrite: false });
+  private readonly fadedEdges: LineMaterial;
+  private readonly pickEdgeMaterial = new THREE.LineBasicMaterial();
   /** The components looked at, and what the others look like meanwhile (ADR 0180); null: all as they are. */
   private focus: { keys: Set<string>; others: FocusOthers } | null = null;
   private pickInstances = false;
@@ -938,11 +954,32 @@ export class Viewer {
     private readonly events: ViewerEvents = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true }); // the stencil buffer fills the cut of a section (updateCap)
+    // Keep NoToneMapping so MeshBasic/Line/sketch colours match CSS tokens verbatim.
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setClearColor(COLORS.background);
     this.renderer.autoClear = false;
     container.appendChild(this.renderer.domElement);
+
+    this.backgroundCamera.position.z = 0.5;
+    const bgGeo = new THREE.PlaneGeometry(2, 2);
+    const bgTop = new THREE.Color(COLORS.backgroundTop);
+    const bgBot = new THREE.Color(COLORS.backgroundBottom);
+    bgGeo.setAttribute('color', new THREE.Float32BufferAttribute([
+      bgTop.r, bgTop.g, bgTop.b,
+      bgTop.r, bgTop.g, bgTop.b,
+      bgBot.r, bgBot.g, bgBot.b,
+      bgBot.r, bgBot.g, bgBot.b,
+    ], 3));
+    const bgMat = new THREE.MeshBasicMaterial({ vertexColors: true, depthTest: false, depthWrite: false, dithering: true });
+    this.backgroundMesh = new THREE.Mesh(bgGeo, bgMat);
+    this.backgroundMesh.frustumCulled = false;
+    this.backgroundScene.add(this.backgroundMesh);
+
+    this.instanceEdges = this.makeEdgeMaterial({ color: COLORS.edge });
+    this.fadedEdges = this.makeEdgeMaterial({ color: COLORS.edge, transparent: true, opacity: FOCUS_OPACITY.faded, depthWrite: false });
+
     Object.assign(this.boxFrame.style, { position:'absolute', pointerEvents:'none', zIndex:'8', display:'none', boxSizing:'border-box' });
     container.appendChild(this.boxFrame);
     this.renderer.domElement.style.display = 'block';
@@ -951,10 +988,15 @@ export class Viewer {
     container.appendChild(this.labelLayer);
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -DEPTH_RANGE.least, DEPTH_RANGE.least);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.1));
-    const headlight = new THREE.DirectionalLight(0xffffff, 1.8);
-    headlight.position.set(0.3, 0.4, 1);
-    this.camera.add(headlight);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+    this.scene.add(new THREE.HemisphereLight(0xf6f9fc, 0x9aa8b4, 0.65));
+    const headlight = new THREE.DirectionalLight(0xffffff, 1.35);
+    headlight.position.set(0.35, 0.5, 1);
+    const fillLight = new THREE.DirectionalLight(0xdce8f5, 0.5);
+    fillLight.position.set(-0.8, -0.3, 0.5);
+    const rimLight = new THREE.DirectionalLight(0xfff6eb, 0.35);
+    rimLight.position.set(0.6, 0.75, -0.6);
+    this.camera.add(headlight, fillLight, rimLight);
     this.scene.add(this.camera);
     this.buildTriad();
 
@@ -1023,11 +1065,29 @@ export class Viewer {
     this.setMeasureLabelDrag(null);
     this.setSnapMarker(null);
     this.endSectionDrag();
-    this.instanceEdges.dispose();
-    this.fadedEdges.dispose();
+    this.disposeEdgeMaterial(this.instanceEdges);
+    this.disposeEdgeMaterial(this.fadedEdges);
+    this.pickEdgeMaterial.dispose();
+    this.meshOutlineMaterial.dispose();
+    this.backgroundScene.remove(this.backgroundMesh);
+    this.backgroundMesh.geometry.dispose();
+    (this.backgroundMesh.material as THREE.Material).dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.labelLayer.remove();
+  }
+
+  private makeEdgeMaterial(params: ConstructorParameters<typeof LineMaterial>[0]): LineMaterial {
+    const m = new LineMaterial({ linewidth: EDGE_WIDTH_PX, worldUnits: false, ...params });
+    const { w, h } = this.canvasSize();
+    if (w > 0 && h > 0) m.resolution.set(w, h);
+    this.edgeMaterials.add(m);
+    return m;
+  }
+
+  private disposeEdgeMaterial(m: LineMaterial): void {
+    this.edgeMaterials.delete(m);
+    m.dispose();
   }
 
   // ---------------------------------------------------------------- content
@@ -1065,7 +1125,16 @@ export class Viewer {
     const colors = new Float32Array((segs.length / 3) * 3);
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.edges = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true }));
+    this.edges.visible = false;
     this.scene.add(this.edges);
+    if (segs.length > 0) {
+      const g2 = new LineSegmentsGeometry().setPositions(segs);
+      g2.setColors(new Float32Array(segs.length));
+      const m2 = this.makeEdgeMaterial({ vertexColors: true, clippingPlanes: this.clip });
+      this.edgeLines = new LineSegments2(g2, m2);
+      this.edgeLines.raycast = () => {};
+      this.scene.add(this.edgeLines);
+    }
     this.paintEdges();
   }
 
@@ -1078,6 +1147,12 @@ export class Viewer {
     }
     this.body = null;
     this.edges = null;
+    if (this.edgeLines) {
+      this.scene.remove(this.edgeLines);
+      this.edgeLines.geometry.dispose();
+      this.disposeEdgeMaterial(this.edgeLines.material as LineMaterial);
+      this.edgeLines = null;
+    }
     if (this.hiddenEdges) {
       this.scene.remove(this.hiddenEdges);
       this.hiddenEdges.geometry.dispose();
@@ -1087,7 +1162,7 @@ export class Viewer {
     if (this.sectionEdges) {
       this.scene.remove(this.sectionEdges);
       this.sectionEdges.geometry.dispose();
-      (this.sectionEdges.material as THREE.Material).dispose();
+      this.disposeEdgeMaterial(this.sectionEdges.material as LineMaterial);
       this.sectionEdges = null;
     }
     this.bodySilIndex = null;
@@ -1095,7 +1170,7 @@ export class Viewer {
     if (this.silhouetteEdges) {
       this.scene.remove(this.silhouetteEdges);
       this.silhouetteEdges.geometry.dispose();
-      (this.silhouetteEdges.material as THREE.Material).dispose();
+      this.disposeEdgeMaterial(this.silhouetteEdges.material as LineMaterial);
       this.silhouetteEdges = null;
     }
   }
@@ -1110,6 +1185,7 @@ export class Viewer {
       if (this.ghost?.part === key) this.setGhost(null);
       geo.body.dispose();
       geo.edges.dispose();
+      geo.edgeLines?.dispose();
       for (const r of geo.references) r.geometry.dispose();
       this.partGeometry.delete(key);
     }
@@ -1119,10 +1195,11 @@ export class Viewer {
       const { segs, owner } = edgeSegments(mesh);
       const edges = new THREE.BufferGeometry();
       edges.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
+      const edgeLines = segs.length > 0 ? new LineSegmentsGeometry().setPositions(segs) : null;
       const triangleFace = new Int32Array(mesh.indices.length / 3);
       for (let r = 0; r < mesh.faceRanges.length; r += 3) triangleFace.fill(mesh.faceRanges[r + 2]!, mesh.faceRanges[r]! / 3, (mesh.faceRanges[r]! + mesh.faceRanges[r + 1]!) / 3);
       const bodyGeo = bodyGeometry(mesh);
-      this.partGeometry.set(key, { mesh, body: bodyGeo, edges, triangleFace, segmentEdge: Int32Array.from(owner), vertices: vertices ?? new Float32Array(0), silIndex: buildSilhouetteIndex(bodyGeo), references });
+      this.partGeometry.set(key, { mesh, body: bodyGeo, edges, edgeLines, triangleFace, segmentEdge: Int32Array.from(owner), vertices: vertices ?? new Float32Array(0), silIndex: buildSilhouetteIndex(bodyGeo), references });
     }
     this.requestRender();
   }
@@ -1213,8 +1290,16 @@ export class Viewer {
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
     group.add(body);
-    const edges = ghost ? null : new THREE.LineSegments(geo.edges, this.instanceEdges);
-    if (edges) group.add(edges);
+    const edges = !ghost && geo.edgeLines ? new LineSegments2(geo.edgeLines, this.instanceEdges) : null;
+    if (edges) {
+      edges.raycast = () => {};
+      group.add(edges);
+    }
+    const edgePick = ghost ? null : new THREE.LineSegments(geo.edges, this.pickEdgeMaterial);
+    if (edgePick) {
+      edgePick.visible = false;
+      group.add(edgePick);
+    }
     const marks = new THREE.Group();
     group.add(marks);
     const references = ghost
@@ -1226,7 +1311,7 @@ export class Viewer {
           group.add(m);
           return m;
         });
-    return { part, owner: '', userTransparent: false, color: null, group, body, edges, marks, references };
+    return { part, owner: '', userTransparent: false, color: null, group, body, edges, edgePick, marks, references };
   }
 
   private removeInstance(key: string): void {
@@ -1322,7 +1407,7 @@ export class Viewer {
     const depth = bodyHit?.distance ?? Infinity;
     const scale = (this.camera.right - this.camera.left) / this.camera.zoom;
     const slack = 1e-3 * scale;
-    const owner = (obj: THREE.Object3D) => [...this.instances].find(([, i]) => i.body === obj || i.edges === obj);
+    const owner = (obj: THREE.Object3D) => [...this.instances].find(([, i]) => i.body === obj || i.edgePick === obj);
 
     // Vertices within 10 px, nearest first, that no body hides.
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1350,7 +1435,7 @@ export class Viewer {
 
     // Edges within 6 px, in front of the bodies.
     caster.params.Line = { threshold: (6 * scale) / rect.width };
-    const edges = this.filter.edges ? selectable.flatMap(([,i]) => (i.edges ? [i.edges] : [])) : [];
+    const edges = this.filter.edges ? selectable.flatMap(([, i]) => (i.edgePick ? [i.edgePick] : [])) : [];
     const edgeHit = caster.intersectObjects(edges).find((x) => x.distance <= depth + slack && this.kept(x.point));
     if (edgeHit && edgeHit.index !== undefined) {
       const found = owner(edgeHit.object);
@@ -1796,7 +1881,7 @@ export class Viewer {
       if (!geo) continue;
       inst.group.updateMatrixWorld(true);
       const position = geo.edges.getAttribute('position') as THREE.BufferAttribute;
-      out.push({ positions: position.array, owner: geo.segmentEdge, vertices: geo.vertices, matrix: inst.group.matrixWorld.clone(), body: inst.body, edges: inst.edges, instance: key, key: position.array });
+      out.push({ positions: position.array, owner: geo.segmentEdge, vertices: geo.vertices, matrix: inst.group.matrixWorld.clone(), body: inst.body, edges: inst.edgePick, instance: key, key: position.array });
     }
     // while measuring, the reference meshes too (ADR 0268): their outlines are the edges, and what is worth taking is the page's
     for (const target of this.referenceMeshTargets()) {
@@ -2120,7 +2205,7 @@ export class Viewer {
         this.measureMaterials.push(material);
       }
       if (g.points.length > 0) {
-        const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(g.points.flat(), 3)), new THREE.PointsMaterial({ color: 0x111111, size: 7, sizeAttenuation: false, depthTest: false }));
+        const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(g.points.flat(), 3)), new THREE.PointsMaterial({ color: COLORS.edge, size: 7, sizeAttenuation: false, depthTest: false }));
         dots.renderOrder = 6;
         group.add(dots);
       }
@@ -2910,13 +2995,15 @@ export class Viewer {
 
   private paintEdges(): void {
     if (this.sectionEdges) {
-      (this.sectionEdges.material as THREE.LineBasicMaterial).color.setHex(COLORS.edge);
+      (this.sectionEdges.material as LineMaterial).color.setHex(COLORS.edge);
     }
     if (this.silhouetteEdges) {
-      (this.silhouetteEdges.material as THREE.LineBasicMaterial).color.setHex(COLORS.edge);
+      (this.silhouetteEdges.material as LineMaterial).color.setHex(COLORS.edge);
     }
     if (!this.edges) return;
     const attr = this.edges.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const colAttr = this.edgeLines?.geometry.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute | undefined;
+    const colArr = colAttr?.data.array as Float32Array | undefined;
     // with no edges drawn ('shaded') the edges are the colour of the body: they are still there to hover and to pick
     const base = new THREE.Color(this.displayMode === 'shaded' ? COLORS.body : COLORS.edge);
     // edges that the selection filter does not let be picked are drawn faint: what cannot be picked looks like it
@@ -2927,8 +3014,15 @@ export class Viewer {
       const e = this.segmentEdge[s]!;
       const c = e === this.hovered ? hover : this.selected.has(e) ? sel : base;
       for (const v of [2 * s, 2 * s + 1]) attr.setXYZ(v, c.r, c.g, c.b);
+      if (colArr) {
+        const o = s * 6;
+        colArr[o] = colArr[o + 3] = c.r;
+        colArr[o + 1] = colArr[o + 4] = c.g;
+        colArr[o + 2] = colArr[o + 5] = c.b;
+      }
     }
     attr.needsUpdate = true;
+    if (colAttr) colAttr.data.needsUpdate = true;
     this.requestRender();
   }
 
@@ -3232,7 +3326,7 @@ export class Viewer {
   /** The camera and the pickers see layer 0 only, so an object moved to layer 1 is neither drawn nor hit. */
   private layerModel(): void {
     const layer = this.modelHidden ? 1 : 0;
-    for (const o of [this.body, this.edges, this.hiddenEdges, this.silhouetteEdges, this.sectionEdges, this.faceHighlight]) o?.layers.set(layer);
+    for (const o of [this.body, this.edges, this.edgeLines, this.hiddenEdges, this.silhouetteEdges, this.sectionEdges, this.faceHighlight]) o?.layers.set(layer);
     this.cosmeticThreadGroup?.traverse((o) => o.layers.set(layer));
     for (const o of this.cap?.objects ?? []) o.layers.set(layer);
   }
@@ -3373,6 +3467,12 @@ export class Viewer {
       m.clippingPlanes = this.clip;
       m.needsUpdate = true;
     }
+    if (this.edgeLines) {
+      const m = this.edgeLines.material as LineMaterial;
+      const changed = (m.clippingPlanes?.length ?? 0) !== this.clip.length;
+      m.clippingPlanes = this.clip;
+      if (changed) m.needsUpdate = true;
+    }
     for (const inst of this.instances.values()) this.styleInstance(inst);
     // with no edges drawn ('shaded') the components' edges are the colour of the body
     for (const edges of [this.instanceEdges, this.fadedEdges]) {
@@ -3498,22 +3598,21 @@ export class Viewer {
       return;
     }
 
+    const g = new LineSegmentsGeometry().setPositions(segs);
     if (!this.sectionEdges) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
-      const m = new THREE.LineBasicMaterial({
+      const m = this.makeEdgeMaterial({
         color: COLORS.edge,
         depthTest: true,
         depthWrite: false,
       });
-      this.sectionEdges = new THREE.LineSegments(g, m);
+      this.sectionEdges = new LineSegments2(g, m);
       this.sectionEdges.renderOrder = 999;
       this.sectionEdges.raycast = () => {};
       this.scene.add(this.sectionEdges);
     } else {
-      const g = this.sectionEdges.geometry;
-      g.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
-      (this.sectionEdges.material as THREE.LineBasicMaterial).color.setHex(COLORS.edge);
+      this.sectionEdges.geometry.dispose();
+      this.sectionEdges.geometry = g;
+      (this.sectionEdges.material as LineMaterial).color.setHex(COLORS.edge);
       this.sectionEdges.visible = true;
     }
   }
@@ -3562,26 +3661,26 @@ export class Viewer {
       return;
     }
 
+    const g = new LineSegmentsGeometry().setPositions(segs);
     if (!this.silhouetteEdges) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
-      const m = new THREE.LineBasicMaterial({
+      const m = this.makeEdgeMaterial({
         color: COLORS.edge,
         clippingPlanes: this.clip,
         depthTest: true,
         depthWrite: false,
       });
-      this.silhouetteEdges = new THREE.LineSegments(g, m);
+      this.silhouetteEdges = new LineSegments2(g, m);
       this.silhouetteEdges.renderOrder = 998;
       this.silhouetteEdges.raycast = () => {};
       this.scene.add(this.silhouetteEdges);
     } else {
-      const g = this.silhouetteEdges.geometry;
-      g.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
-      const m = this.silhouetteEdges.material as THREE.LineBasicMaterial;
+      this.silhouetteEdges.geometry.dispose();
+      this.silhouetteEdges.geometry = g;
+      const m = this.silhouetteEdges.material as LineMaterial;
       m.color.setHex(COLORS.edge);
+      const clipChanged = (m.clippingPlanes?.length ?? 0) !== this.clip.length;
       m.clippingPlanes = this.clip;
-      m.needsUpdate = (m.clippingPlanes?.length ?? 0) !== this.clip.length;
+      if (clipChanged) m.needsUpdate = true;
       this.silhouetteEdges.visible = true;
     }
   }
@@ -3747,6 +3846,8 @@ export class Viewer {
     this.camera.bottom = -half / Math.min(aspect, 1);
     this.camera.zoom = 1;
     this.camera.updateProjectionMatrix();
+    fitDepthRange(this.camera);
+    if (this.gridVisible) this.updateGrid();
     this.viewChanged();
   }
 
@@ -3757,6 +3858,7 @@ export class Viewer {
     this.renderer.setSize(w, h);
     for (const m of this.measureMaterials) m.resolution.set(w, h);
     for (const m of this.datumMaterials) m.resolution.set(w, h);
+    for (const m of this.edgeMaterials) m.resolution.set(w, h);
     const before = this.viewWidth;
     this.viewWidth = w;
     const anchor = performance.now() < this.keepLeftUntil ? 'left' : 'centre';
@@ -4038,7 +4140,7 @@ export class Viewer {
     for (const { positions, opacity } of referenceGrid(this.camera, this.container.clientHeight, this.gridSpacing, this.gridFrame)) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0xc4d3ce, transparent: opacity < 1, opacity, depthTest: true, depthWrite: opacity >= GRID_MID_OPACITY })));
+      group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: COLORS.grid, transparent: opacity < 1, opacity, depthTest: true, depthWrite: opacity >= GRID_MID_OPACITY })));
     }
     this.gridGroup = group;
     this.gridScene.add(group);
@@ -4051,6 +4153,8 @@ export class Viewer {
     const h = this.container.clientHeight;
     r.setViewport(0, 0, w, h);
     r.clear();
+    r.render(this.backgroundScene, this.backgroundCamera);
+    r.clearDepth();
     // The depth follows the view's size (every zoom path, the wheel's included, ends up here), before the grid's key is read.
     fitDepthRange(this.camera);
     // Grid lines and model share depth: foreground lines remain visible, opaque material hides lines behind it.

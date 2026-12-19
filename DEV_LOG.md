@@ -1,5 +1,19 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-19 — UI 質感改善 Phase 1：3D 視窗質感（ADR 0302）
+
+- **做了什麼**：
+  - 建立 `docs/adr/0302-viewport-look-and-visual-tokens.md` 記錄三階段視覺升級與 `NoToneMapping`／工作室多光源／「畫粗撿細」架構決策。
+  - **1a 漸層背景**：`packages/render/src/viewer.ts` 新增獨立 `backgroundScene`＋`backgroundCamera`（`PlaneGeometry(2,2)`、`dithering: true`、`depthTest: false`、`depthWrite: false`）於 `render()` 清屏後繪製並 `clearDepth()`；`apps/web/src/theme.ts` `VIEW` 映射 `--view-bg-top`／`--view-bg-bottom`／`--view-grid`；`apps/web/src/app.css` `:root` 定義 `--view-bg-top: oklch(98.8% 0.004 var(--hue))`、`--view-bg-bottom: oklch(89.5% 0.018 var(--hue))`、`--view-bg: oklch(94% 0.011 var(--hue))`、`--view-grid: oklch(70% 0.02 var(--hue))`。
+  - **1b 光照與材質**：依實測與使用者裁決，改採零 PMREM 開銷的輕量工作室多光源（`AmbientLight(0xffffff, 0.3)`＋`HemisphereLight(0xf6f9fc, 0x9aa8b4, 0.65)`＋相機三點光：頭燈 `1.35`、冷補光 `0.5`、暖輪廓背光 `0.35`），調整 `bodyMaterial`（`metalness: 0.1`、`roughness: 0.45`），並顯式鎖定 `renderer.toneMapping = THREE.NoToneMapping`。
+  - **1c 寬邊線「畫粗撿細（`EDGE_WIDTH_PX = 1.5`）」**：零件邊線 `edgeLines`、剖面線 `sectionEdges`、動態輪廓線 `silhouetteEdges` 與組合件實例邊線 `inst.edges` 改採 `LineSegments2`／`LineSegmentsGeometry`／`LineMaterial` 並由 `edgeMaterials` 於 `resize()` 統一更新 `resolution`；原 `LineSegments`（`this.edges`、`inst.edgePick`）以 `visible = false` 保留作為 Raycaster 拾取、框選與隱藏線來源；`paintEdges()` 就地寫入 `instanceColorStart` 交錯緩衝區，hover 不重建幾何；同步更新 `tests/e2e/manual-asm-silhouettes.js` 的 `shown()` 讀取 `instanceStart` 緩衝區。
+  - **1d Token 化與格線同步**：網格色 `0xc4d3ce` 改為 `COLORS.grid`（`--view-grid`）、量測點 `0x111111` 改為 `COLORS.edge`，並於 `fitView()` 同步呼叫 `fitDepthRange`＋`updateGrid()`。
+- **紅隊四問**：
+  1. **輸入與空幾何防禦**：`buildEdges` 與 `setParts` 在 `segs.length === 0` 時跳過建立 `LineSegmentsGeometry`，避免空緩衝區建構交錯屬性異常；`makeEdgeMaterial` 僅在 `w > 0 && h > 0` 時設定 `resolution`，避免 `LineMaterial` 著色器除以零。
+  2. **幾何／像素／時序一致性**：原計畫採用 `RoomEnvironment`＋`PMREMGenerator`，實測於 SwiftShader 使 `verify:ui` 拖慢 2.5 倍（92.7 分鐘）並導致 `phase2-assembly` `__asm.links` 375 px 響應式時序失敗（`1280/375`）且水平頂面過曝；改採多光源後 `phase2-assembly` 回歸 `1m 14s` 全過。工作平面格線 `--view-grid` 自 `78%` 調整至 `70%` 亮度，使前景格線對模型表面具充足像素差異（`manual-grid-depth` 通過）。
+  3. **依賴鏈完整性**：`app.css`（`--view-bg-top`/`--view-bg-bottom`/`--view-grid`）→ `theme.ts`（`VIEW` 映射）→ `viewer.ts`（`COLORS`＋`LineMaterial` 剪裁面／圖層／顯示模式同步＋`dispose()` 完整釋放）全鏈路貫通。
+  4. **真值與對照**：`out/ui-polish/before` vs `out/ui-polish/phase1` 截圖對照已目視檢驗；`npm run typecheck`、28 項外觀與 render 單元測試、42 項 `PERF_CHECK=1` 測試、`npm run prepush` 與完整 `npm run verify:ui`（**305/305 通過**、0 Console 錯誤、結束碼 0）全數通過。
+
 ## 2026-12-18 — UI 質感改善規劃（視窗質感／設計 token／圖示）
 
 - **緣起**：對比 FreeCAD 與 SolidCraft，本專案既有 OKLCH 單色相調色盤系統並不差，缺乏高級感的主因集中於三處：

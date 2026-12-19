@@ -5,11 +5,11 @@
 > **接手先讀這一節。**
 
 - **階段進度**：
-  - [ ] Phase 1：3D 視窗質感（漸層背景、`RoomEnvironment` 光照與材質、`LineSegments2` 寬邊線、寫死色彩 token 化）
+  - [x] Phase 1：3D 視窗質感（漸層背景、工作室多光源與材質、`LineSegments2` 寬邊線、寫死色彩 token 化）
   - [ ] Phase 2：設計 token 刻度（`--fs-*`／`--r-*`／`--shadow-*`、內聯字面量收斂、`checkCssTokens()` 守門）
   - [ ] Phase 3：圖示層次（特徵樹 `actionIconUrl` 映射與除料徽章、鈑金 `form`／參考幾何 `construction` 副色）
-- **做了什麼**：已完成三階段架構盤點與實作規劃並寫入 `DEV_LOG.md`；ADR 編號於 Phase 1 開工時取號（不預佔）。
-- **已驗**：尚未動碼；基線截圖未完成（本 session 已中止，交由新 session 從「基線」步驟開始）。
+- **做了什麼**：已完成基線截圖（`out/ui-polish/before`，9/9）與 Phase 1 實作（建立 `docs/adr/0302-viewport-look-and-visual-tokens.md`、更新 `packages/render/src/viewer.ts`、`apps/web/src/theme.ts`、`apps/web/src/app.css`、`tests/e2e/manual-asm-silhouettes.js`）；經隔離實測與使用者裁決，Phase 1b 改採零 PMREM 的輕量工作室多光源取代 `RoomEnvironment`，消除 SwiftShader 2.5× 拖慢與 `phase2-assembly` 響應式時序失敗。並於 `out/ui-polish/dashboard/` 架設即時進度儀表板（`http://127.0.0.1:5485/`）。
+- **已驗**：基線 `out/ui-polish/before` 9/9；Phase 1 對照截圖 `out/ui-polish/phase1` 9/9；`npm run typecheck`；28 項外觀／render 單元測試；42 項 `PERF_CHECK=1` 測試；完整 `npm run verify:ui` **305/305 通過**（0 失敗、0 Console 錯誤）；`npm run prepush` 全綠。Phase 1 本機提交完成後接續 Phase 2。
 - **未做／延後項目**：間距／padding 格線化（暫緩，視覺收益低且版面擾動大）；全域 `toneMapping`（為維持線段與草圖色彩 token 精準度而刻意不啟用）；所有變更僅本機提交，`git push` 須待使用者明確同意。
 - **接手注意**：新 session 開工前先 `git pull`／`git status`，並確認本 session 已停止（同一資料夾一次只有一個 session 改碼，AGENTS §4 2026-10-20）。
 

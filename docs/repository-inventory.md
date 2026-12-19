@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 97／9／51 |
-| ADR 文件 | 300 |
+| ADR 文件 | 301 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 248／243／305 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -672,6 +672,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0299：未註公差表（依小數位數或 ISO 2768-1），可由使用者設定](<adr/0299-unspecified-tolerances.md>)
 - [ADR 0300：特徵參數面板貼齊圖形區右側，改為緊湊、中性的共用樣式](<adr/0300-parameter-panel-right-dock.md>)
 - [ADR 0301：組合件運動模擬（運動學）——驅動配合的起訖值、逐格求解、碰撞與餘隙報告](<adr/0301-assembly-motion-study.md>)
+- [ADR 0302：3D 視窗質感、設計 Token 刻度與圖示層次](<adr/0302-viewport-look-and-visual-tokens.md>)
 
 ### 歷史驗證
 
