@@ -966,7 +966,7 @@ function ModelDrawingPanel() {
             </button>
           </div>
           <div className="pm-row">
-            <span className="muted" data-field="dxfFreecadHint" style={{ fontSize: '0.85em', lineHeight: 1.5 }}>
+            <span className="muted" data-field="dxfFreecadHint" style={{ fontSize: 'var(--fs-xs)', lineHeight: 1.5 }}>
               {t('drawingUi.dxfFreecadHint')}
             </span>
           </div>
@@ -998,7 +998,7 @@ function ModelDrawingPanel() {
             )}
           </div>
           <div className="pm-row">
-            <span className="muted" data-field="pdfFont" style={{ fontSize: '0.85em', wordBreak: 'break-all' }}>
+            <span className="muted" data-field="pdfFont" style={{ fontSize: 'var(--fs-xs)', wordBreak: 'break-all' }}>
               {drw.pdfFont
                 ? drw.pdfFont === 'sans'
                   ? t('drawingUi.fontPreset.sans')

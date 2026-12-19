@@ -6,10 +6,10 @@
 
 - **階段進度**：
   - [x] Phase 1：3D 視窗質感（漸層背景、工作室多光源與材質、`LineSegments2` 寬邊線、寫死色彩 token 化）
-  - [ ] Phase 2：設計 token 刻度（`--fs-*`／`--r-*`／`--shadow-*`、內聯字面量收斂、`checkCssTokens()` 守門）
+  - [x] Phase 2：設計 token 刻度（`--fs-*`／`--r-*`／`--shadow-*`、內聯字面量收斂、`checkCssTokens()` 守門）
   - [ ] Phase 3：圖示層次（特徵樹 `actionIconUrl` 映射與除料徽章、鈑金 `form`／參考幾何 `construction` 副色）
-- **做了什麼**：已完成基線截圖（`out/ui-polish/before`，9/9）與 Phase 1 實作（建立 `docs/adr/0302-viewport-look-and-visual-tokens.md`、更新 `packages/render/src/viewer.ts`、`apps/web/src/theme.ts`、`apps/web/src/app.css`、`tests/e2e/manual-asm-silhouettes.js`）；經隔離實測與使用者裁決，Phase 1b 改採零 PMREM 的輕量工作室多光源取代 `RoomEnvironment`，消除 SwiftShader 2.5× 拖慢與 `phase2-assembly` 響應式時序失敗。並於 `out/ui-polish/dashboard/` 架設即時進度儀表板（`http://127.0.0.1:5485/`）。
-- **已驗**：基線 `out/ui-polish/before` 9/9；Phase 1 對照截圖 `out/ui-polish/phase1` 9/9；`npm run typecheck`；28 項外觀／render 單元測試；42 項 `PERF_CHECK=1` 測試；完整 `npm run verify:ui` **305/305 通過**（0 失敗、0 Console 錯誤）；`npm run prepush` 全綠。Phase 1 本機提交完成後接續 Phase 2。
+- **做了什麼**：已完成 Phase 1 本機提交（`d733bd8b`）與 Phase 2 實作（`apps/web/src/app.css` `--fs-*`/`--r-*`/`--shadow-*` 刻度收斂、6 份 `.tsx` 內聯 UI 樣式 token 化、`scripts/check-anti-patterns.mjs` 新增 `checkCssTokens()` 守門）。
+- **已驗**：基線 `out/ui-polish/before` 9/9；Phase 1 `out/ui-polish/phase1` 9/9＋完整 `verify:ui` 305/305；Phase 2 `checkCssTokens()` 突變測試（紅→綠）、`npm run prepush` 全綠、`out/ui-polish/phase2` 9/9＋`manual-c8` 屬性面板標籤無溢出、完整 `npm run verify:ui` **305/305 通過**（0 失敗、0 Console 錯誤）。Phase 2 本機提交後接續 Phase 3。
 - **未做／延後項目**：間距／padding 格線化（暫緩，視覺收益低且版面擾動大）；全域 `toneMapping`（為維持線段與草圖色彩 token 精準度而刻意不啟用）；所有變更僅本機提交，`git push` 須待使用者明確同意。
 - **接手注意**：新 session 開工前先 `git pull`／`git status`，並確認本 session 已停止（同一資料夾一次只有一個 session 改碼，AGENTS §4 2026-10-20）。
 

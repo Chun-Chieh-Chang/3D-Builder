@@ -1,5 +1,17 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-19 — UI 質感改善 Phase 2：設計 Token 刻度與 CSS 靜態守門（ADR 0302）
+
+- **做了什麼**：
+  - `apps/web/src/app.css` `:root` 定義 `--fs-xs`～`--fs-xl`（`11/12/13/14/16px`）、`--r-xs`～`--r-pill`（`2/4/6/8/999px`）與 `--shadow-1/2/3/drawer`（`color-mix(in oklab, var(--text) N%, transparent)`），並收斂根字級與 `.parameter-editor`（`--pe-fs-*`／`--pe-r*`）。
+  - 將 `:root` 外所有 `font-size`、`border-radius` px 字面量、非 focus-ring／inset 之 `box-shadow` 與原生 `#hex`/`rgb()`/`rgba()` 全數替換為設計 token（保留 `.view-options > select` 內嵌 SVG 資料 URI 與無障礙觸控尺寸）；同步收斂 `AiControlDialog.tsx`、`CadDrawingEditor.tsx`、`DrawingPanel.tsx`、`ModelDimensions.tsx`、`PropertyManager.tsx`、`TitleStyleFields.tsx` 內聯 UI 樣式（保留 `CadDrawingEditor`／`DrawingViewport` 之 SVG 圖紙幾何字級）。
+  - `scripts/check-anti-patterns.mjs` 新增 `checkCssTokens()` 並納入 `lint:rules`／`prepush`：剔除註解、第一個 `:root { ... }` 區塊與 `url(...)` 後，禁止 `:root` 外出現 `font-size: Npx`、`border-radius` 含 `px` 及 `#hex`/`rgb()`/`rgba()`。
+- **紅隊四問**：
+  1. **守門繞過與精準度**：`checkCssTokens()` 保留原始換行數以精確報告行號，且不誤殺 `0`/`50%` 圓角與 `:root` 自身宣告；以暫時寫入 `.muted { font-size: 15px; }` 做突變測試，實測 `npm run lint:rules` 於第 148 行報錯失敗（exit 1），還原後通過。
+  2. **排版與標籤溢出防禦**：以 `manual-c8`（`out/ui-polish/phase2-pe`）實測 `--pe-label: 68px` 右側屬性編輯器（「終止型態」、「偏移距離」、「深度」、「厚度」），確認字級對齊後無裁切或換行溢出。
+  3. **依賴與對比一致性**：僅替換 UI 字級、圓角、陰影與遮罩透明度，未動 `3D` 幾何或間距格線（依 ADR 0302 Non-goal）。
+  4. **真值與全量驗收**：`npm run prepush` 全綠；`out/ui-polish/phase2` 9/9 與完整 `npm run verify:ui` **305/305 通過**（0 失敗、0 Console 錯誤、結束碼 0）。
+
 ## 2026-12-19 — UI 質感改善 Phase 1：3D 視窗質感（ADR 0302）
 
 - **做了什麼**：

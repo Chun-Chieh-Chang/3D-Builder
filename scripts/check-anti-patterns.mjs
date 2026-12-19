@@ -100,7 +100,58 @@ function checkActionIconsParity() {
   return errors;
 }
 
-if (scanFile('.') + checkActionIconsParity() > 0) {
+function checkCssTokens() {
+  const cssPath = 'apps/web/src/app.css';
+  if (!fs.existsSync(cssPath)) return 0;
+
+  const raw = fs.readFileSync(cssPath, 'utf-8');
+  // Strip block comments while preserving newline counts so reported line numbers stay exact.
+  const noComments = raw.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''));
+
+  // Skip the first :root { ... } block where design tokens are declared.
+  const rootMatch = /:root\s*\{/.exec(noComments);
+  let body = noComments;
+  if (rootMatch) {
+    let depth = 0;
+    let end = rootMatch.index;
+    for (let i = rootMatch.index + rootMatch[0].length - 1; i < noComments.length; i++) {
+      if (noComments[i] === '{') depth++;
+      else if (noComments[i] === '}') {
+        depth--;
+        if (depth === 0) {
+          end = i + 1;
+          break;
+        }
+      }
+    }
+    body = noComments.slice(0, rootMatch.index)
+      + noComments.slice(rootMatch.index, end).replace(/[^\n]/g, '')
+      + noComments.slice(end);
+  }
+
+  // Strip url(...) payloads (e.g. inline SVG data URI) while keeping newlines intact.
+  const stripped = body.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/gi, (m) => m.replace(/[^\n]/g, ''));
+  const rules = [
+    { name: 'CSS 硬編碼字級 (Hardcoded font-size px)', re: /\bfont-size\s*:\s*[\d.]+px\b/i, remedy: '改用 var(--fs-xs | --fs-sm | --fs-md | --fs-lg | --fs-xl)' },
+    { name: 'CSS 硬編碼圓角 (Hardcoded border-radius px)', re: /\bborder-radius\s*:[^;{}]*\b\d+(?:\.\d+)?px\b/i, remedy: '改用 var(--r-xs | --r-sm | --r-md | --r-lg | --r-pill)' },
+    { name: 'CSS 硬編碼原生色彩 (Hardcoded hex/rgb/rgba)', re: /(#[0-9a-f]{3,8}\b|\brgba?\s*\()/i, remedy: '改用主題 token（如 var(--scrim)、color-mix(in oklab, var(--text) N%, transparent)）' },
+  ];
+
+  let errors = 0;
+  stripped.split('\n').forEach((line, idx) => {
+    for (const rule of rules) {
+      if (rule.re.test(line)) {
+        console.error(`\x1b[31m[ANTI-PATTERN]\x1b[0m ${cssPath}:${idx + 1}`);
+        console.error(`  \x1b[33m${rule.name}\x1b[0m`);
+        console.error(`  \x1b[32mFix: ${rule.remedy}\x1b[0m\n`);
+        errors++;
+      }
+    }
+  });
+  return errors;
+}
+
+if (scanFile('.') + checkActionIconsParity() + checkCssTokens() > 0) {
   console.error('\x1b[31m💥 反模式檢查失敗，拒絕推進！\x1b[0m');
   process.exit(1);
 } else {

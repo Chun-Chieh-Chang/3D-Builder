@@ -23,7 +23,7 @@ export function ModelDimensions({id,faceName,onClose}:{id:string;faceName:string
   const at=center&&store.viewer?.screenPoint(center),host=document.querySelector('.viewport-canvas')?.getBoundingClientRect();
   if(!feature||!at||!host||editing)return null;
   const fields=modelDimensionFields(doc,feature);
-  return <div data-model-dimensions={id} style={{position:'absolute',zIndex:8,left:Math.max(8,Math.min(at[0]-host.left,host.width-310)),top:Math.max(8,Math.min(at[1]-host.top,host.height-250)),maxHeight:240,overflow:'auto',width:290,padding:10,background:'var(--bg)',border:'1px solid var(--accent)',borderRadius:5}}>
+  return <div data-model-dimensions={id} style={{position:'absolute',zIndex:8,left:Math.max(8,Math.min(at[0]-host.left,host.width-310)),top:Math.max(8,Math.min(at[1]-host.top,host.height-250)),maxHeight:240,overflow:'auto',width:290,padding:10,background:'var(--bg)',border:'1px solid var(--accent)',borderRadius:'var(--r-md)'}}>
     <button aria-label={t('modelDimensions.close')} onClick={onClose} style={{float:'right'}}>×</button><strong>{feature.name}</strong>
     {fields.map(field=><DimensionField key={field.id} field={field}/>)}
     <p className="pm-hint">{t(fields.length?'modelDimensions.hint':'modelDimensions.none')}</p>

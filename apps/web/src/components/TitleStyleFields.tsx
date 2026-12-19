@@ -85,7 +85,7 @@ export function TitleStyleFields({ value, base, onChange }: { value: TitleStyle;
         <span>{t('drawingUi.titleStyleFit')}</span>
       </label>
       <details data-group="titleRowHeights" style={{ marginTop: 8 }}>
-        <summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 600, padding: '4px 0' }}>{t('drawingUi.titleRowHeights')}</summary>
+        <summary style={{ cursor: 'pointer', fontSize: 'var(--fs-lg)', fontWeight: 600, padding: '4px 0' }}>{t('drawingUi.titleRowHeights')}</summary>
         {ROW_KEYS.map((rk, i) => (
           <label key={rk} className="pm-row">
             <span>{t(rk)}</span>
@@ -94,7 +94,7 @@ export function TitleStyleFields({ value, base, onChange }: { value: TitleStyle;
         ))}
       </details>
       <details data-group="titleFieldScales" style={{ marginTop: 8 }}>
-        <summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 600, padding: '4px 0' }}>{t('drawingUi.titleFieldScales')}</summary>
+        <summary style={{ cursor: 'pointer', fontSize: 'var(--fs-lg)', fontWeight: 600, padding: '4px 0' }}>{t('drawingUi.titleFieldScales')}</summary>
         {TITLE_CELL_FIELDS.map((field) => (
           <label key={field} className="pm-row">
             <span>{t(`drawing.title.${field}`)} (%)</span>

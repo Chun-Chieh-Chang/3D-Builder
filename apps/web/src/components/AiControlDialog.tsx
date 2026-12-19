@@ -138,7 +138,7 @@ export function AiControlDialog() {
         <p className="hint">{t('ai.scope')}</p>
         {mcpSnippet && (
           <section data-mcp-bundled style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border, #334155)' }}>
-            <h4 style={{ margin: '0 0 4px', fontSize: 14 }}>{t('ai.mcpTitle')}</h4>
+            <h4 style={{ margin: '0 0 4px', fontSize: 'var(--fs-lg)' }}>{t('ai.mcpTitle')}</h4>
             <p className="hint" style={{ margin: '0 0 8px' }}>{t('ai.mcpHint')}</p>
             <label className="ai-mcp-workspace">{t('ai.mcpWorkspace')}
               <input
@@ -153,7 +153,7 @@ export function AiControlDialog() {
               />
             </label>
             <p className="hint" style={{ margin: '0 0 8px' }}>{t('ai.mcpWorkspaceHint')}</p>
-            <pre data-mcp-config style={{ margin: '0 0 8px', padding: 8, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: 'rgba(15,23,42,0.06)', borderRadius: 4, userSelect: 'all' }}>{mcpSnippet}</pre>
+            <pre data-mcp-config style={{ margin: '0 0 8px', padding: 8, fontSize: 'var(--fs-sm)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: 'color-mix(in oklab, var(--text) 6%, transparent)', borderRadius: 'var(--r-sm)', userSelect: 'all' }}>{mcpSnippet}</pre>
             <button type="button" data-mcp-copy onClick={copyMcp}>{copied ? t('ai.mcpCopied') : t('ai.mcpCopy')}</button>
           </section>
         )}

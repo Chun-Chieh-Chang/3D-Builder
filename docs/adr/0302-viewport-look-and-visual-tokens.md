@@ -1,6 +1,6 @@
 # ADR 0302：3D 視窗質感、設計 Token 刻度與圖示層次
 
-日期：2026-12-18。狀態：**Phase 1 已實作並完成全量驗收（2026-12-19）；Phase 2–3 待實作**。
+日期：2026-12-18。狀態：**Phase 1–2 已實作並完成全量驗收（2026-12-19）；Phase 3 待實作**。
 
 ## 1. 背景與動機
 
@@ -30,10 +30,10 @@
 4. **寫死色彩 token 化**：
    - 網格線 `0xc4d3ce` 改為 `COLORS.grid`（`--view-grid`）；量測端點 `0x111111` 改為 `COLORS.edge`（`--view-edge`）。
 
-### Phase 2 — 設計 Token 刻度與靜態守門（待實施）
+### Phase 2 — 設計 Token 刻度與靜態守門（已實施並驗收）
 
 - 於 `apps/web/src/app.css` `:root` 建立 `--fs-xs/sm/md/lg/xl`（`11/12/13/14/16px`）、`--r-xs/sm/md/lg/pill`（`2/4/6/8/999px`）與 `--shadow-1/2/3/drawer`（以 `color-mix(in oklab, var(--text) N%, transparent)` 定義）。
-- 收斂 `:root` 外之字級、圓角、陰影、原生色票字面量與 `.tsx` 內聯 UI 樣式（保留 SVG 圖紙幾何座標字級），並於 `scripts/check-anti-patterns.mjs` 新增 `checkCssTokens()` 守門。
+- 收斂 `:root` 外之字級、圓角、陰影、原生色票字面量（`rgba()`／`#0003`）與 6 份 `.tsx` 內聯 UI 樣式（保留 SVG 圖紙幾何座標字級），並於 `scripts/check-anti-patterns.mjs` 新增 `checkCssTokens()` 守門（經注入 `font-size: 15px` 突變驗證可攔截）。
 
 ### Phase 3 — 圖示層次與分類副色（待實施）
 

@@ -4506,7 +4506,7 @@ function SketchPlanePanel({ f }: { f: SketchFeature }) {
     <>
       <section className="pm-group">
         <h4>{t('pm.currentPlane')}</h4>
-        <div className="selection-box" style={{ padding: '8px 12px', background: 'var(--card)', borderRadius: '6px', border: '1px solid var(--line)', fontWeight: 500, display: 'flex', alignItems: 'center' }}>
+        <div className="selection-box" style={{ padding: '8px 12px', background: 'var(--card)', borderRadius: 'var(--r-md)', border: '1px solid var(--line)', fontWeight: 500, display: 'flex', alignItems: 'center' }}>
           <Icon name="plane" />
           <span style={{ marginLeft: '8px' }}>{currentLabel()}</span>
         </div>
@@ -4546,7 +4546,7 @@ function SketchPlanePanel({ f }: { f: SketchFeature }) {
                   gap: '8px',
                   padding: '6px 12px',
                   textAlign: 'left',
-                  borderRadius: '4px',
+                  borderRadius: 'var(--r-sm)',
                   border: isSelected ? '1px solid var(--accent)' : '1px solid var(--line)',
                   background: isSelected ? 'color-mix(in oklab, var(--accent) 10%, transparent)' : undefined,
                   fontWeight: isSelected ? 600 : 400,
@@ -4604,7 +4604,7 @@ function CosmeticThreadPanel({ f }: { f: CosmeticThreadFeature }) {
             type="text"
             readOnly
             value={f.targetFace ? f.targetFace.name : t('pm.cosmeticThread.noFace')}
-            style={{ flex: 1, padding: '4px 8px', borderRadius: '4px', border: '1px solid var(--line)', background: 'var(--card)' }}
+            style={{ flex: 1, padding: '4px 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--line)', background: 'var(--card)' }}
           />
           <button type="button" disabled={!selectedFace} title={t('pm.cosmeticThread.useSelected')} onClick={applyFaceSelection}>
             {t('pm.cosmeticThread.useSelected')}
@@ -4617,7 +4617,7 @@ function CosmeticThreadPanel({ f }: { f: CosmeticThreadFeature }) {
             type="text"
             readOnly
             value={f.startEdge ? f.startEdge.name : t('pm.cosmeticThread.defaultEdge')}
-            style={{ flex: 1, padding: '4px 8px', borderRadius: '4px', border: '1px solid var(--line)', background: 'var(--card)' }}
+            style={{ flex: 1, padding: '4px 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--line)', background: 'var(--card)' }}
           />
           <button type="button" disabled={!selected} title={t('pm.cosmeticThread.useSelected')} onClick={applyEdgeSelection}>
             {t('pm.cosmeticThread.useSelected')}

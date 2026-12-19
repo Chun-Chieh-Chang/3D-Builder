@@ -82,7 +82,7 @@ export function CadDrawingPanel() {
   };
   const filtered = cad.entities.filter((e) => `${e.id} ${e.layer} ${e.kind === 'polyline' ? '' : e.text}`.toLowerCase().includes(search.toLowerCase()));
   return <aside className="drawing-panel sw-panel cad-editor" data-drawing-panel data-cad-panel>
-    <h3>{t('drawingUi.cadTitle')}</h3><p style={{ fontSize: 12 }}>{t('drawingUi.cadHint')}</p>
+    <h3>{t('drawingUi.cadTitle')}</h3><p style={{ fontSize: 'var(--fs-sm)' }}>{t('drawingUi.cadHint')}</p>
     <div className="pm-row wrap"><button className="pm-button" onClick={() => store.importCadDrawing()}>{t('drawingUi.importCad')}</button><button className="pm-button" data-action="exportDwg" disabled={!dwgAvailable()} title={dwgAvailable() ? '' : t('drawingUi.dwgDesktopOnly')} onClick={() => void d.exportDwg()}>{t('drawingUi.exportDwg')}</button><button className="pm-button" data-action="exportDxf" onClick={() => d.exportDxf()}>{t('drawingUi.exportDxf')}</button><button className="pm-button" onClick={() => void d.exportPdf()}>{t('drawingUi.exportPdf')}</button><button className="pm-button" onClick={() => d.exportSvg()}>{t('drawingUi.exportSvg')}</button></div>
     {dwgAvailable() && <button className="pm-button" data-action="setupDwg" onClick={() => void d.setupDwg()}>{t('drawingUi.dwgInstall')}</button>}
     <label>{t('drawingUi.cadSelect')} ({cad.entities.length})<input aria-label={t('drawingUi.cadSelect')} value={search} onChange={(e) => setSearch(e.target.value)} /></label>
