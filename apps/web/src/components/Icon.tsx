@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { actionIconUrl } from '../icons/actionIcons';
 
 export type IconName = 'part' | 'importedMesh' | 'assembly' | 'mates' | 'origin' | 'plane' | 'refPlane' | 'refAxis' | 'refPoint' | 'coordSys' | 'sketch' | 'extrude' | 'revolve' | 'sweep' | 'thread' | 'knurl' | 'cosmeticThread' | 'sectionClearance' | 'gear' | 'rack' | 'helix' | 'projectedCurve' | 'ruledSurface' | 'radiatedSurface' | 'replaceFace' | 'loft' | 'rib' | 'pattern' | 'mirror' | 'fillet' | 'chamfer' | 'importedBody' | 'derivedBody' | 'deleteFace' | 'moveFace' | 'shell' | 'draft' | 'hole' | 'combine' | 'split' | 'moveCopyBody' | 'deleteKeepBody' | 'offsetSurface' | 'splitLine' | 'knit' | 'fillSurface' | 'flatSurface' | 'trimSurface' | 'mutualTrim' | 'extendSurface' | 'thicken' | 'cutWithSurface' | 'lipGroove' | 'screwBoss' | 'baseFlange' | 'sheetUnfold' | 'sheetRefold' | 'midBend' | 'jog' | 'edgeFlange' | 'breakCorner' | 'hem' | 'snapHook' | 'snapCatch' | 'vent' | 'body' | 'error' | 'warning' | 'ok' | 'cancel' | 'eye' | 'eyeOff' | 'drawingDoc' | 'sheet' | 'titleBlock' | 'view' | 'projectedView' | 'sectionView' | 'detailView' | 'dimension' | 'note' | 'datum' | 'gdt' | 'centreMark' | 'table' | 'surfaceFinish' | 'exportFile' | 'palette' | 'tree' | 'properties' | 'chevron' | 'pin' | 'search' | 'link' | 'linkLocked' | 'linkDetached';
 
@@ -107,7 +108,79 @@ const PATHS: Record<IconName, ReactElement> = {
   eyeOff: <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z M2.5 13.5l11-11" />,
 };
 
-export function Icon({ name, className }: { name: IconName; className?: string }) {
+/** Maps feature and model-tree icons to SolidCraft multi-colour action artwork; UI control icons stay monochrome SVG. */
+export const FEATURE_ART: Partial<Record<IconName, string>> = {
+  sketch: 'sketch',
+  extrude: 'extrude',
+  revolve: 'revolve',
+  sweep: 'sweep',
+  loft: 'loft',
+  fillet: 'fillet',
+  chamfer: 'chamfer',
+  hole: 'hole',
+  shell: 'shell',
+  draft: 'draft',
+  rib: 'rib',
+  mirror: 'mirror',
+  pattern: 'linear-pattern',
+  thread: 'thread',
+  cosmeticThread: 'cosmetic-thread',
+  knurl: 'knurl',
+  gear: 'gear',
+  rack: 'rack',
+  helix: 'helix',
+  projectedCurve: 'projected-curve',
+  sectionClearance: 'section-clearance',
+  deleteFace: 'delete-face',
+  moveFace: 'move-face',
+  replaceFace: 'replace-face',
+  combine: 'combine',
+  split: 'split',
+  moveCopyBody: 'move-copy-body',
+  deleteKeepBody: 'delete-keep-body',
+  ruledSurface: 'ruled-surface',
+  radiatedSurface: 'radiated-surface',
+  offsetSurface: 'offset-surface',
+  splitLine: 'split-line',
+  knit: 'knit',
+  fillSurface: 'fill-surface',
+  flatSurface: 'flat-surface',
+  trimSurface: 'trim-surface',
+  mutualTrim: 'mutual-trim',
+  extendSurface: 'extend-surface',
+  thicken: 'thicken',
+  cutWithSurface: 'cut-with-surface',
+  lipGroove: 'lip-groove',
+  screwBoss: 'screw-boss',
+  snapHook: 'snap-hook',
+  snapCatch: 'snap-catch',
+  vent: 'vent',
+  baseFlange: 'base-flange',
+  sheetUnfold: 'sheet-unfold',
+  sheetRefold: 'sheet-refold',
+  midBend: 'mid-bend',
+  jog: 'jog',
+  edgeFlange: 'edge-flange',
+  breakCorner: 'break-corner',
+  hem: 'hem',
+  plane: 'ref-plane',
+  refPlane: 'ref-plane',
+  refAxis: 'ref-axis',
+  refPoint: 'ref-point',
+  coordSys: 'coord-sys',
+  origin: 'coord-sys',
+  body: 'design-mating',
+  assembly: 'new-assembly',
+  mates: 'mate',
+  importedBody: 'import-step',
+};
+
+export function Icon({ name, action, className }: { name: IconName; action?: string; className?: string }) {
+  const artId = action ?? FEATURE_ART[name];
+  const url = artId ? actionIconUrl(artId) : undefined;
+  if (url) {
+    return <img className={`icon icon-art ${className ?? ''}`} src={url} width={16} height={16} alt="" aria-hidden="true" draggable={false} />;
+  }
   return (
     <svg className={`icon ${className ?? ''}`} viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {PATHS[name]}

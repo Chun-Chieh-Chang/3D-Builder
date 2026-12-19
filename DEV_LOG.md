@@ -1,5 +1,25 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-19 — UI 質感改善 Phase 3：圖示層次與分類副色（ADR 0302）
+
+### 變更摘要
+- **`apps/web/src/icons/actionIcons.ts`**：新增 `form`（鈑金特徵、凸緣、折彎、展開等）與 `construction`（基準面、基準軸、基準點）集合，對應 `manifest.accents.form`（紫調）與 `manifest.accents.construction`（暖橘調）主題副色。
+- **`apps/web/src/components/Icon.tsx` & `apps/web/src/app.css`**：匯出 `FEATURE_ART` 映射表並支援 `action?: string` prop，於對應特徵以 16×16 `<img>`（`.icon-art`）呈現 `solidcraft/manifest.json` 多色動作圖素，一般 UI 控制圖示保留單色 inline SVG。
+- **`apps/web/src/components/FeatureTree.tsx`**：新增 `featureAction(f)` 輔助函式，依據 `op === 'cut'` 切換 `${f.type}-cut`（顯示除料紅減號徽章）、區分 `circular-pattern`/`curve-pattern`/`linear-pattern` 與 `sheetUnfold`（`sheet-unfold-selected`），並於特徵節點傳入 `action` 屬性。
+- **`tests/phase8/action-icons.test.ts`**：新增驗證案例，確認所有 `FEATURE_ART` 鍵存在於 `manifest.actions`、鈑金圖示套用 `form` 副色（`#7349cd`/`#9567e2`）、參考幾何圖示套用 `construction` 副色（`#9c5600`），而 `extrude` 保持未污染。
+
+### 自我紅隊對抗檢驗（ADR 0302 / AGENTS.md §2.1）
+1. **輸入破壞與缺鍵防禦**：所有 `FEATURE_ART` 鍵名皆由 `action-icons.test.ts` 直接查驗存在於 `manifest.actions`；若傳入未映射的 `IconName` 或缺省 `action`，`Icon` 自動回退為既有單色 SVG，不拋出壞圖或空白節點。
+2. **相交／渲染邊界**：`.icon-art` 固定 `width: 16px; height: 16px; display: block; object-fit: contain`，不影響 `.tree-row` 既有高度、縮排或點擊命中框；已於 `manual-feature-tree-0254`（16px 多色圖示與紅減號徽章）及 `manual-action-icons` 實景截圖目視確認清晰可辨，無模糊重疊。
+3. **依賴鏈完整性**：`actionIcons.ts` → `Icon.tsx` → `FeatureTree.tsx` → `app.css` → `tests/phase8/action-icons.test.ts` 全鏈路已接通，且不影響既有 `.action-icon` 與 `.tree-row` E2E 選擇器。
+4. **規格真實性與零 Mock**：`action-icons.test.ts` 執行前先以「暫移除 `form` 分支」完成突變測試（`1 failed | 4 passed`，驗證守門對真實顏色差異敏感）再還原通過（`5/5`）；全量測試採真實 Vite＋Chromium E2E 運行。
+
+### 驗證結果
+- `npx vitest run tests/phase8/action-icons.test.ts`：`5 passed (5)`（含 `form` 分支移除突變驗證紅→綠）。
+- `npm run prepush`（`typecheck`、`lint:rules`、`lint:deps`、`lint:i18n`、`lint:repo`）：全數通過。
+- 截圖採集 `out/ui-polish/phase3`（`--only "phase3-fillet-face|phase4-mates|manual-asm-section|manual-asm-silhouettes|phase3-sketch-tools|manual-feature-tree-0254|manual-action-icons"`）：**12/12 通過**，已實圖檢視 `manual-feature-tree-0254` 與 `phase3-fillet-face` 之 16 px 圖示層次與除料／參考副色。
+- 全量 `npm run verify:ui -- --checkpoint out/ui-polish/dashboard/checkpoint.jsonl`（沙盒外）：**305 of 305 通過**（`0 pass with a known defect`、`0 do not`，0 Console 錯誤，歷時 1h17m28s）。
+
 ## 2026-12-19 — UI 質感改善 Phase 2：設計 Token 刻度與 CSS 靜態守門（ADR 0302）
 
 - **做了什麼**：

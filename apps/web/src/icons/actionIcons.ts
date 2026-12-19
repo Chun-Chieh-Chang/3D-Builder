@@ -6,6 +6,8 @@ const cache = new Map<string, string>();
 const actions: Readonly<Record<string, string>> = manifest.actions;
 type Theme = 'light' | 'dark';
 const surface = new Set(['ruled-surface', 'radiated-surface', 'replace-face', 'offset-surface', 'knit', 'fill-surface', 'flat-surface', 'trim-surface', 'mutual-trim', 'extend-surface', 'thicken', 'cut-with-surface']);
+const form = new Set(['base-flange', 'sheet-unfold', 'sheet-unfold-selected', 'sheet-refold', 'mid-bend', 'jog', 'edge-flange', 'hem', 'break-corner', 'flat-pattern']);
+const construction = new Set(['ref-plane', 'ref-axis', 'ref-point', 'coord-sys']);
 const cut = new Set(['extrude-cut', 'revolve-cut', 'sweep-cut', 'loft-cut']);
 
 const diagram = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
@@ -45,7 +47,15 @@ export function actionIconUrl(id: string, theme: Theme = 'light'): string | unde
   if (saved) return saved;
   const master = masters[`./solidcraft/${name}.svg`];
   if (!master) throw new Error(`Missing command icon: ${id} / ${name}`);
-  const accentName = surface.has(id) ? 'surface' : id.startsWith('tool-') || id === 'sketch' || id === 'exit-sketch' ? 'sketch' : undefined;
+  const accentName = surface.has(id)
+    ? 'surface'
+    : form.has(id)
+      ? 'form'
+      : construction.has(id)
+        ? 'construction'
+        : id.startsWith('tool-') || id === 'sketch' || id === 'exit-sketch'
+          ? 'sketch'
+          : undefined;
   const accent = accentName ? manifest.accents[accentName] : undefined;
   const palette = new Map<string, string>();
   for (const [role, values] of Object.entries(manifest.roles)) {

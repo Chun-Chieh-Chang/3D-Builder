@@ -15,6 +15,20 @@ import { MenuEntries } from './GraphicsMenu';
 /** A line the tree shows only when it can be done now (editing above the rollback bar, hiding what can be hidden), as it always has. */
 const enabledEntry = (e: MenuEntry) => e.kind !== 'command' || !e.disabled;
 
+/** Selects variant artwork (e.g. red minus cut badge, pattern mode, partial unfold) where the schema distinguishes it. */
+function featureAction(f: Feature): string | undefined {
+  if ((f.type === 'extrude' || f.type === 'revolve' || f.type === 'sweep' || f.type === 'loft') && f.op === 'cut') {
+    return `${f.type}-cut`;
+  }
+  if (f.type === 'pattern') {
+    return f.def.mode === 'circular' ? 'circular-pattern' : f.def.mode === 'curve' ? 'curve-pattern' : 'linear-pattern';
+  }
+  if (f.type === 'sheetUnfold' && f.bends?.length) {
+    return 'sheet-unfold-selected';
+  }
+  return undefined;
+}
+
 interface Menu {
   x: number;
   y: number;
@@ -293,7 +307,7 @@ export function FeatureTree() {
             {isCollapsed ? '▸' : '▾'}
           </span>
         ) : null}
-        <Icon name={f.type} />
+        <Icon name={f.type} action={featureAction(f)} />
         {renamingFeature === f.id ? (
           <input
             className="rename"

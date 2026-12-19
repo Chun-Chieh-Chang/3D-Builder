@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import manifest from '../../apps/web/src/icons/solidcraft/manifest.json';
 import { actionIconUrl } from '../../apps/web/src/icons/actionIcons';
+import { FEATURE_ART } from '../../apps/web/src/components/Icon';
 const actions=Object.keys(manifest.actions);
 const svg=(id:string,theme:'light'|'dark'='light')=>decodeURIComponent(actionIconUrl(id,theme)!.split(',').slice(1).join(','));
 it('preserves every imported upstream master and distributes its complete MIT copyright notice',()=>{
@@ -27,6 +28,25 @@ it('retains distinct visual cues for cuts, partial unfolding, cosmetic threads a
 });
 it('embeds scalable self-contained artwork with no scripts, external resources or unresolved color tokens',()=>{
  for(const id of actions)for(const theme of ['light','dark'] as const){const text=svg(id,theme);expect(text,id).toContain('viewBox="0 0 64 64"');expect(text,id).not.toMatch(/<(script|foreignObject|image)\b|\bon\w+\s*=|\b(?:href|xlink:href)\s*=\s*["'](?:https?:|javascript:|data:)|currentColor/i);}
+});
+it('maps feature-tree artwork to manifest actions and applies form and construction category accents',()=>{
+ for(const [iconName,actionId] of Object.entries(FEATURE_ART)){
+  expect(actionId in manifest.actions,`${iconName} -> ${actionId}`).toBe(true);
+  expect(actionIconUrl(actionId),actionId).toMatch(/^data:image\/svg\+xml/);
+ }
+ const formAccent3=manifest.accents.form['active-3'].light.toLowerCase();
+ const formAccent2=manifest.accents.form['active-2'].light.toLowerCase();
+ for(const id of ['edge-flange','sheet-unfold','sheet-refold']){
+  expect(svg(id).toLowerCase(),id).toContain(formAccent3);
+ }
+ expect(svg('hem').toLowerCase(),'hem').toContain(formAccent2);
+ expect(svg('extrude').toLowerCase()).not.toContain(formAccent3);
+ expect(svg('extrude').toLowerCase()).not.toContain(formAccent2);
+ const constructionAccent=manifest.accents.construction['active-3'].light.toLowerCase();
+ for(const id of ['ref-plane','ref-axis','ref-point','coord-sys']){
+  expect(svg(id).toLowerCase(),id).toContain(constructionAccent);
+ }
+ expect(svg('extrude').toLowerCase()).not.toContain(constructionAccent);
 });
 afterAll(()=>{
  // Optional standalone design evidence, using the same rendered images as production.

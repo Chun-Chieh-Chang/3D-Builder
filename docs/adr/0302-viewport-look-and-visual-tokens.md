@@ -1,6 +1,6 @@
 # ADR 0302：3D 視窗質感、設計 Token 刻度與圖示層次
 
-日期：2026-12-18。狀態：**Phase 1–2 已實作並完成全量驗收（2026-12-19）；Phase 3 待實作**。
+日期：2026-12-18。狀態：**Phase 1–3 已全數實作並完成全量驗收（2026-12-19）**。
 
 ## 1. 背景與動機
 
@@ -35,10 +35,11 @@
 - 於 `apps/web/src/app.css` `:root` 建立 `--fs-xs/sm/md/lg/xl`（`11/12/13/14/16px`）、`--r-xs/sm/md/lg/pill`（`2/4/6/8/999px`）與 `--shadow-1/2/3/drawer`（以 `color-mix(in oklab, var(--text) N%, transparent)` 定義）。
 - 收斂 `:root` 外之字級、圓角、陰影、原生色票字面量（`rgba()`／`#0003`）與 6 份 `.tsx` 內聯 UI 樣式（保留 SVG 圖紙幾何座標字級），並於 `scripts/check-anti-patterns.mjs` 新增 `checkCssTokens()` 守門（經注入 `font-size: 15px` 突變驗證可攔截）。
 
-### Phase 3 — 圖示層次與分類副色（待實施）
+### Phase 3 — 圖示層次與分類副色（已實施並驗收，2026-12-19）
 
-- 於 `Icon.tsx` 建立 `FEATURE_ART` 映射 `solidcraft/manifest.json` 既有動作圖素（16 px 多色圖示，UI 控制圖示保留單色 SVG），`FeatureTree.tsx` 依 `op === 'cut'` 等特徵屬性傳入 `action` 覆寫以顯示除料紅減號徽章。
-- 於 `actionIcons.ts` 新增鈑金（`form`）與參考幾何（`construction`）分類副色。
+- 於 `apps/web/src/components/Icon.tsx` 建立 `FEATURE_ART` 映射 `solidcraft/manifest.json` 既有動作圖素（16 px 多色圖示，UI 控制圖示保留單色 SVG），`apps/web/src/components/FeatureTree.tsx` 依 `op === 'cut'`（含陣列模式與 `sheetUnfold` 狀態）傳入 `action` 覆寫以顯示除料紅減號徽章。
+- 於 `apps/web/src/icons/actionIcons.ts` 新增鈑金（`form`）與參考幾何（`construction`）分類副色。
+- 已完成 `tests/phase8/action-icons.test.ts`（含突變測試與主題對照）、12/12 截圖採集與視覺檢視及全量 `verify:ui`（305/305 通過）。
 
 ## 3. 明確不做（Non-goals）
 
