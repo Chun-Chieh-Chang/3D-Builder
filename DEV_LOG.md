@@ -1,5 +1,16 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-20 — 螺紋切削端部超程
+
+- **使用者需求**：螺紋切削行程須大於指定螺紋長度，避免端部不完整牙型妨礙實際組裝；使用者選定兩端各增加一個導程（螺距 × 線數）。
+- **實作**：再生器只對 `cut` 將螺旋工具範圍兩端各延長一個導程；`boss` 保持指定長度。`reverse` 方向同樣在兩端外加超程，fade 過渡隨工具端點移動。
+- **紅隊四問**：
+  1. 輸入破壞：超程由已驗證的正螺距與正整數線數導出，未對使用者輸入作四捨五入或靜默修正。
+  2. 幾何相交：延長後仍由既有 profile 寬度、最大圈數與軸線檢查防止重疊或過量掃掠；本變更未把不安全布林送入 kernel。
+  3. 依賴鏈：修改僅在再生器把語意長度轉成 `ThreadSpec.from/to` 時生效，schema、命令與介面仍保留使用者指定長度；實際 Kernel 執行仍由原路徑處理。
+  4. 真值：新增整合測試透過真實 Kernel 呼叫量測傳入行程，確認 M6 cut 的 12 mm 指定長度變為 14 mm，boss 仍為 12 mm；同時要求兩種實際幾何再生成功。
+- **驗證**：待執行 `tests/phase3/thread-standard-feature.test.ts`。
+
 ## 2026-12-19 — v0.13.0 正式發行
 
 - **動作**：觸發 `windows-release-package` CI（`50486940554`，`--ref v0.13.0`，升級基準 `0.12.0`／其 SHA-256），全綠後下載產物，核對 `SHA256SUMS.txt` 與實際檔案 digest 一致；建立 [GitHub Release v0.13.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.0) 並上傳安裝檔與 `SHA256SUMS.txt`，從 Release 重新下載再核對一次 digest（三方一致），確認為 `Latest`。

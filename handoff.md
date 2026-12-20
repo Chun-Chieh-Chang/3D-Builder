@@ -1,5 +1,14 @@
 # 交接與接續工作
 
+## 2026-12-20 — 螺紋切削超程修正（v0.13.1 release 準備）
+
+- **修正**：`cut` 螺紋工具在指定螺紋長度兩端各延長一個導程（螺距 × 線數），避免指定長度端點留下不完整牙型；`boss` 維持原指定長度，反向切削兩端亦對稱超程。
+- **驗證**：`tests/phase3/thread-standard-feature.test.ts` 8/8 通過；`npm run typecheck` 通過。新增整合斷言量測真實 Kernel 收到的行程（M6 指定 12 mm → cut 14 mm；boss 12 mm）。
+- **發行狀態**：目前正式版仍為 `v0.13.0`。本修正屬缺陷修補，依 `docs/versioning.md` 應升 patch 為 `v0.13.1`；升版提交、標籤、GitHub Windows release package 驗證與附件發佈仍待完成，不可將本修正描述成已發行。
+- **未提交本機檔案**：`photo-ref.jpg` 為原有未追蹤檔案，與本修正無關，保留不納入提交。
+
+## 2026-12-19 — v0.13.0 正式發行（GitHub Release `v0.13.0` Latest）
+
 ## 2026-12-19 — v0.13.0 正式發行（GitHub Release `v0.13.0` Latest）
 
 > **接手先讀這一節。**
