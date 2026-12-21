@@ -1,5 +1,19 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-21 — 系統改進第二批：草圖平坦曲面、逐邊填補連續性與縫織實體預設命名（ADR 0304，Schema v98）
+
+- **變更摘要**：依 [ADR 0304](docs/adr/0304-surface-ergonomics-flat-sketch-fill-continuity-knit-name.md) 將零件格式由 v97 升至 **v98**（純可選欄位，既有舊檔無須轉換）：
+  1. **`flatSurface` 直接支援封閉草圖（`sketch?: Id`）**：`packages/model/src/{schema,commands,serialize}.ts`、`packages/regen/src/{dag,engine}.ts`、`packages/kernel/src/kernel.ts`（新增 `flatSurfaceFromSketch`，重用 `this.profile` 支援外環＋內孔與多區域）與 `apps/web/src/components/PropertyManager.tsx`（來源切換與草圖選單）。
+  2. **`fillSurface` 逐邊連續性（`edgeContinuity?: ('contact' | 'tangent')[]`）**：命令層與引擎嚴格檢核長度、值域、重複邊衝突及單一相鄰面支持；`PropertyManager.tsx` 與 `store.ts` 同步支援逐邊設定並於增刪邊時維持對齊。
+  3. **`knit` 閉合實體預設顯示名稱**：`Regenerator` 以 `solidOrigin` 記錄由 `knit` 閉合轉為實體的 `body.id -> knitFeature.id`，保留 `body.id = first.id` 不破舊檔參照，同時在未手動 `setBody` 命名時預設顯示該 `knit` 特徵名（後續除料／鏡射亦維持，開放殼維持原名）。
+  4. **文件與多語系**：補齊繁中／英文 i18n（`features.ts`、`edit.ts`、`help.ts`）並同步更新 `docs/photo-to-cad.md` 與 `apps/mcp/src/reference.ts`。
+- **自我紅隊對抗檢驗（AGENTS.md §2.1）**：
+  1. **輸入破壞**：`flatSurface` 同時給 `sketch` 與非空 `edges`、參照位於自身之後的草圖、開放草圖皆立即拒絕；`fillSurface` 的 `edgeContinuity` 長度不符、非法字串、同邊衝突、以及在無單一相鄰支持面（例如實體 2 面共享邊）明確要求 `'tangent'` 皆顯式拋錯，嚴禁靜默降級。
+  2. **幾何相交與資源**：`flatSurfaceFromSketch` 直接以 `BRepBuilderAPI_MakeFace` 建面，不走投影分割或布林，於 `tests/phase4b/surfaces.test.ts` 驗證 `liveShapes` 守恆。
+  3. **依賴鏈完整性**：`schema.ts` → `serialize.ts` → `commands.ts` → `dag.ts` → `kernel.ts` → `engine.ts` → `store.ts` → `PropertyManager.tsx` → `packages/i18n` → `@3db/mcp` 全鏈路同步。
+  4. **規格真實性與零 Mock**：以真實帶孔草圖平面驗證解析面積（`240 - 9π` → 尺寸改 30 後 `360 - 9π`）與 `names.edges/vertices` 與拓樸逐一對齊；以「1 水平翼面＋3 垂直側牆」真實開放殼驗證全相切失敗（90°）、混配 `edgeContinuity` 成功（`g1 = 0.000°`、面積 `100`）；以真實 `knit`＋後續除料＋`setBody` 驗證實體顯示名稱行為。
+- **驗證**：`tests/phase4b/surfaces.test.ts`（26/26）、`tests/phase4b/surface-edit-features.test.ts`（18/18）、`tests/phase4b/offset-feature.test.ts`（8/8）、`tests/phase8/help.test.ts`（40/40）、`apps/mcp/test/instructions-2d-flow.test.ts`（16/16）、`packages/model/test/`（198/198），共 **17 檔 306/306 通過**；`npm -w @3db/mcp run build`、`npm run docs:sync` 與 `npm run prepush` 全綠。
+
 ## 2026-12-21 — 系統改進第一批：偏移曲面距離 0 複製模式、MCP 逐特徵耗時與對稱／曲面讀圖準則
 
 - **變更摘要**：
