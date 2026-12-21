@@ -1,5 +1,24 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-21 — 2D 建模草圖尺寸強制守門、自動階梯排版與非編輯顯示草圖尺寸標註
+
+- **使用者問題**：用 2D 進行建模後的草圖中看不到尺寸標註，與正常 CAD 建模作業不符。
+- **變更摘要**（不升 Schema 版號）：
+  1. **方案 A — 強化 `sketchHygiene` 與 MCP `apply_commands` 強制守門**：
+     - `apps/mcp/src/sketchHygiene.ts` 新增 `fixed_geometry`（攔截 `fix`／`block` 取代工程尺寸）與 `no_dimensions`（凡含獨立非投影輪廓曲線與自由點之草圖不可為 0 個 `isDimension` 驅動尺寸；保留孔精靈純點草圖與全外部投影 `ref` 草圖合法），並回報每張草圖的 `dimensions`、`fixed` 與 `fixedSketches`/`undimensionedSketches`。
+     - `apps/mcp/src/session.ts` 與 `apps/mcp/src/server.ts` 於 `apply_commands` 正式提交（`dry_run: false`）預設啟用 `enforceSketchHygiene: true`（僅針對本批新增或修改的草圖，不影響舊檔既有草圖；草稿可走 `dry_run: true` 或顯式 `allow_underdefined: true`）。同步更新 `apps/mcp/src/reference.ts`、`docs/photo-to-cad.md` 與 `apps/mcp/test/verify2d-angles.test.ts` 測試夾具改用真實 `distanceX`/`distanceY`/`coincident`。
+  2. **方案 C — 自動尺寸階梯式防重疊排版（`layoutSketchDimensions`）**：
+     - `packages/sketch/src/interact.ts` 新增 `layoutSketchDimensions`：未指定 `labelPosition` 的同側水平／垂直線性尺寸依跨距由小到大自動分層外推（內短外長），其餘自動標註做文字碰撞避讓；已手動拖曳的 `labelPosition` 原樣保留。接入 `apps/web/src/sketcher/overlay.ts`。
+  3. **方案 B — 3D 視窗顯示草圖時同步繪製尺寸標註**：
+     - `packages/render/src/viewer.ts` 新增 `sketchLabels` DOM 層並於 `setSketches()` 與主渲染投影迴圈同步更新與清理。
+     - `apps/web/src/components/Viewport.tsx` 與 `apps/web/src/app.css` 對「顯示中（非編輯）」草圖呼叫 `layoutSketchDimensions` 與 `dimensionLabel` 繪製尺寸線（設 `fit: false` 不干擾「全部顯示」外框）與唯讀尺寸文字標籤（`.shown-sketch-dim`）。
+- **自我紅隊對抗檢驗（AGENTS.md §2.1）**：
+  1. **輸入破壞**：`allow_underdefined` 嚴格驗證布林；`fix`-only（`dof: 0`、0 尺寸）草圖在 `apply_commands` 正式提交直接拒絕並維持文件不變；`dry_run: true` 照常預覽並揭露 `fixed_geometry` 與 `no_dimensions`。
+  2. **幾何與視角邊界**：顯示草圖尺寸線加設 `fit: false`，不破壞「全部顯示」縮放外框；輪廓點選（`contourPick`）與軸線預覽（`activeAxis`）強制顯示期間略過尺寸標註以免干擾操作。
+  3. **依賴鏈完整性**：`sketchHygiene.ts` → `session.ts` → `server.ts` → `verify2d.ts` → `reference.ts`；`interact.ts` → `overlay.ts` → `Viewport.tsx` → `viewer.ts` → `app.css` 全鏈路接線一致。
+  4. **規格真實性與零 Mock**：以真實 `PlaneGcsSolver`＋`CadSession` 驗證 `fix`-only 拒絕、真實尺寸通過、孔精靈純點草圖通過；以真實座標驗證 `layoutSketchDimensions` 三階 `distanceX` 分層由內到外遞減且手動 `labelPosition` 不變。
+- **驗證**：`apps/mcp/test/verify2d.test.ts`（10/10）、`verify2d-angles.test.ts`（7/7）、`feature-volumes.test.ts`（6/6）、`instructions-2d-flow.test.ts`（16/16）、`mcp-fuzz.test.ts`（6/6）、`outline-tools.test.ts`（13/13）、`drawing-angle-leader.test.ts`（9/9）、`drawing-dimension-source.test.ts`（1/1）、`packages/sketch/test/interact.test.ts`（14/14）、`packages/render/test/`（13/13），共 **12 檔 95/95 通過**；`npm -w @3db/mcp run build` 與 `npm run prepush` 全綠。因更動疊加層與檢視層，推送前仍建議補跑 `npm run verify:ui`。
+
 ## 2026-12-21 — 系統改進第三批：鏡射／陣列串接種子與 MCP 重建超時保護／進度心跳
 
 - **變更摘要**（不升 Schema 版號）：
