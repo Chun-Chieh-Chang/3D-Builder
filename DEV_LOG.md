@@ -1,5 +1,20 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-21 — 系統改進第三批：鏡射／陣列串接種子與 MCP 重建超時保護／進度心跳
+
+- **變更摘要**（不升 Schema 版號）：
+  1. **`mirror`（特徵鏡射）與 `pattern` 可作為下游鏡射／陣列之種子**：放寬 `packages/model/src/patterns.ts` 的 `canBeSeed`（嚴格限定 `mirror` 為 `target === 'features'`，`target === 'bodies'` 維持拒絕）；`packages/model/src/commands.ts` 的 `setMirror` 禁止將已被下游參照為種子的特徵鏡射切換為 `target: 'bodies'`；`packages/regen/src/engine.ts` 的 `seedEffect` 遞迴推導上游 `seeds` 的加減料性質並與既有 `seedTools` 快取路徑接軌（維持 ADR 0257 零全實體布林差集）。
+  2. **MCP 協作式重建超時保護、逐特徵進度心跳與 Live 回應寬限**：
+     - `packages/regen/src/engine.ts` 新增 `RebuildTimeoutError` 與 `RebuildOptions.{timeoutMs, onFeature}`，於特徵之間檢查截止時間，逾時立即釋放所有暫存形狀（`set.keep()` + `set.list` + `releasePatterns()`）並攜帶已完成之 `featureMs` 退出。
+     - `apps/mcp/src/{session,server,main,bridge}.ts` 新增 `DEFAULT_REBUILD_TIMEOUT_MS = 45_000`、`apply_commands` 的 `timeout_ms`（100–300000 ms）、`notifications/progress` 逐特徵回報與環境變數 `THREEDB_REBUILD_TIMEOUT_MS`／`THREEDB_LIVE_ANSWER_MS`（預設提升至 45 s）。
+     - **已知邊界（誠實記錄）**：本協作式超時於特徵之間生效，確保多特徵昂貴批次不跨過 60 s 用戶端超時且不破壞 Tauri sidecar 打包；若單一特徵內部單次 OCCT WASM 呼叫自身同步阻塞超過時限，仍需後續獨立 `worker_threads` 行程隔離才能中途強殺。
+- **自我紅隊對抗檢驗（AGENTS.md §2.1）**：
+  1. **輸入破壞**：`timeout_ms` 對 `0`、負數、`< 100`、`> 300000`、`NaN`、`Infinity`、非數字立即顯式拒絕；`mirror(target: 'bodies')` 無法成為種子，且不可在下游已依賴時透過 `setMirror` 偷換 `target`。
+  2. **幾何相交與資源**：串接鏡射走 `seedTools` 變換工具快取，不觸發共面全實體布林差集；驗證 `tests/phase3/mirror.test.ts` 與 `apps/mcp/test/feature-volumes.test.ts` 中正常與逾時路徑之 `liveShapes` 均完全守恆，並具 `wasmMemory.buffer.byteLength > 0` 防呆。
+  3. **依賴鏈完整性**：`patterns.ts` → `commands.ts` → `engine.ts`（`seedEffect`/`planPatterns`/`seedTools`）→ `PropertyManager.tsx`（共用 `canBeSeed`）；MCP `engine.ts` → `session.ts` → `server.ts` → `main.ts` → `reference.ts` → `docs/photo-to-cad.md` 全鏈路同步。
+  4. **規格真實性與零 Mock**：以真實 4 孔對稱板（`c1` → `mir1` → `mir2(['c1', 'mir1'])`）驗證體積 `PLATE - 4·POST`、4 孔心實體探針 `'out'`、板心 `'in'` 及改半徑連動；以真實多特徵 OCCT 批次驗證 `timedOut: true` 回退與後續 `part_summary` 即時回應。
+- **驗證**：`tests/phase3/mirror.test.ts`（17/17）、`tests/phase3/pattern.test.ts`（24/24）、`apps/mcp/test/feature-volumes.test.ts`（6/6）、`apps/mcp/test/instructions-2d-flow.test.ts`（16/16）、`apps/mcp/test/live-bridge.test.ts`（11/11），共 **5 檔 74/74 通過**；`npm -w @3db/mcp run build` 與 `npm run prepush` 全綠。
+
 ## 2026-12-21 — 系統改進第二批：草圖平坦曲面、逐邊填補連續性與縫織實體預設命名（ADR 0304，Schema v98）
 
 - **變更摘要**：依 [ADR 0304](docs/adr/0304-surface-ergonomics-flat-sketch-fill-continuity-knit-name.md) 將零件格式由 v97 升至 **v98**（純可選欄位，既有舊檔無須轉換）：
