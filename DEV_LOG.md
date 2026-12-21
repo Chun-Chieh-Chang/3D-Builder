@@ -1,5 +1,18 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-21 — 系統改進第一批：偏移曲面距離 0 複製模式、MCP 逐特徵耗時與對稱／曲面讀圖準則
+
+- **變更摘要**：
+  1. **`offsetSurface` 支援 `distance = 0`（複製曲面）**：放寬 `packages/model/src/params.ts` 對 `offsetSurface` 距離約束為 `any`（`moveFace` 維持 `nonZero`）；`packages/kernel/src/kernel.ts` 的 `offsetFaces` 遇 `distance === 0` 走專屬分支（`BRepBuilderAPI_Sewing(1e-6)` → `BRepBuilderAPI_Copy(..., true, false)` 深拷貝 → `gapReport(..., 0)` 實測歸零誤差與 `faceOrigins` 映射），`offsetSolid` 維持拒絕 `0`；`packages/regen/src/engine.ts` 與 `packages/i18n`（繁中／英文）補齊複製曲面訊息與說明。
+  2. **MCP 逐特徵重建耗時（`featureMs` 與 `FeatureRow.ms`）**：`apps/mcp/src/session.ts` 將 `FeatureResult.ms`（四捨五入至 0.1 ms）輸出至每筆 `FeatureRow.ms` 與 `apply_commands` 的 `featureMs`（涵蓋本批新增或變更的特徵），搭配既有 `after.rebuildMs` 提早揭露高耗時特徵。
+  3. **讀圖與建模準則更新**：於 `docs/photo-to-cad.md` 與 `apps/mcp/src/reference.ts`（`TOPIC_GUIDES.rebuild`）補充三面對稱 `1/8` 象限＋曲面補片策略（`offsetSurface` 距離 `0`、`flatSurface`、`fillSurface`、`knit`、`setBody`）、詳圖減法深度與底面核對及 `featureMs` 監控，並於 `apps/mcp/test/instructions-2d-flow.test.ts` 將每項宣稱鎖定至真實程式碼路徑。
+- **自我紅隊對抗檢驗（AGENTS.md §2.1）**：
+  1. **輸入破壞**：`offsetFaces` 對 `NaN`／`Infinity` 立即拋出 `surface.badDistance`；`offsetSolid` 與 `moveFace` 仍嚴格拒絕 `0`；`offsetSurface` 空字串與 `NaN` 於命令層即拒絕，無任何靜默四捨五入或修正。
+  2. **幾何相交與資源**：距離 `0` 不經過 `BRepOffsetAPI_MakeOffsetShape` 與布林運算，僅縫合並深拷貝，以 `liveShapes` 驗證無遺留形狀並以 `(oc as any).wasmMemory?.buffer?.byteLength > 0` 防呆。
+  3. **依賴鏈完整性**：`schema.ts` 註解 → `params.ts` → `kernel.ts` → `engine.ts` → `packages/i18n`（`features`/`edit`/`help`）→ `apps/mcp/src/{session,reference}.ts` 全鏈路同步；免升 Schema 版號。
+  4. **規格真實性與零 Mock**：距離 `0` 仍呼叫真實 `gapReport(id, regionId, 0)` 物理量測偏差（`< 1e-6 mm`），並驗證 6 面複製後可真實 `knit` 回體積精確等於 `216 mm³` 的封閉實體；`featureMs` 驗證至少有一個幾何特徵量得真實大於 `0` 的耗時。
+- **驗證**：`tests/phase4b/surfaces.test.ts`（25/25）、`tests/phase4b/offset-feature.test.ts`（8/8）、`apps/mcp/test/feature-volumes.test.ts`（5/5）、`apps/mcp/test/instructions-2d-flow.test.ts`（16/16）、`apps/mcp/test/session.test.ts`（27/27）、`tests/phase8/help.test.ts`（40/40），共 **121/121 通過**；`npm -w @3db/mcp run build` 與 `npm run prepush` 全綠。
+
 ## 2026-12-20 — 螺紋切削端部超程
 
 - **使用者需求**：螺紋切削行程須大於指定螺紋長度，避免端部不完整牙型妨礙實際組裝；使用者選定兩端各增加一個導程（螺距 × 線數）。
