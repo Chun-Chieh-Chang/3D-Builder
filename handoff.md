@@ -1,5 +1,14 @@
 # 交接與接續工作
 
+## 2026-12-21 — 完整 `verify:ui` 補跑完成（`1f35fa6d`）
+
+> **接手先讀這一節。**
+
+- `1f35fa6d` 推送前遺漏的完整 `npm run verify:ui` 已於 `87e7dfae` 補跑完成：**305 / 305 PASS、0 KNOWN、0 FAIL、0 Console 錯誤**；未使用 `--only`，也沒有放寬逾時／容差或 skip。
+- 無失敗，因此未在 `9f5b05b5` 建立 worktree 重現（AGENTS.md §3.6 不適用）。執行期間未修改任何原始碼；9333／5393 已釋放。
+- 本機儀表板（SVG 進度條、每 3 分鐘自動更新、逐項落盤 checkpoint）已於結束後關閉，8123 釋放；結果與 checkpoint 存於 `.claude/`。
+- 本輪依使用者明確同意進行文件提交與推送（見 git log）；`photo-ref.jpg` 為既有未追蹤檔，不入庫。
+
 ## 2026-12-21 — 3D-Craft 改寫計畫跨電腦交接（先讀）
 
 > **要在有 `D:` 碟的電腦接續 3D-Craft 改寫者，先讀[這份備忘](docs/archive/3d-craft-handoff-2026-12-21.md)。**

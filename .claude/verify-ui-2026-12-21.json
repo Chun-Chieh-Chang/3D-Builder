@@ -1,0 +1,2180 @@
+[
+ {
+  "file": "knurl-preview.js",
+  "call": "__knurlPreview.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8
+ },
+ {
+  "file": "manual-3d-box-selection.js",
+  "call": "__box3d.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.9
+ },
+ {
+  "file": "manual-action-icons.js",
+  "call": "__actionIcons.workflow",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.9
+ },
+ {
+  "file": "manual-action-icons.js",
+  "call": "__actionIcons.drawing",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.8
+ },
+ {
+  "file": "manual-action-icons.js",
+  "call": "__actionIcons.design",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 2.5
+ },
+ {
+  "file": "manual-asm-box-selection.js",
+  "call": "__asmBox.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.6
+ },
+ {
+  "file": "manual-asm-color-by-part.js",
+  "call": "__colorByPart.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.5
+ },
+ {
+  "file": "manual-asm-component-datums.js",
+  "call": "__compDatums.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.1
+ },
+ {
+  "file": "manual-asm-menu.js",
+  "call": "__manualAsmMenu.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.8
+ },
+ {
+  "file": "manual-asm-section.js",
+  "call": "__manualAsmSection.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.4
+ },
+ {
+  "file": "manual-asm-selection.js",
+  "call": "__manualAsmSelection.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.7
+ },
+ {
+  "file": "manual-asm-silhouettes.js",
+  "call": "__manualAsmSilhouettes.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.5
+ },
+ {
+  "file": "manual-asm-triad.js",
+  "call": "__manualAsmTriad.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 25.5
+ },
+ {
+  "file": "manual-asm-view-normal.js",
+  "call": "__manualAsmViewNormal.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.5
+ },
+ {
+  "file": "manual-assembly-section-captions.js",
+  "call": "__assemblySectionCaptions.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.1
+ },
+ {
+  "file": "manual-batch-relations.js",
+  "call": "__batchRelations.lines",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.5
+ },
+ {
+  "file": "manual-batch-relations.js",
+  "call": "__batchRelations.circles",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.2
+ },
+ {
+  "file": "manual-browser-projects.js",
+  "call": "__browserProjects.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.7
+ },
+ {
+  "file": "manual-c10.js",
+  "call": "__manualC10.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 23.7
+ },
+ {
+  "file": "manual-c11.js",
+  "call": "__manualC11.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 69.1
+ },
+ {
+  "file": "manual-c12.js",
+  "call": "__manualC12.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 49.2
+ },
+ {
+  "file": "manual-c13.js",
+  "call": "__manualC13.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 34.4
+ },
+ {
+  "file": "manual-c14.js",
+  "call": "__manualC14.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 24.6
+ },
+ {
+  "file": "manual-c15.js",
+  "call": "__manualC15.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 38.4
+ },
+ {
+  "file": "manual-c16.js",
+  "call": "__manualC16.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 23.4
+ },
+ {
+  "file": "manual-c17.js",
+  "call": "__manualC17.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 21.8
+ },
+ {
+  "file": "manual-c18.js",
+  "call": "__manualC18.edit",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.8
+ },
+ {
+  "file": "manual-c18.js",
+  "call": "__manualC18.recover",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 2.2
+ },
+ {
+  "file": "manual-c18.js",
+  "call": "__manualC18.editAgain",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 15.2
+ },
+ {
+  "file": "manual-c18.js",
+  "call": "__manualC18.discard",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 2.1
+ },
+ {
+  "file": "manual-c18.js",
+  "call": "__manualC18.nothing",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.6
+ },
+ {
+  "file": "manual-c19.js",
+  "call": "__manualC19.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 30.7
+ },
+ {
+  "file": "manual-c20.js",
+  "call": "__manualC20.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 45.4
+ },
+ {
+  "file": "manual-c21.js",
+  "call": "__manualC21.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 23
+ },
+ {
+  "file": "manual-c22.js",
+  "call": "__manualC22.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 67.6
+ },
+ {
+  "file": "manual-c22.js",
+  "call": "__manualC22.optionOff",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.4
+ },
+ {
+  "file": "manual-c22.js",
+  "call": "__manualC22.startedOff",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 2.4
+ },
+ {
+  "file": "manual-c23.js",
+  "call": "__manualC23.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 55.6
+ },
+ {
+  "file": "manual-c24.js",
+  "call": "__manualC24.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 42.6
+ },
+ {
+  "file": "manual-c25.js",
+  "call": "__manualC25.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 29.5
+ },
+ {
+  "file": "manual-c26.js",
+  "call": "__manualC26.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 24
+ },
+ {
+  "file": "manual-c27.js",
+  "call": "__manualC27.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 35.3
+ },
+ {
+  "file": "manual-c6.js",
+  "call": "__manualC6.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 51.9
+ },
+ {
+  "file": "manual-c7.js",
+  "call": "__manualC7.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.9
+ },
+ {
+  "file": "manual-c8.js",
+  "call": "__manualC8.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 36.3
+ },
+ {
+  "file": "manual-c9.js",
+  "call": "__manualC9.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 33.9
+ },
+ {
+  "file": "manual-constraint-diagnostics.js",
+  "call": "__constraintDiagnostics.motion",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.9
+ },
+ {
+  "file": "manual-constraint-diagnostics.js",
+  "call": "__constraintDiagnostics.repair",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.4
+ },
+ {
+  "file": "manual-context-menus.js",
+  "call": "__contextMenus.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 32
+ },
+ {
+  "file": "manual-context-menus.js",
+  "call": "__contextMenus.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.7
+ },
+ {
+  "file": "manual-context-transform.js",
+  "call": "__contextTransform.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.2
+ },
+ {
+  "file": "manual-contour-pick.js",
+  "call": "__contourPick.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 18.6
+ },
+ {
+  "file": "manual-d1.js",
+  "call": "__manualD1.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 44.9
+ },
+ {
+  "file": "manual-d2.js",
+  "call": "__manualD2.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 18.2
+ },
+ {
+  "file": "manual-d4.js",
+  "call": "__manualD4.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.8
+ },
+ {
+  "file": "manual-d6.js",
+  "call": "__manualD6.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 39.5
+ },
+ {
+  "file": "manual-d7.js",
+  "call": "__manualD7.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.7
+ },
+ {
+  "file": "manual-design-mating.js",
+  "call": "__designMating.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.5
+ },
+ {
+  "file": "manual-dimension-line-drag.js",
+  "call": "__dimensionLineDrag.sketch",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.4
+ },
+ {
+  "file": "manual-dimension-line-drag.js",
+  "call": "__dimensionLineDrag.drawing",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.5
+ },
+ {
+  "file": "manual-dimension-preview.js",
+  "call": "__dimensionPreview.run",
+  "status": "PASS",
+  "detail": "",
+  "metrics": {
+   "sector1": "60° · l1–l2（第 1 象限）",
+   "sector2": "120° · l2–l1（第 2 象限）",
+   "sector3": "60° · l1–l2（第 3 象限）",
+   "angle": {
+    "value": "60",
+    "flip": "both"
+   },
+   "distance": "5 · ci1（圓心）–l1"
+  },
+  "seconds": 8.6
+ },
+ {
+  "file": "manual-dof-canvas.js",
+  "call": "__dofCanvas.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14
+ },
+ {
+  "file": "manual-drawing-annotate.js",
+  "call": "__manualDrawingAnnotate.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 31.7
+ },
+ {
+  "file": "manual-drawing-cad.js",
+  "call": "__manualDrawingCad.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.1
+ },
+ {
+  "file": "manual-drawing-chamfer-pick.js",
+  "call": "__drawingChamferPick.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.4
+ },
+ {
+  "file": "manual-drawing-cone-chamfer.js",
+  "call": "__drawingConeChamfer.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 15.2
+ },
+ {
+  "file": "manual-drawing-dimension-kinds.js",
+  "call": "__drawingDimensionKinds.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 18.8
+ },
+ {
+  "file": "manual-drawing-dimension-on-view.js",
+  "call": "__dimensionOnView.drawing",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.1
+ },
+ {
+  "file": "manual-drawing-dimension-stepped.js",
+  "call": "__dimensionStepped.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 15.2
+ },
+ {
+  "file": "manual-drawing-extension-origins.js",
+  "call": "__drawingExtensionOrigins.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.2
+ },
+ {
+  "file": "manual-drawing-hatch-style.js",
+  "call": "__manualDrawingHatchStyle.controls",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.2
+ },
+ {
+  "file": "manual-drawing-hatch-style.js",
+  "call": "__manualDrawingHatchStyle.persistence",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.2
+ },
+ {
+  "file": "manual-drawing-hidden-open.js",
+  "call": "__manualDrawingHiddenOpen.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.2
+ },
+ {
+  "file": "manual-drawing-linked.js",
+  "call": "__manualDrawingLinked.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.7
+ },
+ {
+  "file": "manual-drawing-local-section.js",
+  "call": "__manualDrawingLocalSection.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.2
+ },
+ {
+  "file": "manual-drawing-lock.js",
+  "call": "__manualDrawingLock.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.5
+ },
+ {
+  "file": "manual-drawing-menus.js",
+  "call": "__manualDrawingMenus.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.1
+ },
+ {
+  "file": "manual-drawing-open-part.js",
+  "call": "__manualDrawingOpenPart.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.1
+ },
+ {
+  "file": "manual-drawing-pcd.js",
+  "call": "__drawingPcd.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.2
+ },
+ {
+  "file": "manual-drawing-projected-references.js",
+  "call": "__projectedReferences.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 15.7
+ },
+ {
+  "file": "manual-drawing-reference-points.js",
+  "call": "__drawingReferencePoints.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 50.1
+ },
+ {
+  "file": "manual-drawing-rotate.js",
+  "call": "__manualDrawingRotate.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 17.8
+ },
+ {
+  "file": "manual-drawing-save-before-fit.js",
+  "call": "__manualDrawingSaveBeforeFit.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.2
+ },
+ {
+  "file": "manual-drawing-shade-tangent.js",
+  "call": "__manualDrawingShadeTangent.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.8
+ },
+ {
+  "file": "manual-drawing-slanted-section.js",
+  "call": "__manualDrawingSlantedSection.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.4
+ },
+ {
+  "file": "manual-drawing-stepped-section.js",
+  "call": "__manualDrawingSteppedSection.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 15.6
+ },
+ {
+  "file": "manual-drawing-sw-parity.js",
+  "call": "__manualDrawingSwParity.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 18.1
+ },
+ {
+  "file": "manual-drawing-title-style.js",
+  "call": "__manualDrawingTitleStyle.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.4
+ },
+ {
+  "file": "manual-drawing-view-name.js",
+  "call": "__manualDrawingViewName.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.4
+ },
+ {
+  "file": "manual-e1.js",
+  "call": "__manualE1.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.1
+ },
+ {
+  "file": "manual-e2.js",
+  "call": "__manualE2.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.9
+ },
+ {
+  "file": "manual-e3.js",
+  "call": "__manualE3.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 23.5
+ },
+ {
+  "file": "manual-e4.js",
+  "call": "__manualE4.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 48.7
+ },
+ {
+  "file": "manual-e6.js",
+  "call": "__manualE6.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.7
+ },
+ {
+  "file": "manual-ellipse-bezier.js",
+  "call": "__ellipseBezier.ellipse",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.6
+ },
+ {
+  "file": "manual-ellipse-bezier.js",
+  "call": "__ellipseBezier.bezier",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.8
+ },
+ {
+  "file": "manual-ellipse-bezier.js",
+  "call": "__ellipseBezier.growth",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6
+ },
+ {
+  "file": "manual-entity-symmetry.js",
+  "call": "__entitySymmetry.axis",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.5
+ },
+ {
+  "file": "manual-entity-symmetry.js",
+  "call": "__entitySymmetry.point",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.2
+ },
+ {
+  "file": "manual-entrance-tool.js",
+  "call": "__entranceTool.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.8
+ },
+ {
+  "file": "manual-explicit-tangency.js",
+  "call": "__explicitTangency.circles",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.7
+ },
+ {
+  "file": "manual-explicit-tangency.js",
+  "call": "__explicitTangency.endpoints",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.2
+ },
+ {
+  "file": "manual-extend-rectangle.js",
+  "call": "__extendRectangle.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.2
+ },
+ {
+  "file": "manual-face-preselection.js",
+  "call": "__facePreselection.fillet",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.2
+ },
+ {
+  "file": "manual-face-preselection.js",
+  "call": "__facePreselection.chamfer",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 17
+ },
+ {
+  "file": "manual-feature-editor.js",
+  "call": "__featureEditor.floating",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.2
+ },
+ {
+  "file": "manual-feature-editor.js",
+  "call": "__featureEditor.drag",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.1
+ },
+ {
+  "file": "manual-feature-editor.js",
+  "call": "__featureEditor.dragAfterZoom",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.3
+ },
+ {
+  "file": "manual-feature-editor.js",
+  "call": "__featureEditor.cutDrag",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8
+ },
+ {
+  "file": "manual-feature-editor.js",
+  "call": "__featureEditor.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.1
+ },
+ {
+  "file": "manual-feature-editor.js",
+  "call": "__featureEditor.guards",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.3
+ },
+ {
+  "file": "manual-feature-editor.js",
+  "call": "__featureEditor.datum",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.9
+ },
+ {
+  "file": "manual-feature-tree-0254.js",
+  "call": "__featureTree0254.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 47.1
+ },
+ {
+  "file": "manual-g3.js",
+  "call": "__manualG3.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.8
+ },
+ {
+  "file": "manual-gear-rack.js",
+  "call": "__gearRack.gear",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.1
+ },
+ {
+  "file": "manual-gear-rack.js",
+  "call": "__gearRack.rack",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.9
+ },
+ {
+  "file": "manual-grid-depth.js",
+  "call": "__gridDepth.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5
+ },
+ {
+  "file": "manual-grid-depth.js",
+  "call": "__gridDepth.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.4
+ },
+ {
+  "file": "manual-grid-menu-datum-origin.js",
+  "call": "__gridMenuDatum.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.6
+ },
+ {
+  "file": "manual-grid-menu-datum-origin.js",
+  "call": "__gridMenuDatum.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.7
+ },
+ {
+  "file": "manual-grid-menu-datum-origin.js",
+  "call": "__gridMenuDatum.options",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.1
+ },
+ {
+  "file": "manual-grid-menu-datum-origin.js",
+  "call": "__gridMenuDatum.placement",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.1
+ },
+ {
+  "file": "manual-grid-menu-datum-origin.js",
+  "call": "__gridMenuDatum.optionsModes",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9
+ },
+ {
+  "file": "manual-grid-plane.js",
+  "call": "__gridPlane.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 21.5
+ },
+ {
+  "file": "manual-grid-plane.js",
+  "call": "__gridPlane.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.3
+ },
+ {
+  "file": "manual-grid-visibility.js",
+  "call": "__gridVisibility.grid",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.3
+ },
+ {
+  "file": "manual-grid-visibility.js",
+  "call": "__gridVisibility.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.6
+ },
+ {
+  "file": "manual-grid-visibility.js",
+  "call": "__gridVisibility.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.8
+ },
+ {
+  "file": "manual-grid-zoom.js",
+  "call": "__gridZoom.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 20.9
+ },
+ {
+  "file": "manual-grid-zoom.js",
+  "call": "__gridZoom.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 19.3
+ },
+ {
+  "file": "manual-h9-folder.js",
+  "call": "__manualH9Folder.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.8
+ },
+ {
+  "file": "manual-helix.js",
+  "call": "__manualHelix.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 17.6
+ },
+ {
+  "file": "manual-instant3d.js",
+  "call": "__instant3d.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.3
+ },
+ {
+  "file": "manual-interference-view.js",
+  "call": "__manualInterferenceView.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 21.4
+ },
+ {
+  "file": "manual-interference-view.js",
+  "call": "__manualInterferenceView.ring",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.1
+ },
+ {
+  "file": "manual-keep-inside-extrude.js",
+  "call": "__x.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.3
+ },
+ {
+  "file": "manual-linked-circular-pattern.js",
+  "call": "__linkedCircularPattern.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.2
+ },
+ {
+  "file": "manual-linked-sketch-pattern.js",
+  "call": "__linkedSketchPattern.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.3
+ },
+ {
+  "file": "manual-linked-sketch-pattern.js",
+  "call": "__linkedSketchPattern.editGroup",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6
+ },
+ {
+  "file": "manual-loft-circles.js",
+  "call": "__loftCircles.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.7
+ },
+ {
+  "file": "manual-mate-alignment.js",
+  "call": "__mateAlignment.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.1
+ },
+ {
+  "file": "manual-measure-view.js",
+  "call": "__manualMeasureView.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 23.5
+ },
+ {
+  "file": "manual-menu-layout.js",
+  "call": "__menuLayout.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.9
+ },
+ {
+  "file": "manual-menu-layout.js",
+  "call": "__menuLayout.narrow",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.9
+ },
+ {
+  "file": "manual-menu-layout.js",
+  "call": "__menuLayout.sketchTab",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.1
+ },
+ {
+  "file": "manual-menu-layout.js",
+  "call": "__menuLayout.documents",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.9
+ },
+ {
+  "file": "manual-menu-layout.js",
+  "call": "__menuLayout.customize",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.9
+ },
+ {
+  "file": "manual-move-face-target.js",
+  "call": "__moveFaceTarget.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 21.7
+ },
+ {
+  "file": "manual-note-enclosure.js",
+  "call": "__noteEnclosure.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.7
+ },
+ {
+  "file": "manual-open-location.js",
+  "call": "__openLocation.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 2.2
+ },
+ {
+  "file": "manual-pack-and-go.js",
+  "call": "__packAndGo.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.5
+ },
+ {
+  "file": "manual-plane-normal-to-curve.js",
+  "call": "__manualNormalToCurve.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.9
+ },
+ {
+  "file": "manual-productivity.js",
+  "call": "__e6.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.4
+ },
+ {
+  "file": "manual-projected-curve-sweep.js",
+  "call": "__curveSweep.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.4
+ },
+ {
+  "file": "manual-projected-curve.js",
+  "call": "__projectedCurve.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.9
+ },
+ {
+  "file": "manual-reference-reassign.js",
+  "call": "__refReassign.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 26.6
+ },
+ {
+  "file": "manual-relation-labels.js",
+  "call": "__relationLabels.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.7
+ },
+ {
+  "file": "manual-revolve-axis.js",
+  "call": "__manualRevolveAxis.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.6
+ },
+ {
+  "file": "manual-rollback-bar.js",
+  "call": "__manualRollbackBar.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.7
+ },
+ {
+  "file": "manual-section-drag.js",
+  "call": "__manualSectionDrag.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.5
+ },
+ {
+  "file": "manual-sheet-extensions.js",
+  "call": "__sheetExtensions.partial",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10
+ },
+ {
+  "file": "manual-sheet-extensions.js",
+  "call": "__sheetExtensions.curved",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.8
+ },
+ {
+  "file": "manual-sheet-manufacturing.js",
+  "call": "__sheetManufacturing.workflow",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.6
+ },
+ {
+  "file": "manual-sheet-manufacturing.js",
+  "call": "__sheetManufacturing.drawing",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.3
+ },
+ {
+  "file": "manual-sidebar-tabs.js",
+  "call": "__manualSidebarTabs.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 17.8
+ },
+ {
+  "file": "manual-sketch-attach.js",
+  "call": "__manualSketchAttach.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.5
+ },
+ {
+  "file": "manual-sketch-axes.js",
+  "call": "__manualSketchAxes.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.5
+ },
+ {
+  "file": "manual-sketch-block.js",
+  "call": "__manualSketchBlock.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9
+ },
+ {
+  "file": "manual-sketch-condition.js",
+  "call": "__manualSketchCondition.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.5
+ },
+ {
+  "file": "manual-sketch-d3.js",
+  "call": "__sketchD3.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.1
+ },
+ {
+  "file": "manual-sketch-datum.js",
+  "call": "__manualSketchDatum.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.4
+ },
+ {
+  "file": "manual-sketch-diameter.js",
+  "call": "__sketchDiameter.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.7
+ },
+ {
+  "file": "manual-sketch-dimension-label.js",
+  "call": "__sketchDimensionLabel.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.2
+ },
+ {
+  "file": "manual-sketch-entry.js",
+  "call": "__sketchEntry.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13
+ },
+ {
+  "file": "manual-sketch-outline-collinear.js",
+  "call": "__outlineCollinear.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.5
+ },
+ {
+  "file": "manual-sketch-pierce-curve.js",
+  "call": "__manualPierceCurve.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.8
+ },
+ {
+  "file": "manual-sketch-plane.js",
+  "call": "__manualSkPlane.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 42.8
+ },
+ {
+  "file": "manual-sketch-projected-snap.js",
+  "call": "__manualProjectedSnap.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.7
+ },
+ {
+  "file": "manual-sketch-selection-candidates.js",
+  "call": "__sketchCandidates.run",
+  "status": "PASS",
+  "detail": "",
+  "metrics": {
+   "entities_100": {
+    "workerRoundTripMs": 144.3,
+    "select": {
+     "p50": 0,
+     "p95": 0.1,
+     "max": 0.3
+    },
+    "lineSnap": {
+     "p50": 0.1,
+     "p95": 0.2,
+     "max": 3
+    }
+   },
+   "entities_1000": {
+    "workerRoundTripMs": 513.4,
+    "select": {
+     "p50": 0.1,
+     "p95": 0.2,
+     "max": 0.6
+    },
+    "lineSnap": {
+     "p50": 0.2,
+     "p95": 1.2,
+     "max": 7.6
+    }
+   }
+  },
+  "seconds": 32.8
+ },
+ {
+  "file": "manual-sketch-session-rollback.js",
+  "call": "__sketchSession.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.1
+ },
+ {
+  "file": "manual-sketch-snap-hold.js",
+  "call": "__sketchSnapHold.run",
+  "status": "PASS",
+  "detail": "",
+  "metrics": {
+   "gap": 0.15000000000000036,
+   "tremorCrossings": 39,
+   "shownChanges": 0
+  },
+  "seconds": 11.1
+ },
+ {
+  "file": "manual-sketch-to-sketch.js",
+  "call": "__manualSketchToSketch.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.6
+ },
+ {
+  "file": "manual-sketch-vertex.js",
+  "call": "__manualSketchVertex.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.5
+ },
+ {
+  "file": "manual-smart-mate-circles.js",
+  "call": "__smartMateCircles.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.7
+ },
+ {
+  "file": "manual-smart-mates.js",
+  "call": "__smartMates.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.1
+ },
+ {
+  "file": "manual-spacing-ratio.js",
+  "call": "__spacingRatio.ratio",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.8
+ },
+ {
+  "file": "manual-spacing-ratio.js",
+  "call": "__spacingRatio.spacing",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.2
+ },
+ {
+  "file": "manual-spring.js",
+  "call": "__manualSpring.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 24.7
+ },
+ {
+  "file": "manual-stretch-entities.js",
+  "call": "__stretchEntities.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5
+ },
+ {
+  "file": "manual-surface-tools.js",
+  "call": "__surfaceTools.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.1
+ },
+ {
+  "file": "manual-tangent-chain.js",
+  "call": "__tangentChain.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.5
+ },
+ {
+  "file": "manual-thread-extensions.js",
+  "call": "__threadExtensions.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7
+ },
+ {
+  "file": "manual-thread.js",
+  "call": "__thread.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.1
+ },
+ {
+  "file": "manual-title-unit.js",
+  "call": "__titleUnit.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.9
+ },
+ {
+  "file": "manual-transparent-shading.js",
+  "call": "__transparentShading.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.8
+ },
+ {
+  "file": "manual-transparent-shading.js",
+  "call": "__transparentShading.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.4
+ },
+ {
+  "file": "manual-transparent-shading.js",
+  "call": "__transparentShading.layout",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.8
+ },
+ {
+  "file": "manual-variable-fillet.js",
+  "call": "__manualVariableFillet.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.1
+ },
+ {
+  "file": "outline-p4-ui.js",
+  "call": "__outlineUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.7
+ },
+ {
+  "file": "phase2-assembly.js",
+  "call": "__asm.all",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.3
+ },
+ {
+  "file": "phase2-assembly.js",
+  "call": "__asm.files",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 20.9
+ },
+ {
+  "file": "phase2-assembly.js",
+  "call": "__asm.editPart",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 19.2
+ },
+ {
+  "file": "phase2-assembly.js",
+  "call": "__asm.links",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 17.8
+ },
+ {
+  "file": "phase3-bodies.js",
+  "call": "__b.all",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 20
+ },
+ {
+  "file": "phase3-bom.js",
+  "call": "__bom.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7
+ },
+ {
+  "file": "phase3-check.js",
+  "call": "__check.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7
+ },
+ {
+  "file": "phase3-check.js",
+  "call": "__check.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3
+ },
+ {
+  "file": "phase3-component-pattern.js",
+  "call": "__pat.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 21.4
+ },
+ {
+  "file": "phase3-datums.js",
+  "call": "__g.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 21.6
+ },
+ {
+  "file": "phase3-direct-edit.js",
+  "call": "__d3.all",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 13.2
+ },
+ {
+  "file": "phase3-draft.js",
+  "call": "__d.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.4
+ },
+ {
+  "file": "phase3-explode.js",
+  "call": "__exp.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 17.7
+ },
+ {
+  "file": "phase3-extrude-p1.js",
+  "call": "__x.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.9
+ },
+ {
+  "file": "phase3-fillet-face.js",
+  "call": "__ff.constant",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.1
+ },
+ {
+  "file": "phase3-fillet-face.js",
+  "call": "__ff.face",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.4
+ },
+ {
+  "file": "phase3-fillet-face.js",
+  "call": "__ff.full",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12
+ },
+ {
+  "file": "phase3-fillet-face.js",
+  "call": "__ff.chamfer",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11
+ },
+ {
+  "file": "phase3-form-sub.js",
+  "call": "__form.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.9
+ },
+ {
+  "file": "phase3-hole-direct.js",
+  "call": "__h.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.4
+ },
+ {
+  "file": "phase3-hole.js",
+  "call": "__h.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.7
+ },
+ {
+  "file": "phase3-interference.js",
+  "call": "__interference.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.5
+ },
+ {
+  "file": "phase3-loft.js",
+  "call": "__l.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 15.3
+ },
+ {
+  "file": "phase3-measure.js",
+  "call": "__measure.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.8
+ },
+ {
+  "file": "phase3-measure.js",
+  "call": "__measure.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.8
+ },
+ {
+  "file": "phase3-mirror.js",
+  "call": "__m.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.8
+ },
+ {
+  "file": "phase3-output.js",
+  "call": "__o.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.3
+ },
+ {
+  "file": "phase3-pattern.js",
+  "call": "__p.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 23.6
+ },
+ {
+  "file": "phase3-physical-spline.js",
+  "call": "__physicalSpline.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.3
+ },
+ {
+  "file": "phase3-physical.js",
+  "call": "__physical.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.8
+ },
+ {
+  "file": "phase3-recovery.js",
+  "call": "__rec.edit",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.8
+ },
+ {
+  "file": "phase3-recovery.js",
+  "call": "__rec.after",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 1.9
+ },
+ {
+  "file": "phase3-rib.js",
+  "call": "__r.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.9
+ },
+ {
+  "file": "phase3-select-elements.js",
+  "call": "__selectElements.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.3
+ },
+ {
+  "file": "phase3-shell.js",
+  "call": "__s.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.8
+ },
+ {
+  "file": "phase3-sketch-checks.js",
+  "call": "__k.diagnose",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.6
+ },
+ {
+  "file": "phase3-sketch-crossing.js",
+  "call": "__x.dimension",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.9
+ },
+ {
+  "file": "phase3-sketch-crossing.js",
+  "call": "__x.extension",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5
+ },
+ {
+  "file": "phase3-sketch-dxf.js",
+  "call": "__sketchDxf.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.3
+ },
+ {
+  "file": "phase3-sketch-large.js",
+  "call": "__skLarge.solves",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.7
+ },
+ {
+  "file": "phase3-sketch-large.js",
+  "call": "__skLarge.refused",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.5
+ },
+ {
+  "file": "phase3-sketch-picture.js",
+  "call": "__sketchPicture.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.5
+ },
+ {
+  "file": "phase3-sketch-references.js",
+  "call": "__f.outlineAndPierce",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.4
+ },
+ {
+  "file": "phase3-sketch-relations.js",
+  "call": "__r.coradial",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.7
+ },
+ {
+  "file": "phase3-sketch-relations.js",
+  "call": "__r.coradialShared",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6
+ },
+ {
+  "file": "phase3-sketch-tools.js",
+  "call": "__t.slot",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.8
+ },
+ {
+  "file": "phase3-spline-old-file.js",
+  "call": "__splineOldFile.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.3
+ },
+ {
+  "file": "phase3-step-import.js",
+  "call": "__imp.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.3
+ },
+ {
+  "file": "phase3-sweep.js",
+  "call": "__w.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.8
+ },
+ {
+  "file": "phase3-worker-crash.js",
+  "call": "__workerCrash.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 28.7
+ },
+ {
+  "file": "phase4-clearance.js",
+  "call": "__clearance.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14.2
+ },
+ {
+  "file": "phase4-derived.js",
+  "call": "__derived.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6
+ },
+ {
+  "file": "phase4-dowel.js",
+  "call": "__dowel.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.6
+ },
+ {
+  "file": "phase4-library.js",
+  "call": "__library.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.9
+ },
+ {
+  "file": "phase4-mates.js",
+  "call": "__mates.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.4
+ },
+ {
+  "file": "phase4-motion.js",
+  "call": "__motion.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 64.6
+ },
+ {
+  "file": "phase4b-gauge-ui.js",
+  "call": "__gaugeUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.9
+ },
+ {
+  "file": "phase4b-mutual-trim-ui.js",
+  "call": "__mutualTrimUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9
+ },
+ {
+  "file": "phase4b-surface-edit-ui.js",
+  "call": "__surfaceEditUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.8
+ },
+ {
+  "file": "phase4b-surface.js",
+  "call": "__surface.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.6
+ },
+ {
+  "file": "phase4b-thicken-cut-ui.js",
+  "call": "__thickenCutUi.block",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.3
+ },
+ {
+  "file": "phase4b-thicken-cut-ui.js",
+  "call": "__thickenCutUi.cylinder",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.7
+ },
+ {
+  "file": "phase4b-thicken-cut-ui.js",
+  "call": "__thickenCutUi.vector",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.5
+ },
+ {
+  "file": "phase5-angle.js",
+  "call": "__angle.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.3
+ },
+ {
+  "file": "phase5-annotations.js",
+  "call": "__annot.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.6
+ },
+ {
+  "file": "phase5-assembly.js",
+  "call": "__asmdrw.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.2
+ },
+ {
+  "file": "phase5-dimensions.js",
+  "call": "__dims.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 14
+ },
+ {
+  "file": "phase5-drawing.js",
+  "call": "__drawing.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.6
+ },
+ {
+  "file": "phase5-dxf-dimensions.js",
+  "call": "__dxfDims.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.9
+ },
+ {
+  "file": "phase5-flat-view.js",
+  "call": "__flatView.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.7
+ },
+ {
+  "file": "phase5-hole-callouts.js",
+  "call": "__callouts.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.3
+ },
+ {
+  "file": "phase5-output.js",
+  "call": "__output.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.7
+ },
+ {
+  "file": "phase5-views.js",
+  "call": "__views.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.7
+ },
+ {
+  "file": "phase6-boss-ui.js",
+  "call": "__bossUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 10.2
+ },
+ {
+  "file": "phase6-draft-ui.js",
+  "call": "__draftUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.4
+ },
+ {
+  "file": "phase6-lip-ui.js",
+  "call": "__lipUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.3
+ },
+ {
+  "file": "phase6-section-clearance.js",
+  "call": "__sectionClearance.check",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.2
+ },
+ {
+  "file": "phase6-shell-ui.js",
+  "call": "__shellUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.5
+ },
+ {
+  "file": "phase6-snap-ui.js",
+  "call": "__snapUi.hook",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.7
+ },
+ {
+  "file": "phase6-snap-ui.js",
+  "call": "__snapUi.wall",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.8
+ },
+ {
+  "file": "phase6-thickness-ui.js",
+  "call": "__thicknessUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8
+ },
+ {
+  "file": "phase6-undercut-ui.js",
+  "call": "__undercutUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.8
+ },
+ {
+  "file": "phase7-break-corner-ui.js",
+  "call": "__breakCornerUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.2
+ },
+ {
+  "file": "phase7-corner-ui.js",
+  "call": "__cornerUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 9.9
+ },
+ {
+  "file": "phase7-eflange-ui.js",
+  "call": "__eflangeUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 11.4
+ },
+ {
+  "file": "phase7-flange-ui.js",
+  "call": "__flangeUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.9
+ },
+ {
+  "file": "phase7-flat-ui.js",
+  "call": "__flatUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.4
+ },
+ {
+  "file": "phase7-flat3d-ui.js",
+  "call": "__flat3dUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.9
+ },
+ {
+  "file": "phase7-gauge-ui.js",
+  "call": "__gaugeUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.9
+ },
+ {
+  "file": "phase7-hem-ui.js",
+  "call": "__hemUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 6.7
+ },
+ {
+  "file": "phase7-midbend-ui.js",
+  "call": "__midBendUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.2
+ },
+ {
+  "file": "phase7-midbend-ui.js",
+  "call": "__midBendUi.hole",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 3.7
+ },
+ {
+  "file": "phase7-miter-ui.js",
+  "call": "__miterUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 8.9
+ },
+ {
+  "file": "phase7-relief-ui.js",
+  "call": "__reliefUi.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.5
+ },
+ {
+  "file": "phase8-auto-drawing.js",
+  "call": "__autoDrawing.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 25.3
+ },
+ {
+  "file": "phase8-cavity-computing.js",
+  "call": "__cavityComputing.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 7.9
+ },
+ {
+  "file": "phase8-feature-recognition.js",
+  "call": "__fr.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 16.2
+ },
+ {
+  "file": "phase8-iges.js",
+  "call": "__iges.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 20.8
+ },
+ {
+  "file": "phase8-mesh-measure.js",
+  "call": "__meshMeasure.part",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.3
+ },
+ {
+  "file": "phase8-mesh-measure.js",
+  "call": "__meshMeasure.assembly",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5
+ },
+ {
+  "file": "phase8-mesh.js",
+  "call": "__mesh.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.6
+ },
+ {
+  "file": "phase8-recognize-spline.js",
+  "call": "__frs.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 12.9
+ },
+ {
+  "file": "phase8-stl.js",
+  "call": "__stl.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 21.8
+ },
+ {
+  "file": "phase8-visual.js",
+  "call": "__visual.open",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 4.4
+ },
+ {
+  "file": "sketch-auto-dimension.js",
+  "call": "__sketchAutoDimension.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.3
+ },
+ {
+  "file": "sketch-split.js",
+  "call": "__sketchSplit.run",
+  "status": "PASS",
+  "detail": "",
+  "seconds": 5.7
+ }
+]

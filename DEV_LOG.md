@@ -1,5 +1,15 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-21 — 補跑完整 `verify:ui`（`1f35fa6d` 推送前遺漏）與可續跑本機儀表板
+
+- **動機**：提交 `1f35fa6d`（草圖尺寸守門／自動尺寸分層／顯示中草圖畫尺寸）改到疊加層與檢視層，推送前只跑了選擇性單元測試；依 AGENTS.md §4 2026-10-19 第 7 條，須補完整一輪 `npm run verify:ui`，不得以 `--only` 篩選代替。
+- **前置**：`git pull` 後 HEAD 為 `87e7dfae`（含 `1f35fa6d`），工作樹僅有既有未追蹤 `photo-ref.jpg`；9333／5393 皆空閒；依賴完整，未跑 `npm ci`。
+- **執行**：在沙盒外跑 `npm run verify:ui`（未加 `--only`、未放寬逾時或容差、未把測試改為 skip），耗時約 1 小時 32 分。
+- **結果**：**305 / 305 PASS，0 KNOWN、0 FAIL、0 Console 錯誤**；輸出末行為 `305 of 305 pass; 0 pass with a known defect written down; 0 do not.`。因無失敗，§3.6 的「既有失敗」舉證程序不適用，未建立 `9f5b05b5` worktree 重現。9333／5393 已釋放。
+- **期間紀律**：執行期間未修改任何原始碼；未出現大量早期逾時，dev server 無 wasm／`expected magic word` 徵象。
+- **附加產物**：依使用者要求建立本機儀表板（`.claude/dashboard/`：HTML、HTTP server、狀態更新器、監聽器與可續跑 `checkpoint.jsonl`），以 SVG 進度條與每 3 分鐘自動刷新顯示全貌；逐項結果即時落盤，中斷可用 `--checkpoint` 續跑。結果檔為 `.claude/verify-ui-2026-12-21.json`。儀表板已於結束後關閉，8123 釋放。
+- **提交與推送**：本輪依使用者明確同意進行文件提交與推送（見 git log）；`photo-ref.jpg` 仍保留不入庫。
+
 ## 2026-12-21 — v0.13.1 正式發行
 
 - **動作**：確認 `v0.13.1`（`fd2a7de3`）之三平台 `Repository integrity`（`50635347234`）與 `windows-release-package` CI（`50635358958`，升級基準 `0.13.0`）全綠；下載 CI 產物並核對 `SOURCE_COMMIT.txt`、`SHA256SUMS.txt` 與實際檔案 digest 一致；建立 [GitHub Release v0.13.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.1)（`Latest`，`2026-12-21T09:32:07Z`）並上傳安裝檔與 `SHA256SUMS.txt`，從 Release 重新下載再核對一次 digest（三方一致）。
