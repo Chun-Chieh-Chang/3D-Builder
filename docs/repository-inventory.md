@@ -342,6 +342,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 
 ### 封存歷史
 
+- [3D-Craft 改寫計畫交接備忘（2026-12-21）](<archive/3d-craft-handoff-2026-12-21.md>)
 - [將 3D 模型檔案自動轉為工程圖（歷史摘要封存）](<archive/auto-3d-to-drawing-notes.md>)
 - [清理歷史：2026-10-07至2026-10-20](<archive/cleanup-through-2026-10-20.md>)
 - [開發紀錄封存：截至 2026-11-30](<archive/dev-log-through-2026-11-30.md>)
