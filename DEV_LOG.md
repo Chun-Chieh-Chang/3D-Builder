@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-21 — v0.13.1 正式發行
+
+- **動作**：確認 `v0.13.1`（`fd2a7de3`）之三平台 `Repository integrity`（`50635347234`）與 `windows-release-package` CI（`50635358958`，升級基準 `0.13.0`）全綠；下載 CI 產物並核對 `SOURCE_COMMIT.txt`、`SHA256SUMS.txt` 與實際檔案 digest 一致；建立 [GitHub Release v0.13.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.1)（`Latest`，`2026-12-21T09:32:07Z`）並上傳安裝檔與 `SHA256SUMS.txt`，從 Release 重新下載再核對一次 digest（三方一致）。
+- **產物**：`3D-Builder_0.13.1_x64-setup.exe` 53,498,935 B，SHA-256 `68a8bb1346c879becb6f71296446b1a296ec1c82c5ae9a1c03d44bcb51b54288`；CI 的 `upgrade-verification.json` 記載 `0.13.0 → 0.13.1` 兩輪原地升級皆釋出連接埠。
+- **文件同步**：`docs/desktop-release-history.md` 新增 `0.13.1` 一覽列與章節；`.github/workflows/windows-release-package.yml` 的 `previous_version`／`previous_sha256` 預設改為 `0.13.1` 與新 digest；`handoff.md` 補齊發行紀錄（保留頂部 3D-Craft 跨電腦交接備忘）。
+- **未驗**：安裝檔未在實機重測（延續歷版慣例）；舊版 WebView2 與真正 NAS 共用資料夾。
+
 ## 2026-12-21 — 2D 建模草圖尺寸強制守門、自動階梯排版與非編輯顯示草圖尺寸標註
 
 - **使用者問題**：用 2D 進行建模後的草圖中看不到尺寸標註，與正常 CAD 建模作業不符。

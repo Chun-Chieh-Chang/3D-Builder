@@ -8,16 +8,23 @@
 > - 上游唯一尚未帶進來的更新是 `1f35fa6d`（2D 草圖尺寸守門／自動排版／顯示草圖尺寸標註），不升 Schema；初步評估只對 TypeScript 層有影響，需帶過去的是「草圖須以真實驅動尺寸達 dof 0、禁用 `fix`/`block`」這條守門規則。
 > - 待辦與影響評估詳見該備忘；本機已 `git pull --ff-only` 到 `1f35fa6d`。
 
-## 2026-12-20 — 螺紋切削超程修正（v0.13.1 release 準備）
+## 2026-12-21 — v0.13.1 正式發行（GitHub Release `v0.13.1` Latest）
+
+- **已發行**：`v0.13.1`（升版提交 `fd2a7de3`，標籤 `v0.13.1`，由 `0.13.0` 升第三碼）已於 `2026-12-21T09:32:07Z` 正式公開於 [GitHub Release v0.13.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.1)（`Latest`）；涵蓋 `331e7f53` 螺紋切削兩端超程修正（`cut` 兩端各延長一個導程，`boss` 維持原指定長度），格式版本（零件 97、組合件 9、工程圖 51）與 `v0.13.0` 相同。
+- **安裝檔**：`3D-Builder_0.13.1_x64-setup.exe`（53,498,935 B，未簽章），SHA-256 `68a8bb1346c879becb6f71296446b1a296ec1c82c5ae9a1c03d44bcb51b54288`（CI 產物、`SHA256SUMS.txt`、Release 附件重新下載三方一致）。
+- **CI**：[`windows-release-package` run `50635358958`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/50635358958) 全綠（`0.13.0 → 0.13.1` 兩輪靜默原地升級、Rust 測試、MCP 驗收、payload 比對、解除安裝）；`fd2a7de3` 三平台 `Repository integrity` run `50635347234` success。
+- **已同步**：[docs/desktop-release-history.md](docs/desktop-release-history.md) 補上 `0.13.1` 履歷；`.github/workflows/windows-release-package.yml` 的升級基準與 SHA-256 已改為 `0.13.1` 與新 digest（供下一版；註：`origin/main` 後續提交 `04842ad9` 已將零件 Schema 升至 `v98`，下次發版應升為 `v0.14.0`）。
+- **本機暫存（git 忽略，不入庫）**：`out/release-v0.13.1/`（發行說明、CI 產物與下載核對檔）。
+- **未驗**：本版安裝檔未在實機安裝重測；舊版 WebView2、真正的 NAS 共用資料夾。
+
+## 2026-12-20 — 螺紋切削超程修正（已隨 `v0.13.1` 正式發行）
 
 - **修正**：`cut` 螺紋工具在指定螺紋長度兩端各延長一個導程（螺距 × 線數），避免指定長度端點留下不完整牙型；`boss` 維持原指定長度，反向切削兩端亦對稱超程。
 - **驗證**：`tests/phase3/thread-standard-feature.test.ts` 8/8 通過；`npm run typecheck` 通過。新增整合斷言量測真實 Kernel 收到的行程（M6 指定 12 mm → cut 14 mm；boss 12 mm）。
-- **發行狀態**：目前正式版仍為 `v0.13.0`。本修正屬缺陷修補，依 `docs/versioning.md` 應升 patch 為 `v0.13.1`；升版提交、標籤、GitHub Windows release package 驗證與附件發佈仍待完成，不可將本修正描述成已發行。
+- **發行狀態**：已於 2026-12-21 正式發佈為 [GitHub Release v0.13.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.1)（詳見上方發行紀錄）。
 - **未提交本機檔案**：`photo-ref.jpg` 為原有未追蹤檔案，與本修正無關，保留不納入提交。
 
-## 2026-12-19 — v0.13.0 正式發行（GitHub Release `v0.13.0` Latest）
-
-## 2026-12-19 — v0.13.0 正式發行（GitHub Release `v0.13.0` Latest）
+## 2026-12-19 — v0.13.0 正式發行（GitHub Release `v0.13.0`）
 
 > **接手先讀這一節。**
 
