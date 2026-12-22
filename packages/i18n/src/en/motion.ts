@@ -65,7 +65,7 @@ export const motion: Translation = {
   'motion.progress': 'Running: driver at {value}',
   'motion.finished': 'Done: {n} frames',
   'motion.least': 'Least clearance {distance} mm: {a} and {b} (driver at {value})',
-  'motion.unchecked': '{n} components were not checked for collisions (copies made by a pattern or mirror, or parts that could not be read)',
+  'motion.unchecked': '{n} components were not checked for collisions (parts that could not be read, or copies whose pattern direction was not found)',
   'motion.timeline': 'Timeline',
   'motion.play': 'Play',
   'motion.pause': 'Pause',

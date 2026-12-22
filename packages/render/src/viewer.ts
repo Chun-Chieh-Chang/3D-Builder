@@ -930,6 +930,8 @@ export class Viewer {
   private hoveredInstance: string | null = null;
   private selectedInstances = new Set<string>();
   private collidedInstances = new Set<string>();
+  /** Single instances shown red, by their own key (a copy of a pattern, not its seed and the other copies). */
+  private collidedParts = new Set<string>();
   /** A see-through instance following the cursor while a component is being placed. */
   private ghost: Instance | null = null;
   private dragInstances = false;
@@ -1522,9 +1524,10 @@ export class Viewer {
     this.paintInstances();
   }
 
-  /** Components shown red: what a dragged component has run into (A3.6). */
-  setCollidedComponents(keys: Iterable<string>): void {
+  /** Components shown red: what a dragged component has run into (A3.6). `parts`: single instances instead, by their own keys. */
+  setCollidedComponents(keys: Iterable<string>, parts: Iterable<string> = []): void {
     this.collidedInstances = new Set(keys);
+    this.collidedParts = new Set(parts);
     this.paintInstances();
   }
 
@@ -1539,8 +1542,8 @@ export class Viewer {
     // 移除隱藏線 draws the bodies as paper: a component's own color is not shown there
     const own = this.displayMode !== 'hiddenRemoved';
     let colored = false;
-    for (const inst of this.instances.values()) {
-      const state = this.collidedInstances.has(inst.owner) ? COLORS.componentCollided : inst.owner === this.hoveredInstance ? COLORS.componentHover : this.selectedInstances.has(inst.owner) ? COLORS.componentSelected : null;
+    for (const [key, inst] of this.instances) {
+      const state = this.collidedInstances.has(inst.owner) || this.collidedParts.has(key) ? COLORS.componentCollided : inst.owner === this.hoveredInstance ? COLORS.componentHover : this.selectedInstances.has(inst.owner) ? COLORS.componentSelected : null;
       const color = own ? inst.color : null;
       colored ||= color !== null;
       (inst.body.material as THREE.MeshStandardMaterial).color.set(state ?? color ?? COLORS.body);

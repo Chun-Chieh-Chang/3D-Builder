@@ -51,10 +51,7 @@ export function MotionPanel() {
   const refName = (r: MateRef | null) => (r ? `${r.ref.name}@${r.component === null ? t('motion.assemblyItself') : a.ownerLabel(r.component, r.path)}` : t('motion.notPicked'));
   const result = run?.status === 'done' ? run.result : null;
   const frame = result ? result.frames[run!.frame] : undefined;
-  const name = (id: string) => {
-    const c = asm.doc.components.find((x) => x.id === (result?.bodies[id] ?? id));
-    return c ? a.componentLabel(c.id) : id;
-  };
+  const name = (id: string) => result?.names[id] ?? id;
   const [title, setTitle] = useState(draft.name);
   useEffect(() => setTitle(draft.name), [draft.name]);
   return (

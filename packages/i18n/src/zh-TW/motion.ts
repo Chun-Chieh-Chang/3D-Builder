@@ -63,7 +63,7 @@ export const motion = {
   'motion.progress': '計算中：驅動值 {value}',
   'motion.finished': '完成，共 {n} 格',
   'motion.least': '最小間隙 {distance} mm：{a} 與 {b}（驅動值 {value}）',
-  'motion.unchecked': '{n} 個零組件未做碰撞檢查（陣列或鏡射的複本，或零件無法讀取）',
+  'motion.unchecked': '{n} 個零組件未做碰撞檢查（零件無法讀取，或複本的陣列找不到方向）',
   'motion.timeline': '時間軸',
   'motion.play': '播放',
   'motion.pause': '暫停',
