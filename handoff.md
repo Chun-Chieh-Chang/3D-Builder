@@ -1,8 +1,22 @@
 # 交接與接續工作
 
-## 2026-12-21 — 完整 `verify:ui` 補跑完成（`1f35fa6d`）
+## 2026-12-22 — 顯示中草圖尺寸的瀏覽器測試（`26f5e8d7`，已推送）與待辦盤點
 
 > **接手先讀這一節。**
+
+- **做了什麼**：新增 `tests/e2e/manual-shown-sketch-dimensions.js`，補上 `1f35fa6d`「顯示中草圖畫尺寸」缺少的瀏覽器測試；未改產品碼。
+- **已驗**：該腳本單支 `verify:ui` 1/1 通過；`npm run prepush` 全綠；`26f5e8d7` 的 CI 成功（三平台 integrity、deploy-pages）。
+- **未驗**：沒有跑完整 `verify:ui`（目前共 306 個呼叫；上次完整一輪 305/305 不含這支）。CI 不跑 `verify:ui`，`full-suite` 與 `section-offset-cost` 只在排程執行。
+- **這支測試守不住**（詳 DEV_LOG 2026-12-22）：`Viewport.tsx` 的「編輯中草圖略過」防護，以及尺寸線的 `fit: false`。後者目前沒有作用，因為 `Viewer.fitView` 不讀顯示中草圖。
+- **待辦**（依建議順序）：
+  1. 清理：`.claude/dashboard/` 與 `.claude/verify-ui-2026-12-21.json` 是本機執行紀錄卻已入庫；DEV_LOG 2026-12-20 螺紋超程仍寫「驗證：待執行」（handoff 記載 8/8 通過）。
+  2. 發行 **v0.14.0**（零件格式已升 v98）：升版、標籤、Release 要先問使用者；發版前跑完整 `verify:ui`。
+  3. 代理基準 `impossible-holes` 什麼都沒做也判通過（DEV_LOG 2026-12-16）。
+  4. MCP 重建超時只在特徵之間生效，單一特徵卡住無法中止。
+  5. 「全部顯示」不框住顯示中的草圖（只有草圖時用預設大框）：是否比照 SolidWorks，待使用者決定。
+- **等使用者資源**：3D-Craft 路線圖在 `D:`；R1-8032 同版受控 3D；安裝檔實機重測、舊版 WebView2、真正的 NAS。
+
+## 2026-12-21 — 完整 `verify:ui` 補跑完成（`1f35fa6d`）
 
 - `1f35fa6d` 推送前遺漏的完整 `npm run verify:ui` 已於 `87e7dfae` 補跑完成：**305 / 305 PASS、0 KNOWN、0 FAIL、0 Console 錯誤**；未使用 `--only`，也沒有放寬逾時／容差或 skip。
 - 無失敗，因此未在 `9f5b05b5` 建立 worktree 重現（AGENTS.md §3.6 不適用）。執行期間未修改任何原始碼；9333／5393 已釋放。
