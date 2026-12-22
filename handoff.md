@@ -1,8 +1,15 @@
 # 交接與接續工作
 
-## 2026-12-22 — 顯示中草圖尺寸的瀏覽器測試（`26f5e8d7`，已推送）與待辦盤點
+## 2026-12-22 — 運動研究 MCP（S5）需求複核與補測
 
-> **接手先讀這一節。**
+> **接手先讀這一節與下一節的待辦。**
+
+- **結論**：S5 早已完成並隨 v0.12.0 發行（`03bfe362`，ADR 0301 §11）。建立／修改研究用 `assembly_apply_commands`（`insertMotion`／`setMotion`），執行與餘隙報告用 `assembly_inspect({ motion })`；沒有另加專用工具。
+- **本次**：只補 `unsolvable` 停止原因的 MCP 測試（ADR 0301 §11.4），產品碼未改。
+- **已驗**：`assembly-motion.test.ts` 4/4；突變 3 種全紅；`npm run prepush` 通過。未跑全量 `npm test` 與 `verify:ui`（只改一個 MCP 測試檔與文件）。
+- **未驗**：`branch` 停止原因未經 MCP 實測。
+
+## 2026-12-22 — 顯示中草圖尺寸的瀏覽器測試（`26f5e8d7`，已推送）與待辦盤點
 
 - **做了什麼**：新增 `tests/e2e/manual-shown-sketch-dimensions.js`，補上 `1f35fa6d`「顯示中草圖畫尺寸」缺少的瀏覽器測試；未改產品碼。
 - **已驗**：該腳本單支 `verify:ui` 1/1 通過；`npm run prepush` 全綠；`26f5e8d7` 的 CI 成功（三平台 integrity、deploy-pages）。

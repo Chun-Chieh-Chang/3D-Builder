@@ -315,6 +315,35 @@ it('refuses invalid motion inputs, missing faces and sub-assembly turn refs with
   expect(subsetProblem(withSubPath)).toMatch(/sub-assemblies/);
 });
 
+it('reports a study the mates cannot follow as unsolvable, with where it stopped and why', async () => {
+  const own = await CadSession.create({ root, locale: 'en' });
+  const call = (name: string, args = {}) => callTool(own, name, args);
+  const held = (id: string, name: string) => ({ type: 'insertMate', mate: { id, name, type: 'distance', align: 'antiAligned', value: '10', suppressed: false,
+    a: { component: 'plate', ref: refOf(plateEls, TOP) }, b: { component: 'pin', ref: refOf(pinEls, FLANGE_UNDERSIDE) } } });
+  const setup = await call('assembly_apply_commands', { commands: [
+    { type: 'insertComponent', file: { id: 'f-plate', path: 'locating-plate.3dbx' },
+      component: { id: 'plate', file: 'f-plate', instance: 1, fixed: true, placement: pose([0, 0, 0]) } },
+    { type: 'insertComponent', file: { id: 'f-pin', path: 'diamond-pin.3dbx' },
+      component: { id: 'pin', file: 'f-pin', instance: 1, fixed: false, placement: pose([-30, 40, 12]) } },
+    { type: 'insertMate', mate: { id: 'shank', name: 'Shank', type: 'concentric', align: 'aligned', suppressed: false,
+      a: { component: 'plate', ref: refOf(plateEls, HOLE) }, b: { component: 'pin', ref: refOf(pinEls, SHANK) } } },
+    held('lift', 'Lift'),
+    held('hold', 'Hold'),
+    { type: 'insertMotion', motion: { id: 'm-held', name: 'Held', driver: { kind: 'mate', mate: 'lift' }, from: '10', to: '20', suppressed: false } },
+  ] });
+  expect(setup.isError, JSON.stringify(setup.content[0])).toBeFalsy();
+
+  const swept = await call('assembly_inspect', { motion: 'm-held' });
+  expect(swept.isError, JSON.stringify(swept.content[0])).toBeFalsy();
+  const motion = data(swept).motion;
+  expect(motion.stop.reason).toBe('unsolvable');
+  expect(motion.stop.message.length).toBeGreaterThan(0);
+  expect(motion.stop.value).toBeGreaterThanOrEqual(10);
+  expect(motion.stop.value).toBeLessThan(10.1);
+  expect(motion.end).toBe(motion.stop.value);
+  own.dispose();
+});
+
 it('works over the live link: insertMotion, sweep via assembly_inspect, and undo takes it back', async () => {
   const project = await mkdtemp(join(tmpdir(), '3db-live-motion-'));
   const liveWorkspace = await mkdtemp(join(tmpdir(), '3db-live-motion-ws-'));
