@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-22 — v0.14.0 正式發行
+
+- **動作**：在 `b7a01b3c` 跑完整 `verify:ui`（306／306）與 CI 全量單元測試（`50970253290`）→ `node scripts/version.mjs bump minor`（`1ecde003`）→ 推送 main 與標籤 → `windows-release-package`（`50982241072`，升級基準 `0.13.1`）→ 建立 GitHub Release → 重新下載核對 SHA-256，三方一致。
+- **產物**：`3D-Builder_0.14.0_x64-setup.exe` 53,551,503 B，SHA-256 `77061806de0b738bcb1215926d6beb46f59233bea0df6dcc549f1808e6edf104`。
+- **注意**：CI 產出的 `SHA256SUMS.txt` 是 CRLF 換行，在 Git Bash 用 `sha256sum -c` 會找不到檔案；先去掉 `\r` 或直接比對雜湊。這不是檔案損壞。
+- **未驗**：安裝檔未在實機重測；舊版 WebView2 與真正的 NAS 共用資料夾。
+
 ## 2026-12-22 — 顯示中草圖尺寸標註的瀏覽器測試（`1f35fa6d` 的缺口）
 
 - **新增**：`tests/e2e/manual-shown-sketch-dimensions.js`（只加測試，未改產品碼）。6 步：顯示中草圖畫出 24／16 兩個標註且在畫布內不重疊；編輯草圖時唯讀標註讓位給可編輯標註；被伸長吸收後無標註、手動顯示後出現；隱藏／顯示切換；「全部顯示」框景不受標註影響；新零件不殘留。

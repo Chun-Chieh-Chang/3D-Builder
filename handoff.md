@@ -1,10 +1,12 @@
 # 交接與接續工作
 
-## 2026-12-22 — v0.14.0 發行中（接手先讀）
+## 2026-12-22 — v0.14.0 正式發行（GitHub Release `v0.14.0` Latest）
 
-- **授權**：使用者 2026-12-22 要求「Release v0.14.0」（運動研究視為完成）。
-- **步驟與進度**：`out/release-v0.14.0b/STATUS.md`（本機）。完整 `verify:ui` 的 checkpoint 為同資料夾 `verify-ui.jsonl`：`npm run verify:ui -- --checkpoint out/release-v0.14.0b/verify-ui.jsonl --json out/release-v0.14.0b/verify-ui.json`。
-- **順序**：verify:ui 與 CI 全量測試通過 → `node scripts/version.mjs bump minor` → 推送 main 與 `v0.14.0` 標籤 → `windows-release-package`（升級基準 0.13.1）→ GitHub Release → 紀錄。
+- **已發行**：[v0.14.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.14.0)（升版提交 `1ecde003`，`2026-12-22T05:46:41Z` 公開）。內容、SHA-256 與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。
+- **已驗**：`verify:ui` 306／306、CI 全量單元測試、三平台 integrity、安裝檔升級與 MCP 驗收；Release 重新下載的 SHA-256 一致。
+- **未驗**：安裝檔未在實機重測；運動研究未以真實組合件試用。
+- **已同步**：`windows-release-package.yml` 的升級基準改為 `0.14.0`（供下一版）。
+- **運動研究剩餘**（未做，使用者裁定不擋發行）：陣列與鏡射複本的碰撞、影片輸出、`branch` 停止原因的 MCP 測試。
 
 ## 2026-12-22 — 運動研究 MCP（S5）需求複核與補測
 
@@ -23,7 +25,7 @@
 - **這支測試守不住**（詳 DEV_LOG 2026-12-22）：`Viewport.tsx` 的「編輯中草圖略過」防護，以及尺寸線的 `fit: false`。後者目前沒有作用，因為 `Viewer.fitView` 不讀顯示中草圖。
 - **待辦**（依建議順序）：
   1. ~~清理~~（2026-12-22 已做）：`.claude/dashboard/` 與 `.claude/verify-ui-2026-12-21.json` 移出版本庫並列入 `.gitignore`（其他電腦 pull 後這些檔案會從磁碟移除，歷史中仍可取回）；DEV_LOG 2026-12-20 的「待執行」經重跑（8/8）更正。
-  2. 發行 **v0.14.0**（零件格式已升 v98）：**暫緩**——使用者 2026-12-22 裁定運動研究尚未完成，等該任務結束再發。屆時仍要先問使用者，並重跑完整 `verify:ui`（不要沿用 `out/release-v0.14.0/` 中途停止的 checkpoint，否則已通過的腳本會被跳過）。
+  2. ~~發行 v0.14.0~~（2026-12-22 已發行，見最上方一節）。
   3. 代理基準 `impossible-holes` 什麼都沒做也判通過（DEV_LOG 2026-12-16）。
   4. MCP 重建超時只在特徵之間生效，單一特徵卡住無法中止。
   5. 「全部顯示」不框住顯示中的草圖（只有草圖時用預設大框）：是否比照 SolidWorks，待使用者決定。
@@ -44,7 +46,7 @@
 > - 上游唯一尚未帶進來的更新是 `1f35fa6d`（2D 草圖尺寸守門／自動排版／顯示草圖尺寸標註），不升 Schema；初步評估只對 TypeScript 層有影響，需帶過去的是「草圖須以真實驅動尺寸達 dof 0、禁用 `fix`/`block`」這條守門規則。
 > - 待辦與影響評估詳見該備忘；本機已 `git pull --ff-only` 到 `1f35fa6d`。
 
-## 2026-12-21 — v0.13.1 正式發行（GitHub Release `v0.13.1` Latest）
+## 2026-12-21 — v0.13.1 正式發行（GitHub Release `v0.13.1`）
 
 - **已發行**：`v0.13.1`（升版提交 `fd2a7de3`，標籤 `v0.13.1`，由 `0.13.0` 升第三碼）已於 `2026-12-21T09:32:07Z` 正式公開於 [GitHub Release v0.13.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.13.1)（`Latest`）；涵蓋 `331e7f53` 螺紋切削兩端超程修正（`cut` 兩端各延長一個導程，`boss` 維持原指定長度），格式版本（零件 97、組合件 9、工程圖 51）與 `v0.13.0` 相同。
 - **安裝檔**：`3D-Builder_0.13.1_x64-setup.exe`（53,498,935 B，未簽章），SHA-256 `68a8bb1346c879becb6f71296446b1a296ec1c82c5ae9a1c03d44bcb51b54288`（CI 產物、`SHA256SUMS.txt`、Release 附件重新下載三方一致）。
