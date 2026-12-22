@@ -1,5 +1,11 @@
 # 交接與接續工作
 
+## 2026-12-22 — v0.14.0 發行中（接手先讀）
+
+- **授權**：使用者 2026-12-22 要求「Release v0.14.0」（運動研究視為完成）。
+- **步驟與進度**：`out/release-v0.14.0b/STATUS.md`（本機）。完整 `verify:ui` 的 checkpoint 為同資料夾 `verify-ui.jsonl`：`npm run verify:ui -- --checkpoint out/release-v0.14.0b/verify-ui.jsonl --json out/release-v0.14.0b/verify-ui.json`。
+- **順序**：verify:ui 與 CI 全量測試通過 → `node scripts/version.mjs bump minor` → 推送 main 與 `v0.14.0` 標籤 → `windows-release-package`（升級基準 0.13.1）→ GitHub Release → 紀錄。
+
 ## 2026-12-22 — 運動研究 MCP（S5）需求複核與補測
 
 > **接手先讀這一節與下一節的待辦。**
