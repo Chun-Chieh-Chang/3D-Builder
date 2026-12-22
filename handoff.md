@@ -9,7 +9,7 @@
 - **未驗**：沒有跑完整 `verify:ui`（目前共 306 個呼叫；上次完整一輪 305/305 不含這支）。CI 不跑 `verify:ui`，`full-suite` 與 `section-offset-cost` 只在排程執行。
 - **這支測試守不住**（詳 DEV_LOG 2026-12-22）：`Viewport.tsx` 的「編輯中草圖略過」防護，以及尺寸線的 `fit: false`。後者目前沒有作用，因為 `Viewer.fitView` 不讀顯示中草圖。
 - **待辦**（依建議順序）：
-  1. 清理：`.claude/dashboard/` 與 `.claude/verify-ui-2026-12-21.json` 是本機執行紀錄卻已入庫；DEV_LOG 2026-12-20 螺紋超程仍寫「驗證：待執行」（handoff 記載 8/8 通過）。
+  1. ~~清理~~（2026-12-22 已做）：`.claude/dashboard/` 與 `.claude/verify-ui-2026-12-21.json` 移出版本庫並列入 `.gitignore`（其他電腦 pull 後這些檔案會從磁碟移除，歷史中仍可取回）；DEV_LOG 2026-12-20 的「待執行」經重跑（8/8）更正。
   2. 發行 **v0.14.0**（零件格式已升 v98）：升版、標籤、Release 要先問使用者；發版前跑完整 `verify:ui`。
   3. 代理基準 `impossible-holes` 什麼都沒做也判通過（DEV_LOG 2026-12-16）。
   4. MCP 重建超時只在特徵之間生效，單一特徵卡住無法中止。

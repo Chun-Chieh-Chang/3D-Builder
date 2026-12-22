@@ -17,7 +17,7 @@
 - **執行**：在沙盒外跑 `npm run verify:ui`（未加 `--only`、未放寬逾時或容差、未把測試改為 skip），耗時約 1 小時 32 分。
 - **結果**：**305 / 305 PASS，0 KNOWN、0 FAIL、0 Console 錯誤**；輸出末行為 `305 of 305 pass; 0 pass with a known defect written down; 0 do not.`。因無失敗，§3.6 的「既有失敗」舉證程序不適用，未建立 `9f5b05b5` worktree 重現。9333／5393 已釋放。
 - **期間紀律**：執行期間未修改任何原始碼；未出現大量早期逾時，dev server 無 wasm／`expected magic word` 徵象。
-- **附加產物**：依使用者要求建立本機儀表板（`.claude/dashboard/`：HTML、HTTP server、狀態更新器、監聽器與可續跑 `checkpoint.jsonl`），以 SVG 進度條與每 3 分鐘自動刷新顯示全貌；逐項結果即時落盤，中斷可用 `--checkpoint` 續跑。結果檔為 `.claude/verify-ui-2026-12-21.json`。儀表板已於結束後關閉，8123 釋放。
+- **附加產物**：依使用者要求建立本機儀表板（`.claude/dashboard/`：HTML、HTTP server、狀態更新器、監聽器與可續跑 `checkpoint.jsonl`），以 SVG 進度條與每 3 分鐘自動刷新顯示全貌；逐項結果即時落盤，中斷可用 `--checkpoint` 續跑。結果檔為 `.claude/verify-ui-2026-12-21.json`。儀表板已於結束後關閉，8123 釋放。（2026-12-22 起上述儀表板與結果檔移出版本庫、列入 `.gitignore`，僅留在本機。）
 - **提交與推送**：本輪依使用者明確同意進行文件提交與推送（見 git log）；`photo-ref.jpg` 仍保留不入庫。
 
 ## 2026-12-21 — v0.13.1 正式發行
@@ -97,7 +97,7 @@
   2. 幾何相交：延長後仍由既有 profile 寬度、最大圈數與軸線檢查防止重疊或過量掃掠；本變更未把不安全布林送入 kernel。
   3. 依賴鏈：修改僅在再生器把語意長度轉成 `ThreadSpec.from/to` 時生效，schema、命令與介面仍保留使用者指定長度；實際 Kernel 執行仍由原路徑處理。
   4. 真值：新增整合測試透過真實 Kernel 呼叫量測傳入行程，確認 M6 cut 的 12 mm 指定長度變為 14 mm，boss 仍為 12 mm；同時要求兩種實際幾何再生成功。
-- **驗證**：待執行 `tests/phase3/thread-standard-feature.test.ts`。
+- **驗證**：`tests/phase3/thread-standard-feature.test.ts` 8/8 通過。（原文記為「待執行」，2026-12-22 重跑後更正。）
 
 ## 2026-12-19 — v0.13.0 正式發行
 
