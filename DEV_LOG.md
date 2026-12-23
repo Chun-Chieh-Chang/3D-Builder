@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-23 — v0.15.0 正式發行
+
+- **動作**：`node scripts/version.mjs bump minor`（`2c36e4a1`）→ 推送 main 與標籤 → `windows-release-package`（`51207686928`，升級基準 `0.14.0`）與三平台檢查（`51207686974`）通過 → 建立 GitHub Release → 重新下載核對 SHA-256，三方一致。
+- **產物**：`3D-Builder_0.15.0_x64-setup.exe` 53,523,645 B，SHA-256 `bda5be407d5069e8f02d2e101e2bfb1bdac93992f616893ed69af88d9d770612`。
+- **未驗**：安裝檔未在實機重測；運動研究未以真實組合件試用。
+
 ## 2026-12-22 — 運動研究：陣列與鏡射複本的碰撞檢查（ADR 0301 §12）
 
 - **內容**：複本逐格跟著種子與陣列方向走，納入接觸與餘隙檢查，接觸時只標紅那一個複本。設計、量測與驗收見 [ADR 0301 §12](docs/adr/0301-assembly-motion-study.md)。

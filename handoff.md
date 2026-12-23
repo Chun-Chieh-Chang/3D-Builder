@@ -1,14 +1,21 @@
 # 交接與接續工作
 
+## 2026-12-23 — v0.15.0 正式發行（GitHub Release `v0.15.0` Latest）
+
+- **已發行**：[v0.15.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.15.0)（升版提交 `2c36e4a1`）。內容、SHA-256 與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。
+- **已同步**：`windows-release-package.yml` 的升級基準改為 `0.15.0`（供下一版）。
+- **未驗**：安裝檔未在實機重測；運動研究未以真實組合件試用。
+- **後續候選（未開工）**：MCP 無頭工作階段接受含陣列的組合件；環狀複本轉很多圈的耗時；運動研究影片輸出。
+
 ## 2026-12-22 — 運動研究：陣列與鏡射複本的碰撞檢查（完成）
 
 - **結果**：複本逐格跟著種子與陣列方向移動，納入接觸與餘隙檢查，接觸時只標紅那一個複本。設計、量測與限制見 [ADR 0301 §12](docs/adr/0301-assembly-motion-study.md)。
-- **另修正 v0.14.0 已發行的缺陷**：拖時間軸或播放時，畫面上的零件不動（`AssemblyViewport` 漏列相依）。已安裝 v0.14.0 的使用者要等下一版才有此修正。
+- **另修正 v0.14.0 已發行的缺陷**：拖時間軸或播放時，畫面上的零件不動（`AssemblyViewport` 漏列相依）。此修正隨 v0.15.0 發行。
 - **已驗**：全量 vitest 636／636 檔（7273 通過、30 略過、0 失敗）；完整 `verify:ui` 307／307；突變 24 種全轉紅；隨機研究 105 個與獨立距離一致；`npm run prepush` 全綠。
 - **成本**：500 個複本 73–82 s；環狀 150 個轉四分之一圈 34 s。該長度內看不到 Heap 成長，不得宣稱零成長。
 - **已知限制**：環狀複本繞組合件的軸轉很多圈時，可能超過 10 分鐘上限；MCP 無頭工作階段仍拒絕含陣列的組合件（`subsetProblem`）。
 
-## 2026-12-22 — v0.14.0 正式發行（GitHub Release `v0.14.0` Latest）
+## 2026-12-22 — v0.14.0 正式發行（GitHub Release `v0.14.0`）
 
 - **已發行**：[v0.14.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.14.0)（升版提交 `1ecde003`，`2026-12-22T05:46:41Z` 公開）。內容、SHA-256 與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。
 - **已驗**：`verify:ui` 306／306、CI 全量單元測試、三平台 integrity、安裝檔升級與 MCP 驗收；Release 重新下載的 SHA-256 一致。
