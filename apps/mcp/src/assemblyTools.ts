@@ -61,7 +61,7 @@ const schemas = {
 type AssemblyToolName = keyof typeof schemas;
 const descriptions: Record<AssemblyToolName, string> = {
   assembly_new: 'Start a separate headless assembly. Save uncommitted work before starting again.',
-  assembly_open: 'Reopen and solve a workspace .3dba in the supported headless subset. Save uncommitted work first.',
+  assembly_open: 'Reopen and solve a workspace .3dba in the supported headless subset (component patterns and mirrors included). A refusal gives every reason. Save uncommitted work first.',
   assembly_query_elements: 'Discover planar and cylindrical references on a workspace .3dbx source or a component instance. Set exactly one of path or component. A planar face\'s normal points out of the part\'s material (datum planes and sketches keep their own direction).',
   assembly_apply_commands:
     'Solve an atomic batch of component, mate and motion-study operations (insertMotion, setMotion, deleteMotions). Set dry_run with preview, interference or motion to inspect the result before committing. ' +
@@ -71,9 +71,9 @@ const descriptions: Record<AssemblyToolName, string> = {
     '(the underside of a pin\'s shoulder, normal down, onto the plate\'s top face, normal up), with align antiAligned. aligned, or the shoulder face ' +
     'that faces away, also solves with every mate ok but sinks the part into the other or turns it over; read interference together with the poses ' +
     '(clear can mean the part floats).',
-  assembly_inspect: 'Report assembly poses, mate status and defined motion studies; optionally check interference, run a motion study (motion: study id) for frame-by-frame clearance/contact, and render the committed assembly.',
+  assembly_inspect: 'Report assembly poses, the copies patterns and mirrors make, totals (parts placed, volume, box), mate status and defined motion studies; optionally check interference, run a motion study (motion: study id) for frame-by-frame clearance/contact, and render the committed assembly.',
   assembly_save: 'Write a new editable .3dba referencing workspace .3dbx files. Existing files are kept.',
-  assembly_export: 'Write the committed, fully solved assembly as a delivery file: format step (.step/.stp, each source part once, each component at its solved pose, face colors kept) or bom_csv (.csv, the flat parts list the app writes). Existing files are kept.',
+  assembly_export: 'Write the committed, fully solved assembly as a delivery file: format step (.step/.stp, each source part once, each component and pattern copy at its solved pose, face colors kept) or bom_csv (.csv, the flat parts list the app writes). Existing files are kept.',
 };
 export const ASSEMBLY_TOOLS = (Object.keys(schemas) as AssemblyToolName[]).map((name): Tool => ({
   name,

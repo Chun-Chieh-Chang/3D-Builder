@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 98／9／51 |
-| ADR 文件 | 303 |
+| ADR 文件 | 304 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 250／245／307 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -676,6 +676,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0302：3D 視窗質感、設計 Token 刻度與圖示層次](<adr/0302-viewport-look-and-visual-tokens.md>)
 - [ADR 0303：現代淺灰 CAD 視覺語言、常駐可收合 SolidCraft Ribbon 與面板層次改造](<adr/0303-modern-cad-ribbon-and-light-gray-theme.md>)
 - [ADR 0304：曲面建模人體工學升級（草圖平坦曲面、逐邊填補連續性與縫織實體預設命名）](<adr/0304-surface-ergonomics-flat-sketch-fill-continuity-knit-name.md>)
+- [ADR 0305：MCP 接受含陣列與鏡射的組合件](<adr/0305-mcp-assembly-patterns.md>)
 
 ### 歷史驗證
 
