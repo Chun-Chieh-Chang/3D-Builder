@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-24 — v0.16.0 正式發行
+
+- **動作**：全量單元測試（`51476966784`）與完整 `verify:ui` 307／307 → `node scripts/version.mjs bump minor`（`b5e34277`）→ 推送 main 與標籤 → `windows-release-package`（`51505887877`，升級基準 `0.15.0`）與 Windows／Linux 檢查（`51505888255`）通過 → 建立 GitHub Release → 重新下載核對 SHA-256，三方一致。
+- **產物**：`3D-Builder_0.16.0_x64-setup.exe` 53,478,479 B，SHA-256 `1f2b5dca15ffe2b64ac3ae4d4a897080aa4240acf8b02cd6437e2789bc7b164b`。
+- **未驗**：安裝檔未在實機重測；陣列組合件未以真實檔案試用。
+
 ## 2026-12-23 — AI 控制偶爾連不上：伺服器取到瀏覽器禁止的埠（ADR 0238）
 
 - **現象**：`live-assembly` 與 `live-bridge` 各一項曾同時「timed out waiting」，單獨重跑又通過，原因當時未查明。

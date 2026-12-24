@@ -1,5 +1,12 @@
 # 交接與接續工作
 
+## 2026-12-24 — v0.16.0 正式發行（GitHub Release `v0.16.0` Latest）
+
+- **已發行**：[v0.16.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.16.0)（升版提交 `b5e34277`）。內容、SHA-256 與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。
+- **已同步**：`windows-release-package.yml` 的升級基準改為 `0.16.0`（供下一版）。
+- **未驗**：安裝檔未在實機重測；陣列組合件未以真實檔案試用。
+- **後續候選（未開工）**：用真實的含陣列組合件試用；MCP 無頭工作階段其餘阻擋；環狀複本轉很多圈的耗時；運動研究影片輸出。
+
 ## 2026-12-24 — CI 不再檢查 macOS（使用者決定）
 
 - **結果**：`repository-integrity.yml` 的矩陣只剩 Ubuntu、Windows；之後的 CI 不排 macOS。
@@ -9,7 +16,7 @@
 
 - **原因與修正**：伺服器的隨機埠可能是瀏覽器禁止的埠；已改為避開（[ADR 0238](docs/adr/0238-ai-live-gui.md)，詳 `DEV_LOG.md`）。先前「`live-assembly`／`live-bridge` 逾時、原因未查明」即此。
 - **已驗**：MCP／io／i18n 測試 57 檔 336 項、`npm run prepush`、`scripts/verify-live.mjs`（真實 Chrome 與建置後的 MCP）全過。**未跑**：全量 vitest、完整 `verify:ui`。
-- **影響**：v0.15.0 與更早的桌面版仍有此問題；遇到時重新啟動 AI 客戶端的 MCP 伺服器，再取新連線碼。
+- **影響**：v0.15.0 與更早的桌面版仍有此問題（v0.16.0 已修正）；遇到時重新啟動 AI 客戶端的 MCP 伺服器，再取新連線碼。
 
 ## 2026-12-23 — MCP 接受含陣列與鏡射的組合件（完成）
 
@@ -20,7 +27,7 @@
 - **未驗**：專案內沒有真實的含陣列組合件，需要使用者提供檔案。
 - **後續候選（未開工）**：其餘阻擋在專案內的檔案各只出現一次，順序要等真實組合件決定。
 
-## 2026-12-23 — v0.15.0 正式發行（GitHub Release `v0.15.0` Latest）
+## 2026-12-23 — v0.15.0 正式發行（GitHub Release `v0.15.0`）
 
 - **已發行**：[v0.15.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.15.0)（升版提交 `2c36e4a1`）。內容、SHA-256 與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。
 - **已同步**：`windows-release-package.yml` 的升級基準改為 `0.15.0`（供下一版）。

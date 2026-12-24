@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.15.0 | 2026-12-23 | `2c36e4a1` | 53,523,645 B | GitHub Release `v0.15.0`（Latest，正式公開 2026-12-23T00:36:38Z） |
+| 0.16.0 | 2026-12-24 | `b5e34277` | 53,478,479 B | GitHub Release `v0.16.0`（Latest，正式公開 2026-12-24T04:14:44Z） |
+| 0.15.0 | 2026-12-23 | `2c36e4a1` | 53,523,645 B | GitHub Release `v0.15.0`（正式公開 2026-12-23T00:36:38Z） |
 | 0.14.0 | 2026-12-22 | `1ecde003` | 53,551,503 B | GitHub Release `v0.14.0`（正式公開 2026-12-22T05:46:41Z） |
 | 0.13.1 | 2026-12-20 22:18 | `fd2a7de3` | 53,498,935 B | GitHub Release `v0.13.1`（正式公開 2026-12-21T09:32:07Z） |
 | 0.13.0 | 2026-12-19 20:30 | `07974d64` | 53,536,327 B | GitHub Release `v0.13.0`（正式公開 2026-12-19T12:32:30Z） |
@@ -56,12 +57,22 @@
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
 
+## 0.16.0（2026-12-24）
+
+- **升版提交**：`b5e34277`（標籤 `v0.16.0`；由 `0.15.0` 升第二碼，因新增功能）。
+- **重點變更**：內建 MCP 無視窗模式可開啟、檢視與輸出含陣列與鏡射的組合件，干涉與運動研究納入複本（[ADR 0305](adr/0305-mcp-assembly-patterns.md)）；修正 AI 控制偶爾抽中瀏覽器禁止的連接埠而永遠連不上（[ADR 0238](adr/0238-ai-live-gui.md)）。
+- **格式相容性**：零件 `98`、組合件 `9`、工程圖 `51`，皆不變。
+- **發佈**：[GitHub Release v0.16.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.16.0)（`Latest`，`2026-12-24T04:14:44Z`）；`3D-Builder_0.16.0_x64-setup.exe` 53,478,479 B（未簽章），SHA-256 `1f2b5dca15ffe2b64ac3ae4d4a897080aa4240acf8b02cd6437e2789bc7b164b`（CI 產物、`SHA256SUMS.txt` 與 Release 重新下載三方一致）。
+- **CI**：[`windows-release-package` run 51505887877](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51505887877)（含 `0.15.0 → 0.16.0` 原地升級）；[`Repository integrity` run 51505888255](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51505888255)（Windows、Linux；macOS 不再檢查）；全量單元測試 [run 51476966784](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51476966784)（`84b54fbf`，8 組全過）。
+- **本機驗收**：`84b54fbf` 完整 `verify:ui` 307／307；其後到標籤只改 CI 設定、文件與版本號。
+- **未驗**：安裝檔未在實機重測；陣列組合件未以真實檔案試用；舊版 WebView2、真正的 NAS 共用資料夾。
+
 ## 0.15.0（2026-12-23）
 
 - **升版提交**：`2c36e4a1`（標籤 `v0.15.0`；由 `0.14.0` 升第二碼，因新增功能）。
 - **重點變更**：運動研究檢查陣列與鏡射複本的碰撞與餘隙，只標紅接觸的那個複本（[ADR 0301 §12](adr/0301-assembly-motion-study.md)）；修正 v0.14.0 拖時間軸、播放與預覽拖曳時畫面上的零件不動；修正靜止複本被當成移動中而誤報最小間隙。
 - **格式相容性**：零件 `98`、組合件 `9`、工程圖 `51`，皆不變。
-- **發佈**：[GitHub Release v0.15.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.15.0)（`Latest`，`2026-12-23T00:36:38Z`）；`3D-Builder_0.15.0_x64-setup.exe` 53,523,645 B（未簽章），SHA-256 `bda5be407d5069e8f02d2e101e2bfb1bdac93992f616893ed69af88d9d770612`（CI 產物、`SHA256SUMS.txt` 與 Release 重新下載三方一致）。
+- **發佈**：[GitHub Release v0.15.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.15.0)（`2026-12-23T00:36:38Z`）；`3D-Builder_0.15.0_x64-setup.exe` 53,523,645 B（未簽章），SHA-256 `bda5be407d5069e8f02d2e101e2bfb1bdac93992f616893ed69af88d9d770612`（CI 產物、`SHA256SUMS.txt` 與 Release 重新下載三方一致）。
 - **CI**：[`windows-release-package` run 51207686928](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51207686928)（含 `0.14.0 → 0.15.0` 原地升級）；[`Repository integrity` run 51207686974](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51207686974)（三平台）。
 - **本機驗收**：`74b9e3b0` 的內容通過全量 vitest 636／636 檔與完整 `verify:ui` 307／307；其後到標籤只改紀錄文件與版本號。
 - **未驗**：安裝檔未在實機重測；運動研究未以真實組合件試用；舊版 WebView2、真正的 NAS 共用資料夾。
