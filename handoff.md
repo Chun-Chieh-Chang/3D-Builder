@@ -1,5 +1,10 @@
 # 交接與接續工作
 
+## 2026-12-24 — CI 不再檢查 macOS（使用者決定）
+
+- **結果**：`repository-integrity.yml` 的矩陣只剩 Ubuntu、Windows；之後的 CI 不排 macOS。
+- **取代舊待辦**：下文各節「發行前須看到 macOS 通過」、「E03 macOS 驗證」不再需要處理。
+
 ## 2026-12-23 — AI 控制偶爾連不上（已修正）
 
 - **原因與修正**：伺服器的隨機埠可能是瀏覽器禁止的埠；已改為避開（[ADR 0238](docs/adr/0238-ai-live-gui.md)，詳 `DEV_LOG.md`）。先前「`live-assembly`／`live-bridge` 逾時、原因未查明」即此。

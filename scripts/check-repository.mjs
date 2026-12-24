@@ -71,7 +71,7 @@ export function localLinkProblems(root, file, text, targets = null) {
     const dest = resolve(dirname(join(root, file)), decoded);
     const rel = relative(root, dest);
     if (isAbsolute(decoded) || rel === '..' || rel.startsWith(`..${sep}`) || !exactPath(root, dest)) return [`${file}:${line}: missing, outside-repository or wrong-case target ${target}`];
-    // A file that exists only because this machine built it is absent from a clean checkout: the three-platform CI would fail.
+    // A file that exists only because this machine built it is absent from a clean checkout: the CI would fail.
     if (targets) {
       const repositoryPath = slash(rel);
       if (repositoryPath && !targets.paths.has(repositoryPath) && !targets.directories.has(repositoryPath)) return [`${file}:${line}: target is ignored or generated, not a repository file ${target}`];
