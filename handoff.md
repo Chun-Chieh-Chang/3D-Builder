@@ -1,5 +1,17 @@
 # 交接與接續工作
 
+## 2026-12-24 — v0.15.0 後續路線圖與第一批驗證債（R-1a、R-1b 完成）
+
+- **結果**：
+  - 整理並存檔 [v0.15.0 後續待辦與執行路線圖](docs/post-v0.15-roadmap-plan.md)。
+  - **R-1a**：修補代理基準 `impossible-holes` 空轉假綠（改驗 `transcript.jsonl` 正常結束且開啟並檢視 `locating-plate.3dbx`），補齊 4 組正負自測並修復 `1b part-shaft` 夾具以符合 `sketchHygiene`。
+  - **R-1b**：在 `apps/mcp/test/assembly-motion.test.ts` 以等腰曲柄滑塊機構補齊運動研究 `stop.reason === 'branch'` 的 MCP 端到端測試，更新 [ADR 0301 §11.4](docs/adr/0301-assembly-motion-study.md)。
+- **已驗**：`1b part-shaft|5 impossible-holes` 自測 8／8；`assembly-motion.test.ts` 5／5；突變驗證 3 種全轉紅（R-1a 2 種、R-1b 1 種）；`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：未跑全量 `npm test`、`verify:ui` 與全量 27 項 `bench:agent --selftest`（本批未改產品原始碼）。
+- **接續下一批**（詳見路線圖文件）：
+  1. **第二批（R-2）**：`Viewer.fitView` 納入顯示中草圖外框並接通尺寸線 `fit: false`（需跑完整 `npm run verify:ui`）。
+  2. **第三批（R-3）**：MCP 重建執行緒／子行程隔離與單特徵硬超時（須相容 Tauri sidecar 打包，開工取 ADR 號）。
+
 ## 2026-12-24 — AI 控制接受平行與垂直配合
 
 - **結果**：見 [ADR 0305 §7](docs/adr/0305-mcp-assembly-patterns.md)。使用者的 5 個真實組合件，可開啟的由 0 個變 2 個。v0.16.0 不含此修改。

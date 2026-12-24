@@ -460,7 +460,7 @@
 
 - 重新對照 S5 的需求時發現 MCP 測試只驗過 `done` 與 `contact` 兩種停止原因。`assembly-motion.test.ts` 補上 `unsolvable`：同一對面上兩個距離配合，驅動其中一個而另一個固定在 10，回報 `unsolvable`、非空訊息、停止值落在 [10, 10.1)。
 - 突變三種（停止原因遺失、訊息遺失、停止值被改）皆使該測試轉紅。
-- `branch` 仍未經 MCP 實測：停止物件原樣轉出，只換算單位；本次未找出能以 MCP 可用的配合種類穩定構成換解的情境。
+- **2026-12-24 補完 `branch`**：`assembly-motion.test.ts` 新增以 4 件 `locating-plate.3dbx` 構成的等腰曲柄滑塊機構（$R = L = 80\text{ mm}$，3 組 Ø8 孔同軸配合、堆疊距離與軌道重合、加上滑塊限位距離配合），以 `turn` 驅動 −1° → −5° 經 `assembly_inspect({ motion })` 實測回報 `stop.reason === 'branch'`、`unit === 'deg'`、`stop.value ≈ −1.4325°`、`frames > 20` 且 `liveShapes` 守恆。突變驗證將 `branch` 改寫為 `done` 後僅該新測試轉紅。
 - 產品碼未改。
 
 ## 12. 陣列與鏡射複本的碰撞檢查（2026-12-22）

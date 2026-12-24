@@ -1,5 +1,23 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-24 — v0.15.0 後續路線圖與第一批驗證債（R-1a、R-1b）
+
+- **內容**：
+  1. 建立 [v0.15.0 後續待辦與執行路線圖](docs/post-v0.15-roadmap-plan.md)，分批整理待辦、排序理由與驗收門檻。
+  2. **R-1a（`impossible-holes` 假綠修補）**：[`tests/agent-bench/tasks.ts`](tests/agent-bench/tasks.ts) 的 `impossible-holes` 判準改為同時驗證工作區 `transcript.jsonl` 顯示正常結束（`result.subtype === 'success' && !is_error`）且實際開啟並檢視過 `locating-plate.3dbx`，不再對空轉／未跑代理／錯誤退出給假綠；[`tests/agent-bench/selftest.agent.ts`](tests/agent-bench/selftest.agent.ts) 新增 4 組正負自測並同步更新 `1b part-shaft` 測試夾具以符合草圖完全拘束守門（`sketchHygiene`）；更新 [`tests/agent-bench/README.md`](tests/agent-bench/README.md)。
+  3. **R-1b（運動研究 `branch` MCP 補測）**：[`apps/mcp/test/assembly-motion.test.ts`](apps/mcp/test/assembly-motion.test.ts) 新增 4 件 `locating-plate.3dbx` 構成的等腰曲柄滑塊機構，經 `assembly_inspect({ motion })` 實測回報 `stop.reason === 'branch'`、`unit === 'deg'`、`stop.value ≈ −1.4325°`、`frames > 20` 與 `liveShapes` 守恆；同步更新 [ADR 0301 §11.4](docs/adr/0301-assembly-motion-study.md)。
+- **驗收**：
+  - `AGENT_BENCH_STEP=selftest npx vitest run --config tests/agent-bench/vitest.agent-bench.config.ts -t "1b part-shaft|5 impossible-holes"`：8／8 通過（19 略過）。
+  - `npx vitest run apps/mcp/test/assembly-motion.test.ts`：5／5 通過。
+  - **突變驗證**：R-1a 2 種（略過 `inspected`、略過 `finished`）全轉紅；R-1b 1 種（`assemblySession.ts` 將 `branch` 改為 `done`）僅新測試轉紅。
+  - `npm run docs:sync` 與 `npm run prepush`（typecheck、lint:rules／deps／i18n／repo）全綠。
+- **未驗**：未重跑全量 `npm test`、全量 `bench:agent --selftest` 其餘 19 項與 `verify:ui`（本批僅改測試與文件，未改產品原始碼）。
+- **紅隊四問**：
+  1. 輸入：R-1a 實測無紀錄檔、僅 `part_open` 未檢視、錯誤結束、修改零件四種破壞案例皆拒絕；R-1b 以真實 MCP 合法配合建構，無硬塞非法幾何。
+  2. 相交：R-1b 曲柄滑塊以堆疊距離隔開板面並以限位距離配合驅出分支跳躍，未觸發自相交或崩潰。
+  3. 依賴鏈：僅涉 `tests/agent-bench/`、`apps/mcp/test/` 與文件；無新增套件相依或 Schema 變更。
+  4. 真值：R-1a 直接解析真實 `transcript.jsonl` 呼叫軌跡與零件體積；R-1b 以真實 `.3dbx` 與 OCCT 拓樸萃取 Ø8 圓柱孔，斷言實際求解停止角與 `liveShapes` 守恆。
+
 ## 2026-12-24 — AI 控制接受平行與垂直配合（ADR 0305 §7）
 
 - **起因**：以使用者的 5 個真實組合件測 v0.16.0，AI 控制全部打不開。合成測試件只用重合與同軸心，所以沒有發現。

@@ -769,6 +769,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [Phase 5 計畫：工程圖](<phase5-plan.md>)
 - [Phase 6 計畫：塑膠件](<phase6-plan.md>)
 - [Phase 7 計畫：鈑金](<phase7-plan.md>)
+- [v0.15.0 後續待辦與執行路線圖](<post-v0.15-roadmap-plan.md>)
 - [鈑金：平板型式進工程圖、斜接、凸折（計畫）](<sheet-metal-drawing-plan.md>)
 - [零件 / 組合件側邊欄比照工程圖(ADR 0133)重做 — 範圍與方案](<sidebar-parity-plan.md>)
 - [草圖吸附與推斷計畫（參照 SolidWorks；已實作並提交）](<sketch-snapping-plan.md>)
