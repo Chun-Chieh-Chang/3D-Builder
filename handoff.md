@@ -1,5 +1,11 @@
 # 交接與接續工作
 
+## 2026-12-24 — AI 控制接受平行與垂直配合
+
+- **結果**：見 [ADR 0305 §7](docs/adr/0305-mcp-assembly-patterns.md)。使用者的 5 個真實組合件，可開啟的由 0 個變 2 個。v0.16.0 不含此修改。
+- **未跑**：全量 vitest、完整 `verify:ui`（App 端只改一句說明文字）。
+- **後續候選（未開工）**：接受只是顯示狀態的透明零件；無視窗模式讀取衍生零件的來源檔；次組合件。
+
 ## 2026-12-24 — v0.16.0 正式發行（GitHub Release `v0.16.0` Latest）
 
 - **已發行**：[v0.16.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.16.0)（升版提交 `b5e34277`）。內容、SHA-256 與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。

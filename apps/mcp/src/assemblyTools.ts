@@ -20,6 +20,8 @@ const mateBase = {
   id: name, name, suppressed: z.literal(false).default(false),
   a: end, b: end, align: z.enum(['aligned', 'antiAligned']).optional(),
 };
+/** Square to each other either way round, so there is no `align` to give. */
+const { align: _align, ...squareBase } = mateBase;
 const motionDriver = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('mate'), mate: name }),
   z.strictObject({ kind: z.literal('turn'), axis: end, a: end, b: end }),
@@ -36,6 +38,8 @@ const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('insertMate'), mate: z.discriminatedUnion('type', [
     z.strictObject({ ...mateBase, type: z.literal('coincident') }),
     z.strictObject({ ...mateBase, type: z.literal('concentric') }),
+    z.strictObject({ ...mateBase, type: z.literal('parallel') }),
+    z.strictObject({ ...squareBase, type: z.literal('perpendicular') }),
     z.strictObject({ ...mateBase, type: z.literal('distance'), value: name, flip: z.boolean().optional() }),
   ]) }),
   z.strictObject({ type: z.literal('insertMotion'), motion: motionStudy }),
@@ -70,7 +74,9 @@ const descriptions: Record<AssemblyToolName, string> = {
     'A part resting on another (a pin seated on a plate): mate coincident the two faces that touch, the one whose normal points toward the other part ' +
     '(the underside of a pin\'s shoulder, normal down, onto the plate\'s top face, normal up), with align antiAligned. aligned, or the shoulder face ' +
     'that faces away, also solves with every mate ok but sinks the part into the other or turns it over; read interference together with the poses ' +
-    '(clear can mean the part floats).',
+    '(clear can mean the part floats). ' +
+    'parallel and perpendicular only turn a part, never place it: each joins two planar or cylindrical elements (a plane counts by its normal, a cylinder by its axis), ' +
+    'for example two side planes made parallel to stop a pin turning in its hole.',
   assembly_inspect: 'Report assembly poses, the copies patterns and mirrors make, totals (parts placed, volume, box), mate status and defined motion studies; optionally check interference, run a motion study (motion: study id) for frame-by-frame clearance/contact, and render the committed assembly.',
   assembly_save: 'Write a new editable .3dba referencing workspace .3dbx files. Existing files are kept.',
   assembly_export: 'Write the committed, fully solved assembly as a delivery file: format step (.step/.stp, each source part once, each component and pattern copy at its solved pose, face colors kept) or bom_csv (.csv, the flat parts list the app writes). Existing files are kept.',

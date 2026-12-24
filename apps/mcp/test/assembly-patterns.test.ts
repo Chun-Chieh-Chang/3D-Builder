@@ -365,13 +365,13 @@ describe('patterns and mirrors over MCP (ADR 0305)', () => {
     expect(text(over)).toMatch(/1 components and 256 copies/);
 
     const doc = applyAssemblyCommand(applyAssemblyCommand(threeKinds(), { type: 'setComponentState', componentIds: ['post'], state: 'hidden', value: true }), {
-      type: 'insertMate', mate: { id: 'p', name: 'P', type: 'parallel', suppressed: true, a: { component: 'post', ref: { kind: 'datum', name: 'plane:front' } }, b: { component: 'ell1', ref: { kind: 'datum', name: 'plane:front' } } },
+      type: 'insertMate', mate: { id: 'p', name: 'P', type: 'tangent', suppressed: true, a: { component: 'post', ref: { kind: 'datum', name: 'plane:front' } }, b: { component: 'ell1', ref: { kind: 'datum', name: 'plane:front' } } },
     });
     expect(subsetProblems(threeKinds())).toEqual([]);
     expect(subsetProblems(doc)).toHaveLength(3);
     const refused = (await open(doc)).result;
     expect(refused.isError).toBe(true);
-    for (const why of [/hidden/, /mates are suppressed/, /parallel/]) expect(text(refused)).toMatch(why);
+    for (const why of [/hidden/, /mates are suppressed/, /tangent/]) expect(text(refused)).toMatch(why);
     const orphan = { ...threeKinds(), files: [{ id: 'block', path: 'block.3dbx' }] };
     const unlisted = (await open(orphan)).result;
     expect(unlisted.isError).toBe(true);

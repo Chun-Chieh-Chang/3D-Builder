@@ -1,6 +1,6 @@
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, interferenceGroups, interferencePart, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type Leaf, type PatternAxis, type PatternLine, type Pose, type SourceTree, type Vec3 } from '@3db/model';
+import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, interferenceGroups, interferencePart, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type Leaf, type MateType, type PatternAxis, type PatternLine, type Pose, type SourceTree, type Vec3 } from '@3db/model';
 import { bomCsv, exportAssemblyStep, portableShape, readDocumentFile, readPartFile, stepStructure, writeAssemblyFile } from '@3db/io';
 import { t } from '@3db/i18n';
 import { faceFingerprint } from '@3db/naming';
@@ -30,6 +30,18 @@ export interface LiveAssembly {
   undo(): Promise<void>;
 }
 
+/**
+ * The mates the headless solve takes, and what a face or datum at either end must be (ADR 0305 §7): the only elements an agent can name. An edge or a
+ * vertex, which only the app can pick, goes to the solver as it is: the pairs it has no equations for come back as a mate that is not ok, with the reason.
+ */
+const MATE_ELEMENTS: Partial<Record<MateType, readonly Exclude<ReturnType<typeof mateGeometry>, string>['kind'][]>> = {
+  coincident: ['plane'],
+  concentric: ['cylinder'],
+  distance: ['plane'],
+  parallel: ['plane', 'cylinder', 'cone'],
+  perpendicular: ['plane', 'cylinder', 'cone'],
+};
+
 /** Every reason the headless solve cannot take an assembly (the subset of ADR 0253 and of the first assembly tools); empty when it can. */
 export function subsetProblems(doc: AssemblyDoc): string[] {
   const why: string[] = [];
@@ -40,8 +52,8 @@ export function subsetProblems(doc: AssemblyDoc): string[] {
   if (doc.patterns?.some((p) => [p.axis1, p.axis2].some((a) => a?.kind === 'ref' && a.ref.path?.length))) why.push('some pattern directions are on parts inside sub-assemblies');
   if (doc.components.some((c) => c.suppressed || c.hidden || c.transparent)) why.push('some components are suppressed, hidden or transparent');
   if (doc.mates.some((m) => m.suppressed)) why.push('some mates are suppressed');
-  const others = [...new Set(doc.mates.map((m) => m.type))].filter((type) => !['coincident', 'concentric', 'distance'].includes(type));
-  if (others.length) why.push(`it has ${others.join(', ')} mates (only coincident, concentric and distance are solved here)`);
+  const others = [...new Set(doc.mates.map((m) => m.type))].filter((type) => !MATE_ELEMENTS[type]);
+  if (others.length) why.push(`it has ${others.join(', ')} mates (only ${Object.keys(MATE_ELEMENTS).join(', ')} are solved here)`);
   if (doc.mates.some((m) => m.a.path?.length || m.b.path?.length)) why.push('some mates refer to parts inside sub-assemblies');
   for (const file of doc.files) if (!file.path.toLowerCase().endsWith('.3dbx')) why.push(`it uses ${file.path}, which is not a .3dbx part file`);
   const name = copyNameProblem(doc);
@@ -382,14 +394,16 @@ export class AssemblySession {
     const sourceOf = (id: string) => sources.get(doc.components.find((item) => item.id === id)?.file ?? '') ?? null;
     const shapeOf = (path: string) => sourcesByPath.get(path)?.shape ?? null;
     for (const mate of doc.mates) {
-      const kind = mate.type === 'concentric' ? 'cylinder' : 'plane';
+      const kinds = MATE_ELEMENTS[mate.type];
+      if (!kinds) throw new AgentError(`mate ${mate.id}: ${mate.type} mates are not solved here`);
       for (const end of [mate.a, mate.b]) {
         const part = end.component === null ? null : sourceOf(end.component);
-        // The queried persistent name must still exist. A different matching face needs a new selection.
-        if (end.ref.kind === 'face' && !part?.names.faces.includes(end.ref.name)) throw new AgentError(`mate ${mate.id}: missing face ${end.ref.name}`);
+        // The persistent name must still exist. A different matching element needs a new selection.
+        const own = end.ref.kind === 'face' ? part?.names.faces : end.ref.kind === 'edge' ? part?.names.edges : end.ref.kind === 'vertex' ? part?.names.vertices : null;
+        if (own !== null && !own?.includes(end.ref.name)) throw new AgentError(`mate ${mate.id}: missing ${end.ref.kind} ${end.ref.name}`);
         const geometry = mateGeometry(end.ref, part);
         if (typeof geometry === 'string') throw new AgentError(`mate ${mate.id}: ${geometry}`);
-        if (geometry.kind !== kind) throw new AgentError(`mate ${mate.id}: ${mate.type} requires two ${kind} references`);
+        if ((end.ref.kind === 'face' || end.ref.kind === 'datum') && !kinds.includes(geometry.kind)) throw new AgentError(`mate ${mate.id}: ${mate.type} requires two ${kinds.join(' or ')} references`);
       }
     }
     const solved = solveAssembly(doc, sourceOf);
