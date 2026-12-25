@@ -11,6 +11,7 @@ import {
   axesOf,
   buildBom,
   isDerived,
+  leafName,
   leavesOf,
   mirrorKey,
   patternLeavesOf,
@@ -376,6 +377,17 @@ export class DrawingStore {
     const asm = view ? this.assemblyOf(this.ancestor(allViews(doc), view) ?? view) : null;
     const file = asm?.leaves.find((l) => l.id === leafId)?.file;
     return file ?? null;
+  }
+
+  /** The parts a section view cuts, by the name the assembly's tree has for them, with their place in the order the automatic hatching goes by; none for a part's own drawing. */
+  cutParts(viewId: Id): { id: string; name: string; order: number }[] {
+    const views = allViews(this.state.doc);
+    const view = viewById(views, viewId);
+    const own = view ? this.ancestor(views, view) : null;
+    const data = own ? this.assemblyData(own) : null;
+    const regions = own ? (this.state.lines.get(own.id)?.cutRegions ?? []) : [];
+    if (!data) return [];
+    return regions.filter((r) => r.cut.length > 0).map((r) => ({ id: r.component, order: r.order, name: leafName(data.doc, data.trees, r.component) }));
   }
 
   name(): string {

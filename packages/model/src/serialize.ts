@@ -2,7 +2,7 @@ import { t } from '@3db/i18n';
 import { DRAWING_TEXT_WIDTH, validDrawingTextWidth } from './drawingAnnotations';
 import { countersFor } from './ids';
 import { checkCadDrawing } from './drawingCad';
-import { checkViewCaption, dimensionRefs, normalizeDrawingRevision, validDimensionTextOffset, validTriangleSizePercent, validDrawingPointRef, validProjectionRef, DRAWING_SCHEMA_VERSION, DRAWING_STANDARDS, SHEET_TEMPLATES, type Dimension, type DrawingDoc, type DrawingStandard, type SheetTemplate } from './drawing';
+import { checkViewCaption, dimensionRefs, normalizeDrawingRevision, validDimensionTextOffset, validTriangleSizePercent, validDrawingPointRef, validProjectionRef, checkHatchParts, DRAWING_SCHEMA_VERSION, DRAWING_STANDARDS, SHEET_TEMPLATES, type Dimension, type DrawingDoc, type DrawingStandard, type SheetTemplate } from './drawing';
 import { generalToleranceProblem } from './generalTolerance';
 import { validCalloutKey, validModelWords } from './drawingModelWords';
 import { ASSEMBLY_SCHEMA_VERSION, SCHEMA_VERSION, type AssemblyDoc, type PartDoc } from './schema';
@@ -524,6 +524,9 @@ const drawingMigrations: Record<number, (doc: Json) => Json> = {
   // v52 (ADR 0309): a dimension's words (`modelWords`) and a note's text (`modelText`) may be those of a feature of the part. Words written before are plain text and
   // stay so; nothing to convert. The version keeps an older program from dropping the words and from writing what the part said once.
   51: (doc) => doc,
+  // v53 (ADR 0311): a section view may hatch single parts of the assembly in a way of their own (`hatchParts`). Absent: as before; nothing to convert. The version
+  // keeps an older program from drawing those parts with the automatic hatching without a word.
+  52: (doc) => doc,
 };
 
 export function parseDrawing(text: string): DrawingDoc {
@@ -560,6 +563,10 @@ export function parseDrawing(text: string): DrawingDoc {
     p.title ??= {};
     p.views ??= [];
     p.dimensions ??= [];
+    for (const v of p.views as Json[]) {
+      if (v?.hatchParts === undefined) continue;
+      try { checkHatchParts(v.hatchParts); } catch (e) { throw new FormatError(e instanceof Error ? e.message : String(e)); }
+    }
     const genTol = (p.sheet as Json).generalTolerance;
     if (genTol !== undefined) {
       const problem = generalToleranceProblem(genTol);

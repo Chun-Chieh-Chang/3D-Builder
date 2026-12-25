@@ -16,7 +16,7 @@ import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, va
  * opened (exact hidden-line removal), so a drawing can never disagree with the model it shows.
  */
 
-export const DRAWING_SCHEMA_VERSION = 52;
+export const DRAWING_SCHEMA_VERSION = 53;
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 export const SHEET_SIZES: readonly SheetSize[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
@@ -384,6 +384,32 @@ export function hatchStyleOf(view: DrawingView, views: readonly DrawingView[] = 
   return HATCH_STYLE_DEFAULT;
 }
 
+/** The hatching of one part of the assembly a section cuts (v53, ADR 0311), by the id of its leaf (`SectionHatchRegion.component`). What is absent stays automatic. */
+export interface HatchPart { component: string; spacing?: number; angle?: number }
+/** How a part is hatched when nothing is set for it: neighbours in the assembly's order turn 90 degrees, and every second pair is spaced wider (ADR 0207). The angle is kept within -180 to 180, as one that is typed. */
+export function autoHatchStyle(base: Readonly<HatchStyle>, order: number): HatchStyle {
+  const angle = base.angle + (order % 2) * 90;
+  return { angle: angle > 180 ? angle - 180 : angle, spacing: base.spacing * (1 + Math.floor(order / 2) * 0.25) };
+}
+/** The parts hatched in a way of their own in a view. A detail or a crop has those of the section it comes from, unless it says otherwise for a part; no other section has them. */
+export function hatchPartsOf(view: DrawingView, views: readonly DrawingView[] = []): Map<string, Readonly<Partial<HatchStyle>>> {
+  const out = new Map<string, Readonly<Partial<HatchStyle>>>();
+  let v: DrawingView | undefined = view;
+  for (let i = 0; v && i < 64; i++) {
+    for (const { component, ...own } of v.hatchParts ?? []) out.set(component, { ...own, ...out.get(component) });
+    if (v.kind !== 'detail' && v.kind !== 'crop') break;
+    const parent: Id = v.parent;
+    v = views.find(x => x.id === parent);
+  }
+  return out;
+}
+const hatchOk = (h: HatchStyle | null | undefined): boolean => !!h && Number.isFinite(h.spacing) && h.spacing >= 0.5 && h.spacing <= 20 && Number.isFinite(h.angle) && h.angle >= -180 && h.angle <= 180;
+export function checkHatchParts(value: unknown): asserts value is HatchPart[] {
+  const parts = value as HatchPart[];
+  if (!Array.isArray(parts) || !parts.every((p) => typeof p?.component === 'string' && p.component.trim() !== '') || new Set(parts.map((p) => p.component)).size !== parts.length) throw new CommandError(t('drawing.badHatchParts'));
+  if (!parts.every(({ component: _, ...own }) => Object.keys(own).length > 0 && hatchOk({ ...HATCH_STYLE_DEFAULT, ...own }))) throw new CommandError(t('drawing.badHatch'));
+}
+
 export interface FlatBendStyle { notes: boolean; table: boolean; at?: [number, number] }
 export interface ViewCaption { /** Whether the name is drawn under the view (ADR 0297). A model view and a projected view draw it only when this is `true`; the other kinds always do. */ show?: boolean; text?: string; /** Paper millimetres from the automatic label location. */ offset?: [number, number]; /** Height of its capitals (mm on the sheet, ISO 3098: 1.8 to 20). Absent: 5. */ height?: number }
 export function checkViewCaption(value: unknown): asserts value is ViewCaption {
@@ -396,6 +422,8 @@ interface ViewCommon {
   flatBends?: FlatBendStyle;
   /** Absent: 3 mm / 45 degrees, inherited by section details and crops. */
   hatch?: HatchStyle;
+  /** The parts of the assembly hatched in a way of their own in this section view (v53, ADR 0311). Absent: all follow `hatch`. */
+  hatchParts?: HatchPart[];
   id: Id;
   name: string;
   /** Where the middle of the view's box is on the sheet (mm, from the lower left corner). Absent: the view is laid out with the others. */
@@ -1299,6 +1327,8 @@ export type ViewPatch = {
   caption?: ViewCaption | null;
   flatBends?: FlatBendStyle | null;
   hatch?: HatchStyle | null;
+  /** The whole list; `null` or an empty one puts every part back to the view's hatching. */
+  hatchParts?: HatchPart[] | null;
   name?: string;
   /** `null` puts the view back to its kind's default. */
   display?: ViewDisplay | null;
@@ -1375,7 +1405,11 @@ function checkView(v: DrawingView, views: readonly DrawingView[]): void {
   }
   if (v.hatch !== undefined) {
     if (!canHatch(v, views)) throw new CommandError(t('drawing.notForKind', { field: 'hatch', kind: v.kind ?? 'model' }));
-    if (!v.hatch || !Number.isFinite(v.hatch.spacing) || v.hatch.spacing < 0.5 || v.hatch.spacing > 20 || !Number.isFinite(v.hatch.angle) || v.hatch.angle < -180 || v.hatch.angle > 180) throw new CommandError(t('drawing.badHatch'));
+    if (!hatchOk(v.hatch)) throw new CommandError(t('drawing.badHatch'));
+  }
+  if (v.hatchParts !== undefined) {
+    if (!canHatch(v, views)) throw new CommandError(t('drawing.notForKind', { field: 'hatchParts', kind: v.kind ?? 'model' }));
+    checkHatchParts(v.hatchParts);
   }
   if (v.break) checkBreak(v.break);
   if (v.scale && !scaleOk(v.scale)) throw new CommandError(t('drawing.badScale', { scale: v.scale.join(':') }));
@@ -1803,7 +1837,7 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       const { view: v } = pageOfView(draft, cmd.viewId);
       // a locked view (B2.1) keeps its place and its scale: moving or rescaling it is refused, however it is asked for
       if (v.locked && (cmd.patch.at !== undefined || cmd.patch.scale !== undefined || cmd.patch.slide !== undefined)) throw new CommandError(t('drawing.viewLocked'));
-      const { at, scale, slide, flip, aligned, centreMarks, display, locked, hiddenEdges, showTangentEdges, hatch, flatBends, caption, labelOffset, orientation, break: brk, ...rest } = cmd.patch;
+      const { at, scale, slide, flip, aligned, centreMarks, display, locked, hiddenEdges, showTangentEdges, hatch, hatchParts, flatBends, caption, labelOffset, orientation, break: brk, ...rest } = cmd.patch;
       const kind = v.kind ?? 'model';
       const belongs: Record<string, string[]> = { model: ['source', 'direction'], projected: ['side'], section: ['line', 'label'], detail: ['centre', 'radius', 'label'], sectionLocal: ['outline', 'depth', 'label'], crop: ['outline'], auxiliary: ['line', 'label'] };
       for (const k of Object.keys(rest)) if (k !== 'name' && !belongs[kind]!.includes(k)) throw new CommandError(t('drawing.notForKind', { field: k, kind }));
@@ -1856,6 +1890,8 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
       else if (orientation !== undefined) (next as ModelDrawingView | ProjectedDrawingView).orientation = orientation;
       if (hatch === null) delete next.hatch;
       else if (hatch !== undefined) next.hatch = hatch;
+      if (hatchParts === null || (Array.isArray(hatchParts) && hatchParts.length === 0)) delete next.hatchParts;
+      else if (hatchParts !== undefined) next.hatchParts = hatchParts;
       if (brk === null) delete next.break;
       else if (brk !== undefined) next.break = brk;
       if (flip === null || flip === false) delete next.flip;
