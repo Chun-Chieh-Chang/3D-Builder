@@ -4,6 +4,7 @@ import { countersFor } from './ids';
 import { checkCadDrawing } from './drawingCad';
 import { checkViewCaption, dimensionRefs, normalizeDrawingRevision, validDimensionTextOffset, validTriangleSizePercent, validDrawingPointRef, validProjectionRef, DRAWING_SCHEMA_VERSION, DRAWING_STANDARDS, SHEET_TEMPLATES, type Dimension, type DrawingDoc, type DrawingStandard, type SheetTemplate } from './drawing';
 import { generalToleranceProblem } from './generalTolerance';
+import { validCalloutKey, validModelWords } from './drawingModelWords';
 import { ASSEMBLY_SCHEMA_VERSION, SCHEMA_VERSION, type AssemblyDoc, type PartDoc } from './schema';
 
 /**
@@ -520,6 +521,9 @@ const drawingMigrations: Record<number, (doc: Json) => Json> = {
   // v51 (ADR 0299): a sheet may carry its unspecified tolerances (`sheet.generalTolerance`). Absent: none, as before; nothing to convert. The version keeps an
   // older program from opening a drawing and silently dropping the table and the tolerances its dimensions take from it.
   50: (doc) => doc,
+  // v52 (ADR 0309): a dimension's words (`modelWords`) and a note's text (`modelText`) may be those of a feature of the part. Words written before are plain text and
+  // stay so; nothing to convert. The version keeps an older program from dropping the words and from writing what the part said once.
+  51: (doc) => doc,
 };
 
 export function parseDrawing(text: string): DrawingDoc {
@@ -565,6 +569,7 @@ export function parseDrawing(text: string): DrawingDoc {
     if (sheetStyle?.trailingZeros !== undefined && typeof sheetStyle.trailingZeros !== 'boolean') throw new FormatError(t('drawing.badDimStyle'));
     for (const dim of p.dimensions as Json[]) {
       if (dim?.textOffset !== undefined && !validDimensionTextOffset(dim.kind, dim.textOffset)) throw new FormatError(t('drawing.badPosition'));
+      if (dim?.modelWords !== undefined && (!['diameter', 'radius', 'linear'].includes(dim.kind as string) || !validModelWords(dim.modelWords))) throw new FormatError(t('drawing.badModelWords'));
       if (dim?.trailingZeros !== undefined && typeof dim.trailingZeros !== 'boolean') throw new FormatError(t('drawing.badDimStyle'));
       const src = dim?.source as Json | undefined;
       if (src !== undefined && !(typeof src === 'object' && src !== null && typeof src.feature === 'string' && (src.constraint === undefined || typeof src.constraint === 'string') && Array.isArray(src.refs) && src.refs.length === 2 && src.refs.every((r) => typeof r === 'string'))) delete dim.source;
@@ -575,6 +580,9 @@ export function parseDrawing(text: string): DrawingDoc {
       if (finish?.triangleSizePercent !== undefined && !validTriangleSizePercent(finish.triangleSizePercent)) throw new FormatError(t('drawing.badFinishTriangleSize'));
     }
     p.annotations ??= [];
+    for (const note of p.annotations as Json[]) {
+      if (note?.modelText !== undefined && (note.kind !== 'note' || !validCalloutKey(note.modelText))) throw new FormatError(t('drawing.badModelWords'));
+    }
     if (p.cad && [p.views, p.dimensions, p.tables, p.surfaceFinishes, p.annotations].some((a) => (a as Json[]).length > 0)) throw new FormatError('Imported CAD content must be on its own drawing page.');
     for (const entry of [...(p.annotations as Json[]), ...(p.dimensions as Json[])]) {
       if (entry?.wrapWidth !== undefined && ((entry.kind !== 'note' && entry.kind !== 'diameter') || !validDrawingTextWidth(entry.wrapWidth))) {

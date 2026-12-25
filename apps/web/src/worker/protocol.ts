@@ -1,5 +1,5 @@
 import type { Locale } from '@3db/i18n';
-import type { DrawingDoc, DrawingStandard, GeneralTolerance, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
+import type { DrawingDoc, DrawingStandard, FeatureCallout, GeneralTolerance, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
 import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, MotionStudy, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
 import type { DraftReport, ThicknessReport, UndercutReport, GeometryReport, MassProps, MeshData } from '@3db/kernel';
 import type { AssemblyMotionChecked, AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, MatePart, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
@@ -239,6 +239,8 @@ export interface PartBuildPayload {
   properties: Record<string, string>;
   /** Its mass properties (E1.2): the bodies that count, for a density of one, and the density of its material in g/cm³ (null: none chosen). Null when it has no body. */
   mass: PartMass | null;
+  /** What a drawing says in words of its features (ADR 0309); absent for a mirrored part. */
+  callouts?: FeatureCallout[];
   /** The STL references the part shows (ADR 0221), in its own frame (mirrored with it): drawn with each component and measured on it (ADR 0268). */
   referenceMeshes?: { featureId: string; positions: Float32Array; indices: Uint32Array }[];
   ms: number;

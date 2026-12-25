@@ -1,5 +1,14 @@
 # 交接與接續工作
 
+## 2026-12-25 — W2-2 ① 完成：特徵文字跟著模型更新（ADR 0309，工程圖 v52）
+
+- **結果**：螺紋、孔口在曲面上的導角、長錐面的文字改存與特徵的連結，零件改了圖上就跟著改；App 單視圖自動標註也會寫。詳見 [ADR 0309](docs/adr/0309-drawing-words-follow-the-model.md) 與 [DEV_LOG](DEV_LOG.md)。
+- **使用者已決定（2026-12-25）**：
+  - ② 跨視圖重複尺寸：自動標註時略過並告知數量，不動既有尺寸。
+  - ③ 逐件剖面線：只限該剖面視圖（衍生的局部視圖沿用）。
+- **未驗**：未以真實零件重看。完整 `verify:ui` 平行跑時 `manual-e6`、`manual-drawing-save-before-fit` 各偶發失敗一次，單獨重跑各連過兩次。
+- **接續**：W2-2 ②，再來 ③、④。
+
 ## 2026-12-25 — 修復 `session.onDispose` CI 失敗＋Wave 2 與產品現況深度審查勘誤
 
 - **CI 修復**：`92de910`（ADR 0308）於 `apps/mcp/src/assemblySession.ts` 建構子呼叫 `session.onDispose(...)`，導致 `apps/mcp/test/instructions-2d-flow.test.ts`（傳入空 stub `{}`）在 CI run [`51754334384`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51754334384) 雙平台失敗。已加上 `typeof session.onDispose === 'function'` 防護並重編 `@3db/mcp`，本機 `npx vitest run apps/mcp/test` **55／55 檔、291／291 測試全綠**。
