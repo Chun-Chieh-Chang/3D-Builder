@@ -1,5 +1,24 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — 「全部顯示」納入顯示中草圖外框並接通 `fit: false`（第二批 R-2）
+
+- **內容**：
+  1. [`packages/render/src/overlay.ts`](packages/render/src/overlay.ts)：`overlayFitBox` 改為遞迴遍歷巢狀 `THREE.Group`，凡帶 `userData.noFit` 者一律略過，使 `Viewer.setSketches` 建立的多草圖巢狀群組能正確尊重內層尺寸線的 `fit: false`。
+  2. [`packages/render/src/viewer.ts`](packages/render/src/viewer.ts)：`Viewer.fitView` 合併 `overlayFitBox(this.sketchGroup)`；純草圖無 3D 本體時「全部顯示」不再退回預設 `±50` 外框，且尺寸標註延伸線不撐大框景（消除 2026-12-22 紀錄的空轉旗標）。
+  3. [`apps/web/src/sketcher/shownOverlay.ts`](apps/web/src/sketcher/shownOverlay.ts) 與 [`apps/web/src/components/Viewport.tsx`](apps/web/src/components/Viewport.tsx)：將顯示中草圖疊加層建構抽離為純函式 `buildShownSketchOverlays`，鎖住重算完成前瞬態幀的 `id === editingFeatureId` 略過防護。
+  4. 測試：新增 [`packages/render/test/overlayFit.test.ts`](packages/render/test/overlayFit.test.ts)（3 項）、擴充 [`apps/web/test/overlay-fit.test.ts`](apps/web/test/overlay-fit.test.ts)（5 項，含反證與瞬態編輯防護）、更新 [`tests/e2e/manual-shown-sketch-dimensions.js`](tests/e2e/manual-shown-sketch-dimensions.js)（補純草圖無本體框景驗證步驟）。
+- **驗收**：
+  - 單元測試：`overlayFit.test.ts` + `overlay-fit.test.ts` 8／8 通過。
+  - **突變驗證（5／5 全轉紅）**：移除尺寸線 `fit: false`（單元與瀏覽器皆轉紅）、`fitView` 移除 `sketchGroup` 合併（瀏覽器轉紅）、`overlayFitBox` 退回單層不遞迴（單元轉紅）、移除 `editingFeatureId` 瞬態防護（單元轉紅）。
+  - **完整 `verify:ui`**：以 `--checkpoint` 分 15 段跑完 307／307 PASS、0 KNOWN、0 FAIL（期間未改原始碼；執行中 `manual-feature-editor.js __featureEditor.drag`、`phase2-assembly.js __asm.links`、`phase8-auto-drawing.js` 各有一次偶發失敗，由 `--checkpoint` 自動重跑後全數通過）。
+  - `npm run docs:sync` 與 `npm run prepush`（typecheck、lint:rules／deps／i18n／repo）全綠。
+- **未驗**：未重跑全量 `npm test`（600+ 檔單元測試）。
+- **紅隊四問**：
+  1. 輸入：無新使用者輸入；空草圖或全為 `fit: false` 曲線的群組回傳空 `Box3`，無本體時安全退回預設 `±50` 框；單點草圖 `radius || 50` 防呆不除零。
+  2. 相交：純視圖包圍盒聯集運算，不涉 OCCT 布林或拓樸。
+  3. 依賴鏈：`packages/render/src/overlay.ts` → `packages/render/src/viewer.ts` ← `apps/web/src/components/Viewport.tsx` → `apps/web/src/sketcher/shownOverlay.ts`（僅引用 `@3db/sketch/interact` 與 `@3db/sketch/profiles` 純子路徑，符合主執行緒 0 WASM 與 `lint:deps`）。
+  4. 真值：單元與瀏覽器皆直接以 `24 × 16` 幾何公式（外框半徑 `√(12² + 8²) × 1.15`、中心 `(12, 0, -8)`）與實測 `camera.top`／`controls.target` 對照，並附移除 `fit: false` 之反證。
+
 ## 2026-12-24 — v0.15.0 後續路線圖與第一批驗證債（R-1a、R-1b）
 
 - **內容**：

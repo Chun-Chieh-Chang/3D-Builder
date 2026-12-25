@@ -48,6 +48,16 @@ T.run = async () => {
     return { pass: isBoth() && p.inside && p.apart, texts: texts(), ...p };
   });
 
+  // With no 3D body yet, 「全部顯示」 must frame the shown 24×16 sketch (radius √(12²+8²) ≈ 14.42 → half ≈ 16.6, centre (12, 0, -8))
+  // rather than falling back to the ±50 box (half ≈ 99.6, centre (0, 0, 0)). Do not toggle visibility here: an explicit eye click outlives S.extrude below.
+  await S.step('「全部顯示」 frames a sketch-only part tightly around the shown sketch', async () => {
+    const f = await framing();
+    const halfY = f[2]; // camera.top
+    const wantHalf = Math.hypot(12, 8) * 1.15;
+    const centerErr = Math.hypot(f[5] - 12, f[6], f[7] + 8);
+    return { pass: Math.abs(halfY - wantHalf) < 1.5 && centerErr < 1 && isBoth(), halfY, wantHalf, centerErr, target: f.slice(5) };
+  });
+
   // Once rebuilt, the edited sketch has no geometry in the result, so this holds without Viewport's own `editing` check: that one only covers the moment before.
   await S.step('while the sketch is edited its read-only labels give way to the editable ones', async () => {
     await S.treeEdit(sketch);
@@ -75,7 +85,7 @@ T.run = async () => {
     return { pass: hidden === 0 && isBoth(), hidden, back: texts() };
   });
 
-  // The viewer's fit takes in the model, not shown sketches: this locks that dimension lines and labels drawn far from the model do not change that.
+  // The viewer's fit now includes shown sketches: dimension lines carry `fit: false`, so showing the absorbed sketch on the 24×16×10 block does not push the framing out.
   await S.step('「全部顯示」 frames the same with and without the labels', async () => {
     const withLabels = await framing();
     await toggle(sketch);

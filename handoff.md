@@ -1,5 +1,15 @@
 # 交接與接續工作
 
+## 2026-12-25 — 「全部顯示」納入顯示中草圖外框並接通 `fit: false`（第二批 R-2 完成）
+
+- **結果**：
+  - `overlayFitBox` 改為遞迴遍歷巢狀群組並遵守 `userData.noFit`；`Viewer.fitView` 合併 `overlayFitBox(this.sketchGroup)`，純草圖「全部顯示」不再退回 `±50` 外框，且尺寸標註線 `fit: false` 實質生效。
+  - 抽離 `apps/web/src/sketcher/shownOverlay.ts`（`buildShownSketchOverlays`），鎖住 `id === editingFeatureId` 瞬態防護。
+  - 更新 [v0.15.0 後續待辦與執行路線圖](docs/post-v0.15-roadmap-plan.md) 狀態。
+- **已驗**：`overlayFit.test.ts` + `overlay-fit.test.ts` 8／8；突變驗證 5／5 全轉紅；完整 `verify:ui` 307／307 PASS（`--checkpoint` 分段，0 KNOWN、0 FAIL）；`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：未重跑全量 `npm test`。
+- **接續下一批**：**第三批（R-3）** — MCP 重建執行緒／子行程隔離與單特徵硬超時（須相容 Tauri sidecar 打包，開工取 ADR 號）。
+
 ## 2026-12-24 — v0.15.0 後續路線圖與第一批驗證債（R-1a、R-1b 完成）
 
 - **結果**：

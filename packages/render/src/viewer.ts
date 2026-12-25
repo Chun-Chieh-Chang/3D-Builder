@@ -3858,6 +3858,7 @@ export class Viewer {
     this.pendingFit = false;
     const box = this.contentBox();
     if (this.overlayGroup) box.union(overlayFitBox(this.overlayGroup));
+    if (this.sketchGroup) box.union(overlayFitBox(this.sketchGroup));
     if (this.picturesGroup) box.union(new THREE.Box3().setFromObject(this.picturesGroup));
     if (box.isEmpty()) box.set(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50));
     const center = box.getCenter(new THREE.Vector3());
