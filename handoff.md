@@ -1,5 +1,15 @@
 # 交接與接續工作
 
+## 2026-12-25 — MCP 無頭重建執行緒隔離與單特徵硬超時（第三批 R-3 完成，ADR 0306）
+
+- **結果**：
+  - 新增 `apps/mcp/src/rebuildWorker.ts` 與 `apps/mcp/src/rebuildRunner.ts`（[ADR 0306](docs/adr/0306-mcp-rebuild-worker-isolation.md)），將無頭 `CadSession.apply()` 重建隔離至可強殺的 Node `worker_threads`；單特徵逾時直接 `worker.terminate()` 強殺並回收 WASM Heap，主執行緒原子保留原狀態免重算，下一筆命令自動重啟新 Worker。
+  - `apps/mcp/vite.config.ts` 新增 `rebuildWorker` 入口（`dist/rebuildWorker.mjs`），桌面版 `stage-mcp.mjs` 自動整包複製。
+  - 路線圖 [post-v0.15-roadmap-plan.md](docs/post-v0.15-roadmap-plan.md) 第一～三批（R-1a、R-1b、R-2、R-3）已全部完成。
+- **已驗**：`npm -w @3db/mcp run build`；`apps/mcp/test` 全量 52／52 檔通過（含 `rebuild-worker.test.ts`、`session.test.ts`、`e2e.test.ts`）；突變驗證 3／3 全轉紅；`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：未在 Windows 實機跑 `stage-mcp.mjs` 與 `verify-installed-mcp-payload.mjs`；未跑全量 `verify:ui`（未改 Web UI）。
+- **後續候選（第四批暫緩，詳見路線圖）**：R-4a（MCP 組合件其餘 `subsetProblems` 解禁，等真實組合件樣本）、R-4b（運動研究多圈環狀複本加速與影片輸出）、R-4c（實機與外部環境待驗項目）。
+
 ## 2026-12-25 — 「全部顯示」納入顯示中草圖外框並接通 `fit: false`（第二批 R-2 完成）
 
 - **結果**：

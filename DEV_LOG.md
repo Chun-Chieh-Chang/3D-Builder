@@ -1,5 +1,24 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — MCP 無頭重建執行緒隔離與單特徵硬超時（第三批 R-3，ADR 0306）
+
+- **內容**：
+  1. 撰寫 [ADR 0306](docs/adr/0306-mcp-rebuild-worker-isolation.md)：以獨立 Node `worker_threads` 執行 `CadSession.apply()` 候選重建，主執行緒以真實 `setTimeout` 硬計時器強殺單特徵 OCCT WASM 阻塞並徹底回收 Worker Heap；以 `Kernel.shapeBytes`／`shapeFromBytes`（BinTools）零拷貝回填主執行緒形狀，保留全部同步公開介面。
+  2. 新增 [`apps/mcp/src/rebuildWorker.ts`](apps/mcp/src/rebuildWorker.ts) 與 [`apps/mcp/src/rebuildRunner.ts`](apps/mcp/src/rebuildRunner.ts)：冷啟動完成發出 `started` 後才啟動精確 `timeoutMs` 計時，避免誤殺冷啟動；逾時呼叫 `worker.terminate()` 強殺並回傳截至強殺前之 `featureMs`；閒置時 `worker.unref()` 不阻擋行程結束。
+  3. 更新 [`apps/mcp/src/session.ts`](apps/mcp/src/session.ts)、[`apps/mcp/src/server.ts`](apps/mcp/src/server.ts) 與 [`apps/mcp/vite.config.ts`](apps/mcp/vite.config.ts)：新增 `rebuildWorker` 建置入口（`dist/rebuildWorker.mjs`，桌面版 `stage-mcp.mjs` 自動整包複製）；`apply()` 逾時／乾跑／拒絕直接保留主執行緒原狀態免重算，提交時釋放舊 `workerShapes` 並維持主執行緒高水位重載（ADR 0126）。
+  4. 新增 [`apps/mcp/test/rebuild-worker.test.ts`](apps/mcp/test/rebuild-worker.test.ts)：以真實 8 齒斜紋壓花單特徵阻塞驗證 `timeout_ms: 250` 於 2 s 內硬強殺、`workerRestarts === 1`、原子回退、`part_summary` < 500 ms、`liveShapes` 守恆，以及下一筆鑽孔命令自動啟動新 Worker 並符合解析體積。
+- **驗收**：
+  - `npm -w @3db/mcp run build` 通過（產出 `dist/rebuildWorker.mjs` 3.79 kB）。
+  - `apps/mcp/test` 全量 **52／52 檔通過**（分兩批 `13 + 39` 檔，0 失敗；含 `rebuild-worker.test.ts` 2／2、`session.test.ts` 27／27、`e2e.test.ts` 9／9、`cad-feature-fuzz.test.ts` 100 組）。
+  - **突變驗證（3／3 全轉紅）**：停用 `hardTimer` 強殺（8 齒壓花同步阻塞逾 45 s 被 SIGTERM 終止）、停用 `this.runner`（轉紅）、移除提交後 `releaseWorkerShapes()`（`liveShapes` 斷言轉紅）。
+  - `npm run docs:sync` 與 `npm run prepush`（typecheck、lint:rules／deps／i18n／repo）全綠。
+- **未驗**：未在 Windows 實機跑 `stage-mcp.mjs` 與 `verify-installed-mcp-payload.mjs`（本機為 Linux；已核對 `stage-mcp.mjs` 整包複製 `apps/mcp/dist/` 與 `resolveRebuildWorkerUrl()` 三路徑相容性）；未跑全量 `verify:ui`（未改 Web UI 程式碼）。
+- **紅隊四問**：
+  1. 輸入：`timeout_ms` 非法值（`0`、`-100`、`99`、`300001`、`NaN`、`Infinity`、字串）於啟動／呼叫 Worker 前即刻拒絕；顯式 `isolateRebuild: true` 找不到 `rebuildWorker.mjs` 時直接拋錯不靜默退化。
+  2. 相交：以真實高成本 8 齒斜紋壓花（多面交切布林）實測強殺與 Heap 徹底回收，不汙染主執行緒。
+  3. 依賴鏈：`rebuildWorker.ts` → `rebuildRunner.ts` → `session.ts` → `server.ts` → `vite.config.ts`，無新增 npm 相依、不升 Schema，符合 `lint:deps`。
+  4. 真值：以真實 OCCT 單特徵同步阻塞量測牆鐘時間與 `workerRestarts`、以解析圓柱／貫穿孔體積公式與 `liveShapes` 守恆驗收，無任何 mock 或假阻塞迴圈。
+
 ## 2026-12-25 — 「全部顯示」納入顯示中草圖外框並接通 `fit: false`（第二批 R-2）
 
 - **內容**：
