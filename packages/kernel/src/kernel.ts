@@ -271,6 +271,11 @@ const LAW_STRETCH_SAMPLES = 64;
 /** How long the exact rolling ball may take for one round (one contour of a fillet) before the round keeps OCCT's surface (C2). */
 const EXACT_ROUND_MS = 20_000;
 const FILLET_TOLERANCE_RATIO = 0.25;
+/**
+ * Same tolerance gate for chamfers (ADR 0214 §7): 1,219 chamfers across the test corpus stayed at max ratio 6.25e-4 (max tolerance 1e-4 mm),
+ * while coincident-edge chamfers explode to 18+ mm (ratio 23–90) and leave open mesh edges.
+ */
+const CHAMFER_TOLERANCE_RATIO = 0.25;
 
 /**
  * How loose a fillet made on a body cut at its joints (ADR 0265) may be before the uncut body's fillet is made too and the tighter one kept. OCCT's
@@ -3298,9 +3303,18 @@ export class Kernel {
 
   chamfer(target: ShapeId, specs: { edge: number; face: number }[], mode: 'distanceDistance' | 'angleDistance', d1: number, d2: number): OpResult {
     if (specs.length === 0) throw new KernelError(t('kernel.chamferNeedsEdge'));
+    if (!(Number.isFinite(d1) && d1 > 0)) throw new KernelError(t('kernel.opFailed', { label: t('feature.chamfer') }));
+    if (mode === 'distanceDistance') {
+      if (!(Number.isFinite(d2) && d2 > 0)) throw new KernelError(t('kernel.opFailed', { label: t('feature.chamfer') }));
+    } else {
+      if (!(Number.isFinite(d2) && d2 > 0 && d2 < Math.PI / 2)) throw new KernelError(t('kernel.opFailed', { label: t('feature.chamfer') }));
+    }
+    const smallest = mode === 'distanceDistance' ? Math.min(d1, d2) : Math.min(d1, d1 * Math.tan(d2));
+    if (!(Number.isFinite(smallest) && smallest > 0)) throw new KernelError(t('kernel.opFailed', { label: t('feature.chamfer') }));
     const oc = this.oc;
     const arena = new Arena();
     const shape = this.get(target);
+    const inTol = this.maxTolerance(shape);
     const faces = ShapeIndex.of(oc, shape, T.FACE, arena);
     const edges = ShapeIndex.of(oc, shape, T.EDGE, arena);
     const verts = ShapeIndex.of(oc, shape, T.VERTEX, arena);
@@ -3316,6 +3330,18 @@ export class Kernel {
         else mk.AddDA(d1, d2, edge, face);
       }
       const out = this.build(mk, t('feature.chamfer'), arena);
+      // Tolerance gate first (ADR 0214): coincident-edge chamfers can blow edge tolerance up to 18+ mm, leaving holes on the mesh.
+      // Compare against input tolerance too so a clean small chamfer on a body carrying an earlier valid fillet tolerance is not falsely blamed.
+      const tolerance = this.maxTolerance(out);
+      if (tolerance > CHAMFER_TOLERANCE_RATIO * smallest && tolerance > inTol * 1.01) {
+        out.delete();
+        throw new KernelError(t('feature.chamferTolerance', { tolerance: tolerance.toPrecision(3), distance: String(+smallest.toPrecision(6)) }));
+      }
+      // BRepCheck validity gate (ADR 0214 §7): catches broken chamfers whose tolerance stayed small (e.g. near-coincident walls or wavy thread edges).
+      if (!this.valid(out)) {
+        out.delete();
+        throw new KernelError(t('feature.chamferInvalid'));
+      }
       return { shape: this.put(out), faceOrigins: this.history(mk, { faces: faces.keys, edges: edges.keys, verts: verts.keys }, out, arena) };
     } finally {
       faces.dispose();

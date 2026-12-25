@@ -1,5 +1,15 @@
 # 交接與接續工作
 
+## 2026-12-25 — Post-v0.17.0 第 0–2 項完成（全量單測全綠、文件路線圖對齊、導角容差／破面閘門 ADR 0214 §8）
+
+- **結果**：
+  - **P17-0**：在 `main`（`f26ec93`）手動觸發 `repository-integrity.yml`（[`workflow_dispatch` run 51746840981](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51746840981)），`integrity`（Ubuntu／Windows）、`full-suite` shard 1–8 與 `section-offset-cost` **11／11 全綠**，確認無須發佈 `v0.17.1`。
+  - **P17-1**：更新 [產品現況](docs/project-state.md) 對齊 `v0.17.0`、標記 [post-v0.15-roadmap-plan.md](docs/post-v0.15-roadmap-plan.md) 收尾，並存檔 [v0.17.0 後續路線圖](docs/post-v0.17-roadmap-plan.md)。
+  - **P17-2**：先量測既有 20 個測試檔共 1,219 次 `Kernel.chamfer`（0 無效、最大容差比 `6.25e-4`）與破面探針（重合邊容差 `18.08–18.72 mm`、`19–21` 開邊；近重合與螺紋邊無效、`3–22` 開邊），於 `packages/kernel/src/kernel.ts` 補齊輸入檢查、`CHAMFER_TOLERANCE_RATIO = 0.25` 容差閘門（含 `inTol * 1.01` 防誤殺）與 `BRepCheck` 閘門，補齊雙語錯誤訊息與 [ADR 0214 §8](docs/adr/0214-fillet-tolerance-gate.md)。
+- **已驗**：`tests/phase3/chamfer-tolerance.test.ts`（16／16，含 150 組隨機測試）；22 個導角／圓角／i18n 測試檔 **411／411 通過**；突變驗證 3／3 全轉紅；`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：未重跑全量 `verify:ui`（未改 Web UI）；尚未推送至遠端。
+- **接續下一項**：**P17-3** — MCP 組合件檢視／運動研究執行緒隔離與逾時＋環狀陣列步長捷徑（詳見 [post-v0.17-roadmap-plan.md](docs/post-v0.17-roadmap-plan.md)）。
+
 ## 2026-12-25 — v0.17.0 正式發行（GitHub Release `v0.17.0` Latest）
 
 - **已發行**：[v0.17.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.17.0)（升版提交 `7a0867cf`，正式公開 `2026-12-25T07:10:36Z`）。內容、SHA-256（`2f98d22e16b21efc63d55c1e11f0a1a46c046e175844546a23157a2b863a879f`）與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。

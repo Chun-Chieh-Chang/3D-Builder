@@ -1,5 +1,25 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — Post-v0.17.0 第 0–2 項：全量單元測試補驗、文件路線圖對齊與導角容差／破面閘門（ADR 0214 §8）
+
+- **內容**：
+  1. **P17-0（`v0.17.0` 全量單元測試驗證債）**：於 `main`（`f26ec93`）手動觸發 `repository-integrity.yml`（[`workflow_dispatch` run 51746840981](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51746840981)），`integrity`（Ubuntu／Windows）、`full-suite` shard 1–8 與 `section-offset-cost` **11／11 全綠**，確認無須發佈 `v0.17.1`。
+  2. **P17-1（文件與路線圖對齊）**：更新 [`docs/project-state.md`](docs/project-state.md) 對齊 `v0.17.0` 現況、標記 [`docs/post-v0.15-roadmap-plan.md`](docs/post-v0.15-roadmap-plan.md) 收尾，並建立新版 [`docs/post-v0.17-roadmap-plan.md`](docs/post-v0.17-roadmap-plan.md)。
+  3. **P17-2（導角容差與 `BRepCheck` 閘門，補完 [ADR 0214](docs/adr/0214-fillet-tolerance-gate.md) §8）**：
+     - **語料先行量測**：實測 20 個既有測試檔共 **1,219 次 `Kernel.chamfer`**（818 次 `distanceDistance`、401 次 `angleDistance`）：`BRepCheck` 無效為 `0`，`maxTolerance` p50／p95／max 皆 `1e-4 mm`，`maxTolerance / smallest` 最大僅 `6.25e-4`；破面探針實測 `fillet-chamfer-equals-wall.3dbx` 換成導角於 `c1 = 1.0` 時容差暴增至 `18.08–18.72 mm`（比值 `23.4–90.4`，網格 `19–21` 條開邊），而 `c1 = 0.9`、`c1 = 0.5 (d = 0.8)` 與螺紋 B-spline 入口邊 `d = 0.4–0.7` 則呈現 `BRepCheck` 無效與 `3–22` 條開邊。
+     - **實作**：[`packages/kernel/src/kernel.ts`](packages/kernel/src/kernel.ts) 的 `Kernel.chamfer` 新增 `d1`/`d2` 嚴格數值驗證、`CHAMFER_TOLERANCE_RATIO = 0.25` 容差閘門（對 `angleDistance` 以 `min(d1, d1 * tan(d2))` 計，並加 `tolerance > inTol * 1.01` 避免誤殺前序合法特徵之既有容差）與 `BRepCheck` 有效性閘門，拒絕時皆呼叫 `out.delete()` 不洩漏；[`packages/i18n/src/{zh-TW,en}/features.ts`](packages/i18n/src/zh-TW/features.ts) 補齊 `feature.chamferTolerance` 與 `feature.chamferInvalid`。
+     - **測試**：新增 [`tests/phase3/chamfer-tolerance.test.ts`](tests/phase3/chamfer-tolerance.test.ts)（16 項，含 150 組隨機模糊測試）。
+- **驗收**：
+  - `tests/phase3/chamfer-tolerance.test.ts` **16／16 通過**；22 個導角／圓角／i18n 測試檔 **411／411 通過**（0 失敗）。
+  - **突變驗證（3／3 全轉紅）**：停用容差閘門、停用 `Kernel.chamfer` `BRepCheck` 閘門、移除 `angleDistance` 的 `d1 * tan(d2)` 最小尺度計算，三者皆被測試殺死。
+  - `npm run docs:sync` 與 `npm run prepush`（typecheck、lint:rules／deps／i18n／repo）全綠。
+- **未驗**：未重跑全量 `verify:ui`（未改 Web UI）；尚未推送至遠端（依紀律留待使用者確認）。
+- **紅隊四問**：
+  1. **輸入破壞**：`d1 <= 0`、`d2 <= 0`、`NaN`、`Infinity`、`angleDistance` 角度 `≤ 0` 或 `≥ π/2` 於呼叫 OCCT 前立即顯式拒絕，無 `Math.abs`/`Math.round` 篡改且 `liveShapes` 守恆。
+  2. **拓樸與幾何相交**：重合邊（`c1 = 1.0`）與近重合／螺紋波浪邊（`c1 = 0.9`、`d = 0.4–0.7`）均由容差閘門或 `BRepCheck` 攔截並立即釋放 `out`，不讓開邊破面流入下游布林或網格化。
+  3. **依賴鏈完整性**：`packages/kernel/src/kernel.ts` → `packages/i18n/src/{zh-TW,en}/features.ts`（重建器既已將 `KernelError` 轉為特徵錯誤）；不改 Schema／命令／DAG，通過 `lint:deps` 與 `lint:i18n`。
+  4. **規格真實性與零 Mock**：以真實 `.3dbx` 夾具與真實螺紋 B-spline 實體、`BRep_Tool::Tolerance`、`BRepCheck`、獨立頂點焊接網格開邊計數、`liveShapes` 守恆與 `wasmMemory.buffer.byteLength > 0` 驗收，無任何 mock。
+
 ## 2026-12-25 — v0.17.0 正式發行
 
 - **升版與發佈**：
