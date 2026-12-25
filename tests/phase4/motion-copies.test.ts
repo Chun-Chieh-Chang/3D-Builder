@@ -275,6 +275,42 @@ describe('copies of patterns and mirrors in motion studies on real parts (ADR 03
     }
   });
 
+  it('circular multi-turn shortcut (ADR 0308): 60 copies with ~1 mm gap turning 3 full turns stay at nominal 5° step (~225 frames) with exact least clearance', () => {
+    const count = 60;
+    const radius = 48; // 2π*48/60 ≈ 5.0265 mm pitch vs 4 mm cube → ~0.95 mm corner gap
+    const theta = (2 * Math.PI) / count;
+    // Nearest corners of cube 0 at (R, 0) and cube 1 rotated by theta: (R - 2, +2) vs rotated (R - 2, -2)
+    const x1 = (radius - 2) * Math.cos(theta) + 2 * Math.sin(theta);
+    const y1 = (radius - 2) * Math.sin(theta) - 2 * Math.cos(theta);
+    const truth = Math.hypot(radius - 2 - x1, 2 - y1);
+    const ring: ComponentPattern = { id: 'ring60', name: 'ring60', kind: 'circular', seed: 'cube', axis1: { kind: 'axis', axis: 'z' }, count1: count, spacing1: '360', equal: true };
+    const line = (origin: Vec3, dir: Vec3) => ({ kind: 'line' as const, origin, dir });
+    const pattern = { def: ring, axis1: { body: null, line: line([0, 0, 0], [0, 0, 1]) } };
+    const part = [{ part: 'cube', mirrored: false, pose: at([0, 0, 0]) }];
+    const units = [{ id: 'cube', body: 'cube', parts: part }, ...Array.from({ length: count - 1 }, (_, i) => ({ id: `cube@ring60#${i + 2}`, body: 'cube', copy: { pattern, label: String(i + 2) }, parts: part }))];
+    const clearance = motionClearance(kernel, units, (k) => shapes[k] ?? null, new Set());
+    try {
+      const round = (origin: Vec3) => ({ kind: 'cylinder' as const, origin, axis: [0, 0, 1] as Vec3, radius: 5, convex: true });
+      const plane = (normal: Vec3) => ({ kind: 'plane' as const, origin: [0, 0, 0] as Vec3, normal });
+      const r = sweepMotion(
+        [{ id: 'cube', fixed: false, pose: at([radius, 0, 0]), pivot: [0, 0, 2], size: 4 }],
+        [
+          { id: 'flat', type: 'coincident', a: { body: null, geom: plane([0, 0, 1]) }, b: { body: 'cube', geom: plane([0, 0, -1]) }, align: 'antiAligned' },
+          { id: 'axle', type: 'concentric', a: { body: null, geom: round([0, 0, 0]) }, b: { body: 'cube', geom: round([-radius, 0, 0]) } },
+        ],
+        { turn: { axis: { body: null, geom: line([0, 0, 0], [0, 0, 1]) }, a: { body: null, geom: line([0, 0, 0], [1, 0, 0]) }, b: { body: 'cube', geom: line([0, 0, 0], [1, 0, 0]) } }, from: 0, to: 6 * Math.PI },
+        { clearance },
+      );
+      expect(r.stop).toEqual({ reason: 'done' });
+      expect(Math.abs(r.clearance!.least!.distance - truth)).toBeLessThan(1e-6);
+      // 3 turns = 1080° at 5° turnStep = 216 nominal frames (+ initial step ramp-up); without ringDrift this took > 7000 frames
+      expect(r.frames.length).toBeLessThan(240);
+      expect(r.clearance!.measured).toBeLessThanOrEqual(count * 2);
+    } finally {
+      clearance.dispose();
+    }
+  });
+
   it('leaves no shape behind, copies and mirrors included (liveShapes the same after each run)', () => {
     const before = kernel.liveShapes;
     expect(before).toBeGreaterThan(0);

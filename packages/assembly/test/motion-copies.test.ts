@@ -21,7 +21,7 @@ import {
   type SourceTree,
   type Vec3,
 } from '@3db/model';
-import { motionComponentsOf, motionCopyPoses, moverOf, rigidTogether, rowDrift, type MotionComponent } from '../src';
+import { motionComponentsOf, motionCopyPoses, moverOf, rigidTogether, ringDrift, rowDrift, type MotionComponent } from '../src';
 
 /** mulberry32: the same sequence every run. */
 function random(seed: number) {
@@ -229,5 +229,113 @@ describe('how far the copies of a row can have closed on each other (`rowDrift`)
     // copies of one seed by two patterns
     const other = made({ ...PATTERNS['linear along an axis of the assembly']!, id: 'q' }, poses);
     expect(rowDrift(at, at)(row[1]!, other[1]!)).toBe(Infinity);
+  });
+});
+
+describe('how far the copies of a circular ring can have closed on each other (`ringDrift`)', () => {
+  const made = (pattern: ComponentPattern, poses: ReadonlyMap<string, Pose>) => {
+    const then = scene(pattern, poses);
+    return motionComponentsOf(then.leaves, (id) => poses.get(id) ?? null, unmirror, false, { patterns: [pattern], lineOf: then.lineOf }).components.filter((c) => c.body === 'seed');
+  };
+  const all = (components: MotionComponent[], poses: ReadonlyMap<string, Pose>) => new Map([...poses, ...motionCopyPoses(components, poses)]);
+  const pivot: Vec3 = [1, -2, 3];
+  const reach = 10;
+  const samplePoints: Vec3[] = [
+    pivot,
+    [pivot[0] + reach, pivot[1], pivot[2]],
+    [pivot[0] - reach, pivot[1], pivot[2]],
+    [pivot[0], pivot[1] + reach, pivot[2]],
+    [pivot[0], pivot[1], pivot[2] + reach],
+  ];
+  const maxSeenMove = (a: string, b: string, was: ReadonlyMap<string, Pose>, is: ReadonlyMap<string, Pose>) => {
+    let most = 0;
+    for (const local of samplePoints) {
+      const world = (at: ReadonlyMap<string, Pose>, id: string) => {
+        const p = at.get(id)!;
+        const [x, y, z] = local;
+        const [qx, qy, qz, qw] = p.rotation;
+        const tx = 2 * (qy * z - qz * y);
+        const ty = 2 * (qz * x - qx * z);
+        const tz = 2 * (qx * y - qy * x);
+        return [
+          p.position[0] + x + qw * tx + (qy * tz - qz * ty),
+          p.position[1] + y + qw * ty + (qz * tx - qx * tz),
+          p.position[2] + z + qw * tz + (qx * ty - qy * tx),
+        ] as Vec3;
+      };
+      const [p0, p1] = [toPartPoint(was.get(a)!, world(was, b)), toPartPoint(is.get(a)!, world(is, b))];
+      most = Math.max(most, Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]));
+    }
+    return most;
+  };
+  const turned = (p: Pose, axis: Vec3, angle: number, by: Vec3): Pose => {
+    const q = axisAngle(axis, angle);
+    return { position: [p.position[0] + by[0], p.position[1] + by[1], p.position[2] + by[2]], rotation: composePose({ position: [0, 0, 0], rotation: q }, p).rotation };
+  };
+
+  it.each(['circular about a line of the assembly itself', 'circular about a moving component'])('%s: never less than any sample point moved (60 random steps); zero on pure spin/slide about the axis', (what) => {
+    const r = random(what.length + 17);
+    const unitVec = (): Vec3 => {
+      const v = [r() - 0.5, r() - 0.5, r() - 0.5];
+      return v.map((x) => x / Math.hypot(...v)) as Vec3;
+    };
+    const reachOf = () => ({ pivot, reach });
+    for (let k = 0; k < 60; k++) {
+      const poses = new Map(['seed', 'arm', 'base'].map((id) => [id, poseFrom(r)]));
+      const components = made(PATTERNS[what]!, poses);
+      expect(components.length).toBeGreaterThan(2);
+      const step = new Map([...poses].map(([id, p]) => [id, id === 'base' ? p : turned(p, unitVec(), 0.2 * r(), [10 * r(), -15 * r(), 8 * r()])]));
+      const [was, is] = [all(components, poses), all(components, step)];
+      const drift = ringDrift(was, is, reachOf);
+      for (const a of components) for (const b of components) {
+        if (a === b) continue;
+        const seen = maxSeenMove(a.id, b.id, was, is);
+        expect(drift(a, b)).toBeGreaterThanOrEqual(seen - 1e-9);
+      }
+    }
+    // Pure spin + slide about assemblyLine gives 0 drift
+    const poses0 = new Map(['seed', 'arm', 'base'].map((id) => [id, poseFrom(r)]));
+    const compsL = made(PATTERNS['circular about a line of the assembly itself']!, poses0);
+    const q = axisAngle(assemblyLine.dir, 0.4);
+    const o = assemblyLine.origin;
+    const rotAboutOrigin = (p: Vec3): Vec3 => {
+      const [x, y, z] = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+      const [qx, qy, qz, qw] = q;
+      const tx = 2 * (qy * z - qz * y);
+      const ty = 2 * (qz * x - qx * z);
+      const tz = 2 * (qx * y - qy * x);
+      return [
+        o[0] + x + qw * tx + (qy * tz - qz * ty) + 12 * assemblyLine.dir[0],
+        o[1] + y + qw * ty + (qz * tx - qx * tz) + 12 * assemblyLine.dir[1],
+        o[2] + z + qw * tz + (qx * ty - qy * tx) + 12 * assemblyLine.dir[2],
+      ];
+    };
+    const seed0 = poses0.get('seed')!;
+    const poses1 = new Map(poses0);
+    poses1.set('seed', { position: rotAboutOrigin(seed0.position), rotation: composePose({ position: [0, 0, 0], rotation: q }, seed0).rotation });
+    const [wasL, isL] = [all(compsL, poses0), all(compsL, poses1)];
+    const driftL = ringDrift(wasL, isL, reachOf);
+    for (const a of compsL) for (const b of compsL) {
+      if (a === b) continue;
+      expect(driftL(a, b)).toBeLessThan(1e-9);
+      expect(maxSeenMove(a.id, b.id, wasL, isL)).toBeLessThan(1e-9);
+    }
+  });
+
+  it('returns Infinity for non-circular patterns, mirrors, and unrelated components', () => {
+    const r = random(9);
+    const poses = new Map(['seed', 'arm', 'base'].map((id) => [id, poseFrom(r)]));
+    const reachOf = () => ({ pivot, reach });
+    for (const what of ['linear along an axis of the assembly', 'mirror top']) {
+      const c = made(PATTERNS[what]!, poses);
+      const at = all(c, poses);
+      expect(ringDrift(at, at, reachOf)(c[0]!, c[1]!)).toBe(Infinity);
+    }
+    const ring = made(PATTERNS['circular about a line of the assembly itself']!, poses);
+    const at = all(ring, poses);
+    const base: MotionComponent = { id: 'base', body: 'base', parts: [] };
+    expect(ringDrift(at, at, reachOf)(ring[0]!, base)).toBe(Infinity);
+    const other = made({ ...PATTERNS['circular about a line of the assembly itself']!, id: 'q' }, poses);
+    expect(ringDrift(at, at, reachOf)(ring[1]!, other[1]!)).toBe(Infinity);
   });
 });

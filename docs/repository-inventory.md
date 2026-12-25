@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 98／9／51 |
-| ADR 文件 | 306 |
+| ADR 文件 | 307 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 250／245／307 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -679,6 +679,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0305：MCP 接受含陣列與鏡射的組合件](<adr/0305-mcp-assembly-patterns.md>)
 - [ADR 0306: MCP 無頭重建執行緒隔離與單特徵硬超時](<adr/0306-mcp-rebuild-worker-isolation.md>)
 - [ADR 0307: MCP 無頭組合件支援次組合件](<adr/0307-mcp-sub-assemblies.md>)
+- [ADR 0308：MCP 組合件檢視／運動研究執行緒隔離與逾時、及環狀陣列步長捷徑](<adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md>)
 
 ### 歷史驗證
 

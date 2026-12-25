@@ -1,5 +1,27 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — Post-v0.17.0 第 3 項：MCP 組合件執行緒隔離與硬逾時＋環狀陣列步長捷徑（ADR 0308）
+
+- **內容**：
+  1. **3b — 環狀陣列步長捷徑（`ringDrift`）**：
+     - [`packages/assembly/src/motion.ts`](packages/assembly/src/motion.ts) 新增 `ringDrift(was, is, reachOf)`，以軸系剛體對易子與四元數 swing-twist 分解給出嚴格靠近量上界 $2|\sin(\Delta\phi/2)|\,\|w_\perp\| + 2\alpha_\perp R_{\text{axis}}$（繞陣列軸純旋轉或沿軸平移精確為 `0`），並於 [`packages/regen/src/motionClearance.ts`](packages/regen/src/motionClearance.ts) 與 `rowDrift` 取 `Math.min`。
+     - [`packages/assembly/test/motion-copies.test.ts`](packages/assembly/test/motion-copies.test.ts) 新增 60 組隨機剛體步進（組合件斜軸與移動零件軸）與零漂移驗證；[`tests/phase4/motion-copies.test.ts`](tests/phase4/motion-copies.test.ts) 新增 60 複本、~0.95 mm 間隙、3 圈旋轉多圈測試（`< 240` 格，精確最小間隙誤差 `< 1e-6`）。
+  2. **3a — MCP 組合件檢視／運動研究執行緒隔離與硬逾時**：
+     - 新增 [`apps/mcp/src/assemblyEval.ts`](apps/mcp/src/assemblyEval.ts)（純評估共用邏輯）、[`apps/mcp/src/assemblyWorker.ts`](apps/mcp/src/assemblyWorker.ts)（獨立 Node `worker_threads`）與 [`apps/mcp/src/assemblyRunner.ts`](apps/mcp/src/assemblyRunner.ts)（收到 `started` 後啟動真實 `setTimeout` 硬逾時，`worker.terminate()` 強殺回收 WASM Heap，閒置 `worker.unref()`）。
+     - [`apps/mcp/src/assemblySession.ts`](apps/mcp/src/assemblySession.ts) 新增主執行緒 `preload()` 維持全部沙盒／循環／深度／子集檢查，並於 `evaluate()` 委派至隔離 Worker；[`apps/mcp/src/assemblyTools.ts`](apps/mcp/src/assemblyTools.ts) 新增 `timeout_ms`（100–300,000 ms）；[`apps/mcp/vite.config.ts`](apps/mcp/vite.config.ts) 新增 `assemblyWorker` 入口（`dist/assemblyWorker.mjs` 2.29 kB）。
+     - 新增 [`apps/mcp/test/assembly-worker.test.ts`](apps/mcp/test/assembly-worker.test.ts)（真實 8 齒斜紋壓花硬逾時強殺、原子回退、自動重啟恢復與非法 `timeout_ms` 拒絕）。
+  3. 撰寫 [ADR 0308](docs/adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md)，同步更新 [ADR 0301 §12.5](docs/adr/0301-assembly-motion-study.md)、[產品現況](docs/project-state.md)、[路線圖](docs/post-v0.17-roadmap-plan.md) 與 [handoff](handoff.md)。
+- **驗收**：
+  - **3b**：`packages/assembly/test/motion-copies.test.ts`（30／30）、`tests/phase4/motion-copies.test.ts`（全過）、`tests/phase4/motion-copies-fuzz.test.ts`（105／105 隨機研究全過）；突變驗證 **3／3 全轉紅**（移除 `wTerm`、移除 `alpha` 項、停用 `ringDrift`）。
+  - **3a**：`apps/mcp/test/assembly-worker.test.ts`（2／2）；全套 8 個既有 MCP 組合件測試檔 **49／49 通過**；突變驗證 **3／3 全轉紅**（停用 `hardTimer`、停用 `this.runner`、略過 `timeoutMs` 驗證）。
+  - `npm -w @3db/mcp run build`、`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：未在 Windows 實機跑 `stage-mcp.mjs` 與 `verify-installed-mcp-payload.mjs`（本機 Linux，已核對 `dist/assemblyWorker.mjs` 位於 `apps/mcp/dist/`）；未跑全量 `verify:ui`（未改 Web UI）；尚未推送至遠端。
+- **紅隊四問**：
+  1. **輸入破壞**：`timeout_ms` 非法值（`0`、負數、`99`、`300001`、`NaN`、`Infinity`、字串）於 Zod 與 `AssemblySession` 雙層拒絕且不重啟 Worker；`ringDrift` 對非環狀／無效標籤回傳 `Infinity`。
+  2. **相交與資源**：3a 真實 8 齒斜紋壓花阻塞於 `timeout_ms: 150` 強殺回收 Heap 並原子保留原狀態；3b 經 105 組隨機研究確認 0 漏撞／0 誤報，`liveShapes` 守恆。
+  3. **依賴鏈完整性**：`@3db/assembly` → `@3db/regen`（3b）；`apps/mcp` 內部模組＋`vite.config.ts`（3a）；不升 Schema，通過 `lint:deps`。
+  4. **零 Mock 與真值**：3a 以真實 OCCT 阻塞量測牆鐘時間、`workerRestarts` 與 `12,000 mm³` 解析體積；3b 以 60 組隨機剛體步進、60 複本 3 圈角點公式與 105 組獨立盒距驗收。
+
 ## 2026-12-25 — Post-v0.17.0 第 0–2 項：全量單元測試補驗、文件路線圖對齊與導角容差／破面閘門（ADR 0214 §8）
 
 - **內容**：

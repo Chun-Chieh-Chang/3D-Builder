@@ -1,19 +1,21 @@
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
-import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, interferenceGroups, interferencePart, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type Leaf, type MateType, type PatternAxis, type PatternLine, type Pose, type SourceTree, type Vec3 } from '@3db/model';
+import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type MateType, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
 import { bomCsv, exportAssemblyStep, portableShape, readDocumentFile, readPartFile, stepStructure, writeAssemblyFile } from '@3db/io';
 import { t } from '@3db/i18n';
 import { faceFingerprint } from '@3db/naming';
-import { faceColors, findInterference, faceMateGeometry, isSubAssembly, mateGeometry, mateGeometryIn, motionComponentsOf, MotionError, patternLineOf, Regenerator, solveAssembly, sourceFromTree, sweepAssemblyCollisions, type ClearancePoint, type MatePart, type MateSource, type ViewPart } from '@3db/regen';
+import { faceColors, faceMateGeometry, isSubAssembly, mateGeometry, mateGeometryIn, patternLineOf, Regenerator, solveAssembly, sourceFromTree, type MatePart, type MateSource } from '@3db/regen';
 import type { Kernel, ShapeId } from '@3db/kernel';
 import { AgentError, type CadSession } from './session';
 import { buildSourceProvider, hasDerivedBody, loadDerivedSourcesTree, loadDerivedSourcesTreeFromReader } from './derivedSources';
-import { renderPlacedView, type RenderOptions } from './render';
+import { evaluatePreloadedAssembly, type PreloadedAssembly, type PreloadedPart } from './assemblyEval';
+import { AssemblyRunner, AssemblyTimeoutError, resolveAssemblyWorkerUrl } from './assemblyRunner';
+import type { RenderOptions } from './render';
 
 /** A source part as rebuilt for one call: what mates and drawing need, and what a delivery file needs (face colors, the part's properties). */
 type Source = MatePart & { shape: ShapeId; colors: (string | null)[]; properties: Record<string, string> };
 export type ExportFormat = 'step' | 'bom_csv';
-type Options = { preview?: RenderOptions; interference?: boolean; motion?: Id };
+type Options = { preview?: RenderOptions; interference?: boolean; motion?: Id; timeoutMs?: number };
 /** A part reflected in its own x = 0 plane: what the mirror of a component is made of (`mirroredPose` says where it goes). */
 const MIRROR_ROWS = placementRows({ position: [0, 0, 0], rotation: [0, 0, 0, 1] }, true);
 /** The key of the part a mirrored leaf is the mirror of. The keys here are part file paths, which end in .3dbx, so no part's own key is a mirror's. */
@@ -133,8 +135,30 @@ export class AssemblySession {
    * the hash of each file id's content), and `before` is the assembly before the agent's last batch, while undo may still take it back.
    */
   private live: { link: LiveAssembly; sources: Map<Id, string>; before: AssemblyDoc | null } | null = null;
+  private readonly runner: AssemblyRunner | null;
 
-  constructor(private readonly session: CadSession) {}
+  constructor(private readonly session: CadSession) {
+    const workerUrl = resolveAssemblyWorkerUrl();
+    if (session.isolateOption === true && !workerUrl) {
+      throw new Error('isolateRebuild is enabled but assemblyWorker.mjs was not found; run npm -w @3db/mcp run build');
+    }
+    this.runner = session.isolateOption !== false && workerUrl ? new AssemblyRunner(workerUrl, session.heapLimit) : null;
+    if (this.runner) session.onDispose(() => void this.runner?.dispose());
+  }
+
+  /** True when assembly inspection, interference checks, motion studies and previews run in an isolated `worker_threads` Worker (ADR 0308). */
+  get isolated(): boolean {
+    return this.runner !== null;
+  }
+
+  /** Number of times the isolated assembly worker was terminated (hard timeout or crash) and replaced. */
+  get workerRestarts(): number {
+    return this.runner?.restarts ?? 0;
+  }
+
+  async dispose(): Promise<void> {
+    await this.runner?.dispose();
+  }
 
   get linked(): boolean {
     return this.live !== null;
@@ -170,7 +194,7 @@ export class AssemblySession {
     return { components: [], mates: [] };
   }
 
-  async open(path: string) {
+  async open(path: string, timeoutMs?: number) {
     if (this.live) throw new AgentError(LIVE_ONLY);
     if (this.dirty) throw new AgentError('save the current assembly before opening another');
     if (!isFilePath(path) || !path.toLowerCase().endsWith('.3dba')) throw new AgentError('open path must be a workspace-relative .3dba file');
@@ -189,7 +213,7 @@ export class AssemblySession {
     const prevOpen = this.openPath;
     this.openPath = full;
     try {
-      const { report } = await this.evaluate(next, {});
+      const { report } = await this.evaluate(next, timeoutMs !== undefined ? { timeoutMs } : {});
       if (report.valid) this.doc = next;
       else this.openPath = prevOpen;
       return { ...report, opened: report.valid, path };
@@ -364,106 +388,131 @@ export class AssemblySession {
     });
   }
 
+  /**
+   * Reads and sandbox-validates every `.3dbx` / `.3dba` / `derivedBody` file referenced by `doc` on the main thread
+   * (enforcing `session.inside`, `realpath`, cycle detection, depth limit, `checkSize`, and `subsetProblem`) so the
+   * isolated `assemblyWorker` thread never touches the filesystem (ADR 0308).
+   */
+  private async preload(doc: AssemblyDoc, fetched = new Map<string, string>()): Promise<PreloadedAssembly> {
+    const subAssemblies = new Map<string, AssemblyDoc>();
+    const parts = new Map<string, PreloadedPart>();
+    const loadPartEntry = async (file: { id?: Id; path: string }): Promise<PreloadedPart> => {
+      let fullPath: string | null = null;
+      let bytes: Uint8Array;
+      if (this.live) {
+        bytes = await this.liveBytes({ ...(file.id !== undefined ? { id: file.id } : {}), path: file.path }, fetched);
+      } else {
+        fullPath = await this.sourceFile(file.path);
+        bytes = await readFile(fullPath);
+      }
+      const parsed = await readPartFile(bytes);
+      let derivedSources: PreloadedPart['derivedSources'];
+      let docKey: string | undefined;
+      if (hasDerivedBody(parsed.doc)) {
+        if (this.live) {
+          derivedSources = await loadDerivedSourcesTreeFromReader(parsed.doc, file.path, async (rel) => {
+            try {
+              return await this.liveBytes({ path: rel }, fetched);
+            } catch {
+              return null;
+            }
+          });
+          docKey = file.path.replaceAll('\\', '/');
+        } else {
+          derivedSources = await loadDerivedSourcesTree(parsed.doc, fullPath!, (p) => this.session.inside(p));
+          docKey = fullPath!;
+        }
+      }
+      return { bytes, ...(derivedSources?.length ? { derivedSources } : {}), ...(docKey ? { docKey } : {}) };
+    };
+    const loadSubEntry = async (file: { id?: Id; path: string }): Promise<{ doc: AssemblyDoc; canonical: string }> => {
+      let fullPath: string | null = null;
+      let bytes: Uint8Array;
+      if (this.live) {
+        bytes = await this.liveBytes({ ...(file.id !== undefined ? { id: file.id } : {}), path: file.path }, fetched, true);
+      } else {
+        fullPath = await this.sourceFile(file.path, true);
+        bytes = await readFile(fullPath);
+      }
+      const parsed = await readDocumentFile(bytes);
+      if (parsed.kind !== 'assembly') throw new AgentError(`expected ${file.path} to be an assembly document`);
+      const subDoc = parsed.doc;
+      this.checkSize(subDoc);
+      const problem = subsetProblem(subDoc);
+      if (problem) throw new AgentError(`sub-assembly ${file.path} uses features outside the supported headless subset: ${problem}`);
+      const files = this.live
+        ? subDoc.files.map((entry) => {
+            const base = posix.dirname(file.path.replaceAll('\\', '/'));
+            const joined = posix.normalize(base === '.' ? entry.path.replaceAll('\\', '/') : posix.join(base, entry.path.replaceAll('\\', '/')));
+            if (joined.startsWith('..')) throw new AgentError(`sub-assembly ${file.path} references ${entry.path} outside the project folder`);
+            return { ...entry, path: joined };
+          })
+        : await Promise.all(subDoc.files.map(async (entry) => ({
+            ...entry,
+            path: await this.session.workspaceRelative(resolve(dirname(fullPath!), entry.path)),
+          })));
+      return { doc: { ...subDoc, files }, canonical: fullPath ?? posix.normalize(file.path.replaceAll('\\', '/')) };
+    };
+    const walk = async (cur: AssemblyDoc, visiting: Set<string>, depth: number): Promise<void> => {
+      if (depth > MAX_SUBASSEMBLY_DEPTH) {
+        throw new AgentError(`sub-assembly nesting exceeds maximum depth (${MAX_SUBASSEMBLY_DEPTH})`);
+      }
+      for (const file of cur.files) {
+        if (file.path.toLowerCase().endsWith('.3dba')) {
+          const { doc: subDoc, canonical } = await loadSubEntry(file);
+          if (visiting.has(canonical)) {
+            throw new AgentError(`sub-assembly cycle detected: ${file.path}`);
+          }
+          const nextVisiting = new Set(visiting);
+          nextVisiting.add(canonical);
+          subAssemblies.set(file.path, subDoc);
+          await walk(subDoc, nextVisiting, depth + 1);
+        } else if (!parts.has(file.path)) {
+          parts.set(file.path, await loadPartEntry(file));
+        }
+      }
+    };
+    const rootVisiting = new Set<string>();
+    if (this.openPath) rootVisiting.add(this.openPath);
+    await walk(doc, rootVisiting, 0);
+    return { doc, subAssemblies: [...subAssemblies.entries()], parts: [...parts.entries()] };
+  }
+
   private async evaluate(doc: AssemblyDoc, options: Options, fetched?: Map<string, string>, totals = false) {
     this.checkLive(doc);
     const name = copyNameProblem(doc);
     if (name) throw new AgentError(name);
-    return this.withSources(async (kernel, load, loadSub) => {
-      const { sourceOf, shapeOf, solved, leaves, lineOf, broken, report } = await this.solve(doc, load, loadSub);
-      if (!report.valid) return { report };
-      const groups = interferenceGroups(leaves).map((g) => ({ id: g.id, parts: g.leaves.map((l) => interferencePart(l, unmirror)) }));
-      let interference;
-      if (options.interference) {
-        const result = findInterference(kernel, groups, shapeOf);
-        try {
-          interference = {
-            ...result,
-            ...(broken.length ? { unchecked: broken } : {}),
-            status: result.unknown.length || result.failed.length || broken.length ? 'incomplete' : result.overlaps.length ? 'overlap' : 'clear',
-            overlaps: result.overlaps.map(({ shape: _shape, ...overlap }) => overlap),
-          };
-        } finally {
-          for (const overlap of result.overlaps) kernel.release(overlap.shape);
-        }
-      }
-      let motion;
-      if (options.motion !== undefined) {
-        const { components: units, unchecked } = motionComponentsOf(leaves, (id) => solved.poses.get(id) ?? null, unmirror, false, { patterns: doc.patterns ?? [], lineOf });
-        let swept;
-        try {
-          swept = sweepAssemblyCollisions(kernel, doc, sourceOf, options.motion, units, shapeOf);
-        } catch (e) {
-          if (e instanceof MotionError) throw new AgentError(e.message);
-          throw e;
-        }
-        const study = doc.motions!.find((m) => m.id === options.motion)!;
-        const degrees = study.driver.kind === 'turn' || (study.driver.kind === 'mate' && doc.mates.find((m) => m.id === (study.driver as { kind: 'mate'; mate: Id }).mate)?.type === 'angle');
-        const toUnit = (v: number) => (degrees ? (v * 180) / Math.PI : v);
-        const point = (p: ClearancePoint | null) => p && { ...p, value: toUnit(p.value) };
-        const stop = swept.stop.reason === 'done' ? swept.stop : { ...swept.stop, value: toUnit(swept.stop.value) };
-        motion = {
-          id: study.id,
-          name: study.name,
-          unit: degrees ? 'deg' : 'mm',
-          stop,
-          frames: swept.frames.length,
-          start: swept.frames.length ? toUnit(swept.frames[0]!.value) : null,
-          end: swept.frames.length ? toUnit(swept.frames[swept.frames.length - 1]!.value) : null,
-          solves: swept.solves,
-          ms: swept.ms,
-          clearance: swept.clearance ? {
-            least: point(swept.clearance.least),
-            contact: point(swept.clearance.contact),
-            startContacts: swept.clearance.startContacts,
-            measured: swept.clearance.measured,
-          } : null,
-          unknown: swept.unknown,
-          ...(unchecked.length || broken.length ? { unchecked: [...unchecked, ...broken] } : {}),
-        };
-      }
-      let image;
-      if (options.preview) {
-        if (groups.length === 0) throw new AgentError('the assembly has no components to preview');
-        const parts: ViewPart[] = groups.flatMap((g) => g.parts.map((item) => ({ shape: shapeOf(item.part)!, pose: item.pose, mirrored: item.mirrored })));
-        image = await renderPlacedView(kernel, parts, options.preview);
-      }
-      const whole = totals && leaves.length > 0 ? { totals: this.totals(kernel, leaves, shapeOf) } : {};
-      return { report: { ...report, ...whole, ...(interference ? { interference } : {}), ...(motion ? { motion } : {}) }, image };
-    }, fetched);
-  }
-
-  /** The whole assembly, copies included: how many parts are placed, their volume together (an overlap counts twice), and the box they reach. */
-  private totals(kernel: Kernel, leaves: readonly Leaf[], shapeOf: (key: string) => ShapeId | null) {
-    const own = new Map<string, { shape: ShapeId; volume: number }>();
-    const made: ShapeId[] = [];
-    const min: Vec3 = [Infinity, Infinity, Infinity];
-    const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-    let volume = 0;
-    try {
-      for (const leaf of leaves) {
-        let part = own.get(leaf.key);
-        if (!part) {
-          const source = shapeOf(leaf.mirrored ? unmirror(leaf.key) : leaf.key)!;
-          const shape = leaf.mirrored ? kernel.transformed(source, MIRROR_ROWS) : source;
-          if (leaf.mirrored) made.push(shape);
-          own.set(leaf.key, (part = { shape, volume: kernel.massProps(shape).volume }));
-        }
-        volume += part.volume;
-        const placed = kernel.located(part.shape, placementRows(leaf.pose, false));
-        try {
-          const box = kernel.extent(placed);
-          for (let k = 0; k < 3; k++) {
-            min[k] = Math.min(min[k]!, box.min[k]!);
-            max[k] = Math.max(max[k]!, box.max[k]!);
-          }
-        } finally {
-          kernel.release(placed);
-        }
-      }
-      return { parts: leaves.length, copies: leaves.filter((l) => l.instanceOf).length, volume, box: { min, max } };
-    } finally {
-      for (const id of made) kernel.release(id);
+    if (options.timeoutMs !== undefined && (typeof options.timeoutMs !== 'number' || !Number.isFinite(options.timeoutMs) || options.timeoutMs < 100 || options.timeoutMs > 300_000)) {
+      throw new AgentError('timeout_ms must be a finite number between 100 and 300000');
     }
+    const preloaded = await this.preload(doc, fetched);
+    const { timeoutMs, ...evalOptions } = options;
+    if (this.runner) {
+      try {
+        return await this.runner.evaluate({
+          preloaded,
+          options: evalOptions,
+          totals,
+          timeoutMs: timeoutMs ?? this.session.timeoutMs,
+          locale: this.session.locale,
+        });
+      } catch (e) {
+        if (e instanceof AssemblyTimeoutError) {
+          return {
+            report: {
+              valid: false,
+              timedOut: true,
+              timeoutMs: e.timeoutMs,
+              elapsedMs: Math.round(e.elapsedMs),
+              error: e.message,
+            },
+          };
+        }
+        throw e;
+      }
+    }
+    const { kernel, solver } = await this.session.assemblyGeometry();
+    return evaluatePreloadedAssembly(kernel, solver, preloaded, evalOptions, totals);
   }
 
   /** The app's assembly must be one the solve here takes; the user can still work on any other in the app. */

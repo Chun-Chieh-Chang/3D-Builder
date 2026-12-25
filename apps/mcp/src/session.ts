@@ -190,9 +190,11 @@ export class CadSession {
   private result!: RebuildResult;
   private readonly undoStack: PartDoc[] = [];
   readonly root: string;
-  private readonly heapLimit: number;
+  readonly heapLimit: number;
   readonly timeoutMs: number;
-  private readonly locale: Locale;
+  readonly locale: Locale;
+  readonly isolateOption: boolean | undefined;
+  private readonly disposers: (() => void)[] = [];
   private readonly runner: RebuildRunner | null;
   private workerShapes: ShapeId[] = [];
   /** The last rebuilds, newest last. */
@@ -206,12 +208,18 @@ export class CadSession {
     this.heapLimit = options.heapLimit ?? HEAP_GROWTH_LIMIT;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_REBUILD_TIMEOUT_MS;
     this.locale = options.locale ?? 'zh-TW';
+    this.isolateOption = options.isolateRebuild;
     setLocale(this.locale);
     const workerUrl = resolveRebuildWorkerUrl();
     if (options.isolateRebuild === true && !workerUrl) {
       throw new Error('isolateRebuild is enabled but rebuildWorker.mjs was not found; run npm -w @3db/mcp run build');
     }
     this.runner = options.isolateRebuild !== false && workerUrl ? new RebuildRunner(workerUrl, this.heapLimit) : null;
+  }
+
+  /** Registers a cleanup hook run when `dispose()` is called (used by `AssemblySession` to terminate its isolated worker). */
+  onDispose(fn: () => void): void {
+    this.disposers.push(fn);
   }
 
   /** True when `apply()` rebuilds run in an isolated `worker_threads` Worker (ADR 0306). */
@@ -314,6 +322,8 @@ export class CadSession {
     this.releaseWorkerShapes();
     this.regen.dispose();
     void this.runner?.dispose();
+    for (const fn of this.disposers) fn();
+    this.disposers.length = 0;
   }
 
   private async loadSourcesFor(doc: PartDoc): Promise<{ tree: SerializedDerivedSource[]; docKey: string | undefined }> {

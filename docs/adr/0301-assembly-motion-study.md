@@ -513,4 +513,4 @@
 
 ### 12.5 未做
 
-- ~~MCP 仍拒絕含陣列的組合件（`subsetProblem`）~~（[ADR 0305](0305-mcp-assembly-patterns.md) 已完成）；影片輸出；環狀陣列與鏡射的步長捷徑（見 §12.2）。
+- ~~MCP 仍拒絕含陣列的組合件（`subsetProblem`）~~（[ADR 0305](0305-mcp-assembly-patterns.md) 已完成）；~~環狀陣列的步長捷徑~~（[ADR 0308](0308-mcp-assembly-worker-and-circular-motion-shortcut.md) 已以 `ringDrift` 完成）；鏡射步長捷徑；影片輸出（待使用者確認）。

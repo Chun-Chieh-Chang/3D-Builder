@@ -3,6 +3,7 @@ import {
   ANGLE_DRIVER_MARGIN,
   componentPatternInstances,
   composePose,
+  evalAngle,
   evalLength,
   interferenceGroups,
   interferencePart,
@@ -16,11 +17,12 @@ import {
   type PatternAxis,
   type PatternLine,
   type Pose,
+  type Quat,
   type Vec3,
 } from '@3db/model';
 import { measureMate, measureTurn, turnHolds, turnProblem, turnResidual, type MateSpec, type TurnSpec } from './equations';
 import { placed, type MateGeometry } from './geometry';
-import { add, rotate, sub } from './math';
+import { across, add, norm, qmul, qnormalize, rotate, sub, unit } from './math';
 import { solve, type ExtraEquation, type MateResult, type SolverBody } from './solver';
 
 /**
@@ -697,6 +699,92 @@ export function rowDrift(was: ReadonlyMap<string, Pose>, is: ReadonlyMap<string,
     const [p, q] = [placeInRow(a), placeInRow(b)];
     const row = perPlace(pattern, a.body);
     return Math.abs(p[0] - q[0]) * row[0] + Math.abs(p[1] - q[1]) * row[1];
+  };
+}
+
+/**
+ * How far two members of one circular pattern can have closed between two placings (ADR 0308):
+ * In the pattern axis's own frame, member i is `Turn(L, φ_i) ∘ Q_S`, so the relative pose of b seen from a is
+ * `Q_S⁻¹ ∘ Turn(L, Δφ) ∘ Q_S`. Decomposing the seed's step `ΔQ = Q_S1 ∘ Q_S0⁻¹` about axis `L = (o, u)` into a
+ * commuting screw motion about `L` plus swing angle `α⊥` and perpendicular shift `w⊥ = across(ΔQ(o) - o, u)` yields
+ * the exact commutator bound `2 |sin(Δφ / 2)| · ‖w⊥‖ + 2 α⊥ · R_axis`.
+ * Pure spin about `L` and pure translation along `L` give `w⊥ = 0` and `α⊥ = 0` (bound = 0), eliminating the small-gap
+ * step bottleneck for circular patterns turning about an assembly axis. Infinity for any other pair.
+ */
+export function ringDrift(
+  was: ReadonlyMap<string, Pose>,
+  is: ReadonlyMap<string, Pose>,
+  reachOf: (c: MotionComponent) => { pivot: Vec3; reach: number },
+): (a: MotionComponent, b: MotionComponent) => number {
+  type RingStep = { wPerp: number; alpha: number; stepAngle: number; axisOrigin: Vec3; q0: Pose } | null;
+  const rings = new Map<MotionPattern, RingStep>();
+  const ringOf = (pattern: MotionPattern, body: string): RingStep => {
+    let info = rings.get(pattern);
+    if (info !== undefined) return info;
+    const axis = pattern.axis1;
+    if (!axis || pattern.def.kind !== 'circular' || !pattern.def.count1 || !pattern.def.spacing1) {
+      rings.set(pattern, null);
+      return null;
+    }
+    const pL0 = axis.body === null ? IDENTITY : was.get(axis.body);
+    const pL1 = axis.body === null ? IDENTITY : is.get(axis.body);
+    const pS0 = was.get(body);
+    const pS1 = is.get(body);
+    if (!pL0 || !pL1 || !pS0 || !pS1) {
+      rings.set(pattern, null);
+      return null;
+    }
+    const q0 = relativePose(pL0, pS0);
+    const q1 = relativePose(pL1, pS1);
+    const q0Inv: Quat = [-q0.rotation[0], -q0.rotation[1], -q0.rotation[2], q0.rotation[3]];
+    const dq = qnormalize(qmul(q1.rotation, q0Inv));
+    const dt = sub(q1.position, rotate(dq, q0.position));
+    const o = axis.line.origin;
+    const u = unit(axis.line.dir);
+    const w = sub(add(rotate(dq, o), dt), o);
+    const wPerp = norm(across(w, u));
+    const p = dq[0] * u[0] + dq[1] * u[1] + dq[2] * u[2];
+    const tx = p * u[0];
+    const ty = p * u[1];
+    const tz = p * u[2];
+    const tw = dq[3];
+    const tLen = Math.hypot(tx, ty, tz, tw);
+    let alpha = Math.PI;
+    if (tLen >= 1e-12) {
+      const twistInv: Quat = [-tx / tLen, -ty / tLen, -tz / tLen, tw / tLen];
+      const swing = qmul(dq, twistInv);
+      alpha = 2 * Math.atan2(Math.hypot(swing[0], swing[1], swing[2]), Math.abs(swing[3]));
+    }
+    const spacing = evalAngle(pattern.def.spacing1);
+    const stepAngle = pattern.def.equal
+      ? spacing >= Math.PI * 2 - 1e-9
+        ? spacing / pattern.def.count1
+        : spacing / (pattern.def.count1 - 1)
+      : spacing;
+    info = { wPerp, alpha, stepAngle, axisOrigin: o, q0 };
+    rings.set(pattern, info);
+    return info;
+  };
+  const rAxisCache = new Map<string, number>();
+  return (a, b) => {
+    const pattern = (a.copy ?? b.copy)?.pattern;
+    if (!pattern || pattern.def.kind !== 'circular' || a.body !== b.body || (a.copy && b.copy && a.copy.pattern !== b.copy.pattern)) return Infinity;
+    const info = ringOf(pattern, a.body);
+    if (!info) return Infinity;
+    const i = Number(a.copy?.label ?? '1') - 1;
+    const j = Number(b.copy?.label ?? '1') - 1;
+    if (!Number.isFinite(i) || !Number.isFinite(j)) return Infinity;
+    const dPhi = (j - i) * info.stepAngle;
+    const wTerm = 2 * Math.abs(Math.sin(dPhi / 2)) * info.wPerp;
+    if (info.alpha === 0) return wTerm;
+    const cacheKey = `${pattern.def.id}|${a.body}`;
+    let rAxis = rAxisCache.get(cacheKey);
+    if (rAxis === undefined) {
+      const { pivot, reach } = reachOf(a);
+      rAxis = norm(sub(at(info.q0, pivot), info.axisOrigin)) + reach;
+      rAxisCache.set(cacheKey, rAxis);
+    }
+    return wTerm + 2 * info.alpha * rAxis;
   };
 }
 

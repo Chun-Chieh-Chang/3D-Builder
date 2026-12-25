@@ -1,5 +1,17 @@
 # 交接與接續工作
 
+## 2026-12-25 — Post-v0.17.0 第 3 項完成：MCP 組合件執行緒隔離與硬逾時＋環狀陣列步長捷徑（ADR 0308）
+
+- **結果**：
+  - **3b（環狀陣列步長捷徑）**：`packages/assembly/src/motion.ts` 新增嚴格對易子上界 `ringDrift` 並於 `packages/regen/src/motionClearance.ts` 與 `rowDrift` 並聯接線；60 複本、~0.95 mm 間隙繞組合件軸轉 3 圈由 `> 7,000` 格降至 `< 240` 格且最小間隙與解析角點公式吻合（誤差 `< 1e-6`）。
+  - **3a（MCP 組合件隔離與硬逾時）**：新增 `apps/mcp/src/{assemblyEval,assemblyWorker,assemblyRunner}.ts` 並於 `apps/mcp/vite.config.ts` 新增 `dist/assemblyWorker.mjs`（2.29 kB）；`assembly_open`／`assembly_inspect`／`assembly_apply_commands` 支援 `timeout_ms`（100–300,000 ms），逾時強殺 Worker 回收 WASM Heap 並原子回退，詳見 [ADR 0308](docs/adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md)。
+  - Post-v0.17.0 核准路線圖（[post-v0.17-roadmap-plan.md](docs/post-v0.17-roadmap-plan.md)）第 **0–3 項已全部完成**。
+- **已驗**：`packages/assembly/test/motion-copies.test.ts`（30／30）、`tests/phase4/motion-copies.test.ts`（全過）、`tests/phase4/motion-copies-fuzz.test.ts`（105／105）；`apps/mcp/test/assembly-worker.test.ts`（2／2）＋ 8 個既有 MCP 組合件測試檔（49／49）；突變驗證 **6／6 全轉紅**（3b 3 種＋3a 3 種）；`npm -w @3db/mcp run build`、`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：尚未推送本機提交至 `origin/main`；未在 Windows 實機跑 `stage-mcp.mjs` 與 `verify-installed-mcp-payload.mjs`；未跑全量 `verify:ui`（未改 Web UI）。
+- **後續待確認／暫緩**：
+  - 本機有 2 筆待推提交（P17-0～P17-2 與 P17-3），待使用者確認是否 `git push`（及是否規劃下一版桌面發行）。
+  - 其餘 MCP 組合件阻擋（P17-D1）暫緩等 `v0.17.0` 實機 5 個真實組合件回饋；運動研究影片輸出（P17-D2）待使用者確認規格後立項。
+
 ## 2026-12-25 — Post-v0.17.0 第 0–2 項完成（全量單測全綠、文件路線圖對齊、導角容差／破面閘門 ADR 0214 §8）
 
 - **結果**：

@@ -1,4 +1,4 @@
-import { CONTACT_DISTANCE, LEAST_RESOLUTION, motionCopyPoses, moverOf, rigidTogether, rowDrift, type ClearancePair, type MotionClearance, type MotionComponent, type MotionSweepOptions } from '@3db/assembly';
+import { CONTACT_DISTANCE, LEAST_RESOLUTION, motionCopyPoses, moverOf, rigidTogether, ringDrift, rowDrift, type ClearancePair, type MotionClearance, type MotionComponent, type MotionSweepOptions } from '@3db/assembly';
 import type { Kernel, ShapeId } from '@3db/kernel';
 import { placementRows, transformPoint, type AssemblyDoc, type Id, type Pose, type Vec3 } from '@3db/model';
 import { sweepAssemblyMotion, type AssemblyMotion, type MateSource } from './assembly';
@@ -99,16 +99,28 @@ export function motionClearance(kernel: Kernel, components: readonly MotionCompo
     const all = parts.flatMap((p) => p.corners);
     return [0, 1, 2].map((k) => (Math.min(...all.map((c) => c[k]!)) + Math.max(...all.map((c) => c[k]!))) / 2) as Vec3;
   };
+  const unitReach = new Map<string, { pivot: Vec3; reach: number }>();
+  for (const u of units) {
+    const pivot = middle(u.parts);
+    let r = 0;
+    for (const p of u.parts) for (const c of p.corners) r = Math.max(r, Math.hypot(c[0] - pivot[0], c[1] - pivot[1], c[2] - pivot[2]));
+    unitReach.set(u.id, { pivot, reach: r });
+  }
   let disposed = false;
 
   return {
     unknown,
     ...(name ? { name } : {}),
-    copies: copied.map((u) => ({ id: u.mover, pivot: middle(u.parts) })),
+    copies: copied.map((u) => ({ id: u.mover, pivot: unitReach.get(u.id)!.pivot })),
     place,
     drift(was, is) {
       const row = rowDrift(was, is);
-      return (pair) => row(byId.get(pair.a)!, byId.get(pair.b)!);
+      const ring = ringDrift(was, is, (c) => unitReach.get(c.id)!);
+      return (pair) => {
+        const a = byId.get(pair.a)!;
+        const b = byId.get(pair.b)!;
+        return Math.min(row(a, b), ring(a, b));
+      };
     },
     reach(body, pivot) {
       let r = 0;
