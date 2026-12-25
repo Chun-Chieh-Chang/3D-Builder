@@ -1,5 +1,12 @@
 # 交接與接續工作
 
+## 2026-12-25 — v0.17.0 正式發行（GitHub Release `v0.17.0` Latest）
+
+- **已發行**：[v0.17.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.17.0)（升版提交 `7a0867cf`，正式公開 `2026-12-25T07:10:36Z`）。內容、SHA-256（`2f98d22e16b21efc63d55c1e11f0a1a46c046e175844546a23157a2b863a879f`）與 CI 連結見 [版本履歷](docs/desktop-release-history.md)。
+- **已同步**：`windows-release-package.yml` 的升級基準改為 `0.17.0`（供下一版）；新增手動發佈流程 `.github/workflows/publish-release.yml`（遠端對話亦可直接發佈並完成三方雜湊驗證）。
+- **未驗**：安裝檔未在開發者實機重測；5 個真實組合件尚未以 v0.17.0 實機重開試用；舊版 WebView2、真正的 NAS 共用資料夾。
+- **後續候選（未開工）**：以 v0.17.0 實機開啟 5 個真實組合件確認 MCP 表現；路線圖第四批（R-4a 其餘組合件阻擋、R-4b 環狀複本運動研究加速與影片輸出、R-4c 實機外部環境待驗）。
+
 ## 2026-12-25 — MCP 無頭組合件支援次組合件（ADR 0307 完成）
 
 - **結果**：

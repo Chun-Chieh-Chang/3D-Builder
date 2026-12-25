@@ -1,5 +1,23 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — v0.17.0 正式發行
+
+- **升版與發佈**：
+  - 升版提交 `7a0867cf`（標籤 `v0.17.0`；由 `0.16.0` 升第二碼，因新增功能）。
+  - 新增手動發佈工作流程 [`.github/workflows/publish-release.yml`](.github/workflows/publish-release.yml)（`d271fd3e`），以 Actions 內建 `GITHUB_TOKEN` 驗證標籤提交與 `SHA256SUMS.txt` 後建立 Release 並回頭核對三方雜湊。
+  - 正式公開 [GitHub Release v0.17.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.17.0)（`Latest`，`2026-12-25T07:10:36Z`）；`3D-Builder_0.17.0_x64-setup.exe` 53,501,675 B（51.02 MiB，未簽章），SHA-256 `2f98d22e16b21efc63d55c1e11f0a1a46c046e175844546a23157a2b863a879f`（CI 產物、`SHA256SUMS.txt` 與 Release 重新下載三方一致）。
+- **重點變更（相較 v0.16.0）**：
+  - 內建 MCP 無頭組合件：支援平行／垂直配合、放行透明零件、工作區沙盒內自動載入衍生零件（`derivedBody`）來源檔，並支援多層次組合件（`.3dba`）與 `mate.*.path`（[ADR 0305 §7–§8](docs/adr/0305-mcp-assembly-patterns.md)、[ADR 0307](docs/adr/0307-mcp-sub-assemblies.md)）。
+  - 內建 MCP 無頭重建執行緒隔離（`worker_threads`）與單特徵硬超時（[ADR 0306](docs/adr/0306-mcp-rebuild-worker-isolation.md)），打包包含 `dist/rebuildWorker.mjs`。
+  - 3D 視圖「全部顯示」（`Viewer.fitView`）納入已顯示草圖並接通尺寸線 `fit: false`。
+  - 格式版本不變（零件 `98`、組合件 `9`、工程圖 `51`）。
+- **CI 與驗收**：
+  - [`windows-release-package` run 51742196852](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196852)：外殼 Rust 測試、唯讀目錄拒絕、`0.16.0 → 0.17.0` 兩輪原地升級、MCP 端對端驗收、payload 比對（1,988 檔一致）與解除安裝全綠。
+  - [`Repository integrity` run 51742196947](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196947)（`7a0867cf`，Ubuntu／Windows 雙平台全綠）；[`Publish GitHub Release` run 51745064809](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51745064809)（三方 SHA-256 驗證全綠）。
+  - `37f0ca7c` 完整 `verify:ui` 307／307；其後變更限於 `apps/mcp` 與版號／CI。
+- **同步更新**：[版本履歷](docs/desktop-release-history.md)、[`.github/workflows/windows-release-package.yml`](.github/workflows/windows-release-package.yml)（升級基準 `0.16.0 → 0.17.0`）與 [`handoff.md`](handoff.md)。
+- **未驗**：安裝檔未在開發者實機重測；5 個真實組合件未以新版本實機重開試用；舊版 WebView2、真正的 NAS 共用資料夾。
+
 ## 2026-12-25 — MCP 無頭組合件支援次組合件（ADR 0307）
 
 - **內容**：
