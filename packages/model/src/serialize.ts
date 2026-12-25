@@ -276,6 +276,8 @@ const migrations: Record<number, (doc: Json) => Json> = {
   96: (doc) => doc,
   // v98: flatSurface may take a closed `sketch` directly and fillSurface may set per-edge `edgeContinuity` (ADR 0304). Absent preserves legacy behaviour; nothing to convert.
   97: (doc) => doc,
+  // v99: a sketch may hold the offset of a spline (`offsetCurve`, ADR 0315). Nothing to convert; an older version refuses the file rather than lose the curve.
+  98: (doc) => doc,
 };
 
 /**

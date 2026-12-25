@@ -85,6 +85,7 @@ import {
   mergePoints,
   mirror,
   offset,
+  offsetSpline,
   patternEntities,
   patternProblem,
   patternTransforms,
@@ -1029,7 +1030,7 @@ export class SketchController {
   /** The selected lines, arcs and circles, and the curves joined to them end to end (a chain is offset as a whole). */
   private offsetTargets(): Id[] {
     const s = this.sketch();
-    const curves = s.entities.filter((e) => e.type === 'line' || e.type === 'arc' || e.type === 'circle');
+    const curves = s.entities.filter((e) => e.type === 'line' || e.type === 'arc' || e.type === 'circle' || e.type === 'spline' || e.type === 'offsetCurve');
     const ends = (e: SketchEntity): Id[] => (e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.start, e.end] : []);
     const chosen = new Set(curves.filter((e) => this.selection.has(e.id)).map((e) => e.id));
     for (let grew = true; grew; ) {
@@ -3179,6 +3180,12 @@ function editPreviewShapes(edit: SketchEdit, geometry: Geometry): PreviewShape[]
   if (edit.reshapeSpline) spline(edit.reshapeSpline.points, 'nurbs' in edit.reshapeSpline ? edit.reshapeSpline.nurbs : undefined, 'change');
   for (const en of edit.add?.entities ?? []) {
     if (en.type === 'spline' && (en.bezier || en.nurbs)) spline(en.points, en.nurbs, 'add');
+    if (en.type === 'offsetCurve') {
+      const source = geometry.get(en.source), start = at(en.start);
+      const o = source?.type === 'spline' && start ? offsetSpline(source, en.side * dist(source.points[0]!, start)) : null;
+      const pts = o && 'poles' in o ? controlSamples(o.poles, o.nurbs) : [];
+      for (let i = 1; i < pts.length; i++) shapes.push({ kind: 'line', a: pts[i - 1]!, b: pts[i]!, construction: en.construction, role: 'add' });
+    }
     if (en.type === 'line') {
       const a = at(en.p1), b = at(en.p2);
       if (a && b) shapes.push({ kind: 'line', a, b, construction: en.construction, role: 'add' });

@@ -11,7 +11,7 @@ export type Spline = Extract<SolvedGeometry, { type: 'spline' }>;
 
 /** A pole in homogeneous coordinates, and the sketch point it is, when it is one. */
 export interface Pole { h: [number, number, number]; id?: Id }
-interface Curve { degree: number; poles: Pole[]; knots: number[] } // knots: the flat vector
+export interface Curve { degree: number; poles: Pole[]; knots: number[] } // knots: the flat vector
 /** One side of a cut; its first and last poles are the ends. */
 export interface SplinePiece { poles: { at: P2; id?: Id }[]; form: { bezier: true } | { nurbs: SplineNurbs } }
 
@@ -20,7 +20,7 @@ const pole = (p: P2, id?: Id, w = 1): Pole => ({ h: [p[0] * w, p[1] * w, w], ...
 const apart = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** The whole curve; a closed one as its spans from `from` on, once round and one more, so that a turn starting inside the first span is in it. */
-function curveOf(g: Spline, from = 0): Curve {
+export function curveOf(g: Spline, from = 0): Curve {
   if (g.bezier || g.nurbs) {
     const n = g.points.length;
     return {
@@ -41,7 +41,7 @@ function curveOf(g: Spline, from = 0): Curve {
 }
 
 /** Cuts at a parameter strictly inside: Boehm's insertion until the curve passes through a pole there. */
-function cut(c: Curve, u: number): [Curve, Curve] {
+export function cut(c: Curve, u: number): [Curve, Curve] {
   const p = c.degree;
   let { poles, knots } = c;
   for (let s = knots.filter((k) => k === u).length; s < p; s++) {

@@ -6,7 +6,7 @@ import type { Id } from './ids';
  * DOF status, mass properties and error lists are derived data and never stored.
  */
 
-export const SCHEMA_VERSION = 98;
+export const SCHEMA_VERSION = 99;
 
 /** Value expression (B5.2, B5.3): "20", "25.4mm", "30deg", "wall_t*2", "D1@草圖1/2", "property('厚度')"; see `expr/`. */
 export type Expr = string;
@@ -86,6 +86,12 @@ export type SketchEntity =
    * outlines from recognized B-spline walls). Neither: a curve through the points.
    */
   | { id: Id; type: 'spline'; points: Id[]; closed?: boolean; bezier?: boolean; nurbs?: SplineNurbs; construction?: boolean; ref?: Ref }
+  /**
+   * The curve at a constant distance from a spline of the same sketch (v99, ADR 0315), worked out from it at every solve and never stored. `start` and `end` lie
+   * square off the spline's ends; a closed one has only `start`, off its first point, where the curve also ends. `side` is the side of the way the spline runs: 1 left,
+   * -1 right. How far is a `distance` dimension on the curve alone, or where `start` is while it has none.
+   */
+  | { id: Id; type: 'offsetCurve'; source: Id; start: Id; end?: Id; side: 1 | -1; construction?: boolean }
   | {
       id: Id;
       type: 'text';

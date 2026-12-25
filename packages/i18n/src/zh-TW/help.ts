@@ -1212,7 +1212,7 @@ export const help = {
 
   'help.toolExtend.see': 'tool-trim tool-sketchFillet concept.sketch-snaps tool-line sketch',
   'help.toolOffset.summary': '把選取的圖元向一側偏移一個距離。',
-  'help.toolOffset.body': '先選取要偏移的線，再按這個指令；左邊面板有「偏移距離」。沒有選取就按時，面板最上方會提示先選取。',
+  'help.toolOffset.body': '先選取要偏移的線，再按這個指令；左邊面板有「偏移距離」。沒有選取就按時，面板最上方會提示先選取。\n\n樣條與 Bézier 曲線也可以偏移：偏移曲線會一直跟著原曲線，改原曲線或改距離尺寸，它就重新算出來；尺寸刪掉後可以拖曳端點改距離。偏移曲線不能單獨移動、複製、分割或再偏移，刪除原曲線時會一起刪除。距離大過曲線最彎處的半徑、或偏移後會與自己相交時，會說明原因而不畫出錯的曲線。樣條與相連的線條要分開偏移。',
   'help.toolMirror.summary': '以一條線為鏡像軸，鏡射選取的圖元。',
 
   'help.toolMirror.body':

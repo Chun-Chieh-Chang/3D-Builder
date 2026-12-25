@@ -16,13 +16,25 @@ export function bezierPoint(points:readonly P2[],t:number):P2 {
 }
 
 /** A clamped (rational) B-spline of `poles` at `t` from 0 (its first pole) to 1 (its last): de Boor's algorithm in homogeneous coordinates. */
+const flatKnots = new WeakMap<object, number[]>();
+/** The knots each as often as it counts; kept for as long as the spline is, since a curve is asked for thousands of places at a time. */
+function knotsOf(n: { knots: readonly number[]; mults: readonly number[] }): number[] {
+  let flat = flatKnots.get(n);
+  if (!flat) flatKnots.set(n, (flat = n.knots.flatMap((k, i) => Array<number>(n.mults[i]!).fill(k))));
+  return flat;
+}
+
 export function nurbsPoint(poles: readonly P2[], n: { degree: number; knots: readonly number[]; mults: readonly number[]; weights?: readonly number[] }, t: number): P2 {
   const p = n.degree;
-  const U = n.knots.flatMap((k, i) => Array<number>(n.mults[i]!).fill(k));
+  const U = knotsOf(n);
   const u = n.knots[0]! + (n.knots[n.knots.length - 1]! - n.knots[0]!) * Math.min(1, Math.max(0, t));
   // the span: the last knot interval [U[k], U[k + 1]) holding u, the curve's end in the last one
   let k = p;
-  while (k < poles.length - 1 && U[k + 1]! <= u) k++;
+  for (let hi = poles.length - 1; k < hi; ) {
+    const m = (k + hi + 1) >> 1;
+    if (U[m]! <= u) k = m;
+    else hi = m - 1;
+  }
   const d = Array.from({ length: p + 1 }, (_, j) => {
     const q = poles[k - p + j]!;
     const w = n.weights?.[k - p + j] ?? 1;
@@ -46,10 +58,13 @@ export function controlPoint(points: readonly P2[], nurbs: Parameters<typeof nur
 }
 
 /** Enough points along such a spline to draw it: 64 steps for a Bézier, 16 for each span of a B-spline. */
-export function controlSamples(points: readonly P2[], nurbs: Parameters<typeof nurbsPoint>[1] | undefined, reverse = false): P2[] {
-  const steps = nurbs ? 16 * (nurbs.knots.length - 1) : 64;
+export function controlSamples(points: readonly P2[], nurbs: Parameters<typeof nurbsPoint>[1] | undefined, reverse = false, perSpan = 16): P2[] {
+  const steps = nurbs ? perSpan * (nurbs.knots.length - 1) : 64;
   return Array.from({ length: steps + 1 }, (_, i) => controlPoint(points, nurbs, reverse ? 1 - i / steps : i / steps));
 }
+
+/** A spline drawn by its poles as a line of points. The spans of an offset (ADR 0315) are so many and so slightly bent that a few points on each do. */
+export const splineSamples = (g: Extract<SolvedGeometry, { type: 'spline' }>, reverse = false): P2[] => controlSamples(g.points, g.nurbs, reverse, g.offsetOf === undefined ? 16 : 4);
 
 // ---------------------------------------------------------------- 2D math
 
@@ -223,7 +238,8 @@ export function splineNearestAt(g: Extract<SolvedGeometry, { type: 'spline' }>, 
     const f = (t: number) => dist2(controlPoint(g.points, g.nurbs, t), p);
     // 64 steps between each two knots (256 on a Bézier), every knot a step: a B-spline can turn a corner there, so no bracket may hold one
     const k = g.nurbs?.knots ?? [0, 0.25, 0.5, 0.75, 1], [k0, whole] = [k[0]!, k[k.length - 1]! - k[0]!];
-    const at = [...k.slice(1).flatMap((b, s) => Array.from({ length: 64 }, (_, i) => (k[s]! - k0 + ((b - k[s]!) * i) / 64) / whole)), 1];
+    const each = g.offsetOf === undefined ? 64 : 4; // the spans of an offset are short and hardly bent (ADR 0315)
+    const at = [...k.slice(1).flatMap((b, s) => Array.from({ length: each }, (_, i) => (k[s]! - k0 + ((b - k[s]!) * i) / each) / whole)), 1];
     const u = nearestOf(f, at, false);
     return { p: controlPoint(g.points, g.nurbs, u), u };
   }
@@ -312,7 +328,7 @@ export function sample(g: SolvedGeometry, px: number): P2[] {
       });
     }
     case 'spline': {
-      if(g.bezier||g.nurbs)return controlSamples(g.points,g.nurbs);
+      if(g.bezier||g.nurbs)return splineSamples(g);
       const n = g.points.length;
       if (n < 2) return g.points;
       const out: P2[] = [];
@@ -693,7 +709,7 @@ const kindOf = (geometry: Geometry, id: Id, sketch?: Pick<SketchFeature, 'entiti
   const t = geometryOf(geometry, id)?.type;
   if (t) return t;
   const ent = sketch?.entities.find((e) => e.id === id);
-  return ent?.type;
+  return ent?.type === 'offsetCurve' ? 'spline' : ent?.type;
 };
 
 /** Point used to measure an entity: the point itself, or the center of a circle/arc. */
@@ -765,6 +781,8 @@ export function smartDimension(geometry: Geometry, picks: Id[], place: P2): Dime
     const g = geometryOf(geometry, a);
     if (g?.type === 'circle') return { body: { type: 'diameter', circle: a }, value: 2 * g.r, unit: 'mm' };
     if (g?.type === 'arc') return { body: { type: 'radius', circle: a }, value: g.r, unit: 'mm' };
+    const gap = offsetGap(geometry, g);
+    if (gap) return { body: { type: 'distance', a }, value: dist(gap[0], gap[1]), unit: 'mm' };
     if (g?.type === 'line') {
       const k = placementKind(g.a, g.b, place);
       const dx = Math.abs(g.b[0] - g.a[0]);
@@ -1053,6 +1071,8 @@ export function layoutDimension(c: SketchConstraint, geometry: Geometry, px: num
     case 'distance': {
       if (c.b === undefined) {
         const l = geometryOf(geometry, c.a);
+        const gap = offsetGap(geometry, l);
+        if (gap) return linear(gap[0], gap[1], outward(gap[0], gap[1]));
         return l?.type === 'line' ? linear(l.a, l.b, outward(l.a, l.b)) : null;
       }
       if (c.condition !== undefined) {
@@ -1276,13 +1296,21 @@ export function conditionEnds(geometry: Geometry, aId: Id, bId: Id, condition: '
   return done([p, condition === 'min' ? add(r.c, scale(u, r.r)) : sub(r.c, scale(u, r.r))]);
 }
 
+/** Where the distance of an offset curve (ADR 0315) is measured: from the start of its spline to its own; null for anything else. */
+function offsetGap(geometry: Geometry, g: SolvedGeometry | undefined): [P2, P2] | null {
+  if (g?.type !== 'spline' || g.offsetOf === undefined) return null;
+  const source = geometry.get(g.offsetOf);
+  return source?.type === 'spline' ? [source.points[0]!, g.points[0]!] : null;
+}
+
 /** What a dimension measures in the solved sketch: millimetres, or degrees for an angle; null when its entities are not there. */
 export function measure(c: DimensionConstraint, geometry: Geometry): number | null {
   switch (c.type) {
     case 'distance': {
       if (c.b === undefined) {
         const l = geometryOf(geometry, c.a);
-        return l?.type === 'line' ? dist(l.a, l.b) : null;
+        const gap = offsetGap(geometry, l);
+        return gap ? dist(gap[0], gap[1]) : l?.type === 'line' ? dist(l.a, l.b) : null;
       }
       if (c.condition !== undefined) {
         const m = conditionEnds(geometry, c.a, c.b, c.condition);

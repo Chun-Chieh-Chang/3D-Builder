@@ -15,11 +15,44 @@ import {
   type SketchEntity,
   type SketchFeature,
 } from '@3db/model';
+import { offsetProblemText, offsetSpline, type OffsetProblem } from './splineOffset';
 import type { EntityFreedom, EntityStatus, SketchSolver, SketchStatus, SolvedGeometry, SolvedSketch, SolveOptions } from './types';
 
 type Prim = SketchPrimitive;
 
 class MappingError extends Error {}
+
+type OffsetEntity = Extract<SketchEntity, { type: 'offsetCurve' }>;
+type SplineEntity = Extract<SketchEntity, { type: 'spline' }>;
+
+/** The ends of an offset curve (ADR 0315): each its point, the point of the spline it is off, and the two whose line is the way the spline runs there. */
+function offsetEnds(e: OffsetEntity, source: SplineEntity): { at: Id; off: Id; from: Id; to: Id }[] {
+  const p = source.points, n = p.length;
+  if (source.closed) return [{ at: e.start, off: p[0]!, from: p[n - 1]!, to: p[1]! }];
+  return [{ at: e.start, off: p[0]!, from: p[0]!, to: p[1]! }, ...(e.end === undefined ? [] : [{ at: e.end, off: p[n - 1]!, from: p[n - 2]!, to: p[n - 1]! }])];
+}
+
+/** How far an offset's end is from its spline, along the normal on the curve's own side: negative on the other side. */
+function offsetAt(end: ReturnType<typeof offsetEnds>[number], side: 1 | -1, at: (id: Id) => [number, number]): { d: number; normal: [number, number] } | null {
+  const [p, o, a, b] = [at(end.at), at(end.off), at(end.from), at(end.to)], [x, y] = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(x, y);
+  if (!(l > 1e-9)) return null;
+  const normal: [number, number] = [(-y / l) * side, (x / l) * side];
+  return { d: (p[0] - o[0]) * normal[0] + (p[1] - o[1]) * normal[1], normal };
+}
+
+/** The curve of an offset as solved, or why there is none. */
+function offsetGeometry(e: OffsetEntity, sketch: Pick<SketchFeature, 'entities'>, geometry: ReadonlyMap<Id, SolvedGeometry>): SolvedGeometry | { problem: OffsetProblem } {
+  const source = sketch.entities.find((x) => x.id === e.source), g = geometry.get(e.source);
+  if (source?.type !== 'spline' || g?.type !== 'spline') return { problem: 'degenerate' };
+  const at = (id: Id): [number, number] => { const q = geometry.get(id); return q?.type === 'point' ? q.p : [0, 0]; };
+  const ends = offsetEnds(e, source), away = ends.map((q) => offsetAt(q, e.side, at)?.d ?? 0);
+  if (!away.every((d) => d > 1e-6)) return { problem: 'degenerate' };
+  const o = offsetSpline(g, away[0]! * e.side);
+  if ('problem' in o) return o;
+  // its ends are the sketch's own points, which the solver put there to the last digit or so
+  const poles = o.poles.map((p, i): [number, number] => (i === 0 ? at(e.start) : i === o.poles.length - 1 ? at(e.end ?? e.start) : p));
+  return { type: 'spline', points: poles, nurbs: o.nurbs, closed: g.closed, pointIds: ends.map((q) => q.at), construction: e.construction ?? false, offsetOf: e.source };
+}
 
 /** End points of an open curve (none for points and circles). */
 function endpoints(e: SketchEntity): Id[] {
@@ -164,6 +197,7 @@ function toPrimitives(sketch: SketchFeature, start: Start, pinned: ReadonlySet<I
     return 0;
   };
   const seeds = intersectionSeeds(sketch, pointXY, radiusAt);
+  const offsets = new Map<Id, number>();
   // Seed an axis dimension on the intended ellipse. Inside the focal segment the native
   // point-on-ellipse residual has zero derivative in the major-point direction; starting
   // there can prevent a valid size increase from converging. These are guesses, not edits.
@@ -171,6 +205,22 @@ function toPrimitives(sketch: SketchFeature, start: Start, pinned: ReadonlySet<I
     const e=byId.get(c.entity);if(e?.type!=='ellipse')continue;
     const center=pointXY(e.center),major=pointXY(e.major),dx=major[0]-center[0],dy=major[1]-center[1],length=Math.hypot(dx,dy),r=evalLength(c.majorRadius);
     seeds.set(e.major,[center[0]+r*(length>1e-9?dx/length:1),center[1]+r*(length>1e-9?dy/length:0)]);
+  }
+
+  // An offset's ends start square off its spline, on its side and as far as its dimension says (or as they are, without one): from there the solver keeps the side.
+  for (const e of sketch.entities) {
+    if (e.type !== 'offsetCurve') continue;
+    const source = byId.get(e.source);
+    if (source?.type !== 'spline') throw new MappingError(t('rules.offsetSource', { id: e.id }));
+    const k = sketch.constraints.find((c) => c.type === 'distance' && c.a === e.id && c.driving !== false);
+    const asked = k?.type === 'distance' ? evalLength(k.value) : null;
+    if (asked !== null && !(asked > 1e-6)) throw new MappingError(t('sketch.offsetDistance'));
+    const ends = offsetEnds(e, source), far = asked ?? Math.max(1e-3, offsetAt(ends[0]!, e.side, pointXY)?.d ?? 0);
+    offsets.set(e.id, far);
+    for (const q of ends) {
+      const n = offsetAt(q, e.side, pointXY)?.normal, o = pointXY(q.off);
+      if (n) seeds.set(q.at, [o[0] + n[0] * far, o[1] + n[1] * far]);
+    }
   }
 
   // Rigidly linked arc points already preserve the source arc's radial consistency. Adding the
@@ -259,6 +309,16 @@ function toPrimitives(sketch: SketchFeature, start: Start, pinned: ReadonlySet<I
         else if(e.nurbs)prims.push({id:e.id,type:'bspline',pole_ids:e.points,weights:e.nurbs.weights??e.points.map(()=>1),knots:e.nurbs.knots,mult:e.nurbs.mults,degree:e.nurbs.degree,periodic:false});
         break;
     }
+  }
+
+  // An offset is its two ends to the solver: each square off the spline, both the radius of one hidden circle away. The curve between is worked out after.
+  for (const e of sketch.entities) {
+    if (e.type !== 'offsetCurve') continue;
+    const ends = offsetEnds(e, byId.get(e.source) as SplineEntity);
+    prims.push({ id: `${e.id}#far`, type: 'circle', c_id: ends[0]!.off, radius: offsets.get(e.id)! });
+    ends.forEach((q, i) => prims.push(
+      { id: `${e.id}#square${i}`, type: 'perpendicular_pppp', l1p1_id: q.off, l1p2_id: q.at, l2p1_id: q.from, l2p2_id: q.to },
+      { id: `${e.id}#away${i}`, type: 'p2p_distance', p1_id: q.off, p2_id: q.at, distance: { o_id: `${e.id}#far`, prop: 'radius' } }));
   }
 
   for(const [copy,source] of linkedArcs) {
@@ -574,7 +634,9 @@ function toPrimitives(sketch: SketchFeature, start: Start, pinned: ReadonlySet<I
           conditioned(id, c.a, c.b, c.condition, value);
           break;
         }
-        if (c.b === undefined) {
+        if (c.b === undefined && a?.type === 'offsetCurve') {
+          add(id, [{ id, type: 'circle_radius', c_id: `${a.id}#far`, radius: value }]);
+        } else if (c.b === undefined) {
           const l = line(c.a);
           add(id, [{ id, type: 'p2p_distance', p1_id: l.p1, p2_id: l.p2, distance: value }]);
         } else if (a?.type === 'line' && b?.type === 'line') {
@@ -958,6 +1020,8 @@ function readGeometry(values: Values, sketch: SketchFeature): Map<Id, SolvedGeom
         });
         break;
       }
+      case 'offsetCurve':
+        break; // below, once its spline is there
       case 'text': {
         const at = pt(e.at);
         out.set(e.id, {
@@ -976,6 +1040,11 @@ function readGeometry(values: Values, sketch: SketchFeature): Map<Id, SolvedGeom
         break;
       }
     }
+  }
+  for (const e of sketch.entities) {
+    if (e.type !== 'offsetCurve') continue;
+    const g = offsetGeometry(e, sketch, out);
+    if (!('problem' in g)) out.set(e.id, g);
   }
   return out;
 }
@@ -1194,6 +1263,11 @@ export class PlaneGcsSolver implements SketchSolver {
       ...(ok ? {} : { message: t('regen.sketchUnsolved') }),
     };
     for(const g of result.geometry.values())if(g.type==='spline'&&g.bezier&&(!(Math.hypot(g.points[1]![0]-g.points[0]![0],g.points[1]![1]-g.points[0]![1])>1e-8)||!(Math.hypot(g.points[g.points.length-1]![0]-g.points[g.points.length-2]![0],g.points[g.points.length-1]![1]-g.points[g.points.length-2]![1])>1e-8))){result.status='failed';result.message=t('sketch.bezierInvalid');}
+    for (const e of sketch.entities) {
+      if (e.type !== 'offsetCurve' || result.geometry.has(e.id) || !ok) continue;
+      const g = offsetGeometry(e, sketch, result.geometry);
+      if ('problem' in g) { result.status = 'failed'; result.message = offsetProblemText(g.problem); }
+    }
     if (options.analyze) Object.assign(result, this.analyzeApart(sketch, result, ok));
     return result;
   }

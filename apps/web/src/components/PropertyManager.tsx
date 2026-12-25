@@ -198,7 +198,7 @@ function ValueInput({ value, toCommand, suffix = 'mm', optional = false, inputId
   );
 }
 
-const ENTITY_LABEL = labelsOf({ point: 'entity.point', line: 'entity.line', circle: 'entity.circle', arc: 'entity.arc', ellipse: 'entity.ellipse', spline: 'entity.spline', text: 'entity.text' });
+const ENTITY_LABEL = labelsOf({ point: 'entity.point', line: 'entity.line', circle: 'entity.circle', arc: 'entity.arc', ellipse: 'entity.ellipse', spline: 'entity.spline', offsetCurve: 'entity.offsetCurve', text: 'entity.text' });
 
 function describe(f: SketchFeature, id: Id): string {
   if (id === SKETCH_ORIGIN) return t('datum.origin');

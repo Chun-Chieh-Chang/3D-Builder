@@ -1204,7 +1204,7 @@ export const help: Translation = {
 
   'help.toolExtend.see': 'tool-trim tool-sketchFillet concept.sketch-snaps tool-line sketch',
   'help.toolOffset.summary': 'Offsets the selected entities to one side by a distance.',
-  'help.toolOffset.body': 'Select the lines to offset, then press this command; the left panel has the offset distance. Pressed with nothing selected, the top of the panel asks you to select first.',
+  'help.toolOffset.body': 'Select the lines to offset, then press this command; the left panel has the offset distance. Pressed with nothing selected, the top of the panel asks you to select first.\n\nSplines and Bézier curves can be offset too. The offset curve keeps following its original: change the original or the distance dimension and it is worked out again; with the dimension deleted, drag its end to change the distance. It cannot be moved, copied, split or offset on its own, and it is deleted with its original. If the distance is more than the radius where the curve bends most, or the offset would cross itself, the reason is shown instead of a wrong curve. Offset a spline and the lines joined to it separately.',
   'help.toolMirror.summary': 'Mirrors the selected entities about a line.',
 
   'help.toolMirror.body':

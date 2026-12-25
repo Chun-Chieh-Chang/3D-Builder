@@ -681,8 +681,9 @@ export class Kernel {
           const curve = this.catmullRom(arena, pts, seg.closed, at);
           edge = arena.own(arena.own(new oc.BRepBuilderAPI_MakeEdge(curve)).Edge());
         }
-        // a hole's pieces come already reversed by the sketch, a B-spline's poles with them: its edge runs the right way as made
-        if (hole && !seg.nurbs) edge = arena.own(oc.TopoDS.Edge(arena.own(edge.Reversed())));
+        // a hole runs clockwise. The sketch hands its pieces over that way round already, points and poles with them; a whole curve given the other way is turned here
+        // (turned whatever its way, a spline hole of a sketch was added, not cut: ADR 0315)
+        if (hole && loop.length === 1 && pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]!; return a + p[0] * q[1] - q[0] * p[1]; }, 0) > 0) edge = arena.own(oc.TopoDS.Edge(arena.own(edge.Reversed())));
       } else {
         const [p, q] = seg.ccw ? [seg.from, seg.to] : [seg.to, seg.from];
         edge = arena.own(arena.own(new oc.BRepBuilderAPI_MakeEdge(circ(seg.c, seg.r), this.pnt(arena, at(p)), this.pnt(arena, at(q)))).Edge());

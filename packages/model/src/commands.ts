@@ -1936,7 +1936,7 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
       for (const at of cmd.place ?? []) {
         const e = f.entities.find((x) => x.id === at.id);
         if (!e) throw new CommandError(t('cmd.sketchItemNotFound', { id: at.id }));
-        const fields: Record<SketchEntity['type'], readonly string[]> = { point: ['x', 'y'], circle: ['radius'], ellipse: ['minorRadius'], text: ['size', 'angle'], line: [], arc: [], spline: [] };
+        const fields: Record<SketchEntity['type'], readonly string[]> = { point: ['x', 'y'], circle: ['radius'], ellipse: ['minorRadius'], text: ['size', 'angle'], line: [], arc: [], spline: [], offsetCurve: [] };
         for (const [field, value] of Object.entries(at)) {
           if (field === 'id' || value === undefined) continue;
           if (!fields[e.type].includes(field)) throw new CommandError(t('cmd.sketchEditField', { id: at.id, field }));

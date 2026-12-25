@@ -21,8 +21,9 @@ import {
   type SketchPatternSpec,
   type SketchPlacement,
 } from '@3db/model';
-import { closestOn, geometryOf, goldenMin, pointOf, splinePoint } from './interact';
+import { closestOn, geometryOf, goldenMin, pointOf, splineNearestAt, splinePoint } from './interact';
 import { textContours } from './font';
+import { offsetProblemText, offsetSpline } from './splineOffset';
 import { splitSpline, type Spline } from './splineSplit';
 import type { P2, SolvedGeometry } from './types';
 export { acceptsAutoDimensions, autoDimensionCandidates, autoDimensionDatums, trialAutoDimensions, type AutoDimensionPreferences, type AutoDimensionRow } from './autoDimension';
@@ -56,6 +57,8 @@ export const fmt = (v: number): string => String(Number(v.toFixed(4)));
 const TINY = 1e-9;
 
 /** Accumulates the new entities and relations of one operation. */
+export { offsetSpline };
+
 class Parts {
   readonly entities: SketchEntity[] = [];
   readonly constraints: SketchConstraint[] = [];
@@ -83,6 +86,12 @@ class Parts {
   arc(center: Id, start: Id, end: Id, construction = false): Id {
     const id = this.ids.take('a');
     this.entities.push({ id, type: 'arc', center, start, end, ...(construction ? { construction: true } : {}) });
+    return id;
+  }
+
+  offsetCurve(source: Id, start: Id, end: Id | undefined, side: 1 | -1, construction = false): Id {
+    const id = this.ids.take('oc');
+    this.entities.push({ id, type: 'offsetCurve', source, start, ...(end === undefined ? {} : { end }), side, ...(construction ? { construction: true } : {}) });
     return id;
   }
 
@@ -450,8 +459,8 @@ export function anchorModel(sketch: Pick<SketchFeature, 'entities'>, geometry: G
     made.entities.push(entity);
   }
   if (part === 'center' && 'center' in entity) return entity.center;
-  if (part === 'start') return entity.type === 'line' ? entity.p1 : entity.type === 'arc' ? entity.start : entity.type === 'spline' ? entity.points[0]! : entity.center;
-  if (part === 'end') return entity.type === 'line' ? entity.p2 : entity.type === 'arc' ? entity.end : entity.type === 'spline' ? entity.points[entity.points.length - 1]! : entity.center;
+  if (part === 'start') return entity.type === 'line' ? entity.p1 : entity.type === 'arc' ? entity.start : entity.type === 'spline' ? entity.points[0]! : 'center' in entity ? entity.center : entity.start;
+  if (part === 'end') return entity.type === 'line' ? entity.p2 : entity.type === 'arc' ? entity.end : entity.type === 'spline' ? entity.points[entity.points.length - 1]! : 'center' in entity ? entity.center : entity.start;
   const id = made.ids.take('p');
   made.entities.push({ id, type: 'point', x: at[0], y: at[1] });
   made.constraints.push(
@@ -507,8 +516,8 @@ export function anchorModelForSelection(
   }
   if (part === 'curve') return entity.id;
   if (part === 'center' && 'center' in entity) return entity.center;
-  if (part === 'start') return entity.type === 'line' ? entity.p1 : entity.type === 'arc' ? entity.start : entity.type === 'spline' ? entity.points[0]! : entity.center;
-  if (part === 'end') return entity.type === 'line' ? entity.p2 : entity.type === 'arc' ? entity.end : entity.type === 'spline' ? entity.points[entity.points.length - 1]! : entity.center;
+  if (part === 'start') return entity.type === 'line' ? entity.p1 : entity.type === 'arc' ? entity.start : entity.type === 'spline' ? entity.points[0]! : 'center' in entity ? entity.center : entity.start;
+  if (part === 'end') return entity.type === 'line' ? entity.p2 : entity.type === 'arc' ? entity.end : entity.type === 'spline' ? entity.points[entity.points.length - 1]! : 'center' in entity ? entity.center : entity.start;
   if (part === 'mid' && entity.type === 'line') {
     const midPoint = all.find((e): e is Extract<SketchEntity, { type: 'point' }> => e.type === 'point' && dist([e.x, e.y], at) < 1e-6);
     if (midPoint) return midPoint.id;
@@ -757,7 +766,9 @@ export const refsOf = (e: SketchEntity): Id[] =>
             ? e.points
             : e.type === 'text'
               ? [e.at]
-              : [e.center, e.start, e.end];
+              : e.type === 'offsetCurve'
+                ? [e.start, ...(e.end === undefined ? [] : [e.end])]
+                : [e.center, e.start, e.end];
 const usedElsewhere = (sketch: Pick<SketchFeature, 'entities'>, point: Id, except: Id): boolean =>
   sketch.entities.some((e) => e.id !== except && refsOf(e).includes(point));
 
@@ -883,6 +894,7 @@ export function splineCuts(geometry: Geometry, id: Id, g: Spline): P2[] {
 /** A spline cut without changing its shape (ADR 0314). What is said about a pole that is no more goes with it. */
 function splitCurve(sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'patterns'>, ids: IdAllocator, e: Extract<SketchEntity, { type: 'spline' }>, g: Spline, first: P2, second?: P2): OpResult {
   if (sketch.patterns?.some((p) => [...p.seeds, ...p.instances.flatMap((i) => i.entities)].includes(e.id))) return error('sketch.splitPatterned');
+  if (sketch.entities.some((x) => x.type === 'offsetCurve' && x.source === e.id)) return error('sketch.splitOffset');
   const pieces = splitSpline(g, first, second, SAME);
   if (!pieces) return error('sketch.splitPosition');
   const b = new Parts(ids);
@@ -1075,7 +1087,12 @@ function heading(l: Leg, p: P2): P2 {
  */
 export function offset(sketch: Pick<SketchFeature, 'entities' | 'name'>, geometry: Geometry, ids: IdAllocator, entityIds: Id[], d: number, toward: P2, entry: OffsetEntry = {}): OpResult {
   const chosen = sketch.entities.filter((e): e is Leg['entity'] | Extract<SketchEntity, { type: 'circle' }> => entityIds.includes(e.id) && (e.type === 'line' || e.type === 'arc' || e.type === 'circle'));
-  if (chosen.length === 0) return error('sketch.offsetNothing');
+  const splines = sketch.entities.filter((e): e is Extract<SketchEntity, { type: 'spline' }> => e.type === 'spline' && entityIds.includes(e.id));
+  if (sketch.entities.some((e) => e.type === 'offsetCurve' && entityIds.includes(e.id))) return error('sketch.offsetOfOffset');
+  if (chosen.length + splines.length === 0) return error('sketch.offsetNothing');
+  // a spline is offset on its own: where it runs into another chosen curve the two offsets would have to be cut to meet
+  const joins = new Set([...chosen, ...splines].flatMap((e) => (e.type === 'circle' ? [] : e.type === 'line' ? [e.p1, e.p2] : e.type === 'arc' ? [e.start, e.end] : [e.points[0]!, e.points.at(-1)!])).filter((p, i, all) => all.indexOf(p) !== i));
+  if (splines.some((e) => !e.closed && [e.points[0]!, e.points.at(-1)!].some((p) => joins.has(p)))) return error('sketch.offsetJoined');
   if (!(d > TINY)) return error('sketch.offsetDistance');
   const both = entry.both ?? false;
   const caps = entry.caps ?? false;
@@ -1098,6 +1115,24 @@ export function offset(sketch: Pick<SketchFeature, 'entities' | 'name'>, geometr
       if (!(r > TINY)) return error('sketch.offsetTooSmall');
       const copy = b.circle(e.center, r, e.construction);
       b.dimension({ type: 'radius', circle: copy }, r);
+    }
+
+    for (const e of splines) {
+      const g = geometry.get(e.id);
+      if (g?.type !== 'spline') continue;
+      const near = splineNearestAt(g, toward), whole = g.bezier || g.nurbs ? 1 : g.closed ? g.points.length : g.points.length - 1;
+      const [p, q] = [Math.max(0, near.u - 1e-6 * whole), Math.min(whole, near.u + 1e-6 * whole)].map((u) => splinePoint(g, u)) as [P2, P2];
+      const side = forced ?? (cross(sub(q, p), sub(toward, near.p)) >= 0 ? 1 : -1);
+      const o = offsetSpline(g, side * d);
+      if ('problem' in o) return { error: offsetProblemText(o.problem) };
+      const start = b.point(o.poles[0]!), end = e.closed ? undefined : b.point(o.poles.at(-1)!);
+      const copy = b.offsetCurve(e.id, start, end, side, e.construction);
+      if (first === null) first = `D${b.dimension({ type: 'distance', a: copy }, d).slice(1)}@${sketch.name}`;
+      else b.dimension({ type: 'distance', a: copy }, first);
+      if (caps && end !== undefined) {
+        b.line(e.points[0]!, start);
+        b.line(e.points.at(-1)!, end);
+      }
     }
 
     // chains of curves that share end points
@@ -1357,6 +1392,8 @@ function transformSelection(sketch: Pick<SketchFeature, 'entities'>, entityIds: 
   const wanted = new Set(entityIds);
   const chosen = sketch.entities.filter((e) => wanted.has(e.id));
   if (chosen.length === 0) return error('sketch.xformNothing');
+  // an offset is where its spline puts it (ADR 0315): it only goes along with it
+  if (chosen.some((e) => e.type === 'offsetCurve' && !wanted.has(e.source))) return error('sketch.offsetNeedsSource');
   const points = [...new Set(chosen.flatMap((e) => (e.type === 'point' ? [e.id] : refsOf(e))))];
   return { chosen, points, byId: new Map(sketch.entities.map((e) => [e.id, e])) };
 }
@@ -1566,7 +1603,8 @@ function emitCopyInstance(
     }
   }
   const pt = (p: Id) => twin.get(p)!;
-  for (const e of chosen) {
+  // an offset after the spline it is of, whose copy it is then the offset of
+  for (const e of [...chosen.filter((x) => x.type !== 'offsetCurve'), ...chosen.filter((x) => x.type === 'offsetCurve')]) {
     if (e.type === 'point') continue;
     const g = geometry.get(e.id);
     const construction = e.construction ? { construction: true } : {};
@@ -1589,6 +1627,9 @@ function emitCopyInstance(
         break;
       case 'spline':
         copy = { id: ids.take('sp'), type: 'spline', points: e.points.map(pt), ...(e.bezier ? { bezier: true } : {}), ...(e.nurbs ? { nurbs: structuredClone(e.nurbs) } : {}), ...(e.closed ? { closed: true } : {}), ...construction };
+        break;
+      case 'offsetCurve':
+        copy = { id: ids.take('oc'), type: 'offsetCurve', source: twin.get(e.source)!, start: pt(e.start), ...(e.end === undefined ? {} : { end: pt(e.end) }), side: e.side, ...construction };
         break;
       case 'text': {
         const { id: _old, at, size, angle, ...rest } = e;
@@ -1630,7 +1671,7 @@ function copies(
   const sel = transformSelection(sketch, entityIds);
   if ('error' in sel) return sel;
   const { chosen, points, byId } = sel;
-  if (linked && chosen.some((e) => e.type === 'ellipse' || e.type === 'text')) return error('sketch.patternLinkKinds');
+  if (linked && chosen.some((e) => e.type === 'ellipse' || e.type === 'text' || e.type === 'offsetCurve')) return error('sketch.patternLinkKinds');
   if (linked && linkedPatternCost(chosen, points.length, transforms) > 360) return error('sketch.patternLinkLimit');
   const inside = new Set<Id>([...chosen.map((e) => e.id), ...points]);
   const internal = keepRelations && !linked ? sketch.constraints.filter((c) => c.type !== 'fix' && c.type !== 'block' && constraintRefs(c).length > 0 && constraintRefs(c).every((r) => inside.has(r))) : [];
@@ -1782,7 +1823,7 @@ export function editSketchPatternGroup(
   const sel = transformSelection(sketch, group.seeds);
   if ('error' in sel) return sel;
   const { chosen, points, byId } = sel;
-  if (chosen.some((e) => e.type === 'ellipse' || e.type === 'text')) return error('sketch.patternLinkKinds');
+  if (chosen.some((e) => e.type === 'ellipse' || e.type === 'text' || e.type === 'offsetCurve')) return error('sketch.patternLinkKinds');
 
   const desired = patternSlots(nextSpec);
   const skippedInput = options.restoreSkipped ? [] : (group.skipped ?? []);
