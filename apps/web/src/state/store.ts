@@ -79,7 +79,8 @@ import { DrawingStore, type DrawingSource, type DrawingState } from './drawing';
 import { buildSource } from './partSource';
 import { dxfText, flatPatternDxf, importDxf, surveyDxf, type DxfImport, type DxfSurvey } from '@3db/drawing';
 import { calibrateOutlineReference, candidateModelContours, closeContour, compareOutlineSets, confirmOutlineReference } from '@3db/regen/outline';
-import type { FlatReport, OutlineReference, OutlineSetComparison, Point2, SheetCheck } from '@3db/regen';
+import type { FlatReport, OutlineReference, OutlineSetComparison, Point2, SheetCheck, ValueCorner } from '@3db/regen';
+import type { ChamferFeature, FilletFeature } from '@3db/model';
 import { orderProblem, suppressionTargets, type SuppressAction } from '@3db/regen/dag';
 import { contourChoices, findProfiles, outlineContains, pickContourSelection, regionOutline, type ContourChoice, type RegionOutline } from '@3db/sketch/profiles';
 import type { ModelItem } from '@3db/sketch/ops';
@@ -896,6 +897,11 @@ class AppStore {
   /** The integrated mass properties of the open part (`null`) or of a part of the assembly (E1.2, ADR 0241): for the mass properties dialog, in seconds on spline faces. */
   exactMass(key: string | null): Promise<MassProps | null> {
     return this.api.exactMass(key);
+  }
+
+  /** Where the fillet or chamfer being edited can be dragged (ADR 0312). */
+  valueCorner(feature: FilletFeature | ChamferFeature, seq: number): Promise<ValueCorner | null> {
+    return this.api.valueCorner(feature, seq);
   }
 
   cavityVolume(endFaces: readonly string[]): Promise<number> {

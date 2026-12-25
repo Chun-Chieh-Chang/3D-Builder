@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 98／9／53 |
-| ADR 文件 | 310 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 253／248／310 |
+| ADR 文件 | 311 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 254／249／313 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -683,6 +683,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0309：工程圖的特徵文字跟著模型更新，並接到 App 單視圖自動標註](<adr/0309-drawing-words-follow-the-model.md>)
 - [ADR 0310：自動加入尺寸時，略過其他視圖已標的尺寸](<adr/0310-automatic-dimensions-not-repeated.md>)
 - [ADR 0311：剖面視圖裡單一零件的剖面線](<adr/0311-section-hatching-of-single-parts.md>)
+- [ADR 0312：在模型上拖曳旋轉角、圓角半徑與導角距離](<adr/0312-value-handles-on-the-model.md>)
 
 ### 歷史驗證
 

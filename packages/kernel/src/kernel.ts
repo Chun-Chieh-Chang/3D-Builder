@@ -3193,6 +3193,48 @@ export class Kernel {
    * not exactly two faces (a seam, an edge of an open shell) is not smooth in this sense, the caller treats those by themselves.
    */
   /**
+   * The corner the two faces of an edge make at its middle (ADR 0312): the point, and for each face the unit vector into it, square to the edge and tangent
+   * to its surface there. Null for a seam, a free edge, or one whose faces continue smoothly into each other.
+   */
+  edgeCorner(target: ShapeId, edgeIndex: number): { at: Vec3; faces: [number, number]; into: [Vec3, Vec3] } | null {
+    const oc = this.oc;
+    const arena = new Arena();
+    const shape = this.get(target);
+    const info = this.topology(target).edges[edgeIndex];
+    if (!info) throw new KernelError(t('kernel.edgeOutOfRange', { index: edgeIndex }));
+    const sides = [...new Set(info.faces)];
+    if (sides.length !== 2 || info.curve === 'degenerated' || this.smoothEdges(target, [edgeIndex])[0]) return null;
+    const faces = ShapeIndex.of(oc, shape, T.FACE, arena);
+    const edges = ShapeIndex.of(oc, shape, T.EDGE, arena);
+    try {
+      const curve = arena.own(new oc.BRepAdaptor_Curve(arena.own(oc.TopoDS.Edge(edges.keys[edgeIndex]!))));
+      const d = curve.EvalD1((curve.FirstParameter() + curve.LastParameter()) / 2);
+      const at = this.xyz(arena.own(d.Point)), along = this.xyz(arena.own(d.D1));
+      const into = sides.map((side): Vec3 | null => {
+        // the surface's own normal and the edge as the forward face has it: the face is then on the left of the edge
+        const f = arena.own(oc.TopoDS.Face(arena.own(faces.keys[side]!.Oriented(oc.TopAbs_Orientation.TopAbs_FORWARD))));
+        let sign = 0;
+        for (const ex = arena.own(new oc.TopExp_Explorer(f, T.EDGE as never, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) {
+          const e = arena.own(ex.Current());
+          if (edges.indexOf(e) === edgeIndex) sign = e.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
+        }
+        const uv = oc.GeomLib_Tool.Parameters(arena.own(oc.BRep_Tool.Surface(f)), this.pnt(arena, at), 1e-3);
+        if (!uv.returnValue || sign === 0) return null;
+        const d1 = arena.own(new oc.BRepAdaptor_Surface(f, true)).EvalD1(uv.U, uv.V);
+        arena.own(d1.Point);
+        const c = cross3(cross3(this.xyz(arena.own(d1.D1U)), this.xyz(arena.own(d1.D1V))), along);
+        const len = Math.hypot(...c);
+        return len < 1e-12 ? null : [(sign * c[0]) / len, (sign * c[1]) / len, (sign * c[2]) / len];
+      });
+      return into[0] && into[1] ? { at, faces: [sides[0]!, sides[1]!], into: [into[0], into[1]] } : null;
+    } finally {
+      faces.dispose();
+      edges.dispose();
+      arena.dispose();
+    }
+  }
+
+  /**
    * Whether a face is a straight wall along `d`, whatever kind of surface carries it (an extrusion surface, or the B-spline a STEP file made of one): its normal is square to `d` everywhere it
    * was asked. Asked at 9 × 9 places within the face's own parameter range (ADR 0243).
    */
