@@ -1,5 +1,23 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — MCP 無頭組合件支援次組合件（ADR 0307）
+
+- **內容**：
+  1. 撰寫 [ADR 0307](docs/adr/0307-mcp-sub-assemblies.md)：解除 [`apps/mcp/src/assemblySession.ts`](apps/mcp/src/assemblySession.ts) 對 `.3dba` 次組合件來源與 `mate.*.path` 跨入次組合件配合的阻擋（維持拒絕 `turn` 驅動與 `pattern` 軸之 `path`）。
+  2. 實作遞迴 `buildTrees` 載入多層次組合件 `SourceTree`（無頭磁碟與 Live Link 雙支援），每層皆執行 `session.inside`＋`realpath` 沙盒檢查、循環偵測、深度上限（16）、子檔 `subsetProblem`／`checkSize` 與展開葉片總數上限（256）。
+  3. 接通 `sourceFromTree`、`leafPartOf`＋`mateGeometryIn` 持久名稱與幾何檢查，並將 `solved.inner` 傳入 `leavesOf` 與 `stepStructure`，使干涉、總體積／外框、預覽圖、運動研究、平展 BOM、階層 STEP 輸出與 `assembly_save` 皆支援次組合件。
+  4. 新增 [`apps/mcp/test/assembly-subassemblies.test.ts`](apps/mcp/test/assembly-subassemblies.test.ts)（3 項整合＋紅隊測試）。
+- **驗收**：
+  - `assembly-subassemblies.test.ts`（3／3）、`assembly.test.ts`（4／4）、`assembly-mates.test.ts`（6／6）、`assembly-patterns.test.ts`（15／15）、`assembly-motion.test.ts`（5／5）、`assembly-transparent-derived.test.ts`（3／3）、`live-assembly.test.ts`（4／4）、`e2e.test.ts`（9／9）全過。
+  - **突變驗證（5／5 全轉紅）**：移除 `solved.inner`、移除循環檢查、移除次組合件 `subsetProblem`、移除 256 葉片上限、移除葉節點持久名稱檢查。
+  - `npm -w @3db/mcp run build`、`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：尚未以使用者本機最後 1 個真實次組合件檔案（C3C6 檢具）實機重開確認；未跑全量 `verify:ui`（未改 Web UI）。
+- **紅隊四問**：
+  1. 輸入：雙向次組合件循環、次組合件夾帶隱藏零件、次組合件指向工作區外檔案、不存在的內部面名、`assembly_query_elements` 指定 `.3dba`、展開 272 葉片超 256 上限，皆明確拒絕。
+  2. 相交：次組合件內部配合先求解（`solved.inner`）再以剛體參與上層干涉檢查與運動研究，`liveShapes` 守恆。
+  3. 依賴鏈：僅改 `apps/mcp/src/assemblySession.ts` 與測試／文件，沿用 `@3db/model`／`@3db/regen`／`@3db/io` 既有次組合件管線，無新增相依、不升 Schema，通過 `lint:deps`。
+  4. 真值：1 層與 2 層次組合件之總體積、內部求解外框上限（`y = 50`，非未解算的 `140`）、上層 `clamp1` 求解位姿（`y = 20`）與平展 BOM（板 ×3、銷 ×2）皆對照手算幾何真值。
+
 ## 2026-12-25 — MCP 放行透明零件並支援衍生零件來源檔（ADR 0305 §8）
 
 - **內容**：

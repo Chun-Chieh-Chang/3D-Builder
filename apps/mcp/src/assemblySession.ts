@@ -1,10 +1,10 @@
 import { readFile, realpath, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, interferenceGroups, interferencePart, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type Leaf, type MateType, type PatternAxis, type PatternLine, type Pose, type SourceTree, type Vec3 } from '@3db/model';
 import { bomCsv, exportAssemblyStep, portableShape, readDocumentFile, readPartFile, stepStructure, writeAssemblyFile } from '@3db/io';
 import { t } from '@3db/i18n';
 import { faceFingerprint } from '@3db/naming';
-import { faceColors, findInterference, faceMateGeometry, mateGeometry, motionComponentsOf, MotionError, patternLineOf, Regenerator, solveAssembly, sweepAssemblyCollisions, type ClearancePoint, type MatePart, type ViewPart } from '@3db/regen';
+import { faceColors, findInterference, faceMateGeometry, isSubAssembly, mateGeometry, mateGeometryIn, motionComponentsOf, MotionError, patternLineOf, Regenerator, solveAssembly, sourceFromTree, sweepAssemblyCollisions, type ClearancePoint, type MatePart, type MateSource, type ViewPart } from '@3db/regen';
 import type { Kernel, ShapeId } from '@3db/kernel';
 import { AgentError, type CadSession } from './session';
 import { buildSourceProvider, hasDerivedBody, loadDerivedSourcesTree, loadDerivedSourcesTreeFromReader } from './derivedSources';
@@ -55,11 +55,26 @@ export function subsetProblems(doc: AssemblyDoc): string[] {
   if (doc.mates.some((m) => m.suppressed)) why.push('some mates are suppressed');
   const others = [...new Set(doc.mates.map((m) => m.type))].filter((type) => !MATE_ELEMENTS[type]);
   if (others.length) why.push(`it has ${others.join(', ')} mates (only ${Object.keys(MATE_ELEMENTS).join(', ')} are solved here)`);
-  if (doc.mates.some((m) => m.a.path?.length || m.b.path?.length)) why.push('some mates refer to parts inside sub-assemblies');
-  for (const file of doc.files) if (!file.path.toLowerCase().endsWith('.3dbx')) why.push(`it uses ${file.path}, which is not a .3dbx part file`);
+  for (const file of doc.files) {
+    const lower = file.path.toLowerCase();
+    if (!lower.endsWith('.3dbx') && !lower.endsWith('.3dba')) {
+      why.push(`it uses ${file.path}, which is not a .3dbx part or .3dba sub-assembly file`);
+    }
+  }
   const name = copyNameProblem(doc);
   if (name) why.push(name);
   return why;
+}
+
+const MAX_SUBASSEMBLY_DEPTH = 16;
+
+function leafPartOf(source: MateSource | null, path?: readonly Id[]): MatePart | null {
+  let cur = source;
+  for (const step of path ?? []) {
+    if (!cur || !isSubAssembly(cur)) return null;
+    cur = cur.parts.get(step) ?? null;
+  }
+  return cur && !isSubAssembly(cur) ? cur : null;
 }
 
 /** `subsetProblems` as one sentence, or null when there are none: the user hears at once everything that has to change, not one thing at a time. */
@@ -112,6 +127,7 @@ export const LIVE_ONLY = 'the app is connected and shows an assembly: you work o
 export class AssemblySession {
   private doc = createEmptyAssembly();
   private dirty = false;
+  private openPath: string | null = null;
   /**
    * The assembly open in the app, while the live link has it (ADR 0253): `doc` is then the app's, each file's bytes come from the app (`sources`:
    * the hash of each file id's content), and `before` is the assembly before the agent's last batch, while undo may still take it back.
@@ -134,6 +150,7 @@ export class AssemblySession {
         this.live = null;
         this.doc = createEmptyAssembly();
         this.dirty = false;
+        this.openPath = null;
       }
       return;
     }
@@ -141,6 +158,7 @@ export class AssemblySession {
       this.live = { link, sources: new Map(Object.entries(open.sources)), before: null };
       this.doc = open.doc;
       this.dirty = false;
+      this.openPath = null;
     }
   }
 
@@ -148,6 +166,7 @@ export class AssemblySession {
     if (this.live) throw new AgentError(LIVE_ONLY);
     if (this.dirty) throw new AgentError('save the current assembly before starting another');
     this.doc = createEmptyAssembly();
+    this.openPath = null;
     return { components: [], mates: [] };
   }
 
@@ -167,9 +186,17 @@ export class AssemblySession {
       ...entry, path: await this.session.workspaceRelative(resolve(dirname(requested), entry.path)),
     })));
     const next = { ...doc, files };
-    const { report } = await this.evaluate(next, {});
-    if (report.valid) this.doc = next;
-    return { ...report, opened: report.valid, path };
+    const prevOpen = this.openPath;
+    this.openPath = full;
+    try {
+      const { report } = await this.evaluate(next, {});
+      if (report.valid) this.doc = next;
+      else this.openPath = prevOpen;
+      return { ...report, opened: report.valid, path };
+    } catch (e) {
+      this.openPath = prevOpen;
+      throw e;
+    }
   }
 
   private checkSize(doc: AssemblyDoc) {
@@ -187,18 +214,22 @@ export class AssemblySession {
     }
   }
 
-  private async sourceFile(path: string) {
-    if (!isFilePath(path) || !path.toLowerCase().endsWith('.3dbx')) throw new AgentError('assembly sources must be workspace-relative .3dbx paths');
+  private async sourceFile(path: string, allowAssembly = false) {
+    const lower = typeof path === 'string' ? path.toLowerCase() : '';
+    const validExt = lower.endsWith('.3dbx') || (allowAssembly && lower.endsWith('.3dba'));
+    if (!isFilePath(path) || !validExt) {
+      throw new AgentError(allowAssembly ? 'assembly sources must be workspace-relative .3dbx or .3dba paths' : 'assembly sources must be workspace-relative .3dbx paths');
+    }
     const full = await this.session.inside(path);
     // Validate the resolved file as well as its parent, including file symlinks.
     return this.session.inside(await realpath(full));
   }
 
   /**
-   * A part file's bytes in the app's assembly: those the app sent for the file id, or (a file the assembly does not use yet) read from the app by
+   * A part or sub-assembly file's bytes in the app's assembly: those the app sent for the file id, or (a file the assembly does not use yet) read from the app by
    * its path. `fetched`: the hash of each path read in this call, so that a batch that is kept knows each new file's content.
    */
-  private async liveBytes(file: { id?: Id; path: string }, fetched: Map<string, string>): Promise<Uint8Array> {
+  private async liveBytes(file: { id?: Id; path: string }, fetched: Map<string, string>, allowAssembly = false): Promise<Uint8Array> {
     const live = this.live!;
     const known = file.id !== undefined ? live.sources.get(file.id) : undefined;
     if (known) {
@@ -206,7 +237,11 @@ export class AssemblySession {
       if (!data) throw new AgentError(`the app did not send the content of ${file.path}`);
       return data;
     }
-    if (!isFilePath(file.path) || !file.path.toLowerCase().endsWith('.3dbx')) throw new AgentError("assembly sources must be .3dbx paths relative to the assembly's folder");
+    const lower = file.path.toLowerCase();
+    const validExt = lower.endsWith('.3dbx') || (allowAssembly && lower.endsWith('.3dba'));
+    if (!isFilePath(file.path) || !validExt) {
+      throw new AgentError(allowAssembly ? "assembly sources must be .3dbx or .3dba paths relative to the assembly's folder" : "assembly sources must be .3dbx paths relative to the assembly's folder");
+    }
     const sha = fetched.get(file.path);
     const had = sha !== undefined ? live.link.blobs.get(sha) : undefined;
     if (had) return had;
@@ -220,11 +255,11 @@ export class AssemblySession {
     return read.data;
   }
 
-  private async withSources<T>(action: (kernel: Kernel, load: (file: { id?: Id; path: string }) => Promise<Source>) => Promise<T>, fetched = new Map<string, string>()): Promise<T> {
+  private async withSources<T>(action: (kernel: Kernel, load: (file: { id?: Id; path: string }) => Promise<Source>, loadSub: (file: { id?: Id; path: string }) => Promise<{ doc: AssemblyDoc; canonical: string }>) => Promise<T>, fetched = new Map<string, string>()): Promise<T> {
     const { kernel, solver } = await this.session.assemblyGeometry();
     const owned: Regenerator[] = [];
     try {
-      return await action(kernel, async ({ id, path }) => {
+      const loadPart = async ({ id, path }: { id?: Id; path: string }): Promise<Source> => {
         let fullPath: string | null = null;
         let bytes: Uint8Array;
         if (this.live) {
@@ -270,7 +305,36 @@ export class AssemblySession {
           shape: body.shape, names: body.names, topology: body.topology, frames: result.frames,
           colors: faceColors(file.doc, result), properties: { ...file.doc.properties },
         };
-      });
+      };
+      const loadSub = async ({ id, path }: { id?: Id; path: string }): Promise<{ doc: AssemblyDoc; canonical: string }> => {
+        let fullPath: string | null = null;
+        let bytes: Uint8Array;
+        if (this.live) {
+          bytes = await this.liveBytes({ ...(id !== undefined ? { id } : {}), path }, fetched, true);
+        } else {
+          fullPath = await this.sourceFile(path, true);
+          bytes = await readFile(fullPath);
+        }
+        const parsed = await readDocumentFile(bytes);
+        if (parsed.kind !== 'assembly') throw new AgentError(`expected ${path} to be an assembly document`);
+        const subDoc = parsed.doc;
+        this.checkSize(subDoc);
+        const problem = subsetProblem(subDoc);
+        if (problem) throw new AgentError(`sub-assembly ${path} uses features outside the supported headless subset: ${problem}`);
+        const files = this.live
+          ? subDoc.files.map((entry) => {
+              const base = posix.dirname(path.replaceAll('\\', '/'));
+              const joined = posix.normalize(base === '.' ? entry.path.replaceAll('\\', '/') : posix.join(base, entry.path.replaceAll('\\', '/')));
+              if (joined.startsWith('..')) throw new AgentError(`sub-assembly ${path} references ${entry.path} outside the project folder`);
+              return { ...entry, path: joined };
+            })
+          : await Promise.all(subDoc.files.map(async (entry) => ({
+              ...entry,
+              path: await this.session.workspaceRelative(resolve(dirname(fullPath!), entry.path)),
+            })));
+        return { doc: { ...subDoc, files }, canonical: fullPath ?? posix.normalize(path.replaceAll('\\', '/')) };
+      };
+      return await action(kernel, loadPart, loadSub);
     } finally {
       for (const regen of owned) regen.dispose();
     }
@@ -281,6 +345,9 @@ export class AssemblySession {
     const component = 'component' in query ? this.doc.components.find((item) => item.id === query.component) : undefined;
     const path = 'path' in query ? query.path : this.doc.files.find((file) => file.id === component?.file)?.path;
     if (!path) throw new AgentError('unknown assembly component');
+    if (path.toLowerCase().endsWith('.3dba')) {
+      throw new AgentError(`${path} is a sub-assembly (.3dba): query elements on its underlying .3dbx part file instead`);
+    }
     return this.withSources(async (_kernel, load) => {
       const part = await load({ ...(component ? { id: component.file } : {}), path });
       const planes = [...new Set([...Object.keys(DATUM_PLANES), ...part.frames.keys()])].map((name) => {
@@ -301,8 +368,8 @@ export class AssemblySession {
     this.checkLive(doc);
     const name = copyNameProblem(doc);
     if (name) throw new AgentError(name);
-    return this.withSources(async (kernel, load) => {
-      const { sourceOf, shapeOf, solved, leaves, lineOf, broken, report } = await this.solve(doc, load);
+    return this.withSources(async (kernel, load, loadSub) => {
+      const { sourceOf, shapeOf, solved, leaves, lineOf, broken, report } = await this.solve(doc, load, loadSub);
       if (!report.valid) return { report };
       const groups = interferenceGroups(leaves).map((g) => ({ id: g.id, parts: g.leaves.map((l) => interferencePart(l, unmirror)) }));
       let interference;
@@ -407,32 +474,87 @@ export class AssemblySession {
     if (problem) throw new AgentError(`the assembly open in the app cannot be solved here: ${problem}. The user can still work on it in the app.`);
   }
 
-  /**
-   * Loads every source of `doc`, checks each mate's references and solves: the poses and the report every tool answers with. `leaves` are all the parts
-   * of the assembly where they are, the copies of its patterns and mirrors after the components (as the app makes them, `patternLeavesOf`): whatever
-   * counts, draws, compares or writes the assembly goes by them. `broken` has the patterns that make no copies because of a problem.
-   */
-  private async solve(doc: AssemblyDoc, load: (file: { id?: Id; path: string }) => Promise<Source>) {
-    const sources = new Map<string, Source>();
-    const sourcesByPath = new Map<string, Source>();
-    for (const file of doc.files) {
-      const part = sourcesByPath.get(file.path) ?? await load(file);
-      sourcesByPath.set(file.path, part);
-      sources.set(file.id, part);
+  private async buildTrees(
+    doc: AssemblyDoc,
+    sourcesByPath: Map<string, Source>,
+    load: (file: { id?: Id; path: string }) => Promise<Source>,
+    loadSub: (file: { id?: Id; path: string }) => Promise<{ doc: AssemblyDoc; canonical: string }>,
+    visiting: Set<string>,
+    depth: number,
+  ): Promise<Record<Id, SourceTree>> {
+    if (depth > MAX_SUBASSEMBLY_DEPTH) {
+      throw new AgentError(`sub-assembly nesting exceeds maximum depth (${MAX_SUBASSEMBLY_DEPTH})`);
     }
-    const sourceOf = (id: string) => sources.get(doc.components.find((item) => item.id === id)?.file ?? '') ?? null;
+    const treeByFile = new Map<Id, SourceTree>();
+    for (const file of doc.files) {
+      const lower = file.path.toLowerCase();
+      if (lower.endsWith('.3dba')) {
+        const { doc: subDoc, canonical } = await loadSub(file);
+        if (visiting.has(canonical)) {
+          throw new AgentError(`sub-assembly cycle detected: ${file.path}`);
+        }
+        const nextVisiting = new Set(visiting);
+        nextVisiting.add(canonical);
+        const children = await this.buildTrees(subDoc, sourcesByPath, load, loadSub, nextVisiting, depth + 1);
+        treeByFile.set(file.id, { kind: 'assembly', doc: subDoc, children, path: file.path });
+      } else {
+        if (!sourcesByPath.has(file.path)) {
+          sourcesByPath.set(file.path, await load(file));
+        }
+        treeByFile.set(file.id, { kind: 'part', key: file.path, path: file.path });
+      }
+    }
+    const trees: Record<Id, SourceTree> = {};
+    for (const component of doc.components) {
+      const tree = treeByFile.get(component.file);
+      if (!tree) throw new AgentError(`component ${component.id} uses the file ${component.file}, which the assembly does not list`);
+      trees[component.id] = tree;
+    }
+    return trees;
+  }
+
+  /**
+   * Loads every source of `doc` (parts and nested sub-assemblies), checks each mate's references and solves: the poses and the report every tool
+   * answers with. `leaves` are all the parts of the assembly where they are, down through sub-assemblies and pattern/mirror copies (`leavesOf` +
+   * `patternLeavesOf`): whatever counts, draws, compares or writes the assembly goes by them. `broken` has the patterns that make no copies because of a problem.
+   */
+  private async solve(
+    doc: AssemblyDoc,
+    load: (file: { id?: Id; path: string }) => Promise<Source>,
+    loadSub: (file: { id?: Id; path: string }) => Promise<{ doc: AssemblyDoc; canonical: string }>,
+  ) {
+    const sourcesByPath = new Map<string, Source>();
+    const rootVisiting = new Set<string>();
+    if (this.openPath) rootVisiting.add(this.openPath);
+    const trees = await this.buildTrees(doc, sourcesByPath, load, loadSub, rootVisiting, 0);
+    const mateSources = new Map<Id, MateSource | null>();
+    const sourceOf = (id: Id): MateSource | null => {
+      if (!mateSources.has(id)) {
+        mateSources.set(id, sourceFromTree(trees[id], (key) => sourcesByPath.get(key) ?? null));
+      }
+      return mateSources.get(id) ?? null;
+    };
+    const partSourceOf = (id: Id): MatePart | null => {
+      const s = sourceOf(id);
+      return s && !isSubAssembly(s) ? s : null;
+    };
     const shapeOf = (path: string) => sourcesByPath.get(path)?.shape ?? null;
     for (const mate of doc.mates) {
       const kinds = MATE_ELEMENTS[mate.type];
       if (!kinds) throw new AgentError(`mate ${mate.id}: ${mate.type} mates are not solved here`);
       for (const end of [mate.a, mate.b]) {
-        const part = end.component === null ? null : sourceOf(end.component);
-        // The persistent name must still exist. A different matching element needs a new selection.
-        const own = end.ref.kind === 'face' ? part?.names.faces : end.ref.kind === 'edge' ? part?.names.edges : end.ref.kind === 'vertex' ? part?.names.vertices : null;
-        if (own !== null && !own?.includes(end.ref.name)) throw new AgentError(`mate ${mate.id}: missing ${end.ref.kind} ${end.ref.name}`);
-        const geometry = mateGeometry(end.ref, part);
+        const src = end.component === null ? null : sourceOf(end.component);
+        const leaf = end.component === null ? null : leafPartOf(src, end.path);
+        // The persistent name must still exist on the target part. A different matching element needs a new selection.
+        const own = end.ref.kind === 'face' ? leaf?.names.faces : end.ref.kind === 'edge' ? leaf?.names.edges : end.ref.kind === 'vertex' ? leaf?.names.vertices : null;
+        if (end.ref.kind !== 'datum' && (!leaf || !own?.includes(end.ref.name))) {
+          throw new AgentError(`mate ${mate.id}: missing ${end.ref.kind} ${end.ref.name}`);
+        }
+        const geometry = end.component === null ? mateGeometry(end.ref, null) : mateGeometryIn(end.ref, end.path, src);
         if (typeof geometry === 'string') throw new AgentError(`mate ${mate.id}: ${geometry}`);
-        if ((end.ref.kind === 'face' || end.ref.kind === 'datum') && !kinds.includes(geometry.kind)) throw new AgentError(`mate ${mate.id}: ${mate.type} requires two ${kinds.join(' or ')} references`);
+        if ((end.ref.kind === 'face' || end.ref.kind === 'datum') && !kinds.includes(geometry.kind)) {
+          throw new AgentError(`mate ${mate.id}: ${mate.type} requires two ${kinds.join(' or ')} references`);
+        }
       }
     }
     const solved = solveAssembly(doc, sourceOf);
@@ -442,17 +564,13 @@ export class AssemblySession {
     }));
     const valid = mates.every((mate) => mate.status === 'ok');
     const poseOf = (id: Id): Pose | null => solved.poses.get(id) ?? null;
-    // Every component is a part here (the headless subset has no sub-assemblies); its file's path is the key to its source.
-    const trees: Record<Id, SourceTree> = {};
-    for (const component of doc.components) {
-      const file = doc.files.find((item) => item.id === component.file);
-      if (!file) throw new AgentError(`component ${component.id} uses the file ${component.file}, which the assembly does not list`);
-      trees[component.id] = { kind: 'part', key: file.path, path: file.path };
-    }
-    const lineOf = (axis: PatternAxis): PatternLine | null => patternLineOf(axis, sourceOf, poseOf);
-    const base = leavesOf(doc, trees, poseOf);
+    const lineOf = (axis: PatternAxis): PatternLine | null => patternLineOf(axis, partSourceOf, poseOf);
+    const base = leavesOf(doc, trees, poseOf, solved.inner);
     const made = patternLeavesOf(doc, base, lineOf);
     const leaves = [...base, ...made.leaves];
+    if (leaves.length > MAX_ASSEMBLY_PLACED) {
+      throw new AgentError(`assembly limits: at most ${MAX_ASSEMBLY_PLACED} placed parts (including sub-assemblies and pattern copies); this one has ${leaves.length}`);
+    }
     const patterns = doc.patterns?.map((p) => {
       const copies = made.leaves.filter((l) => l.instanceOf === p.id);
       const problem = made.problems.get(p.id);
@@ -482,8 +600,8 @@ export class AssemblySession {
     if (doc.components.length === 0) throw new AgentError('the assembly has no components to export');
     this.checkLive(doc);
     const full = await this.destination(path);
-    const out = await this.withSources(async (kernel, load) => {
-      const { sourcesByPath, trees, solved, lineOf, problems, report } = await this.solve(doc, load);
+    const out = await this.withSources(async (kernel, load, loadSub) => {
+      const { sourcesByPath, trees, solved, lineOf, problems, report } = await this.solve(doc, load, loadSub);
       if (!report.valid) throw new AgentError('assembly has unresolved mates and cannot be exported');
       const [gone] = problems;
       if (gone) throw new AgentError(`cannot export: the pattern ${doc.patterns!.find((p) => p.id === gone[0])!.name} has no copies (${gone[1]})`);
@@ -491,7 +609,7 @@ export class AssemblySession {
         const rows = buildBom({ doc, trees, propsOf: (key) => sourcesByPath.get(key)?.properties }).flat;
         return { bytes: bomCsv(rows), detail: { rows: rows.map(({ item, name, qty, vendor, partNo, path: file }) => ({ item, name, qty, vendor, partNo, file })) } };
       }
-      const structure = stepStructure(doc, '', trees, (id) => solved.poses.get(id) ?? null, undefined, () => 'not loaded', { axisOf: lineOf });
+      const structure = stepStructure(doc, '', trees, (id) => solved.poses.get(id) ?? null, solved.inner, () => 'not loaded', { axisOf: lineOf });
       if (structure.unreadable.length) throw new AgentError(`cannot export: ${structure.unreadable.map((item) => item.path).join(', ')}`);
       const made: ShapeId[] = [];
       try {
@@ -569,7 +687,7 @@ export class AssemblySession {
     const full = await this.destination(path);
     const files = [];
     for (const file of this.doc.files) {
-      const source = await this.sourceFile(file.path);
+      const source = await this.sourceFile(file.path, true);
       files.push({ ...file, path: relative(dirname(full), source).split(sep).join('/') });
     }
     const result = await this.evaluate(this.doc, {});

@@ -1,5 +1,14 @@
 # 交接與接續工作
 
+## 2026-12-25 — MCP 無頭組合件支援次組合件（ADR 0307 完成）
+
+- **結果**：
+  - `AssemblySession` 支援 1 層與多層 `.3dba` 次組合件、跨入次組合件的配合（`mate.*.path`）、內部解算（`solved.inner`）、干涉、運動研究、平展 BOM、階層 STEP 輸出與存檔（[ADR 0307](docs/adr/0307-mcp-sub-assemblies.md)）。
+  - 使用者原本 5 個真實組合件的 MCP 開啟阻擋已全部解除（平行／垂直配合、透明零件、衍生零件來源檔、次組合件）。
+- **已驗**：`assembly-subassemblies.test.ts`（3／3）與全套組合件／MCP 回歸（`assembly`、`assembly-mates`、`assembly-patterns`、`assembly-motion`、`assembly-transparent-derived`、`live-assembly`、`e2e`）全過；突變 5／5 全轉紅；`npm -w @3db/mcp run build`、`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：未以使用者本機 5 個真實檔案實機重測；未跑全量 `verify:ui`（未改 Web UI）。
+- **後續候選**：待使用者實機重開 5 個真實組合件確認，或打包發佈新桌面版（同時驗證 Windows sidecar 含 `dist/rebuildWorker.mjs`）。
+
 ## 2026-12-25 — MCP 放行透明零件並支援衍生零件來源檔（ADR 0305 §8）
 
 - **結果**：
