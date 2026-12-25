@@ -7,6 +7,7 @@ import { isFilePath, joinPath, relativePath } from './paths';
 import { parseFit } from './tolerance';
 import { checkGeneralTolerance, cleanGeneralTolerance, type GeneralTolerance } from './generalTolerance';
 import type { Ref } from './schema';
+import { validModelWords, type ModelWords } from './drawingModelWords';
 import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, validDrawingTextWidth, type Annotation, type AnnotationPatch } from './drawingAnnotations';
 
 /**
@@ -15,7 +16,7 @@ import { ANNOTATION_FIELDS, checkAnnotation, DRAWING_TEXT_WIDTH, framesUsing, va
  * opened (exact hidden-line removal), so a drawing can never disagree with the model it shows.
  */
 
-export const DRAWING_SCHEMA_VERSION = 51;
+export const DRAWING_SCHEMA_VERSION = 52;
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 export const SHEET_SIZES: readonly SheetSize[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
@@ -664,6 +665,11 @@ interface DimensionCommon {
   /** Written before and after what the dimension says (「最大」, 「2×」, 「(兩處)」), outside the parentheses of a reference dimension. */
   prefix?: string;
   suffix?: string;
+  /**
+   * Words of the part's features written after it (v52, ADR 0309): which callouts, not what they say, which is worked out from the part when the drawing is drawn
+   * (`withModelWords`). On a diameter, a radius or a diameter seen from the side.
+   */
+  modelWords?: ModelWords[];
   /** Written instead of all of it; `<DIM>` in it stands for what the dimension would have said (「約 <DIM>」). */
   text?: string;
   /** A linear or an angle dimension: how far (mm) its text was slid along the dimension line (along the arc, for an angle) from the middle (v8). */
@@ -1257,6 +1263,8 @@ export type DimensionPatch = {
   trailingZeros?: boolean | null;
   prefix?: string | null;
   suffix?: string | null;
+  /** The words of the part's features it carries (v52), replacing those it had; `null` or none takes them away. */
+  modelWords?: ModelWords[] | null;
   text?: string | null;
   /** `null` (or 0) puts the text back in the middle. */
   slide?: number | null;
@@ -1592,6 +1600,10 @@ function checkDimension(d: Dimension, views: readonly DrawingView[]): void {
     if (d.chamferFormat !== undefined && d.chamferFormat !== 'c' && d.chamferFormat !== 'distanceAngle') throw new CommandError(t('drawing.dimBadKind', { kind: String(d.chamferFormat) }));
     if (d.count !== undefined && !(Number.isInteger(d.count) && d.count >= 2)) throw new CommandError(t('drawing.dimBadCount'));
   } else throw new CommandError(t('drawing.dimBadKind', { kind: String((d as { kind?: unknown }).kind) }));
+  if (d.modelWords !== undefined) {
+    if (d.kind !== 'diameter' && d.kind !== 'radius' && d.kind !== 'linear') throw new CommandError(t('drawing.notForKind', { field: 'modelWords', kind: d.kind }));
+    if (!validModelWords(d.modelWords)) throw new CommandError(t('drawing.badModelWords'));
+  }
   const calloutStyle = (d as DiameterDimension).calloutStyle;
   if (calloutStyle !== undefined && (d.kind !== 'diameter' || !['text', 'symbols'].includes(calloutStyle))) throw new CommandError(t('drawing.dimBadCalloutStyle'));
   const wrapWidth = (d as DiameterDimension).wrapWidth;
@@ -1897,7 +1909,7 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
     case 'setDimension': {
       const d = pg.dimensions.find((x) => x.id === cmd.dimensionId);
       if (!d) throw new CommandError(t('drawing.noDimension', { id: cmd.dimensionId }));
-      const { reference, tolerance, count, callout, calloutStyle, wrapWidth, supplementary, precision, trailingZeros, prefix, suffix, text, slide, textOffset, leader, style, kind, size, chamferAngle, chamferFormat, insideAt, ...rest } = cmd.patch;
+      const { reference, tolerance, count, callout, calloutStyle, wrapWidth, supplementary, precision, trailingZeros, prefix, suffix, modelWords, text, slide, textOffset, leader, style, kind, size, chamferAngle, chamferFormat, insideAt, ...rest } = cmd.patch;
       if (kind !== undefined) {
         if (d.kind !== 'diameter' && d.kind !== 'radius') throw new CommandError(t('drawing.notForKind', { field: 'kind', kind: d.kind }));
         if (kind !== 'diameter' && kind !== 'radius') throw new CommandError(t('drawing.notForKind', { field: 'kind', kind }));
@@ -1958,6 +1970,10 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
         if (v === null || v === '') delete loose[k];
         else if (v !== undefined) loose[k] = v;
       }
+      // pointed at something else, it no longer carries the words of what it was on
+      if (modelWords === undefined && (rest.ref !== undefined || rest.a !== undefined || rest.b !== undefined)) delete next.modelWords;
+      if (modelWords === null || (Array.isArray(modelWords) && modelWords.length === 0)) delete next.modelWords;
+      else if (modelWords !== undefined) next.modelWords = JSON.parse(JSON.stringify(modelWords)) as ModelWords[];
       if (trailingZeros === null) delete next.trailingZeros;
       else if (trailingZeros !== undefined) {
         if (typeof trailingZeros !== 'boolean') throw new CommandError(t('drawing.badDimStyle'));
@@ -2102,6 +2118,8 @@ export function mutateDrawing(draft: Draft<DrawingDoc>, cmd: DrawingCommand): vo
           delete next[k];
         } else next[k] = JSON.parse(JSON.stringify(v));
       }
+      // a note given its own text is the user's from then on: it no longer follows the part (ADR 0309)
+      if (a.kind === 'note' && cmd.patch.text !== undefined && cmd.patch.modelText === undefined) delete next.modelText;
       // a frame without Ø or without Ⓜ simply has no such field
       if (next.diameter === false) delete next.diameter;
       const others = list.filter((x) => x.id !== a.id);

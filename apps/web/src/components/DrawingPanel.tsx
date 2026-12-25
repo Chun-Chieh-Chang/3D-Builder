@@ -329,7 +329,7 @@ function DrawingTree({ onFormat, onPick }: { onFormat: () => void; onPick: () =>
         {!closed.has(v.id) && (kids.length > 0 || dims > 0 || annList.length > 0) && (
           <ul>
             {folder(v.id, 'dimension', curPage.dimensions.filter((x) => x.view === v.id).map((x) => ({ id: x.id, label: dimLabel(x.id) })), depth + 1)}
-            {folder(v.id, 'annotation', annList.map((a) => ({ id: a.id, label: annotationLabel(a) })), depth + 1)}
+            {folder(v.id, 'annotation', annList.map((a) => ({ id: a.id, label: annotationLabel(d.noteAsRead(a)) })), depth + 1)}
             {kids.map((k) => row(k, depth + 1))}
           </ul>
         )}
