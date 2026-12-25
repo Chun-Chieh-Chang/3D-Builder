@@ -1,0 +1,123 @@
+name: Publish GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (e.g. v0.17.0)
+        required: true
+        type: string
+      package_run_id:
+        description: Workflow run ID of windows-release-package
+        required: true
+        type: string
+      title:
+        description: GitHub Release title (defaults to "3D-Builder <tag>" when empty)
+        required: false
+        default: ''
+        type: string
+      notes:
+        description: Markdown release notes body
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate inputs and download package artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          PACKAGE_RUN_ID: ${{ inputs.package_run_id }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid tag format: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          if [[ ! "$PACKAGE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid package_run_id: $PACKAGE_RUN_ID" >&2
+            exit 1
+          fi
+
+          VERSION="${RELEASE_TAG#v}"
+          TAG_COMMIT="$(git rev-parse "${RELEASE_TAG}^{commit}")"
+          echo "Tag $RELEASE_TAG points to commit $TAG_COMMIT"
+
+          mkdir -p "$RUNNER_TEMP/ci" "$RUNNER_TEMP/verify"
+          gh run download "$PACKAGE_RUN_ID" -n windows-release-package -D "$RUNNER_TEMP/ci"
+
+          REL_DIR="$RUNNER_TEMP/ci/windows-release"
+          EXE="$REL_DIR/3D-Builder_${VERSION}_x64-setup.exe"
+          SUMS="$REL_DIR/SHA256SUMS.txt"
+          SRC_COMMIT_FILE="$REL_DIR/SOURCE_COMMIT.txt"
+
+          test -f "$EXE"
+          test -f "$SUMS"
+          test -f "$SRC_COMMIT_FILE"
+
+          ARTIFACT_COMMIT="$(tr -d '\r\n' < "$SRC_COMMIT_FILE")"
+          if [[ "$ARTIFACT_COMMIT" != "$TAG_COMMIT" ]]; then
+            echo "Commit mismatch: tag=$TAG_COMMIT artifact=$ARTIFACT_COMMIT" >&2
+            exit 1
+          fi
+
+          EXPECTED_SHA="$(awk '{print $1}' "$SUMS" | tr -d '\r\n')"
+          ACTUAL_SHA="$(sha256sum "$EXE" | awk '{print $1}')"
+          if [[ -z "$EXPECTED_SHA" || "$EXPECTED_SHA" != "$ACTUAL_SHA" ]]; then
+            echo "SHA-256 mismatch before publish: expected=$EXPECTED_SHA actual=$ACTUAL_SHA" >&2
+            exit 1
+          fi
+
+          echo "Verified pre-publish SHA-256: $ACTUAL_SHA"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "EXPECTED_SHA=$ACTUAL_SHA" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release and verify 3-way SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TITLE: ${{ inputs.title }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+
+          TITLE="${RELEASE_TITLE:-3D-Builder ${RELEASE_TAG}}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          printf '%s\n' "$RELEASE_NOTES" > "$NOTES_FILE"
+
+          REL_DIR="$RUNNER_TEMP/ci/windows-release"
+          EXE="$REL_DIR/3D-Builder_${VERSION}_x64-setup.exe"
+          SUMS="$REL_DIR/SHA256SUMS.txt"
+
+          gh release create "$RELEASE_TAG" \
+            "$EXE" \
+            "$SUMS" \
+            --title "$TITLE" \
+            --notes-file "$NOTES_FILE" \
+            --latest
+
+          gh release download "$RELEASE_TAG" \
+            -p "3D-Builder_${VERSION}_x64-setup.exe" \
+            -D "$RUNNER_TEMP/verify" \
+            --clobber
+
+          RELEASE_SHA="$(sha256sum "$RUNNER_TEMP/verify/3D-Builder_${VERSION}_x64-setup.exe" | awk '{print $1}')"
+          if [[ "$RELEASE_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "3-way SHA-256 mismatch: expected=$EXPECTED_SHA release=$RELEASE_SHA" >&2
+            exit 1
+          fi
+
+          echo "Verified 3-way SHA-256 match: $RELEASE_SHA"
+          gh release view "$RELEASE_TAG" --json tagName,name,publishedAt,url
