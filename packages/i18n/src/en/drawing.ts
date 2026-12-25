@@ -545,6 +545,7 @@ export const drawing: Translation = {
   'drawingUi.modelWordsRemove': 'Remove the linked words',
   'drawingUi.modelWordsAdded': 'Added words for {n} features; they follow the model',
   'drawingUi.modelWordsElsewhere': 'Words for {n} features cannot be pointed at in this view: dimension a view that shows them',
+  'drawingUi.dimElsewhere': '{n} dimensions are in another view already and were not repeated',
   'drawingUi.dimNothingNew': 'There are no new dimensions to add',
   'drawingUi.dimOverlap': '{n} dimensions have text that lies over another (it happens when holes are close and their notes long): use a hole table for those holes (Annotations and tables → Add hole table), or turn off the hole notes',
   'drawingUi.dimHorizontal': 'Horizontal',

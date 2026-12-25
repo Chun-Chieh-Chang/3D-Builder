@@ -69,7 +69,7 @@ import {
 import { drawingFileName, writeDrawingFile } from '@3db/io';
 import { alignCollinear, arrangeDimensions, attachedAnnotations, FontError, SHADE_SHEET_PX, type PreviewMesh, readTrueType, resolveLines, revisionTableOverlaps, sectionMissed, toDxf, toPdf, turnLines, visibleElements, type DxfMode, type TrueTypeFont, type VisibleElements } from '@3db/drawing';
 import { clutterOf, drawingSheetMetrics, factsOf, itemsBounds, noteAway, NOTE_REACHES, noteSpots, sheetItems, TEXT_CLEARANCE, textsOnPart, toView } from '@3db/drawing';
-import { autoDimensions, buildScene, type DimensionDraft, type DimensionMode, type Pickable, FIRST_OFFSET, OFFSET_STEP, ratio, scaleOf, STANDARD_SCALES, centreViews, fitViews, toSvg, type AutoDimensionOptions, type DimensionOutcome, type ElementsResult, type HoleRow, type PlacedView, type ViewBom, type Scene, type ViewLines } from '@3db/drawing';
+import { autoDimensions, withoutRepeats, buildScene, type DimensionDraft, type DimensionMode, type Pickable, FIRST_OFFSET, OFFSET_STEP, ratio, scaleOf, STANDARD_SCALES, centreViews, fitViews, toSvg, type AutoDimensionOptions, type DimensionOutcome, type ElementsResult, type HoleRow, type PlacedView, type ViewBom, type Scene, type ViewLines } from '@3db/drawing';
 import type { Remote } from 'comlink';
 import { download, fileIn, pathIn, pickDrawingSaveTarget, pickDwgExportTarget, pickFontFile, writeFile } from '../files';
 import type { KernelApi } from '../worker/protocol';
@@ -1528,7 +1528,7 @@ export class DrawingStore {
   }
 
   /**
-   * Every dimension of the view that asks for (overall size, holes, where the holes are), added in one step; the ones it already has are not made again. With the
+   * Every dimension of the view that asks for (overall size, holes, where the holes are), added in one step; the ones it already has, and those another view of the model has, are not made again. With the
    * callouts, also the words no dimension says (ADR 0309): linked to a dimension of the view, or a note with a leader to the feature. Returns how many
    * dimensions were added; what was added, and what this view cannot show, is said to the user.
    */
@@ -1554,7 +1554,7 @@ export class DrawingStore {
               ? h.axis === d.axis && same(h.origin, d.origin)
               : (h.kind === 'diameter' || h.kind === 'radius') && (d.kind === 'diameter' || d.kind === 'radius') && same(h.ref, d.ref)),
       );
-    const drafts = autoDimensions(features, options).filter(isNew);
+    const { drafts, repeats } = this.notElsewhere(viewId, features, autoDimensions(features, options).filter(isNew));
     // the offsets continue outside the dimension lines the view has already
     const taken = (o: DimensionOrientation, sign: number) => have.filter((h) => h.kind === 'linear' && h.orientation === o && Math.sign(h.offset) === sign).length;
     const stacked = { horizontal: taken('horizontal', -1), vertical: taken('vertical', 1) };
@@ -1569,12 +1569,35 @@ export class DrawingStore {
     // one notice for all of it: a second would take the place of the first
     this.host.notify(
       [
-        ...(dimensions.length > 0 ? [t('drawingUi.dimAdded', { n: dimensions.length })] : words.added === 0 ? [t('drawingUi.dimNothingNew')] : []),
+        ...(dimensions.length > 0 ? [t('drawingUi.dimAdded', { n: dimensions.length })] : words.added === 0 && repeats === 0 ? [t('drawingUi.dimNothingNew')] : []),
+        ...(repeats > 0 ? [t('drawingUi.dimElsewhere', { n: repeats })] : []),
         ...(words.added > 0 ? [t('drawingUi.modelWordsAdded', { n: words.added })] : []),
         ...(words.elsewhere > 0 ? [t('drawingUi.modelWordsElsewhere', { n: words.elsewhere })] : []),
       ].join(t('drawingUi.noticeJoin')),
     );
     return dimensions.length;
+  }
+
+  /** `drafts` without what another view of the same model says already, on any page (ADR 0310). The flat pattern and the folded part are not the same model. */
+  private notElsewhere(viewId: Id, features: readonly ViewFeature[], drafts: DimensionDraft[]): { drafts: DimensionDraft[]; repeats: number } {
+    const doc = this.history.doc;
+    const views = allViews(doc);
+    const modelOf = (v: DrawingView): string => {
+      let root: DrawingView | undefined = v;
+      for (let i = 0; root && isDerived(root) && i < 64; i++) root = viewById(views, root.parent);
+      return `${sourceOf(views, v)}|${!!root && this.isFlat(root.id)}`;
+    };
+    const target = viewById(views, viewId);
+    if (!target) return { drafts, repeats: 0 };
+    const own = modelOf(target);
+    const seen = doc.pages.flatMap((p) =>
+      p.views.flatMap((v) => {
+        const axes = v.id === viewId || modelOf(v) === own ? axesOf(views, p.sheet.projection, v) : null;
+        return axes ? [{ viewId: v.id, axes, features: v.id === viewId ? features : (this.featuresOf(v.id) ?? []) }] : [];
+      }),
+    );
+    const here = seen.find((v) => v.viewId === viewId);
+    return here ? withoutRepeats(drafts, here, seen, doc.pages.flatMap((p) => p.dimensions), this.state.elements) : { drafts, repeats: 0 };
   }
 
   /**

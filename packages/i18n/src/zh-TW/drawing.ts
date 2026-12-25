@@ -543,6 +543,7 @@ export const drawing = {
   'drawingUi.modelWordsRemove': '移除連結的文字',
   'drawingUi.modelWordsAdded': '已加入 {n} 項特徵文字，會跟著模型更新',
   'drawingUi.modelWordsElsewhere': '{n} 項特徵文字在這個視圖指不到，請在看得到該特徵的視圖標註',
+  'drawingUi.dimElsewhere': '{n} 個尺寸已標在其他視圖，未重複加入',
   'drawingUi.dimNothingNew': '沒有新的尺寸可以加入',
   'drawingUi.dimOverlap': '有 {n} 個尺寸的文字互相蓋住（孔靠得近、標註又長時會這樣）：建議把這些孔改用孔表（「註記與表格」→「加入孔表」），或取消「孔標註」',
   'drawingUi.dimHorizontal': '水平',
