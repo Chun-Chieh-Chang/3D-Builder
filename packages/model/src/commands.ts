@@ -3,7 +3,7 @@ import { validThreadTolerance } from './threadTolerance';
 import { holeSize } from './holes';
 import { current, produce, type Draft } from 'immer';
 import { countersFor, type Id } from './ids';
-import type { SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchFeature, SketchPatternGroup, SketchPicture, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach, FillContinuity } from './schema';
+import type { SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchFeature, SketchPatternGroup, SketchPicture, SplineNurbs, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach, FillContinuity } from './schema';
 import { isSketchAxis } from './schema';
 import { isDatumPlaneName } from './datums';
 import { canBeSeed } from './patterns';
@@ -43,6 +43,8 @@ export interface SketchPlacement {
 export interface SketchEdit {
   /** Convert a circle to an arc while retaining the entity ID and its references. */
   openCircle?: { id: Id; start: Id; end: Id };
+  /** A spline that becomes one drawn by these poles, retaining its ID (ADR 0314: the first piece of a cut one). */
+  reshapeSpline?: { id: Id; points: Id[] } & ({ bezier: true } | { nurbs: SplineNurbs });
   /** Entities whose points change (a line that now ends elsewhere). */
   entities?: { id: Id; set: EntityRefs }[];
   /** Relations and dimensions that now refer to something else, or whose value changes. */
@@ -1915,6 +1917,13 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
           throw new CommandError(t('sketch.splitReferencedCircle'));
         }
         f.entities[index] = { id, type: 'arc', center: circle.center, start, end, construction: circle.construction };
+      }
+      if (cmd.reshapeSpline) {
+        const { id, points, ...form } = cmd.reshapeSpline;
+        const index = f.entities.findIndex((e) => e.id === id);
+        const spline = f.entities[index];
+        if (spline?.type !== 'spline' || spline.ref) throw new CommandError(t('cmd.sketchEditField', { id, field: 'reshapeSpline' }));
+        f.entities[index] = { id, type: 'spline', points: [...points], ...structuredClone(form), ...(spline.construction ? { construction: true } : {}) };
       }
       for (const patch of cmd.entities ?? []) {
         const e = f.entities.find((x) => x.id === patch.id);

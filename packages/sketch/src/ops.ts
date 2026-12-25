@@ -21,8 +21,9 @@ import {
   type SketchPatternSpec,
   type SketchPlacement,
 } from '@3db/model';
-import { closestOn, geometryOf, pointOf } from './interact';
+import { closestOn, geometryOf, goldenMin, pointOf, splinePoint } from './interact';
 import { textContours } from './font';
+import { splitSpline, type Spline } from './splineSplit';
 import type { P2, SolvedGeometry } from './types';
 export { acceptsAutoDimensions, autoDimensionCandidates, autoDimensionDatums, trialAutoDimensions, type AutoDimensionPreferences, type AutoDimensionRow } from './autoDimension';
 
@@ -843,17 +844,90 @@ export function trim(sketch: Pick<SketchFeature, 'entities' | 'constraints'>, ge
   return { edit: { entities, add: b.added, remove } };
 }
 
-/** Keep both pieces and preserve the original curve ID. Circles require two distinct cuts. */
+/** Whether a curve needs two cuts to be in two pieces: a circle, or a closed spline. */
+export const splitsTwice = (g: SolvedGeometry | undefined): boolean => g?.type === 'circle' || (g?.type === 'spline' && g.closed);
+
+/** Where a spline can be cut on something: its own points it goes through, and where lines, circles and arcs cross it (a tangent touch is not a crossing). */
+export function splineCuts(geometry: Geometry, id: Id, g: Spline): P2[] {
+  const cuts: P2[] = g.bezier || g.nurbs ? [] : [...g.points];
+  // steps short enough to tell two crossings apart, as the curve is drawn
+  const [end, steps] = g.bezier ? [1, 64] : g.nurbs ? [1, 32 * (g.nurbs.knots.length - 1)] : ((n) => [n, 32 * n] as const)(g.closed ? g.points.length : g.points.length - 1);
+  for (const [other, h] of geometry) {
+    if (other === id || !isCurve(h)) continue;
+    const side = h.type === 'line' ? (p: P2) => cross(unit(sub(h.b, h.a)), sub(p, h.a)) : (p: P2) => dist(p, h.c) - h.r;
+    const f = (u: number) => side(splinePoint(g, u));
+    // where it is on one side at `i`, and where it comes nearest to the other between two such places: it can cross and come back within a step
+    const us = Array.from({ length: steps + 1 }, (_, i) => (end * i) / steps), v = us.map(f);
+    const dips = us.flatMap((_, i) => {
+      if (i === 0 || i === steps || v[i - 1]! * v[i]! <= 0 || v[i]! * v[i + 1]! <= 0 || Math.abs(v[i]!) > Math.min(Math.abs(v[i - 1]!), Math.abs(v[i + 1]!))) return [];
+      const s = Math.sign(v[i]!), m = goldenMin((u) => s * f(u), us[i - 1]!, us[i + 1]!, 1e-12);
+      return f(m) * s < 0 ? [m] : [];
+    });
+    const stops = [...us, ...dips].sort((a, b) => a - b).map((u) => [u, f(u)] as const);
+    for (let i = 1; i < stops.length; i++) {
+      const sa = stops[i - 1]![1];
+      if (sa * stops[i]![1] > 0 || (sa === 0 && i > 1)) continue;
+      let [a, b] = [stops[i - 1]![0], stops[i]![0]];
+      for (let k = 0; k < 50; k++) {
+        const m = (a + b) / 2;
+        if (f(m) * sa > 0) a = m;
+        else b = m;
+      }
+      const p = splinePoint(g, b);
+      if (drawn(h, p)) cuts.push(p);
+    }
+  }
+  return cuts;
+}
+
+/** A spline cut without changing its shape (ADR 0314). What is said about a pole that is no more goes with it. */
+function splitCurve(sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'patterns'>, ids: IdAllocator, e: Extract<SketchEntity, { type: 'spline' }>, g: Spline, first: P2, second?: P2): OpResult {
+  if (sketch.patterns?.some((p) => [...p.seeds, ...p.instances.flatMap((i) => i.entities)].includes(e.id))) return error('sketch.splitPatterned');
+  const pieces = splitSpline(g, first, second, SAME);
+  if (!pieces) return error('sketch.splitPosition');
+  const b = new Parts(ids);
+  const [one, two] = pieces;
+  const own = (poles: typeof one.poles) => poles.map((p) => p.id ?? b.point(p.at));
+  const a = own(one.poles), rest = two.poles.slice(1, g.closed ? -1 : undefined);
+  const c = [a.at(-1)!, ...own(rest), ...(g.closed ? [a[0]!] : [])];
+  const copy = ids.take('sp');
+  b.entities.push({ id: copy, type: 'spline', points: c, ...two.form, ...(e.construction ? { construction: true } : {}) });
+  const edit: SketchEdit = { reshapeSpline: { id: e.id, points: a, ...one.form }, add: b.added, constraints: [], remove: [] };
+  const gone = new Set(e.points.filter((p) => !a.includes(p) && !c.includes(p)));
+  let lost = false;
+  for (const k of sketch.constraints) {
+    const refs = constraintRefs(k);
+    if (refs.some((r) => gone.has(r))) { edit.remove!.push(k.id); lost = true; }
+    else if (k.type === 'endpointTangent') {
+      // its last end is now the second piece's
+      const set = { ...(k.a === e.id && k.aEnd === 'end' ? { a: copy } : {}), ...(k.b === e.id && k.bEnd === 'end' ? { b: copy } : {}) };
+      const left = [[k.a, k.aEnd, one], [k.b, k.bEnd, one]] as const;
+      const bare = left.some(([curve, end]) => curve === e.id && !('bezier' in (end === 'end' ? two : one).form));
+      if (bare) { edit.remove!.push(k.id); lost = true; }
+      else if (Object.keys(set).length > 0) edit.constraints!.push({ id: k.id, set });
+    }
+  }
+  for (const p of gone) if (!usedElsewhere(sketch, p, e.id)) edit.remove!.push(p);
+  // two Béziers stay smooth at the cut, as the two halves of a line stay parallel
+  if (!g.closed && 'bezier' in one.form && 'bezier' in two.form) b.relation({ type: 'endpointTangent', a: e.id, b: copy, aEnd: 'end', bEnd: 'start', opposed: false });
+  const words = [...(g.bezier || g.nurbs ? [] : [t('sketch.splitPoles')]), ...(lost ? [t('sketch.splitPolesLost')] : [])];
+  return { edit, ...(words.length ? { message: words.join('') } : {}) };
+}
+
+/** Keep both pieces and preserve the original curve ID. Circles and closed splines require two distinct cuts. */
 export function split(
-  sketch: Pick<SketchFeature, 'entities' | 'constraints'>, geometry: Geometry, ids: IdAllocator,
+  sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'patterns'>, geometry: Geometry, ids: IdAllocator,
   id: Id, first: P2, second?: P2,
 ): OpResult {
   const e = sketch.entities.find((entity) => entity.id === id);
   const g = geometry.get(id);
-  if (!e || (e.type !== 'line' && e.type !== 'arc' && e.type !== 'circle') || !isCurve(g)) return error('sketch.splitNotCurve');
+  const spline = e?.type === 'spline' && g?.type === 'spline';
+  if (!e || (!spline && ((e.type !== 'line' && e.type !== 'arc' && e.type !== 'circle') || !isCurve(g)))) return error('sketch.splitNotCurve');
   const refs = new Set([id, ...refsOf(e)]);
   if (sketch.entities.some((entity) => refs.has(entity.id) && followsModel(entity))) return error('sketch.xformFollowsModel');
   if (sketch.constraints.some((k) => k.type === 'block' && k.entity === id)) return error('sketch.splitBlocked');
+  if (e.type === 'spline' && g?.type === 'spline') return splitCurve(sketch, ids, e, g, first, second);
+  if (!isCurve(g) || (e.type !== 'line' && e.type !== 'arc' && e.type !== 'circle')) return error('sketch.splitNotCurve');
 
   const valid = (p: P2): boolean => {
     if (!p.every(Number.isFinite)) return false;

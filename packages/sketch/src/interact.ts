@@ -111,7 +111,7 @@ const dist2 = (a: P2, b: P2) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
  * The `t` in [lo, hi] where `f` is smallest, for `f` unimodal on that stretch: golden-section search, which needs no derivative and only function values.
  * It stops when the bracket is below `tol` (a millionth of the coarse step of the callers), which is far below what a screen pixel can show.
  */
-function goldenMin(f: (t: number) => number, lo: number, hi: number, tol: number): number {
+export function goldenMin(f: (t: number) => number, lo: number, hi: number, tol: number): number {
   const phi = (Math.sqrt(5) - 1) / 2;
   let [a, b] = [lo, hi];
   let c = b - phi * (b - a);
@@ -161,7 +161,7 @@ export function ellipseNearest(a: number, b: number, x: number, y: number): P2 {
 }
 
 /** The control point `idx` of a spline, as `sample` draws it: wrapping when closed, mirrored past the ends when open. */
-function splineControl(g: Extract<SolvedGeometry, { type: 'spline' }>, idx: number): P2 {
+export function catmullPole(g: Extract<SolvedGeometry, { type: 'spline' }>, idx: number): P2 {
   const n = g.points.length;
   if (g.closed) return g.points[((idx % n) + n) % n]!;
   if (idx < 0) {
@@ -192,46 +192,51 @@ function catmullRom(p0: P2, p1: P2, p2: P2, p3: P2, t: number): P2 {
  * off by a quarter of a millimetre on a fast turn — a pixel and a half at 100%, enough to snap to a curve the cursor is not on. This walks the real
  * curve (the same Catmull-Rom evaluation, or the Bezier `bezierPoint` where the spline is a Bezier) and refines the best coarse step.
  */
-export function splineNearest(g: Extract<SolvedGeometry, { type: 'spline' }>, p: P2): P2 {
+export const splineNearest = (g: Extract<SolvedGeometry, { type: 'spline' }>, p: P2): P2 => splineNearestAt(g, p).p;
+
+/**
+ * Where `f` is least, from its values at the coarse steps `at`: the stretches beside the nearest steps, and beside the lowest of each branch that passes by, are
+ * each refined. The lowest step alone is not enough where a curve crosses itself, comes back near itself or turns within a step: that step can lie on the other
+ * branch, and refining only there gave a place off the curve the cursor is on.
+ */
+function nearestOf(f: (u: number) => number, at: number[], round: boolean): number {
+  const n = at.length, steps = round ? [...at, at[n - 1]! + at[1]! - at[0]!] : at, v = steps.map(f), last = steps.length - 1;
+  const order = v.map((_, i) => i).sort((a, b) => v[a]! - v[b]!);
+  const low = order.filter((i) => v[i]! <= (v[i - 1] ?? Infinity) && v[i]! <= (v[i + 1] ?? Infinity));
+  const from = new Set([...order.slice(0, 8), ...low.slice(0, 4)].flatMap((i) => [i - 1, i]).filter((i) => i >= 0 && i < last));
+  return [...from].map((i) => goldenMin(f, steps[i]!, steps[i + 1]!, 1e-12)).reduce((a, b) => (f(b) < f(a) ? b : a), steps[order[0]!]!);
+}
+
+/** A spline at `u`, which counts as in `splineNearestAt`. */
+export function splinePoint(g: Extract<SolvedGeometry, { type: 'spline' }>, u: number): P2 {
+  if (g.bezier || g.nurbs) return controlPoint(g.points, g.nurbs, u);
+  const segments = g.closed ? g.points.length : g.points.length - 1;
+  const at = (s: number, t: number) => catmullRom(catmullPole(g, s - 1), catmullPole(g, s), catmullPole(g, s + 1), catmullPole(g, s + 2), t);
+  if (!g.closed && (u <= 0 || u >= segments)) return u <= 0 ? at(0, 0) : at(segments - 1, 1);
+  const s = Math.floor(u);
+  return at(g.closed ? ((s % segments) + segments) % segments : s, u - s);
+}
+
+/** The same with where along the curve it is: 0 to 1 on one drawn by its poles, else the number of the point before it and the part of the way to the next. */
+export function splineNearestAt(g: Extract<SolvedGeometry, { type: 'spline' }>, p: P2): { p: P2; u: number } {
   if (g.bezier || g.nurbs) {
     const f = (t: number) => dist2(controlPoint(g.points, g.nurbs, t), p);
-    const step = 1 / (g.nurbs ? 64 * (g.nurbs.knots.length - 1) : 256);
-    let best = 0;
-    let bestValue = Infinity;
-    for (let i = 0; i * step <= 1 + 1e-12; i++) {
-      const value = f(i * step);
-      if (value < bestValue) {
-        bestValue = value;
-        best = i * step;
-      }
-    }
-    return controlPoint(g.points, g.nurbs, goldenMin(f, Math.max(0, best - step), Math.min(1, best + step), 1e-12));
+    // 64 steps between each two knots (256 on a Bézier), every knot a step: a B-spline can turn a corner there, so no bracket may hold one
+    const k = g.nurbs?.knots ?? [0, 0.25, 0.5, 0.75, 1], [k0, whole] = [k[0]!, k[k.length - 1]! - k[0]!];
+    const at = [...k.slice(1).flatMap((b, s) => Array.from({ length: 64 }, (_, i) => (k[s]! - k0 + ((b - k[s]!) * i) / 64) / whole)), 1];
+    const u = nearestOf(f, at, false);
+    return { p: controlPoint(g.points, g.nurbs, u), u };
   }
   const n = g.points.length;
-  if (n < 2) return g.points[0] ?? p;
+  if (n < 2) return { p: g.points[0] ?? p, u: 0 };
   const segments = g.closed ? n : n - 1;
-  const at = (s: number, t: number) => catmullRom(splineControl(g, s - 1), splineControl(g, s), splineControl(g, s + 1), splineControl(g, s + 2), t);
   // one parameter for the whole curve, u = segment + t, so a bracket spanning a segment join (where the curve is smooth, C1) is searched too: a nearest
   // point just past a control point used to be missed because the bracket stopped at the join
-  const point = (u: number): P2 => {
-    if (!g.closed && (u <= 0 || u >= segments)) return u <= 0 ? at(0, 0) : at(segments - 1, 1);
-    const s = Math.floor(u);
-    return at(g.closed ? ((s % segments) + segments) % segments : s, u - s);
-  };
+  const point = (u: number): P2 => splinePoint(g, u);
   const steps = 32;
-  let bestU = 0;
-  let bestValue = Infinity;
-  for (let s = 0; s < segments; s++) {
-    for (let i = 0; i < steps; i++) {
-      const u = s + i / steps;
-      const value = dist2(point(u), p);
-      if (value < bestValue) {
-        bestValue = value;
-        bestU = u;
-      }
-    }
-  }
-  return point(goldenMin((u) => dist2(point(u), p), bestU - 1 / steps, bestU + 1 / steps, 1e-12));
+  const f = (x: number) => dist2(point(x), p);
+  const u = nearestOf(f, Array.from({ length: segments * steps + (g.closed ? 0 : 1) }, (_, i) => i / steps), g.closed);
+  return { p: point(u), u: g.closed ? ((u % segments) + segments) % segments : Math.min(segments, Math.max(0, u)) };
 }
 
 /** Closest point on a curve (null for points). */
@@ -314,7 +319,7 @@ export function sample(g: SolvedGeometry, px: number): P2[] {
       const segments = g.closed ? n : n - 1;
       const steps = 16;
       for (let s = 0; s < segments; s++) {
-        for (let i = 0; i < steps; i++) out.push(catmullRom(splineControl(g, s - 1), splineControl(g, s), splineControl(g, s + 1), splineControl(g, s + 2), i / steps));
+        for (let i = 0; i < steps; i++) out.push(catmullRom(catmullPole(g, s - 1), catmullPole(g, s), catmullPole(g, s + 1), catmullPole(g, s + 2), i / steps));
       }
       if (g.closed) out.push(out[0]!);
       else out.push(g.points[n - 1]!);

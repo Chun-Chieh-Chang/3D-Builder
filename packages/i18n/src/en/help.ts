@@ -1183,9 +1183,9 @@ export const help: Translation = {
   'help.toolSketchChamfer.keywords': 'sketch chamfer bevel corner distance virtual sharp',
 
   'help.toolSketchChamfer.see': 'tool-sketchFillet chamfer tool-trim',
-  'help.toolSplit.summary': 'Split a line, arc, or circle and keep both pieces.',
-  'help.toolSplit.body': 'Select the curve, then pick a cut on it. For a circle, pick two distinct cuts. Hover to preview and press Esc to cancel. The first piece keeps the original ID. Whole lengths and midpoints are removed, and an existing line equality applies to the first piece. Blocked and model-linked curves cannot be split. Undo restores the original curve and its constraints in one step.',
-  'help.toolSplit.keywords': 'split divide break cut curve segment',
+  'help.toolSplit.summary': 'Split a line, arc, circle, or spline and keep both pieces.',
+  'help.toolSplit.body': 'Select the curve, then pick a cut on it. For a circle or a closed spline, pick two distinct cuts. Hover to preview and press Esc to cancel. The first piece keeps the original ID. Whole lengths and midpoints are removed, and an existing line equality applies to the first piece. Blocked and model-linked curves cannot be split. Undo restores the original curve and its constraints in one step.\n\nSplines:\n\n- The shape does not change. A cut near a crossing with a line, arc or circle, or near a point the spline goes through, snaps to it.\n- A Bézier becomes two Béziers that stay tangent at the cut.\n- A spline through points becomes two pieces drawn by control points. The points it went through, and the dimensions on them, are kept, but dragging a control point later does not keep it smooth.\n- Dimensions and relations on control points that the cut replaces are removed, and a message says so.\n- Unlink a linked sketch pattern before splitting a spline that belongs to it.',
+  'help.toolSplit.keywords': 'split divide break cut curve segment spline Bézier',
   'help.toolSplit.see': 'tool-trim tool-extend',
   'help.toolTrim.summary': 'Trims: click a piece of a line between crossings to remove it.',
 
