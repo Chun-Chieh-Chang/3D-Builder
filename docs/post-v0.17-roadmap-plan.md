@@ -73,3 +73,30 @@
   - 針對 [ADR 0301](adr/0301-assembly-motion-study.md) §12 記錄的已知限制（繞組合件軸均勻環狀陣列之大量複本旋轉多圈時耗時過長），在不犧牲接觸／餘隙精度與不改變停止原因語意的前提下，利用旋轉週期與步長對稱性（或等效嚴格幾何剪枝）縮減重複距離計算，並以隨機對照獨立距離驗證零誤差退化。
 - **驗收門檻**：
   - 兩項均須具備真實量測前後對照、隨機對照真值測試、突變驗證全轉紅、`liveShapes` 守恆、`npm -w @3db/mcp run build` 與 `npm run prepush` 全綠，開工時取正式 ADR 號。
+
+---
+
+## 4. 第二波規劃（Wave 2：深度審查勘誤後真餘項，2026-12-25）
+
+第一波核准項目（P17-0～P17-3）已完成並推送（`3d7b299`、`92de910`；並於後續提交修復 `92de910` 引入之 `session.onDispose` CI 失敗）。
+
+2026-12-25 逐檔核對程式碼與 [ADR 0203](adr/0203-floating-editor-assembly-source-and-live-extrusion.md)–[0308](adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md) 後，已從原草案移除 **8 項其實早已交付的幽靈待辦**（並已補齊至 [產品現況](project-state.md)）：工程圖文字自由二維偏移（`textOffset`）、跨尺寸對齊磁吸（`snapDimensionLine`）、平面直邊導角重建求值與斜退縮（[ADR 0225](adr/0225-tapered-chamfer-callout.md)／[0298](adr/0298-slant-corners.md)）、持久交點／虛交點參照（`'intersection'`）、草圖獨立 `split`（線／弧／圓，[ADR 0222](adr/0222-sketch-split-probe.md) §10）、草圖軸鏡射 hover 預覽與進階探針（[ADR 0228](adr/0228-sketch-curve-offset-probe.md)–[0230](adr/0230-sketch-spline-g2-probe.md)）、連動草圖陣列群組事後編輯（[ADR 0273](adr/0273-sketch-pattern-group-editing.md)）、選單釘選與自訂（[ADR 0270](adr/0270-menu-layout-and-command-search.md) §6）、以及兩段式組合件就地編輯與檔案級外部參照連結（[ADR 0274](adr/0274-assembly-in-place-part-edit.md)）。
+
+以下僅保留經程式碼確認的**真實剩餘缺口**，依風險、日常價值與架構影響排序（開工時再取 ADR／Schema 號，不預先佔號）：
+
+### 4.1 Wave 2 分批一覽
+
+| 順序 | 編號 | 項目 | 真實範圍與技術方案 | Schema／架構影響 | 狀態 |
+|---|---|---|---|---|---|
+| 1 | W2-1 | 運動研究影片輸出 | 以已解算的 `result.frames` 執行**決定性離線逐格繪製與編碼**（避免即時 `captureStream`＋`MediaRecorder` 在重場景掉格或 CI 抖動），支援解析度、FPS、單程／往返；格式待使用者二選一：**`WebCodecs` `VideoEncoder`＋輕量 TS MP4／WebM muxer**（相容 Windows PowerPoint）或 **GIF／PNG 影格序列**。註：鏡射步長捷徑（`mirrorDrift`）僅有單一複本且無實測瓶頸，降為選配不列主線 | 不升版／需確認輸出格式 | 待使用者確認格式 |
+| 2 | W2-2 | 工程圖與 3D 互動真缺口 | ① [ADR 0282](adr/0282-drawing-feature-callouts.md) 特徵文字標註（螺紋／孔口倒角／長錐面）連動模型重建並接線至 App 單視圖自動標註；② 跨視圖重複尺寸自動去重；③ 剖面逐件手動剖面線樣式（[ADR 0207](adr/0207-component-hatches-and-view-captions.md) 餘項）；④ 3D 畫布其餘特徵操控器（旋轉角／圓角半徑／導角距離） | 低～中（視是否存每件樣式決定） | 待開工 |
+| 3 | W2-3 | 進階草圖擴充（按需排程） | 承接既有技術探針落地產品功能：① 持久化自由曲線偏移（[ADR 0228](adr/0228-sketch-curve-offset-probe.md)，須升草圖 Schema 存 `offsetCurve`）；② 交叉／分岔輪廓子區域分割（[ADR 0229](adr/0229-sketch-subregion-probe.md)，先做非持久化平面分割純函式）；③ 樣條／Bézier 分割（[ADR 0222](adr/0222-sketch-split-probe.md)）與一般樣條 G2（[ADR 0230](adr/0230-sketch-spline-g2-probe.md)） | 中（① 須升零件 Schema） | 按需排程 |
+| 4（長期） | W2-4 | 大型架構級藍圖 P2 待辦池 | ① **模型組態與設計表格**（跨零件／BOM／工程圖／MCP）；② **組合件就地編輯跨元件幾何關聯**（就地編輯時投影／參照另一元件幾何）與 **MCP 端 `FileRef.link` 外部參照管理**（[ADR 0274](adr/0274-assembly-in-place-part-edit.md) §2）；須單獨技術評審與立項 | 高（必升 Schema 與跨模組架構） | 長期池（獨立立項） |
+
+### 4.2 各批驗收準則（共用）
+
+- **幾何／求解類（W2-2 自動標註與去重、W2-3）**：真實核心／PlaneGCS 真值比對、≥ 60～100 組隨機模糊測試、突變驗證全轉紅、`liveShapes` 守恆。
+- **UI／輸出類（W2-1、W2-2 操控器與樣式）**：新增或更新瀏覽器腳本並跑完整 `npm run verify:ui`（0 失敗、0 Console 錯誤）；影片輸出須以真實編碼檔案頭與影格數驗證（不靠 mock），遵守主執行緒 0 WASM 與 `npm run prepush` 全綠。
+- **不混入暫緩與實機項**：P17-D1（MCP 組合件其餘 `subsetProblems`）與 P17-E（Windows 安裝檔／5 個真實組合件實機試用等）維持獨立追蹤，不阻塞 Wave 2。
+
+

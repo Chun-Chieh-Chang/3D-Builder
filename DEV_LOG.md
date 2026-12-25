@@ -1,5 +1,27 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — 修復 CI `session.onDispose` 失敗＋Wave 2 路線圖與產品現況深度審查勘誤
+
+- **內容**：
+  1. **CI 失敗修復（AGENTS.md §3.6）**：
+     - 根因：`92de910`（ADR 0308）於 [`apps/mcp/src/assemblySession.ts`](apps/mcp/src/assemblySession.ts) 建構子新增 `if (this.runner) session.onDispose(...)`，但 [`apps/mcp/src/server.ts`](apps/mcp/src/server.ts) 在呼叫 `command_reference` 前仍會以 `assemblyOf(session).follow(...)` 初始化 `AssemblySession`；[`apps/mcp/test/instructions-2d-flow.test.ts`](apps/mcp/test/instructions-2d-flow.test.ts) 以空 stub `{}` 呼叫 `command_reference`，導致 CI run [`51754334384`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51754334384) 在 Ubuntu 與 Windows 雙平台失敗（`TypeError: session.onDispose is not a function`）。
+     - 修正：於 [`apps/mcp/src/assemblySession.ts`](apps/mcp/src/assemblySession.ts) 改為 `if (this.runner && typeof session.onDispose === 'function')`，保留真實 `CadSession` 釋放行為並相容部分 stub 測試，重新建置 `@3db/mcp`。
+  2. **Wave 2 與產品現況深度審查勘誤**：
+     - 逐檔核對程式碼與 [ADR 0203](docs/adr/0203-floating-editor-assembly-source-and-live-extrusion.md)–[0308](docs/adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md)，移除草案中 **8 項其實早已交付的幽靈待辦**（工程圖 `textOffset`、`snapDimensionLine`、平面直邊導角重建與斜退縮 ADR 0225／0298、持久交點 `'intersection'`；草圖獨立 `split` ADR 0222 §10、鏡射 hover 預覽與進階探針 ADR 0228–0230；連動草圖陣列群組編輯 ADR 0273；選單釘選／自訂 ADR 0270 §6；兩段式組合件就地編輯與檔案級外部參照 ADR 0274）。
+     - 重寫 [`docs/project-state.md`](docs/project-state.md)：修正「不是組合件就地編輯」「釘選與自訂工具列未做」兩項過時假敘述，並補齊 ADR 0235–0300 已交付能力（STEP 特徵辨識、自動出圖與品質閘門 `coverage.complete`、可編輯 DWG、STL／網格點量測、OBJ／GLB、整合式攻牙孔、跨 C1 圓角、投影曲線掃出、右側參數面板、2D 輪廓驗收與桌面資料夾／網路路徑支援）。
+     - 重寫 [`docs/post-v0.17-roadmap-plan.md`](docs/post-v0.17-roadmap-plan.md) §4 為 **W2-1 ～ W2-4 真餘項**（不預先佔用 ADR 或 Schema 號）：`W2-1` 運動研究影片輸出（改採決定性離線逐格繪製編碼，格式候選 `WebCodecs` MP4／WebM 或 GIF／PNG 序列；`mirrorDrift` 降為選配）、`W2-2` 工程圖與 3D 互動真缺口、`W2-3` 探針已完成的進階草圖擴充、`W2-4` 大型架構級 P2 池（模型組態／設計表格、就地編輯跨元件幾何關聯與 MCP `FileRef.link`）。
+  3. 同步更新 [`handoff.md`](handoff.md)。
+- **驗收**：
+  - `npm -w @3db/mcp run build` 通過。
+  - `npx vitest run apps/mcp/test` 全套 **55／55 檔、291／291 測試全數通過**（含原先失敗的 `instructions-2d-flow.test.ts` 與 `assembly-worker.test.ts`）。
+  - `npm run docs:sync` 與 `npm run prepush`（typecheck、lint:rules／deps／i18n／repo）全綠。
+- **未驗**：未跑全量 `verify:ui`（未改 Web UI）；待推送後以雲端 `repository-integrity.yml` 雙平台 CI 確認全綠。
+- **紅隊四問**：
+  1. **輸入破壞**：`typeof session.onDispose === 'function'` 僅對缺方法之測試 stub 略過註冊，真實 `CadSession` 實例仍必註冊 `dispose` 清理。
+  2. **拓樸與資源**：不影響 Worker 建立與強殺回收路徑；`assembly-worker.test.ts` 與 `e2e.test.ts` 均通過。
+  3. **依賴鏈完整性**：僅改 `apps/mcp/src/assemblySession.ts` 與文件，不升 Schema，通過 `lint:deps`。
+  4. **零 Mock 與真值**：以完整 `apps/mcp/test` 55 檔真實回歸驗證（無 skip、無放寬門檻）。
+
 ## 2026-12-25 — Post-v0.17.0 第 3 項：MCP 組合件執行緒隔離與硬逾時＋環狀陣列步長捷徑（ADR 0308）
 
 - **內容**：

@@ -1,5 +1,16 @@
 # 交接與接續工作
 
+## 2026-12-25 — 修復 `session.onDispose` CI 失敗＋Wave 2 與產品現況深度審查勘誤
+
+- **CI 修復**：`92de910`（ADR 0308）於 `apps/mcp/src/assemblySession.ts` 建構子呼叫 `session.onDispose(...)`，導致 `apps/mcp/test/instructions-2d-flow.test.ts`（傳入空 stub `{}`）在 CI run [`51754334384`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51754334384) 雙平台失敗。已加上 `typeof session.onDispose === 'function'` 防護並重編 `@3db/mcp`，本機 `npx vitest run apps/mcp/test` **55／55 檔、291／291 測試全綠**。
+- **深度審查勘誤**：核對程式碼與 ADR 0203–0308 後，已從原 Wave 2 草案移除 8 項其實早已交付的幽靈待辦，並同步更新 [project-state.md](docs/project-state.md)（修正組合件就地編輯 ADR 0274 與選單釘選／自訂 ADR 0270 §6 等過時假敘述，補齊 ADR 0235–0300 能力）與 [post-v0.17-roadmap-plan.md](docs/post-v0.17-roadmap-plan.md) §4：
+  1. **W2-1（運動研究影片輸出，待確認輸出格式）**：以已解算 `result.frames` 執行**決定性離線逐格繪製與編碼**（候選：`WebCodecs` `VideoEncoder`＋輕量 TS MP4／WebM muxer，或 GIF／PNG 影格序列）；`mirrorDrift` 因單複本無瓶頸降為選配。
+  2. **W2-2（工程圖與 3D 互動真缺口）**：ADR 0282 特徵文字標註連動重建與接線至 App 單視圖自動標註、跨視圖重複尺寸去重、剖面逐件手動剖面線樣式、3D 畫布其餘特徵操控器（旋轉角／圓角／導角）。
+  3. **W2-3（進階草圖擴充，按需排程）**：持久化自由曲線偏移（ADR 0228）、交叉／分岔輪廓子區域分割（ADR 0229）、樣條／Bézier 分割（ADR 0222）與一般樣條 G2（ADR 0230）。
+  4. **W2-4（長期架構級 P2 池，獨立立項）**：模型組態與設計表格、組合件就地編輯跨元件幾何關聯與 MCP 端 `FileRef.link` 管理（ADR 0274 §2）。
+- **維持暫緩／實機項**：P17-D1（MCP 組合件其餘 `subsetProblems` 等 5 個真實組合件實機回饋）、P17-E（Windows 安裝檔實機重測、舊版 WebView2、真實 NAS、`D:` 碟 `3D-Craft`、`R1-8032`）。
+- **接續下一動作**：待使用者拍板 Wave 2 開工順序（例如 `W2-1` 影片輸出採用 MP4／WebM 或 GIF／PNG、先做 `W2-2`，或先發佈 `v0.18.0` 桌面版）。
+
 ## 2026-12-25 — Post-v0.17.0 第 3 項完成：MCP 組合件執行緒隔離與硬逾時＋環狀陣列步長捷徑（ADR 0308）
 
 - **結果**：

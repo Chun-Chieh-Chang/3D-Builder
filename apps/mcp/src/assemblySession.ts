@@ -143,7 +143,7 @@ export class AssemblySession {
       throw new Error('isolateRebuild is enabled but assemblyWorker.mjs was not found; run npm -w @3db/mcp run build');
     }
     this.runner = session.isolateOption !== false && workerUrl ? new AssemblyRunner(workerUrl, session.heapLimit) : null;
-    if (this.runner) session.onDispose(() => void this.runner?.dispose());
+    if (this.runner && typeof session.onDispose === 'function') session.onDispose(() => void this.runner?.dispose());
   }
 
   /** True when assembly inspection, interference checks, motion studies and previews run in an isolated `worker_threads` Worker (ADR 0308). */
