@@ -96,6 +96,7 @@ import {
   type TriadSteps,
 } from '@3db/assembly';
 import { contentKey, gatherSources } from './sources';
+import { nearestFrame } from '../motion/frames';
 import { ASSEMBLY_FILE_EXTENSION, assemblyFileName, assemblyName, componentName, PART_FILE_EXTENSION, readDocumentFile, sha256Hex, stepStructure, writeAssemblyFile, writePartFile } from '@3db/io';
 import type { DisassemblySnapshot } from '../disassembly/export';
 import { getLocale, t } from '@3db/i18n';
@@ -225,7 +226,10 @@ export interface MotionDraft {
   run: MotionRunView | null;
   /** Playback goes back and forth (往返) instead of stopping at the end. */
   pingPong: boolean;
+  /** 「輸出影片」 going on (ADR 0313): how many of its pictures are done. */
+  video?: MotionFilm | null;
 }
+export interface MotionFilm { job: number; done: number; total: number }
 
 /** A motion study's run as the PropertyManager shows it (ADR 0301 §3.6–§3.8). */
 export interface MotionRunView {
@@ -2008,6 +2012,12 @@ export class AssemblyStore {
     this.set({ motion: { ...m, run: { ...r, frame, playing: false } } });
   }
 
+  /** What 「輸出影片」 has done so far, and the frame it shows (ADR 0313); null ends it, or gives it up while it goes on. */
+  setMotionFilm(video: MotionFilm | null, frame?: number): void {
+    const m = this.state.motion;
+    if (m) this.set({ motion: { ...m, video, run: m.run && frame !== undefined ? { ...m.run, frame } : m.run } });
+  }
+
   setMotionPingPong(on: boolean): void {
     const m = this.state.motion;
     if (m) this.set({ motion: { ...m, pingPong: on } });
@@ -2038,11 +2048,8 @@ export class AssemblyStore {
     const frames = r.result.frames;
     const v0 = frames[0]!.value;
     const v1 = frames.at(-1)!.value;
-    const nearest = (target: number) => {
-      let best = 0;
-      for (let i = 1; i < frames.length; i++) if (Math.abs(frames[i]!.value - target) < Math.abs(frames[best]!.value - target)) best = i;
-      return best;
-    };
+    const values = frames.map((f) => f.value);
+    const nearest = (target: number) => nearestFrame(values, target);
     let at = r.frame >= frames.length - 1 ? 0 : (frames[r.frame]!.value - v0) / (v1 - v0);
     let dir = 1;
     const show = (frame: number, playing: boolean) => {
