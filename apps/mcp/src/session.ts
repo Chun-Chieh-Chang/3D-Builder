@@ -18,6 +18,7 @@ import { heapOf, shouldRestartHeap, HEAP_GROWTH_LIMIT } from '../../web/src/work
 import { isCommandType } from './commandTypes';
 import { assessSketchHygiene, type SketchHygieneReport } from './sketchHygiene';
 import { RebuildRunner, resolveRebuildWorkerUrl, type SerializedRebuildResult } from './rebuildRunner';
+import { buildSourceProvider, hasDerivedBody, loadDerivedSourcesTree, type SerializedDerivedSource } from './derivedSources';
 
 export { AgentError, messageOf };
 
@@ -315,12 +316,21 @@ export class CadSession {
     void this.runner?.dispose();
   }
 
+  private async loadSourcesFor(doc: PartDoc): Promise<{ tree: SerializedDerivedSource[]; docKey: string | undefined }> {
+    if (!hasDerivedBody(doc)) return { tree: [], docKey: undefined };
+    const docPath = this.path ?? join(this.root, '__unsaved__.3dbx');
+    const docKey = this.path ? await realpath(this.path).catch(() => resolve(this.path!)) : undefined;
+    const tree = await loadDerivedSourcesTree(doc, docPath, (p) => this.inside(p));
+    return { tree, docKey };
+  }
+
   /** Builds `doc` and keeps the result. The heap of OCCT only grows (AGENTS.md §3.5): past the limit, a new kernel takes the work (ADR 0126). */
   private async rebuild(
     doc: PartDoc,
     measure?: ReadonlySet<string>,
     extra?: { timeoutMs?: number; onProgress?: (p: { progress: number; total: number; message: string }) => void },
   ): Promise<RebuildResult> {
+    const { tree, docKey } = await this.loadSourcesFor(doc);
     // past the limit, or once the module has trapped, even if that was taken as a refusal (ADR 0242)
     if (shouldRestartHeap(this.heapBytes(), this.heapBase, this.heapLimit) || this.kernel.trapsAbsorbed > 0) {
       this.releaseWorkerShapes();
@@ -329,6 +339,12 @@ export class CadSession {
       this.restarts++;
     } else {
       this.releaseWorkerShapes();
+    }
+    if (tree.length > 0 || docKey) {
+      this.regen.dispose();
+      this.regen = new Regenerator(this.kernel, this.solver, this.blobs, buildSourceProvider(tree), docKey ? [docKey] : []);
+    } else {
+      this.regen.useSources(undefined);
     }
     await this.solver.fresh(); // the same numbers for the same document every time (see PlaneGcsSolver.fresh)
     try {
@@ -594,8 +610,17 @@ export class CadSession {
     let mainKernelRecycled = false;
     try {
       if (this.runner) {
+        const { tree, docKey } = await this.loadSourcesFor(next);
         const wire = await this.runner.rebuild(
-          { doc: next, blobs: [...this.blobs.entries()], measure: [...measure], timeoutMs, locale: this.locale },
+          {
+            doc: next,
+            blobs: [...this.blobs.entries()],
+            measure: [...measure],
+            timeoutMs,
+            locale: this.locale,
+            ...(tree.length > 0 ? { derivedSources: tree } : {}),
+            ...(docKey ? { docKey } : {}),
+          },
           options.onProgress,
         );
         if (shouldRestartHeap(this.heapBytes(), this.heapBase, this.heapLimit) || this.kernel.trapsAbsorbed > 0) {

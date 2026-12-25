@@ -1,5 +1,22 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-25 — MCP 放行透明零件並支援衍生零件來源檔（ADR 0305 §8）
+
+- **內容**：
+  1. **放行透明零件**：[`apps/mcp/src/assemblySession.ts`](apps/mcp/src/assemblySession.ts) 的 `subsetProblems` 移除 `c.transparent` 阻擋（透明純屬顯示屬性），維持拒絕 `suppressed` 與 `hidden`。
+  2. **衍生零件來源檔**：新增 [`apps/mcp/src/derivedSources.ts`](apps/mcp/src/derivedSources.ts)，於工作區沙盒（`inside`＋`realpath`）內依各零件目錄遞迴載入 `derivedBody` 來源 `.3dbx`（支援跨資料夾相對路徑、多層鏈結與循環偵測），同步接通 `AssemblySession.withSources`（磁碟與 Live Link）、`CadSession.rebuild()` 與 `RebuildWorker`（ADR 0306）。詳見 [ADR 0305 §8](docs/adr/0305-mcp-assembly-patterns.md)。
+  3. **測試**：新增 [`apps/mcp/test/assembly-transparent-derived.test.ts`](apps/mcp/test/assembly-transparent-derived.test.ts)（3 項整合＋紅隊測試）。
+- **驗收**：
+  - `assembly-transparent-derived.test.ts` 3／3、`assembly.test.ts` 4／4、`assembly-mates.test.ts` 6／6、`assembly-patterns.test.ts` 15／15、`live-assembly.test.ts` 4／4、`e2e.test.ts` 9／9、`rebuild-worker.test.ts` 2／2 全過。
+  - **突變驗證（5／5 全轉紅）**：重拒透明零件、放行隱藏零件、移除組合件衍生來源、移除沙盒 `inside` 檢查、移除 Worker 衍生來源傳遞。
+  - `npm -w @3db/mcp run build`、`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：尚未以使用者本機的 2 個真實檔案（C3C6 檢具透明零件、夾具組衍生零件）實機重開確認；未跑全量 `verify:ui`（未改 Web UI）。
+- **紅隊四問**：
+  1. 輸入：衍生來源跳脫工作區（`../../../outside.3dbx`）、非 `.3dbx` 副檔名即刻以 `AgentError` 拒絕；缺檔與雙向循環（`cycle-a ↔ cycle-b`）不崩潰不堆疊溢位，清楚標記錯誤；隱藏／抑制零件仍拒絕。
+  2. 相交：衍生本體承襲主檔持久面邊名並正常參與貫穿除料與組合件配合／STEP 輸出，`liveShapes` 守恆。
+  3. 依賴鏈：`derivedSources.ts` → `assemblySession.ts`／`session.ts`／`rebuildRunner.ts`／`rebuildWorker.ts`，無新增 npm 相依、不升 Schema，通過 `lint:deps`。
+  4. 真值：主檔 40×30×10 方塊與衍生 Ø10 貫穿孔（1 層與 2 層鏈結）均對照手算解析體積 `12000 − π·5²·10 = 11214.6018 mm³`。
+
 ## 2026-12-25 — MCP 無頭重建執行緒隔離與單特徵硬超時（第三批 R-3，ADR 0306）
 
 - **內容**：

@@ -98,3 +98,16 @@
 **驗收**：`apps/mcp/test/assembly-mates.test.ts` 6 項，方向由位姿另外算出，不用求解器的回報；含 120 組隨機起始姿態。突變 10 種全部轉紅。真實檔案：金樣夾具（15 個零件、39 個配合）與塑膠件（2 個零件、3 個配合）可開啟、全部配合成立、可輸出 STEP。
 
 **仍打不開**：C3C6 檢具兩個（透明零件；次組合件）、夾具組（衍生零件）。
+
+## 8. 透明零件與衍生零件來源檔（2026-12-25）
+
+**起因**：延續 §7 的 5 個真實組合件實測，其餘 3 個打不開的原因中，有 2 個為「透明零件」（純顯示狀態）與「衍生零件（`derivedBody`）在無頭模式讀不到來源檔」。
+
+**決定**：
+1. **放行透明零件**：[`apps/mcp/src/assemblySession.ts`](../../apps/mcp/src/assemblySession.ts) 的 `subsetProblems` 移除 `c.transparent` 阻擋（透明僅為顯示狀態，不影響幾何、配合求解、干涉或 STEP）；`suppressed` 與 `hidden` 維持拒絕。
+2. **無頭模式載入衍生零件來源檔**：新增 [`apps/mcp/src/derivedSources.ts`](../../apps/mcp/src/derivedSources.ts)，於工作區沙盒（`inside`＋`realpath`）內依各零件自身目錄解析 `derivedBody.source` 相對路徑並遞迴組裝 `SourceProvider`（上限 16 層，循環時輸出佔位節點交由 `Regenerator` 回報 `regen.derivedCycle`，缺檔交由 `Regenerator` 回報 `regen.derivedSourceMissing`，越界與非 `.3dbx` 路徑即刻拋出 `AgentError`）。
+3. **全路徑接線**：同步接通 `AssemblySession.withSources`（含無頭磁碟與 Live Link）、`CadSession.rebuild()`（單獨開 `.3dbx`）與 `RebuildWorker`（ADR 0306 隔離重建）。
+
+**驗收**：`apps/mcp/test/assembly-transparent-derived.test.ts` 3 項（透明零件與隱藏／抑制對照；跨目錄 1 層與 2 層衍生零件、Worker `apply_commands`、含衍生＋透明零件之組合件與 STEP 輸出，對照解析體積與 `liveShapes` 守恆；工作區跳脫、非 `.3dbx`、缺檔與雙向循環紅隊測試）。突變 5 種全轉紅。
+
+**仍打不開**：次組合件（5 個真實組合件中的最後 1 個）。

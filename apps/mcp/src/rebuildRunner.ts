@@ -10,6 +10,7 @@ import { Worker } from 'node:worker_threads';
 import type { Locale } from '@3db/i18n';
 import type { Id, PartDoc } from '@3db/model';
 import { RebuildTimeoutError, type RebuildResult } from '@3db/regen';
+import type { SerializedDerivedSource } from './derivedSources';
 
 export type SerializedBodyInfo = Omit<RebuildResult['bodies'][number], 'shape'> & {
   shapeBytes: Uint8Array;
@@ -32,6 +33,8 @@ export interface WorkerRebuildRequest {
   timeoutMs?: number;
   locale: Locale;
   heapLimit: number;
+  derivedSources?: SerializedDerivedSource[];
+  docKey?: string;
 }
 
 export type WorkerMessage =
@@ -102,6 +105,8 @@ export class RebuildRunner {
       measure: Id[];
       timeoutMs?: number;
       locale: Locale;
+      derivedSources?: SerializedDerivedSource[];
+      docKey?: string;
     },
     onProgress?: (p: { progress: number; total: number; message: string }) => void,
   ): Promise<SerializedRebuildResult> {
@@ -219,6 +224,8 @@ export class RebuildRunner {
         ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
         locale: params.locale,
         heapLimit: this.heapLimit,
+        ...(params.derivedSources?.length ? { derivedSources: params.derivedSources } : {}),
+        ...(params.docKey ? { docKey: params.docKey } : {}),
       };
       worker.postMessage(req);
     });

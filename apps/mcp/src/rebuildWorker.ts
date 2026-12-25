@@ -9,6 +9,7 @@ import { Kernel, isTrap } from '@3db/kernel';
 import { PlaneGcsSolver } from '@3db/sketch';
 import { RebuildTimeoutError, Regenerator } from '@3db/regen';
 import { heapOf, shouldRestartHeap, HEAP_GROWTH_LIMIT } from '../../web/src/worker/heap';
+import { buildSourceProvider } from './derivedSources';
 import type { SerializedBodyInfo, SerializedBodyView, SerializedRebuildResult, WorkerMessage, WorkerRebuildRequest } from './rebuildRunner';
 
 const port = parentPort;
@@ -48,6 +49,12 @@ port.on('message', (req: WorkerRebuildRequest) => {
       await ensureReady(req.heapLimit);
       blobs.clear();
       for (const [k, v] of req.blobs) blobs.set(k, v);
+      if (req.derivedSources?.length || req.docKey) {
+        regen!.dispose();
+        regen = new Regenerator(kernel!, solver!, blobs, buildSourceProvider(req.derivedSources), req.docKey ? [req.docKey] : []);
+      } else {
+        regen!.useSources(undefined);
+      }
       await solver!.fresh();
 
       // Signal main thread that WASM is booted and actual feature rebuild is starting now.

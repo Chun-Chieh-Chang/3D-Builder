@@ -7,6 +7,7 @@ import { faceFingerprint } from '@3db/naming';
 import { faceColors, findInterference, faceMateGeometry, mateGeometry, motionComponentsOf, MotionError, patternLineOf, Regenerator, solveAssembly, sweepAssemblyCollisions, type ClearancePoint, type MatePart, type ViewPart } from '@3db/regen';
 import type { Kernel, ShapeId } from '@3db/kernel';
 import { AgentError, type CadSession } from './session';
+import { buildSourceProvider, hasDerivedBody, loadDerivedSourcesTree, loadDerivedSourcesTreeFromReader } from './derivedSources';
 import { renderPlacedView, type RenderOptions } from './render';
 
 /** A source part as rebuilt for one call: what mates and drawing need, and what a delivery file needs (face colors, the part's properties). */
@@ -50,7 +51,7 @@ export function subsetProblems(doc: AssemblyDoc): string[] {
     why.push('some motion studies refer to parts inside sub-assemblies');
   }
   if (doc.patterns?.some((p) => [p.axis1, p.axis2].some((a) => a?.kind === 'ref' && a.ref.path?.length))) why.push('some pattern directions are on parts inside sub-assemblies');
-  if (doc.components.some((c) => c.suppressed || c.hidden || c.transparent)) why.push('some components are suppressed, hidden or transparent');
+  if (doc.components.some((c) => c.suppressed || c.hidden)) why.push('some components are suppressed or hidden');
   if (doc.mates.some((m) => m.suppressed)) why.push('some mates are suppressed');
   const others = [...new Set(doc.mates.map((m) => m.type))].filter((type) => !MATE_ELEMENTS[type]);
   if (others.length) why.push(`it has ${others.join(', ')} mates (only ${Object.keys(MATE_ELEMENTS).join(', ')} are solved here)`);
@@ -224,15 +225,43 @@ export class AssemblySession {
     const owned: Regenerator[] = [];
     try {
       return await action(kernel, async ({ id, path }) => {
-        const bytes = this.live ? await this.liveBytes({ ...(id !== undefined ? { id } : {}), path }, fetched) : await readFile(await this.sourceFile(path));
+        let fullPath: string | null = null;
+        let bytes: Uint8Array;
+        if (this.live) {
+          bytes = await this.liveBytes({ ...(id !== undefined ? { id } : {}), path }, fetched);
+        } else {
+          fullPath = await this.sourceFile(path);
+          bytes = await readFile(fullPath);
+        }
         const file = await readPartFile(bytes);
-        const regen = new Regenerator(kernel, solver, file.blobs);
+        let sources;
+        let trail: string[] = [];
+        if (hasDerivedBody(file.doc)) {
+          if (this.live) {
+            const tree = await loadDerivedSourcesTreeFromReader(file.doc, path, async (rel) => {
+              try {
+                return await this.liveBytes({ path: rel }, fetched);
+              } catch {
+                return null;
+              }
+            });
+            sources = buildSourceProvider(tree);
+            trail = [path.replaceAll('\\', '/')];
+          } else {
+            const tree = await loadDerivedSourcesTree(file.doc, fullPath!, (p) => this.session.inside(p));
+            sources = buildSourceProvider(tree);
+            trail = [fullPath!];
+          }
+        }
+        const regen = new Regenerator(kernel, solver, file.blobs, sources, trail);
         owned.push(regen);
         await solver.fresh();
         const result = regen.rebuild(file.doc);
         const body = result.body;
-        if (result.features.some((feature) => feature.status === 'error' || feature.status === 'incomplete')) {
-          throw new AgentError(`could not rebuild assembly source ${path}`);
+        const failed = result.features.filter((feature) => feature.status === 'error' || feature.status === 'incomplete');
+        if (failed.length > 0) {
+          const detail = failed.map((f) => f.message).filter(Boolean).join('; ');
+          throw new AgentError(`could not rebuild assembly source ${path}${detail ? `: ${detail}` : ''}`);
         }
         if (!body || result.bodies.some((piece) => piece.reference || piece.surface || piece.curve)) {
           throw new AgentError(`assembly source ${path} must contain solid bodies only`);

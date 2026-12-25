@@ -1,5 +1,14 @@
 # 交接與接續工作
 
+## 2026-12-25 — MCP 放行透明零件並支援衍生零件來源檔（ADR 0305 §8）
+
+- **結果**：
+  - 放行組合件中的 `transparent` 零件（維持拒絕 `suppressed`／`hidden`）。
+  - 新增 `apps/mcp/src/derivedSources.ts`，無頭 MCP（`part_open`、`apply_commands` 隔離 Worker、`assembly_open`／`assembly_export` 與 Live Link）皆可在工作區沙盒內遞迴載入 `derivedBody` 來源檔，詳見 [ADR 0305 §8](docs/adr/0305-mcp-assembly-patterns.md)。
+  - 5 個真實組合件剩餘阻擋僅剩最後 1 項：**次組合件**。
+- **已驗**：`assembly-transparent-derived.test.ts`（3／3）、`assembly.test.ts`（4／4）、`assembly-mates.test.ts`（6／6）、`assembly-patterns.test.ts`（15／15）、`live-assembly.test.ts`（4／4）、`e2e.test.ts`（9／9）、`rebuild-worker.test.ts`（2／2）；突變 5／5 全轉紅；`npm -w @3db/mcp run build`、`npm run docs:sync` 與 `npm run prepush` 全綠。
+- **未驗**：未以使用者本機真實檔案重測；未跑全量 `verify:ui`（未改 Web UI）。
+
 ## 2026-12-25 — MCP 無頭重建執行緒隔離與單特徵硬超時（第三批 R-3 完成，ADR 0306）
 
 - **結果**：
