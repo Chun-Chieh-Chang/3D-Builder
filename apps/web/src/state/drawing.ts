@@ -242,6 +242,8 @@ export interface DrawingState {
    * is on): the one the panel shows and the one a drag moves, as SolidWorks's PropertyManager shows the last thing picked.
    */
   selection: DrawingPick[];
+  /** The part of the assembly chosen in a section view (ADR 0321), by its hatching on the sheet or in the panel's list; that view is chosen with it. */
+  hatchPart: { view: Id; component: string } | null;
   /** The annotation chosen last (D-I3): the one the annotations panel edits. */
   annotation: Id | null;
   /** The lines of the palette's views (D-V): the part the drawing's first model view shows, from each direction; null while there is no part. */
@@ -324,6 +326,7 @@ export class DrawingStore {
       boms: new Map(),
       pdfFont: page(source.doc).sheet.pdfFont ?? 'sans',
       selected: null,
+      hatchPart: null,
       dimension: null,
       finish: null,
       selection: [],
@@ -419,6 +422,7 @@ export class DrawingStore {
       canRedo: this.history.canRedo,
       dirty: !this.handle || serializeDrawing(doc) !== this.savedText,
       selected: selected && activePg.views.some((v) => v.id === selected) ? selected : null,
+      ...(this.state.hatchPart && !activePg.views.some((v) => v.id === this.state.hatchPart!.view) ? { hatchPart: null } : {}),
       dimension: dimension && activePg.dimensions.some((d) => d.id === dimension) ? dimension : null,
       finish: finish && activePg.surfaceFinishes.some((f) => f.id === finish) ? finish : null,
       annotation: annotation && (activePg.annotations ?? []).some((a) => a.id === annotation) ? annotation : null,
@@ -451,6 +455,7 @@ export class DrawingStore {
     this.set({
       activePageIndex: clamped,
       selected: null,
+      hatchPart: null,
       dimension: null,
       finish: null,
       annotation: null,
@@ -502,8 +507,16 @@ export class DrawingStore {
 
   /** Chooses a view (and only it); null lets go of every view chosen. The panel is about the view chosen. */
   select(id: Id | null): void {
-    if (id === null) return this.set({ selected: null, selection: this.state.selection.filter((p) => p.kind !== 'view') });
+    if (id === null) return this.set({ selected: null, hatchPart: null, selection: this.state.selection.filter((p) => p.kind !== 'view') });
     this.pick([{ kind: 'view', id }], 'replace');
+  }
+
+  /** Chooses a section view and one of the parts it cuts (ADR 0321). False, and nothing is chosen, when the view does not have that part to choose among others. */
+  selectHatchPart(view: Id, component: string): boolean {
+    const parts = this.cutParts(view);
+    if (parts.length < 2 || !parts.some((p) => p.id === component)) return false;
+    this.set({ ...this.primaryOf([{ kind: 'view', id: view }]), hatchPart: { view, component } });
+    return true;
   }
 
   /** Chooses a dimension (and the view it is on, which the dimensions panel is about); null lets go of every dimension chosen. */
@@ -540,11 +553,11 @@ export class DrawingStore {
 
   /** Lets go of everything chosen. */
   clearSelection(): void {
-    this.set({ selection: [], selected: null, dimension: null, finish: null, annotation: null });
+    this.set({ selection: [], selected: null, hatchPart: null, dimension: null, finish: null, annotation: null });
   }
 
   /** The choice and, from it, the last view, dimension and symbol chosen; a dimension, symbol or table makes the view it is on the panel's. */
-  private primaryOf(selection: DrawingPick[]): Pick<DrawingState, 'selection' | 'selected' | 'dimension' | 'finish' | 'annotation'> {
+  private primaryOf(selection: DrawingPick[]): Pick<DrawingState, 'selection' | 'selected' | 'hatchPart' | 'dimension' | 'finish' | 'annotation'> {
     const doc = this.history.doc;
     const last = (kind: DrawingPick['kind']) => [...selection].reverse().find((p) => p.kind === kind)?.id ?? null;
     const curPage = page(doc, this.state.activePageIndex);
@@ -552,7 +565,7 @@ export class DrawingStore {
     const viewOfTail =
       tail?.kind === 'dimension' ? curPage.dimensions.find((d) => d.id === tail.id)?.view : tail?.kind === 'finish' ? curPage.surfaceFinishes.find((f) => f.id === tail.id)?.view : tail?.kind === 'table' ? curPage.tables.find((x) => x.id === tail.id)?.view : tail?.kind === 'annotation' ? (curPage.annotations ?? []).find((a) => a.id === tail.id)?.view : undefined;
     const selected = tail?.kind === 'view' ? tail.id : (viewOfTail ?? last('view') ?? (selection.length === 0 ? null : this.state.selected));
-    return { selection, selected, dimension: last('dimension'), finish: last('finish'), annotation: last('annotation') };
+    return { selection, selected, hatchPart: null, dimension: last('dimension'), finish: last('finish'), annotation: last('annotation') };
   }
 
   /** The ids of what is chosen, of one kind. */
@@ -649,7 +662,7 @@ export class DrawingStore {
     const doc = this.history.doc;
     const id = new IdAllocator(doc.idCounters, drawingIdsInUse(doc)).take('dim');
     if (!this.execute({ type: 'insertDimensions', dimensions: [{ id, view: viewId, ...draft } as Dimension] })) return null;
-    this.set({ dimension: id, selected: viewId, selection: [{ kind: 'dimension', id }] });
+    this.set({ dimension: id, selected: viewId, hatchPart: null, selection: [{ kind: 'dimension', id }] });
     return id;
   }
 
@@ -1761,7 +1774,7 @@ export class DrawingStore {
     const doc = this.history.doc;
     const id = new IdAllocator(doc.idCounters, drawingIdsInUse(doc)).take('fin');
     if (!this.execute({ type: 'insertSurfaceFinishes', finishes: [{ id, view: viewId, at }] })) return null;
-    this.set({ finish: id, selected: viewId, selection: [{ kind: 'finish', id }] });
+    this.set({ finish: id, selected: viewId, hatchPart: null, selection: [{ kind: 'finish', id }] });
     return id;
   }
 

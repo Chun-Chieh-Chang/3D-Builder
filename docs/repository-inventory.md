@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 102／9／53 |
-| ADR 文件 | 319 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 262／257／328 |
+| ADR 文件 | 320 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 263／258／329 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -692,6 +692,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0318：端點相切記住「平順」，不折返成尖角（零件格式 v102）](<adr/0318-smooth-tangency.md>)
 - [ADR 0319：修剪與延伸樣條](<adr/0319-trim-and-extend-splines.md>)
 - [ADR 0320：草圖曲率梳](<adr/0320-curvature-comb.md>)
+- [ADR 0321：點圖上的剖面線選零件](<adr/0321-choose-a-part-by-its-hatching.md>)
 
 ### 歷史驗證
 
