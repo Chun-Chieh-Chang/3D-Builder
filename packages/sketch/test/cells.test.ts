@@ -54,6 +54,7 @@ describe('the areas between crossing curves', () => {
       const cap = (h: number) => 100 * Math.acos(h / 10) - h * Math.sqrt(100 - h * h), whole = 100 * Math.PI;
       close(areas(of(circle(0, 0, 10), chord(9.9995))), [cap(9.9995), whole - cap(9.9995)], 1e-6);
       expect(of(circle(0, 0, 10), chord(10.001)).cells).toHaveLength(1);
+      expect(of(circle(0, 0, 10), chord(9.99999)).cells).toHaveLength(2); // 0.03 mm between the two crossings
       // two circles that touch from outside, and one inside the other: the ring between comes back to the point of touch
       const out = of(circle(0, 0, 10), circle(15 * n[0]!, 15 * n[1]!, 5)), inn = of(circle(0, 0, 10), circle(5 * n[0]!, 5 * n[1]!, 5));
       close(areas(out), [25 * Math.PI, whole]);
@@ -176,6 +177,19 @@ describe('an area remembered', () => {
     expect(of(...box(0, 0, 40, 20)).find(left)).toBeNull(); // the line that bounded it is gone
   });
 
+  it('lines that bound nothing are no part of what is remembered: a loose one in it, one to an outline inside it', () => {
+    const plain = [...box(0, 0, 40, 40), line(20, -5, 20, 45), circle(8, 20, 4)], a = of(...plain), key = a.cells[cellsAt(a, [15, 5])[0]!]!.key;
+    const b = of(...plain, line(2, 3, 12, 6), line(0, 20, 4, 20)), i = cellsAt(b, [15, 5])[0]!;
+    expect(b.cells[i]!.key.edges).toEqual(key.edges);
+    expect(b.find(key)).toBe(i);
+    // the area beside it divided by a line that ends on their border
+    const e = of(...plain, line(20, 10, 40, 10));
+    expect(e.cells[cellsAt(e, [15, 5])[0]!]!.key.edges).toEqual(key.edges);
+    // the loose line ends where the walk round the area begins
+    const half = [circle(0, 0, 10), line(0, -15, 0, 15)], c = of(...half), d = of(...half, line(10 * Math.SQRT1_2, 10 * Math.SQRT1_2, 20, 20));
+    expect(d.cells[cellsAt(d, [5, 0])[0]!]!.key.edges).toEqual(c.cells[cellsAt(c, [5, 0])[0]!]!.key.edges);
+  });
+
   it('the areas of a row are told apart by their order, wherever the lines go', () => {
     const row = (xs: number[]) => of(line(-5, 0, 105, 0), line(-5, 10, 105, 10), ...xs.map((x) => line(x, -5, x, 15))), a = row([0, 20, 40, 60]), b = row([30, 50, 90, 100]);
     [10, 30, 50].forEach((x, i) => expect(b.find(a.cells[cellsAt(a, [x, 5])[0]!]!.key)).toBe(cellsAt(b, [[40, 70, 95][i]!, 5])[0]));
@@ -199,6 +213,7 @@ describe('choosing', () => {
     const one = pickArea(q, {}, 1, false);
     expect(one.cells).toEqual([q.cells!.cells[1]!.key]);
     expect(q.on(one)).toEqual([false, true, false]);
+    expect(pickArea(q, one, 1, true)).toEqual(one); // one stays
     expect(pickArea(q, pickArea(q, one, 0, true), 2, true)).toEqual({});
     expect(q.on(pickArea(q, {}, 0, true))).toEqual([false, true, true]);
     // a contour chosen before the curves crossed: the areas in it are the ones in use

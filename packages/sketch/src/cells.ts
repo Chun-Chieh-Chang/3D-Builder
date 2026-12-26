@@ -242,7 +242,7 @@ export class Arrangement {
   private sources: Source[] = [];
   private pieces: Piece[] = [];
   private places = new Places();
-  /** The curves through each place, and the cuts along each curve in order. */
+  /** The curves that bound something through each place, and the cuts along each curve in order. */
   private through = new Map<number, Set<number>>();
   private stops: { u: number; place: number }[][] = [];
   private halves: Half[] = [];
@@ -334,7 +334,6 @@ export class Arrangement {
       if (s.closed) add(list.at(-1)!.u, list[0]!.u + (k1 - k0), list.at(-1)!.place, list[0]!.place);
     });
     this.stops = cuts;
-    for (const q of this.pieces) for (const n of [q.from, q.to]) this.through.set(n, (this.through.get(n) ?? new Set()).add(q.source));
     return crossed;
   }
 
@@ -403,6 +402,7 @@ export class Arrangement {
 
   private walk(live: number[]): void {
     this.link(live);
+    for (const q of live.map((i) => this.pieces[i]!)) for (const n of [q.from, q.to]) { this.through.set(n, (this.through.get(n) ?? new Set()).add(q.source)); }
     const lines = this.loops.map(this.outline), areas = this.loops.map((l) => l.reduce((a, h) => a + (h & 1 ? -1 : 1) * this.pieces[h >> 1]!.area, 0)), faces = areas.map((a, i) => (a > 0 ? i : -1)).filter((i) => i >= 0);
     // each connected part has one loop round its outside: it is a hole of the smallest cell of another part that it lies in
     const part = new Map<number, number>(), root = (n: number): number => { let r = n; while (part.has(r) && part.get(r) !== r) r = part.get(r)!; return r; };
@@ -420,9 +420,9 @@ export class Arrangement {
   }
 
   /** Which way the other curves cross a source, in order along it: how a piece of it is named without numbers that move. */
-  private ends(q: Piece): { from?: [Id, number]; to?: [Id, number] } {
+  private ends(q: Pick<Piece, 'source' | 'u0' | 'u1' | 'from' | 'to'>): { from?: [Id, number]; to?: [Id, number] } {
     const mark = (place: number, u: number): [Id, number] | undefined => {
-      const other = Math.min(...[...this.through.get(place)!].filter((x) => x !== q.source));
+      const other = Math.min(...[...(this.through.get(place) ?? [])].filter((x) => x !== q.source));
       if (other === Infinity) return undefined;
       const before = this.stops[q.source]!.filter((x) => x.u < u - 1e-12 && this.through.get(x.place)?.has(other));
       return [this.sources[other]!.id, new Set(before.map((x) => x.u)).size];
@@ -432,10 +432,16 @@ export class Arrangement {
   }
 
   private keyOf(cell: number, lines: P2[][]): SketchCell {
-    const edges = this.loops[this.faces[cell]![0]!]!.map((h) => {
-      const q = this.pieces[h >> 1]!, s = this.sources[q.source]!;
-      return { id: s.id, side: (h & 1 ? -1 : 1) as 1 | -1, ...(s.closed ? {} : this.ends(q)) };
-    });
+    // a curve that runs on is one edge: a line that ends on it from the other side, or a loose one, is no matter of this cell
+    type Run = Pick<Piece, 'source' | 'u0' | 'u1' | 'from' | 'to'> & { back: boolean };
+    const runs: Run[] = [], join = (a: Run, b: Run): Run | null => (a.source !== b.source || a.back !== b.back ? null : a.back ? { ...a, u0: b.u0, from: b.from } : { ...a, u1: b.u1, to: b.to });
+    for (const h of this.loops[this.faces[cell]![0]!]!) {
+      const { source, u0, u1, from, to } = this.pieces[h >> 1]!, run = { source, u0, u1, from, to, back: (h & 1) === 1 }, j = runs.length ? join(runs.at(-1)!, run) : null;
+      if (j) runs[runs.length - 1] = j;
+      else runs.push(run);
+    }
+    if (runs.length > 1) { const j = join(runs.at(-1)!, runs[0]!); if (j) { runs[0] = j; runs.pop(); } }
+    const edges = runs.map((q) => ({ id: this.sources[q.source]!.id, side: (q.back ? -1 : 1) as 1 | -1, ...(this.sources[q.source]!.closed ? {} : this.ends(q)) }));
     return { edges: edges.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)), at: this.within(this.faces[cell]!.map((l) => lines[l]!)) };
   }
 
