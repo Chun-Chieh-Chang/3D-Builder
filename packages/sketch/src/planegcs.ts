@@ -106,6 +106,25 @@ function lostLines(geometry: Map<Id, SolvedGeometry>, before: Map<Id, number>): 
   return lost;
 }
 
+/** The radius of each arc and circle at the start of a solve. */
+function startRadii(sketch: SketchFeature, start: Start): Map<Id, number> {
+  const points = new Map(sketch.entities.flatMap((e): [Id, [number, number]][] => (e.type === 'point' ? [[e.id, start.points.get(e.id) ?? [e.x, e.y]]] : [])));
+  return new Map(sketch.entities.flatMap((e): [Id, number][] => {
+    if (e.type === 'circle') return [[e.id, start.radii.get(e.id) ?? e.radius]];
+    if (e.type !== 'arc') return [];
+    const [c, p] = [points.get(e.center), points.get(e.start)];
+    return c && p ? [[e.id, Math.hypot(p[0] - c[0], p[1] - c[1])]] : [];
+  }));
+}
+
+/** The arcs and circles that had a radius at the start and have none now: a point is tangent to everything through it (ADR 0211 §7). */
+function lostRounds(geometry: Map<Id, SolvedGeometry>, before: Map<Id, number>): Id[] {
+  return [...before].flatMap(([id, was]) => { const g = geometry.get(id); return (g?.type === 'arc' || g?.type === 'circle') && was > HAD_LENGTH && Math.abs(g.r) < NO_LENGTH ? [id] : []; });
+}
+
+/** The radii a lost arc is held at in turn, in shares of the one it had. */
+const RADIUS_TRIES = [1, 0.5, 2, 0.25, 4];
+
 /** Where a solution put the points and the circles, as the start of the next solve. */
 function startOf(geometry: Map<Id, SolvedGeometry>): Start {
   const out: Start = { points: new Map(), radii: new Map() };
@@ -1324,11 +1343,25 @@ export class PlaneGcsSolver implements SketchSolver {
       break;
     }
     if (broken) return { geometry: readGeometry(startValuesOf(prims), sketch), status: 'failed', dof: 0, conflicting: [], redundant: [], message: t(broken === 'gone' ? 'sketch.curvatureGone' : 'sketch.curvatureFolded') };
+    let answer: Map<Id, SolvedGeometry> | null = null;
+    // nor is an arc or a circle shrunk to a point: it is held at the radius it had, or one near it; the freedoms are then those of the sketch without the hold
+    const radii = startRadii(sketch, begin), rounds = ok ? lostRounds(readGeometry(run.values, sketch), radii) : [];
+    if (rounds.length > 0) {
+      for (const share of RADIUS_TRIES) {
+        const held = this.run([...prims, ...pull, ...rounds.map((id): Prim => ({ id: `@keep:${id}`, type: 'equal', param1: { o_id: id, prop: 'radius' }, param2: radii.get(id)! * share }))]);
+        if (!held.ok || held.conflicting.length + held.redundant.length > 0) continue;
+        const placed = readGeometry(held.values, sketch);
+        if (lostRounds(placed, radii).length > 0 || brokenJoin(sketch.constraints, placed) || lostLines(placed, lineLengths(sketch, begin)).length > 0) continue;
+        run = this.run(toPrimitives(sketch, startOf(placed)));
+        answer = placed;
+        break;
+      }
+      if (!answer) return { geometry: readGeometry(startValuesOf(prims), sketch), status: 'failed', dof: 0, conflicting: [], redundant: [], message: t('regen.roundCollapsed', { names: rounds.join(', ') }), collapsed: rounds };
+    }
     // a line the relations shrank to a point is not a solution (ADR 0211): the solve is made again with each such line held at the length it had, which
     // makes the relations turn it or move it; then the sketch is solved once more as it is, from where that left it, for its own freedoms and conflicts
     const before = lineLengths(sketch, begin);
-    let lost = ok ? lostLines(readGeometry(run.values, sketch), before) : [];
-    let answer: Map<Id, SolvedGeometry> | null = null;
+    let lost = ok && !answer ? lostLines(readGeometry(run.values, sketch), before) : [];
     if (lost.length > 0) {
       const lines = new Map(sketch.entities.flatMap((e): [Id, Extract<SketchEntity, { type: 'line' }>][] => (e.type === 'line' ? [[e.id, e]] : [])));
       // every line that has a length is held at it: held only the lost one, the relation is met by shrinking another instead. A line whose length the
