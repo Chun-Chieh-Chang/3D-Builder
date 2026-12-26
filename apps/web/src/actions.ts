@@ -371,6 +371,8 @@ export const ACTIONS: UiAction[] = [
     }),
   ),
   { id: 'construction', get label() { return t('act.construction'); }, group: 'sketch-tool', enabled: sketching, run: () => toggleConstruction() },
+  // curvature combs of the selected curves, on or off (ADR 0320)
+  { id: 'sketch-curvature', get label() { return t('sketch.comb.title'); }, group: 'sketch-tool', enabled: sketching, active: () => (store.sketcher?.getView().comb ?? null) !== null, run: () => store.sketcher?.toggleCombs() },
   { id: 'select-underdefined', get label() { return t('sketch.selectUnderdefined'); }, group: 'sketch', enabled: sketching, run: () => store.sketcher?.selectUnderdefined() },
   { id: 'automatic-relations', get label() { return t('sketch.automaticRelations'); }, group: 'sketch', enabled: (s) => s.active === 'part', active: () => store.getState().options.automaticRelations, run: () => store.setOptions({automaticRelations:!store.getState().options.automaticRelations}) },
   { id: 'exit-sketch', get label() { return t('act.exitSketch'); }, group: 'sketch-tool', enabled: sketching, run: () => store.commitEdit() },

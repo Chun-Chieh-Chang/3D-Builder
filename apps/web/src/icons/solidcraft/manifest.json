@@ -661,6 +661,7 @@
     "automatic-relations": "auto_constrain",
     "exit-sketch": "finish",
     "sketch-select-chain": "chain",
+    "sketch-curvature": "inspect",
     "drw-standard": "camera",
     "drw-projected": "include",
     "drw-section": "section",
