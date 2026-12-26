@@ -248,7 +248,7 @@ export const drawing = {
   'drawingUi.hatchPartSpacing': '此零件線距（mm）',
   'drawingUi.hatchPartAngle': '此零件角度（°）',
   'drawingUi.hatchPartReset': '此零件恢復自動',
-  'drawingUi.hatchPartTip': '只改這個剖面視圖裡的這一個零件，其他剖面視圖不變；從這個剖面取出的局部放大圖會跟著改。名稱後有 * 表示已另外設定。',
+  'drawingUi.hatchPartTip': '直接點圖上的剖面線，或在這裡選零件。只改這個剖面視圖裡的這一個零件，其他剖面視圖不變；從這個剖面取出的局部放大圖會跟著改。名稱後有 * 表示已另外設定。',
   'drawing.badDisplay': '不明的顯示樣式：{display}',
   'drawing.badDimStyle': '尺寸樣式只能有文字高度、箭頭長度、箭頭樣式與線寬',
   'drawing.dimStyleRange': '{field}要介於 {min} 到 {max} mm 之間',

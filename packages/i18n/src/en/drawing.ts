@@ -250,7 +250,7 @@ export const drawing: Translation = {
   'drawingUi.hatchPartSpacing': 'This part: spacing (mm)',
   'drawingUi.hatchPartAngle': 'This part: angle (°)',
   'drawingUi.hatchPartReset': 'This part: automatic',
-  'drawingUi.hatchPartTip': 'Changes this one part in this section view alone; other section views stay as they are, and details taken from this section follow it. A * after the name marks a part with hatching of its own.',
+  'drawingUi.hatchPartTip': 'Click the hatching on the sheet, or choose the part here. Changes this one part in this section view alone; other section views stay as they are, and details taken from this section follow it. A * after the name marks a part with hatching of its own.',
   'drawing.badDisplay': 'Unknown display style: {display}',
   'drawing.badDimStyle': 'A dimension style has only a text height, an arrow length, an arrow style and a line width',
   'drawing.dimStyleRange': 'The {field} must be between {min} and {max} mm',
