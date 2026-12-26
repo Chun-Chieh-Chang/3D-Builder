@@ -464,6 +464,12 @@ export class DrawingStore {
     }
   }
 
+  /** The page a view is on; the page shown when it is on none. */
+  private pageOf(viewId: Id) {
+    const { doc } = this.history;
+    return doc.pages.find((p) => p.views.some((v) => v.id === viewId)) ?? page(doc, this.state.activePageIndex);
+  }
+
   setActivePage(index: number): void {
     const maxIdx = this.history.doc.pages.length - 1;
     const clamped = Math.max(0, Math.min(maxIdx, index));
@@ -1445,7 +1451,7 @@ export class DrawingStore {
   /** Views of the part the first view shows (or `source`, relative to the drawing), from these directions. */
   addViews(directions: readonly ViewName[], source?: string): void {
     const doc = this.history.doc;
-    const from = source ?? page(doc).views.flatMap((v) => (isDerived(v) ? [] : [v.source]))[0] ?? this.initialSource ?? undefined;
+    const from = source ?? [...page(doc, this.state.activePageIndex).views, ...allViews(doc)].flatMap((v) => (isDerived(v) ? [] : [v.source]))[0] ?? this.initialSource ?? undefined;
     if (!from) return this.host.notify(t('drawing.noSource'), 'error');
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const views = directions.map((direction): DrawingView => ({ id: ids.take('view'), name: t(`drawing.view.${direction}`), source: from, direction }));
@@ -1486,7 +1492,7 @@ export class DrawingStore {
     if (this.isFlat(parent)) return this.host.notify(t('drawing.flatNoDerived'), 'error');
     const docViewsAll = allViews(doc);
     const p = viewById(docViewsAll, parent);
-    const parentAxes = p ? axesOf(docViewsAll, page(doc).sheet.projection, p) : null;
+    const parentAxes = p ? axesOf(docViewsAll, this.pageOf(parent).sheet.projection, p) : null;
     if (!parentAxes) return;
     sectionCut(parentAxes, {
       id: '',
@@ -1510,7 +1516,7 @@ export class DrawingStore {
   /** A cropped view (B2.7) of `parent`: what the parent shows inside `outline` (a closed outline in the parent's view coordinates), set out as a view of its own. Its parent must be a local (partial) section. */
   addCrop(parent: Id, outline: ClosedOutline, at?: [number, number]): void {
     const doc = this.history.doc;
-    const p = viewById(page(doc).views, parent);
+    const p = viewById(allViews(doc), parent);
     if (!p || p.kind !== 'sectionLocal') return this.host.notify(t('drawing.cropNeedsLocalSection'), 'error');
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const id = ids.take('view');
@@ -1545,15 +1551,16 @@ export class DrawingStore {
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const id = ids.take('view');
     const label = this.nextLabel();
-    const p = viewById(page(doc).views, parent);
-    const base = p ? scaleOf(doc, p) : page(doc).sheet.scale;
+    const on = this.pageOf(parent);
+    const p = viewById(on.views, parent);
+    const base = p ? scaleOf(drawingPageForOutput(doc, doc.pages.indexOf(on)), p) : on.sheet.scale;
     const scale = STANDARD_SCALES.slice().reverse().find((s) => ratio(s) >= 2 * ratio(base)) ?? STANDARD_SCALES[0]!;
     if (this.execute({ type: 'insertViews', views: [{ id, name: t('drawing.view.detail', { label }), kind: 'detail', parent, centre, radius, label, scale, ...(at ? { at } : {}) }] })) this.select(id);
   }
 
-  /** The first capital letter no section or detail has yet. */
+  /** The first capital letter no section or detail of the drawing has yet, on any page. */
   private nextLabel(): string {
-    const used = new Set(page(this.history.doc).views.flatMap((v) => (v.kind === 'section' || v.kind === 'detail' ? [v.label] : [])));
+    const used = new Set(allViews(this.history.doc).flatMap((v) => (v.kind === 'section' || v.kind === 'detail' ? [v.label] : [])));
     for (let i = 0; i < 26; i++) {
       const c = String.fromCharCode(65 + i);
       if (!used.has(c)) return c;
@@ -1807,7 +1814,7 @@ export class DrawingStore {
     const doc = this.history.doc;
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const sign = orientation === 'horizontal' ? -1 : 1;
-    const n = page(doc).dimensions.filter((d) => d.view === viewId && d.kind === 'linear' && d.orientation === orientation && Math.sign(d.offset) === sign).length;
+    const n = this.pageOf(viewId).dimensions.filter((d) => d.view === viewId && d.kind === 'linear' && d.orientation === orientation && Math.sign(d.offset) === sign).length;
     const id = ids.take('dim');
     this.execute({ type: 'insertDimensions', dimensions: [{ id, view: viewId, kind: 'linear', a, b, orientation, offset: sign * (FIRST_OFFSET + n * OFFSET_STEP) }] });
   }
@@ -1816,7 +1823,7 @@ export class DrawingStore {
   addAngle(viewId: Id, a: Ref, b: Ref): void {
     const doc = this.history.doc;
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
-    const n = page(doc).dimensions.filter((d) => d.view === viewId && d.kind === 'angle').length;
+    const n = this.pageOf(viewId).dimensions.filter((d) => d.view === viewId && d.kind === 'angle').length;
     this.execute({ type: 'insertDimensions', dimensions: [{ id: ids.take('dim'), view: viewId, kind: 'angle', a, b, arc: FIRST_ARC + n * OFFSET_STEP }] });
   }
 
@@ -1857,7 +1864,7 @@ export class DrawingStore {
 
   /** The surface finishes of the view, in the order they are in the document. */
   surfaceFinishesOf(viewId: Id): SurfaceFinish[] {
-    return page(this.state.doc).surfaceFinishes.filter((f) => f.view === viewId);
+    return this.pageOf(viewId).surfaceFinishes.filter((f) => f.view === viewId);
   }
 
   /** A surface finish (C16.5, ISO 1302) whose symbol's point is at a point of the view's coordinates (full size); it is chosen when it is there. */
@@ -1881,12 +1888,12 @@ export class DrawingStore {
 
   /** The annotations of the view, in the order they are in the document. */
   annotationsOf(viewId: Id): Annotation[] {
-    return (page(this.state.doc).annotations ?? []).filter((a) => a.view === viewId);
+    return (this.pageOf(viewId).annotations ?? []).filter((a) => a.view === viewId);
   }
 
   /** The first letter no datum of the drawing has (ISO 5459: not I, O or Q). */
   nextDatumLabel(): string {
-    const used = new Set((page(this.history.doc).annotations ?? []).flatMap((a) => (a.kind === 'datum' ? [a.label] : [])));
+    const used = new Set(this.history.doc.pages.flatMap((p) => p.annotations ?? []).flatMap((a) => (a.kind === 'datum' ? [a.label] : [])));
     for (let i = 0; i < 26; i++) {
       const c = String.fromCharCode(65 + i);
       if (!'IOQ'.includes(c) && !used.has(c)) return c;
