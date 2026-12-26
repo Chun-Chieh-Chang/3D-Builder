@@ -6,7 +6,7 @@ import type { Id } from './ids';
  * DOF status, mass properties and error lists are derived data and never stored.
  */
 
-export const SCHEMA_VERSION = 99;
+export const SCHEMA_VERSION = 100;
 
 /** Value expression (B5.2, B5.3): "20", "25.4mm", "30deg", "wall_t*2", "D1@草圖1/2", "property('厚度')"; see `expr/`. */
 export type Expr = string;
@@ -289,6 +289,15 @@ export interface Thin {
   reverse?: boolean;
 }
 
+/**
+ * One of the areas a sketch's crossing curves cut the plane into (ADR 0316), as a feature remembers it: the curves round it, each with the side the area is on
+ * (1: left of the way the curve runs) and, along a curve with ends, between which of its crossings (with which curve, the how many-th). `at` is a place inside.
+ */
+export interface SketchCell {
+  edges: { id: Id; side: 1 | -1; from?: [Id, number]; to?: [Id, number] }[];
+  at: [number, number];
+}
+
 export interface ExtrudeFeature extends FeatureBase {
   type: 'extrude';
   sketch: Id;
@@ -297,6 +306,8 @@ export interface ExtrudeFeature extends FeatureBase {
   merge?: boolean;
   /** Which contours of the sketch it uses (C1.34, v12): each is the entities that bound one region; absent means all of them. */
   contours?: Id[][];
+  /** Or which of the areas its crossing curves cut out (v100, ADR 0316): then there are no `contours`. */
+  cells?: SketchCell[];
   dir1: EndCondition;
   /** Second direction, from the sketch plane the other way (v14). */
   dir2?: EndCondition;
@@ -383,6 +394,8 @@ export interface SweepFeature extends FeatureBase {
   merge?: boolean;
   /** As for `ExtrudeFeature.contours`. */
   contours?: Id[][];
+  /** Or which of the areas its crossing curves cut out (v100, ADR 0316): then there are no `contours`. */
+  cells?: SketchCell[];
 }
 
 /**
@@ -644,6 +657,8 @@ export interface RevolveFeature extends FeatureBase {
   merge?: boolean;
   /** As for `ExtrudeFeature.contours`. */
   contours?: Id[][];
+  /** Or which of the areas its crossing curves cut out (v100, ADR 0316): then there are no `contours`. */
+  cells?: SketchCell[];
   dir1: RevolveCondition;
   thin?: Thin;
 }

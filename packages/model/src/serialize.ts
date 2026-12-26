@@ -278,6 +278,8 @@ const migrations: Record<number, (doc: Json) => Json> = {
   97: (doc) => doc,
   // v99: a sketch may hold the offset of a spline (`offsetCurve`, ADR 0315). Nothing to convert; an older version refuses the file rather than lose the curve.
   98: (doc) => doc,
+  // v100: a boss or cut may use some of the areas its sketch's crossing curves cut out (`cells`, ADR 0316). Nothing to convert; an older version refuses the file rather than use the whole sketch.
+  99: (doc) => doc,
 };
 
 /**

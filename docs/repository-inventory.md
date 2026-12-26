@@ -6,9 +6,9 @@
 
 | 項目 | 程式來源值 |
 |---|---|
-| 零件／組合件／工程圖 Schema | 99／9／53 |
-| ADR 文件 | 314 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 257／252／319 |
+| 零件／組合件／工程圖 Schema | 100／9／53 |
+| ADR 文件 | 315 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 258／253／320 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -687,6 +687,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0313：把運動研究輸出成 MP4 影片](<adr/0313-motion-study-film.md>)
 - [ADR 0314：分割樣條與 Bézier 曲線](<adr/0314-splitting-splines.md>)
 - [ADR 0315：樣條與 Bézier 曲線的偏移（零件格式 v99）](<adr/0315-spline-offset-curve.md>)
+- [ADR 0316：交叉輪廓的子區域（零件格式 v100）](<adr/0316-areas-between-crossing-curves.md>)
 
 ### 歷史驗證
 
