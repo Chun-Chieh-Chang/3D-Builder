@@ -1,8 +1,22 @@
 # 交接與接續工作
 
+## 2026-12-26 — 由新的工作階段接手：v0.19.0 六個小缺口的第 2 項
+
+使用者決定從下一項起另開工作階段。
+
+- **已完成**：v0.18.0 公開；小缺口第 1 項（圓弧縮成一點，[ADR 0211 §7](docs/adr/0211-relations-do-not-shrink-lines.md)；相切折返成尖角，[ADR 0318](docs/adr/0318-smooth-tangency.md)，零件格式 v102）。
+- **開工前**：先確認含這些內容的 PR #22 已合併，從最新的 `main` 開始；若未合併，從分支 `main-y919xl` 開始。下一個可用的 ADR 編號以當時的 `docs/adr/` 為準。
+- **下一動作：樣條可以修剪和延伸**
+  - 現況：`packages/sketch/src/ops.ts` 的 `trim` 明確拒絕樣條（`sketch.trimNotCurve`），`extend` 只收直線與圓弧；兩者的交點計算 `hitsOf`／`crossings` 只認直線、圓、圓弧，所以樣條也不能當邊界。
+  - 可重用：分割樣條的切點、對準交點與改寫成控制點（[ADR 0314](docs/adr/0314-splitting-splines.md)，`packages/sketch/src/splineSplit.ts`、`editSketch` 的 `reshapeSpline`）；曲線互相交叉的計算（[ADR 0316](docs/adr/0316-areas-between-crossing-curves.md)）。
+  - 要先決定：沒有「點在樣條上」的限制條件，所以修剪後的新端點不會跟著邊界移動，或只在邊界是直線／圓弧時加上關係；延伸要用同一條多項式往外算，還是沿端點切線加一段直線（建議先問使用者想要哪一種外形）；偏移線（`offsetCurve`）目前不能修剪、延伸、分割，來源樣條被修剪時偏移線怎麼處理。
+- **之後依序**：曲率梳 → 點圖上的剖面線選零件 → 找出舊圖上重複的尺寸 → 更多拖曳把手（變化半徑圓角、導角角度）。六項做完跑一次完整 `verify:ui`，再發 v0.19.0。然後才是「在組合件裡參照別的零件來畫」的評估，使用者同意後才動工。
+- **還沒跑**：第 1 項只跑了相關單元測試與 15 項瀏覽器腳本，沒有跑完整 `verify:ui`。
+- **雲端環境**：工作階段只能推送到指定分支，不能推 `main` 或標籤；標籤由使用者在 GitHub 按「Tag release」，打包與發布可由工作階段觸發（[版本規則](docs/versioning.md)）。
+
 ## 2026-12-26 — 使用者對 12 項待決事項的裁定
 
-- **發布 v0.18.0**：不做實機驗收，直接發布，未驗項目寫進發布說明；NAS 與舊版 WebView2 照常列為未驗。PR #19、#20（升版）已合併；標籤由使用者在 GitHub 按 Tag release，之後的打包、發布由雲端工作階段做（已授權）。步驟見 [v0.18.0 驗收](docs/v0.18.0-acceptance.md) §4。
+- **v0.18.0 已公開**（2026-12-26T09:29:29Z）：[Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.18.0)。依使用者決定沒有做實機驗收，未驗項目寫在發布說明。證據見[版本履歷](docs/desktop-release-history.md)。打包流程的升級基準已改為 `0.18.0`。
 - **外部軟體**：FreeCAD 26.3 檢查已做，通過。STL 以此結案，不另看 eDrawings。
 - **實機試用**：平常用到再說，有問題才回報；不等試用結果就開始後面的項目。
 - **發布後的順序**：

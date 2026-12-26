@@ -1,12 +1,12 @@
 # 產品現況與能力邊界
 
-更新日期：2026-12-25（`v0.17.0`）。現況以本檔維護；版本與可重算數量見[自動盤點](repository-inventory.md)，每次交付的證據見[DEV_LOG](../DEV_LOG.md)，後續規劃見[v0.17.0 後續路線圖](post-v0.17-roadmap-plan.md)。此處不將舊階段文件的測試數冒充本版全量結果。
+更新日期：2026-12-26（`v0.18.0`）。現況以本檔維護；版本與可重算數量見[自動盤點](repository-inventory.md)，每次交付的證據見[DEV_LOG](../DEV_LOG.md)，後續規劃見[v0.17.0 後續路線圖](post-v0.17-roadmap-plan.md)。此處不將舊階段文件的測試數冒充本版全量結果。
 
 ## 交付與驗收分開
 
 Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍通過，3a–7仍是有條件通過。2026-10-23已有公開STEP樣本、FreeCAD匯入與DXF／PDF外部應用程式探針，不能再說完全沒有真實檔案驗證；也不能因此宣稱SolidWorks特徵歷史相容或製造認證。FreeCAD同樣使用OCCT，並非獨立幾何核心基準。
 
-目前Web版與Windows Tauri桌面版（最新正式發行 [`v0.17.0`](desktop-release-history.md)）共用同一前端建置及文件模型。Web版推送到main且[CI 檢查](../.github/workflows/repository-integrity.yml)（Linux、Windows；macOS 依 2026-12-24 使用者決定不再檢查）全部通過後，自動發布到GitHub Pages（https://chun-chieh-chang.github.io/3D-Builder/）；Firefox、Safari不能存取電腦上的資料夾，組合件與工程圖改用「瀏覽器內專案」（存在瀏覽器的儲存空間，可匯出／匯入.zip備份），Chrome、Edge兩種都能用；這兩種瀏覽器本身尚未實機驗證，僅以Chrome移除對應API模擬（[ADR0233](adr/0233-browser-projects-and-pages.md)）。組合件、工程圖或零件可連同用到的所有檔案打包成單一`.3dbp`帶走；解開到已有同名檔的資料夾時，內容相同的略過、不同的逐一勾選是否取代（[ADR0234](adr/0234-pack-and-go.md)）。Windows 桌面安裝檔由 [`windows-release-package.yml`](../.github/workflows/windows-release-package.yml) 在雲端建置並完成 Rust 測試、原地升級、MCP 端對端與 payload 比對，但實機安裝重測、舊版 WebView2、真正的 NAS 共用資料夾尚未驗證；未宣稱 macOS／Linux 桌面版認證。`.sldprt`／原生SolidWorks特徵樹不在目前讀取範圍。
+目前Web版與Windows Tauri桌面版（最新正式發行 [`v0.18.0`](desktop-release-history.md)）共用同一前端建置及文件模型。Web版推送到main且[CI 檢查](../.github/workflows/repository-integrity.yml)（Linux、Windows；macOS 依 2026-12-24 使用者決定不再檢查）全部通過後，自動發布到GitHub Pages（https://chun-chieh-chang.github.io/3D-Builder/）；Firefox、Safari不能存取電腦上的資料夾，組合件與工程圖改用「瀏覽器內專案」（存在瀏覽器的儲存空間，可匯出／匯入.zip備份），Chrome、Edge兩種都能用；這兩種瀏覽器本身尚未實機驗證，僅以Chrome移除對應API模擬（[ADR0233](adr/0233-browser-projects-and-pages.md)）。組合件、工程圖或零件可連同用到的所有檔案打包成單一`.3dbp`帶走；解開到已有同名檔的資料夾時，內容相同的略過、不同的逐一勾選是否取代（[ADR0234](adr/0234-pack-and-go.md)）。Windows 桌面安裝檔由 [`windows-release-package.yml`](../.github/workflows/windows-release-package.yml) 在雲端建置並完成 Rust 測試、原地升級、MCP 端對端與 payload 比對，但實機安裝重測、舊版 WebView2、真正的 NAS 共用資料夾尚未驗證；未宣稱 macOS／Linux 桌面版認證。`.sldprt`／原生SolidWorks特徵樹不在目前讀取範圍。
 
 ## 已交付功能與仍有的邊界
 
@@ -49,5 +49,5 @@ Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍�
 - **桌面版與發行**：`v0.17.0`（`7a0867cf`）通過 [`windows-release-package`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196852)（Rust 測試、唯讀目錄拒絕、`0.16.0 → 0.17.0` 兩輪原地升級、MCP 驗收、1,988 檔 payload 比對、解除安裝）與 [`Repository integrity`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196947)（Ubuntu／Windows 雙平台），並經三方 SHA-256 核對公開於 GitHub Release。
 - **瀏覽器全量回歸**：`37f0ca7c` 完整 `npm run verify:ui` **307／307 PASS**（0 KNOWN、0 FAIL）；其後至 `v0.17.0` 的變更限於 `apps/mcp` 與版號／CI。
 - **完整單元測試**：`f26ec93` 手動觸發 [`repository-integrity.yml`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51746840981)（`workflow_dispatch` run `51746840981`）全綠：`integrity`（Ubuntu／Windows）、`full-suite` shard 1–8 與 `section-offset-cost` 全數通過。
-- **下一版**：`v0.18.0` 由使用者決定不做實機驗收、直接發布；已升版，等打標籤與打包；結果與發布步驟見 [v0.18.0 驗收](v0.18.0-acceptance.md)。
-- **實機未驗**：`v0.17.0` 安裝檔實機安裝、5 個真實組合件以 `v0.17.0` 實機重開、舊版 WebView2、真實 NAS 共用資料夾。
+- **後續版本**：`v0.18.0` 已於 2026-12-26 公開，未做實機驗收；證據見[版本履歷](desktop-release-history.md)與 [v0.18.0 驗收](v0.18.0-acceptance.md)。下一版 `v0.19.0` 收六個小缺口，順序見 [handoff](../handoff.md)。
+- **實機未驗**：`v0.17.0` 與 `v0.18.0` 安裝檔實機安裝、5 個真實組合件實機重開、舊版 WebView2、真實 NAS 共用資料夾。

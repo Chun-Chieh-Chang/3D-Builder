@@ -921,7 +921,7 @@ function splitCurve(sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'pa
   }
   for (const p of gone) if (!usedElsewhere(sketch, p, e.id)) edit.remove!.push(p);
   // two Béziers stay smooth at the cut, as the two halves of a line stay parallel
-  if (!g.closed && 'bezier' in one.form && 'bezier' in two.form) b.relation({ type: 'endpointTangent', a: e.id, b: copy, aEnd: 'end', bEnd: 'start', opposed: false });
+  if (!g.closed && 'bezier' in one.form && 'bezier' in two.form) b.relation({ type: 'endpointTangent', a: e.id, b: copy, aEnd: 'end', bEnd: 'start', opposed: false, smooth: true });
   const words = [...(g.bezier || g.nurbs ? [] : [t('sketch.splitPoles')]), ...(lost ? [t('sketch.splitPolesLost')] : [])];
   return { edit, ...(words.length ? { message: words.join('') } : {}) };
 }
