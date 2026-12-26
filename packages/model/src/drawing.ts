@@ -1220,7 +1220,7 @@ export type DrawingCommand =
   | { type: 'insertDimensions'; pageIndex?: number; pageId?: Id; dimensions: Dimension[] }
   /** Changes a dimension: what is given replaces what is there; `null` takes `reference`, `count` or `tolerance` away. A field that does not belong to its kind is refused. */
   | { type: 'setDimension'; dimensionId: Id; patch: DimensionPatch }
-  | { type: 'deleteDimensions'; dimensionIds: Id[] }
+  | { type: 'deleteDimensions'; pageIndex?: number; pageId?: Id; dimensionIds: Id[] }
   /** Adds tables (C16.6), each with its own new id, on views that are there. */
   | { type: 'saveRevision'; previousRevision?: string; entry: DrawingRevision }
   | { type: 'deleteRevision'; revision: string }

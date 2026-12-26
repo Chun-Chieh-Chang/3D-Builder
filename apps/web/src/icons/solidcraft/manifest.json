@@ -677,6 +677,7 @@
     "drw-baseline": "dimension",
     "drw-ordinate": "dimension",
     "drw-arrange": "align",
+    "drw-repeats": "inspect",
     "drw-note": "text",
     "drw-revision": "text",
     "drw-datum": "point_vertex",

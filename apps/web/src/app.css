@@ -1063,6 +1063,9 @@ html[lang="en"] .view-cube .cube-label { font-size: var(--fs-md); }
 .sw-panel .selection-box li button { border: 0; background: none; color: var(--faint); padding: 0 2px; cursor: pointer; visibility: hidden; }
 .sw-panel .selection-box li:hover button, .sw-panel .selection-box li.selected button { visibility: visible; }
 .sw-panel .selection-box li button:hover { color: var(--error); }
+.repeat-group { margin: 6px 0; }
+.repeat-what { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.repeat-text { white-space: pre-line; }
 .sw-panel .pm-details { margin-top: 4px; }
 .sw-panel .pm-details > summary { color: var(--muted); font-size: var(--fs-sm); }
 .sw-panel .muted { font-size: var(--fs-sm); line-height: 1.45; margin: 2px 0; }

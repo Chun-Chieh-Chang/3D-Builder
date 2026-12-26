@@ -35,7 +35,7 @@ Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍�
 
 - **Wave 2 真餘項**（2026-12-25 深度審查後重整，詳見 [post-v0.17-roadmap-plan.md](post-v0.17-roadmap-plan.md) §4）：
   - **W2-1（運動研究影片輸出）**：已完成，逐格重畫後輸出 MP4（H.264，使用者選定；[ADR0313](adr/0313-motion-study-film.md)）；鏡射步長捷徑（`mirrorDrift`）因單複本收益極低降為選配。
-  - **W2-2（工程圖與 3D 互動真缺口）**：特徵文字標註連動已完成（[ADR0309](adr/0309-drawing-words-follow-the-model.md)）；自動標註略過其他視圖已標的尺寸已完成（[ADR0310](adr/0310-automatic-dimensions-not-repeated.md)）；逐件手動剖面線樣式已完成（[ADR0311](adr/0311-section-hatching-of-single-parts.md)）；3D 畫布的旋轉角、圓角半徑、導角距離操控器已完成（[ADR0312](adr/0312-value-handles-on-the-model.md)）。W2-2 四項皆完成。
+  - **W2-2（工程圖與 3D 互動真缺口）**：特徵文字標註連動已完成（[ADR0309](adr/0309-drawing-words-follow-the-model.md)）；自動標註略過其他視圖已標的尺寸已完成（[ADR0310](adr/0310-automatic-dimensions-not-repeated.md)），舊圖上重複的尺寸可列出並勾選刪除（[ADR0322](adr/0322-find-repeated-dimensions.md)）；逐件手動剖面線樣式已完成（[ADR0311](adr/0311-section-hatching-of-single-parts.md)）；3D 畫布的旋轉角、圓角半徑、導角距離操控器已完成（[ADR0312](adr/0312-value-handles-on-the-model.md)）。W2-2 四項皆完成。
   - **W2-3（進階草圖擴充，按需排程）**：持久化自由曲線偏移（[ADR0315](adr/0315-spline-offset-curve.md)）與交叉／分岔輪廓子區域（[ADR0316](adr/0316-areas-between-crossing-curves.md)）、樣條端點 G2（[ADR0317](adr/0317-equal-curvature-joins.md)）皆已完成，W2-3 全部結束。
   - **W2-4（大型架構級 P2 池，獨立立項）**：模型組態與設計表格（跨零件／BOM／工程圖／MCP）、組合件就地編輯時跨元件幾何投影／參照與 MCP 端 `FileRef.link` 外部參照管理（[ADR0274](adr/0274-assembly-in-place-part-edit.md) §2）。不得把規劃標為已完成。
 - 兩項`context-menus.test.ts`舊失敗已於2026-10-26處理：清單納入伸展；移動案例補上真實的草圖編輯狀態，並保留閒置狀態應拒絕指令的斷言。實際瀏覽器驗證右鍵子選單與線段兩端移動通過，並納入CI；沒有移除產品的啟用檢查。歷史與修正見[ADR0201](adr/0201-solidcraft-icons-and-menu-design.md)。
