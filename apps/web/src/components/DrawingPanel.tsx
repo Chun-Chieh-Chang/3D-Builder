@@ -16,6 +16,7 @@ import { AnnotationPanel } from './AnnotationPanel';
 import { DimensionPanel } from './DimensionPanel';
 import { Icon, type IconName } from './Icon';
 import { PMGroup } from './PMGroup';
+import { RepeatedDimensions } from './RepeatedDimensions';
 import { currentDrawingRevision, viewCaptionHasSwitch, viewCaptionShown } from '@3db/model';
 import { DrawingRevisionHistory } from './DrawingRevisionHistory';
 
@@ -474,6 +475,13 @@ function ModelDrawingPanel() {
     setTab('props');
     setManual((m) => ({ ...m, view: true }));
   }, [drw.hatchPart]);
+  // 「重複的尺寸」 asked for (ADR 0322): its list is brought in sight
+  const [repeatsOpen, setRepeatsOpen] = useState(true);
+  useEffect(() => {
+    if (!drw.repeatsShown) return;
+    setTab('props');
+    setRepeatsOpen(true);
+  }, [drw.repeatsShown]);
   const isOpen = (g: string) => manual[g] ?? opens[context].includes(g);
   // what is hidden cannot be scrolled to: once the tab and the group are really shown
   useEffect(() => {
@@ -585,6 +593,11 @@ function ModelDrawingPanel() {
         )}
         {drw.computing && <div className="sw-message busy">{t('drawingUi.computing')}</div>}
 
+        {drw.repeatsShown && (
+          <PMGroup title={t('drawingUi.repeats')} icon="dimension" group="repeats" open={repeatsOpen} onToggle={() => setRepeatsOpen(!repeatsOpen)}>
+            <RepeatedDimensions />
+          </PMGroup>
+        )}
         <PMGroup title={t('drawingUi.sheet')} icon="sheet" open={isOpen('sheet')} onToggle={() => toggle('sheet')} hidden={!onSheetGroups}>
           <label className="pm-row">
             <span>{t('drawingUi.size')}</span>

@@ -70,7 +70,7 @@ import {
 import { drawingFileName, writeDrawingFile } from '@3db/io';
 import { alignCollinear, arrangeDimensions, attachedAnnotations, FontError, SHADE_SHEET_PX, type PreviewMesh, readTrueType, resolveLines, revisionTableOverlaps, sectionMissed, toDxf, toPdf, turnLines, visibleElements, type DxfMode, type TrueTypeFont, type VisibleElements } from '@3db/drawing';
 import { clutterOf, drawingSheetMetrics, factsOf, itemsBounds, noteAway, NOTE_REACHES, noteSpots, sheetItems, TEXT_CLEARANCE, textsOnPart, toView } from '@3db/drawing';
-import { autoDimensions, withoutRepeats, buildScene, type DimensionDraft, type DimensionMode, type Pickable, FIRST_OFFSET, OFFSET_STEP, ratio, scaleOf, STANDARD_SCALES, centreViews, fitViews, toSvg, type AutoDimensionOptions, type DimensionOutcome, type ElementsResult, type HoleRow, type PlacedView, type ViewBom, type Scene, type ViewLines } from '@3db/drawing';
+import { autoDimensions, withoutRepeats, repeatedDimensions, type RepeatMember, type ViewOfModel, buildScene, type DimensionDraft, type DimensionMode, type Pickable, FIRST_OFFSET, OFFSET_STEP, ratio, scaleOf, STANDARD_SCALES, centreViews, fitViews, toSvg, type AutoDimensionOptions, type DimensionOutcome, type ElementsResult, type HoleRow, type PlacedView, type ViewBom, type Scene, type ViewLines } from '@3db/drawing';
 import type { Remote } from 'comlink';
 import { download, fileIn, pathIn, pickDrawingSaveTarget, pickDwgExportTarget, pickFontFile, writeFile } from '../files';
 import type { KernelApi } from '../worker/protocol';
@@ -244,6 +244,8 @@ export interface DrawingState {
   selection: DrawingPick[];
   /** The part of the assembly chosen in a section view (ADR 0321), by its hatching on the sheet or in the panel's list; that view is chosen with it. */
   hatchPart: { view: Id; component: string } | null;
+  /** 「重複的尺寸」 (ADR 0322): the list of the dimensions that say what another says is shown in the panel. */
+  repeatsShown: boolean;
   /** The annotation chosen last (D-I3): the one the annotations panel edits. */
   annotation: Id | null;
   /** The lines of the palette's views (D-V): the part the drawing's first model view shows, from each direction; null while there is no part. */
@@ -252,6 +254,19 @@ export interface DrawingState {
   /** The lines are being worked out. */
   computing: boolean;
   fitRequest: number;
+}
+
+/** A dimension in the list of repeats (ADR 0322): what it reads, and where it is. */
+export interface RepeatRow extends RepeatMember {
+  pageIndex: number;
+  view: string;
+  text: string;
+}
+/** The groups of dimensions that say the same; `lost` as in `repeatedDimensions`; `incomplete`: something is not known (yet), so there may be more. */
+export interface DrawingRepeats {
+  groups: { rows: RepeatRow[]; differ: boolean }[];
+  lost: (deleted: readonly Id[]) => Id[];
+  incomplete: boolean;
 }
 
 /** What a view of an assembly is made of: the parts and where they are. */
@@ -327,6 +342,7 @@ export class DrawingStore {
       pdfFont: page(source.doc).sheet.pdfFont ?? 'sans',
       selected: null,
       hatchPart: null,
+      repeatsShown: false,
       dimension: null,
       finish: null,
       selection: [],
@@ -446,6 +462,12 @@ export class DrawingStore {
       this.host.notify(e instanceof CommandError ? e.message : String(e), 'error');
       return false;
     }
+  }
+
+  /** The page a view is on; the page shown when it is on none. */
+  private pageOf(viewId: Id) {
+    const { doc } = this.history;
+    return doc.pages.find((p) => p.views.some((v) => v.id === viewId)) ?? page(doc, this.state.activePageIndex);
   }
 
   setActivePage(index: number): void {
@@ -1429,7 +1451,7 @@ export class DrawingStore {
   /** Views of the part the first view shows (or `source`, relative to the drawing), from these directions. */
   addViews(directions: readonly ViewName[], source?: string): void {
     const doc = this.history.doc;
-    const from = source ?? page(doc).views.flatMap((v) => (isDerived(v) ? [] : [v.source]))[0] ?? this.initialSource ?? undefined;
+    const from = source ?? [...page(doc, this.state.activePageIndex).views, ...allViews(doc)].flatMap((v) => (isDerived(v) ? [] : [v.source]))[0] ?? this.initialSource ?? undefined;
     if (!from) return this.host.notify(t('drawing.noSource'), 'error');
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const views = directions.map((direction): DrawingView => ({ id: ids.take('view'), name: t(`drawing.view.${direction}`), source: from, direction }));
@@ -1470,7 +1492,7 @@ export class DrawingStore {
     if (this.isFlat(parent)) return this.host.notify(t('drawing.flatNoDerived'), 'error');
     const docViewsAll = allViews(doc);
     const p = viewById(docViewsAll, parent);
-    const parentAxes = p ? axesOf(docViewsAll, page(doc).sheet.projection, p) : null;
+    const parentAxes = p ? axesOf(docViewsAll, this.pageOf(parent).sheet.projection, p) : null;
     if (!parentAxes) return;
     sectionCut(parentAxes, {
       id: '',
@@ -1494,7 +1516,7 @@ export class DrawingStore {
   /** A cropped view (B2.7) of `parent`: what the parent shows inside `outline` (a closed outline in the parent's view coordinates), set out as a view of its own. Its parent must be a local (partial) section. */
   addCrop(parent: Id, outline: ClosedOutline, at?: [number, number]): void {
     const doc = this.history.doc;
-    const p = viewById(page(doc).views, parent);
+    const p = viewById(allViews(doc), parent);
     if (!p || p.kind !== 'sectionLocal') return this.host.notify(t('drawing.cropNeedsLocalSection'), 'error');
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const id = ids.take('view');
@@ -1529,15 +1551,16 @@ export class DrawingStore {
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const id = ids.take('view');
     const label = this.nextLabel();
-    const p = viewById(page(doc).views, parent);
-    const base = p ? scaleOf(doc, p) : page(doc).sheet.scale;
+    const on = this.pageOf(parent);
+    const p = viewById(on.views, parent);
+    const base = p ? scaleOf(drawingPageForOutput(doc, doc.pages.indexOf(on)), p) : on.sheet.scale;
     const scale = STANDARD_SCALES.slice().reverse().find((s) => ratio(s) >= 2 * ratio(base)) ?? STANDARD_SCALES[0]!;
     if (this.execute({ type: 'insertViews', views: [{ id, name: t('drawing.view.detail', { label }), kind: 'detail', parent, centre, radius, label, scale, ...(at ? { at } : {}) }] })) this.select(id);
   }
 
-  /** The first capital letter no section or detail has yet. */
+  /** The first capital letter no section or detail of the drawing has yet, on any page. */
   private nextLabel(): string {
-    const used = new Set(page(this.history.doc).views.flatMap((v) => (v.kind === 'section' || v.kind === 'detail' ? [v.label] : [])));
+    const used = new Set(allViews(this.history.doc).flatMap((v) => (v.kind === 'section' || v.kind === 'detail' ? [v.label] : [])));
     for (let i = 0; i < 26; i++) {
       const c = String.fromCharCode(65 + i);
       if (!used.has(c)) return c;
@@ -1603,26 +1626,101 @@ export class DrawingStore {
     return dimensions.length;
   }
 
-  /** `drafts` without what another view of the same model says already, on any page (ADR 0310). The flat pattern and the folded part are not the same model. */
+  /** Which model a view shows: the same file, and the flat pattern apart from the folded part, which is another shape. */
+  private modelOf(views: readonly DrawingView[], v: DrawingView): string {
+    let root: DrawingView | undefined = v;
+    for (let i = 0; root && isDerived(root) && i < 64; i++) root = viewById(views, root.parent);
+    return `${sourceOf(views, v)}|${!!root && this.isFlat(root.id)}`;
+  }
+
+  /** `drafts` without what another view of the same model says already, on any page (ADR 0310). */
   private notElsewhere(viewId: Id, features: readonly ViewFeature[], drafts: DimensionDraft[]): { drafts: DimensionDraft[]; repeats: number } {
     const doc = this.history.doc;
     const views = allViews(doc);
-    const modelOf = (v: DrawingView): string => {
-      let root: DrawingView | undefined = v;
-      for (let i = 0; root && isDerived(root) && i < 64; i++) root = viewById(views, root.parent);
-      return `${sourceOf(views, v)}|${!!root && this.isFlat(root.id)}`;
-    };
     const target = viewById(views, viewId);
     if (!target) return { drafts, repeats: 0 };
-    const own = modelOf(target);
+    const own = this.modelOf(views, target);
     const seen = doc.pages.flatMap((p) =>
       p.views.flatMap((v) => {
-        const axes = v.id === viewId || modelOf(v) === own ? axesOf(views, p.sheet.projection, v) : null;
+        const axes = v.id === viewId || this.modelOf(views, v) === own ? axesOf(views, p.sheet.projection, v) : null;
         return axes ? [{ viewId: v.id, axes, features: v.id === viewId ? features : (this.featuresOf(v.id) ?? []) }] : [];
       }),
     );
     const here = seen.find((v) => v.viewId === viewId);
     return here ? withoutRepeats(drafts, here, seen, doc.pages.flatMap((p) => p.dimensions), this.state.elements) : { drafts, repeats: 0 };
+  }
+
+  private repeatsCache: { doc: DrawingDoc; features: DrawingState['features']; elements: DrawingState['elements']; lines: DrawingState['lines']; sources: DrawingState['sources']; value: DrawingRepeats } | null = null;
+
+  /** 「重複的尺寸」 (ADR 0322): the dimensions of every page that say what another of the same model says, with what each reads and where it is. Nothing is changed. */
+  repeats(): DrawingRepeats {
+    const { doc, features, elements, lines, sources } = this.state;
+    const c = this.repeatsCache;
+    if (c && c.doc === doc && c.features === features && c.elements === elements && c.lines === lines && c.sources === sources) return c.value;
+    const views = allViews(doc);
+    const models = new Map<string, ViewOfModel[]>();
+    for (const p of doc.pages)
+      for (const v of p.views) {
+        const axes = axesOf(views, p.sheet.projection, v);
+        const key = this.modelOf(views, v);
+        if (axes) models.set(key, [...(models.get(key) ?? []), { viewId: v.id, axes, features: features.get(v.id) ?? [] }]);
+      }
+    const written = doc.pages.flatMap((p) => p.dimensions);
+    const { groups, lost } = repeatedDimensions([...models.values()], written, elements);
+    const wanted = new Set(groups.flatMap((g) => g.members.map((m) => m.id)));
+    // what each reads, from the page it is on; the page shown keeps the drawing that was made of it
+    const shown = { scene: this.sceneCache, lost: this.lostCache };
+    const place = new Map<Id, Pick<RepeatRow, 'pageIndex' | 'view' | 'text'>>();
+    doc.pages.forEach((p, pageIndex) => {
+      const mine = p.dimensions.filter((d) => wanted.has(d.id));
+      if (mine.length === 0) return;
+      const { dimensions } = this.scene(pageIndex);
+      for (const d of mine) {
+        const o = dimensions.get(d.id);
+        place.set(d.id, { pageIndex, view: p.views.find((v) => v.id === d.view)?.name ?? '', text: o && !('error' in o) ? o.text : t(`drawingUi.tree.dimKind.${d.kind}`) });
+      }
+    });
+    this.sceneCache = shown.scene;
+    this.lostCache = shown.lost;
+    const dimensioned = new Set(written.map((d) => d.view));
+    const value: DrawingRepeats = {
+      groups: groups.map((g) => ({ differ: g.differ, rows: g.members.map((m) => ({ ...m, ...place.get(m.id)! })) })),
+      lost,
+      // a view whose part is not read, or what a dimension points at not known: a repeat there would not be found
+      incomplete: [...dimensioned].some((id) => !features.has(id)) || written.some((d) => !elements.has(d.id)),
+    };
+    this.repeatsCache = { doc, features, elements, lines, sources, value };
+    return value;
+  }
+
+  showRepeats(shown: boolean): void {
+    this.set({ repeatsShown: shown });
+  }
+
+  /** Shows a dimension where it is: its page brought forward, the sheet in sight as a whole, and the dimension chosen. */
+  goToDimension(id: Id): void {
+    const pageIndex = this.history.doc.pages.findIndex((p) => p.dimensions.some((d) => d.id === id));
+    if (pageIndex < 0) return;
+    this.setActivePage(pageIndex);
+    this.setTool(null);
+    this.selectDimension(id);
+    this.set({ fitRequest: this.state.fitRequest + 1 });
+  }
+
+  /** Deletes the dimensions ticked in the list of repeats, on whichever pages, as one step. Refused, and nothing deleted, when what one says would be nowhere any more. */
+  deleteRepeats(ids: readonly Id[]): boolean {
+    if (ids.length === 0) return false;
+    if (this.repeats().lost(ids).length > 0) {
+      this.host.notify(t('drawingUi.repeats.lost'), 'error');
+      return false;
+    }
+    const commands = this.history.doc.pages.flatMap((p, pageIndex): DrawingCommand[] => {
+      const dimensionIds = p.dimensions.filter((d) => ids.includes(d.id)).map((d) => d.id);
+      return dimensionIds.length > 0 ? [{ type: 'deleteDimensions', pageIndex, dimensionIds }] : [];
+    });
+    if (commands.length === 0 || !this.execute(commands.length === 1 ? commands[0]! : { type: 'batch', commands })) return false;
+    this.host.notify(t('drawingUi.repeats.deleted', { n: ids.length }));
+    return true;
   }
 
   /**
@@ -1716,7 +1814,7 @@ export class DrawingStore {
     const doc = this.history.doc;
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
     const sign = orientation === 'horizontal' ? -1 : 1;
-    const n = page(doc).dimensions.filter((d) => d.view === viewId && d.kind === 'linear' && d.orientation === orientation && Math.sign(d.offset) === sign).length;
+    const n = this.pageOf(viewId).dimensions.filter((d) => d.view === viewId && d.kind === 'linear' && d.orientation === orientation && Math.sign(d.offset) === sign).length;
     const id = ids.take('dim');
     this.execute({ type: 'insertDimensions', dimensions: [{ id, view: viewId, kind: 'linear', a, b, orientation, offset: sign * (FIRST_OFFSET + n * OFFSET_STEP) }] });
   }
@@ -1725,7 +1823,7 @@ export class DrawingStore {
   addAngle(viewId: Id, a: Ref, b: Ref): void {
     const doc = this.history.doc;
     const ids = new IdAllocator(doc.idCounters, drawingIdsInUse(doc));
-    const n = page(doc).dimensions.filter((d) => d.view === viewId && d.kind === 'angle').length;
+    const n = this.pageOf(viewId).dimensions.filter((d) => d.view === viewId && d.kind === 'angle').length;
     this.execute({ type: 'insertDimensions', dimensions: [{ id: ids.take('dim'), view: viewId, kind: 'angle', a, b, arc: FIRST_ARC + n * OFFSET_STEP }] });
   }
 
@@ -1766,7 +1864,7 @@ export class DrawingStore {
 
   /** The surface finishes of the view, in the order they are in the document. */
   surfaceFinishesOf(viewId: Id): SurfaceFinish[] {
-    return page(this.state.doc).surfaceFinishes.filter((f) => f.view === viewId);
+    return this.pageOf(viewId).surfaceFinishes.filter((f) => f.view === viewId);
   }
 
   /** A surface finish (C16.5, ISO 1302) whose symbol's point is at a point of the view's coordinates (full size); it is chosen when it is there. */
@@ -1790,12 +1888,12 @@ export class DrawingStore {
 
   /** The annotations of the view, in the order they are in the document. */
   annotationsOf(viewId: Id): Annotation[] {
-    return (page(this.state.doc).annotations ?? []).filter((a) => a.view === viewId);
+    return (this.pageOf(viewId).annotations ?? []).filter((a) => a.view === viewId);
   }
 
   /** The first letter no datum of the drawing has (ISO 5459: not I, O or Q). */
   nextDatumLabel(): string {
-    const used = new Set((page(this.history.doc).annotations ?? []).flatMap((a) => (a.kind === 'datum' ? [a.label] : [])));
+    const used = new Set(this.history.doc.pages.flatMap((p) => p.annotations ?? []).flatMap((a) => (a.kind === 'datum' ? [a.label] : [])));
     for (let i = 0; i < 26; i++) {
       const c = String.fromCharCode(65 + i);
       if (!'IOQ'.includes(c) && !used.has(c)) return c;

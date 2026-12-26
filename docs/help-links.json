@@ -265,7 +265,8 @@
     "drw-dim-chamfer",
     "drw-baseline",
     "drw-ordinate",
-    "drw-arrange"
+    "drw-arrange",
+    "drw-repeats"
   ],
   "F4": [
     "concept.drawing-dimensions",

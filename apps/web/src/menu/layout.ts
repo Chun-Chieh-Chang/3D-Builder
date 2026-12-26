@@ -169,7 +169,7 @@ const DRAWING: DocMenu = {
       label: 'tab.annotation',
       groups: [
         g('dimensions', ['drw-dimension']),
-        g('dimensionLayout', ['drw-baseline', 'drw-ordinate', 'drw-arrange']),
+        g('dimensionLayout', ['drw-baseline', 'drw-ordinate', 'drw-arrange', 'drw-repeats']),
         g('notes', ['drw-note', 'drw-revision', 'drw-datum', 'drw-fcf', 'drw-surface']),
         g('centres', ['drw-centre-mark', 'drw-centre-line']),
       ],
