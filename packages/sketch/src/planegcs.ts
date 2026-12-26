@@ -1,7 +1,7 @@
 import { t } from '@3db/i18n';
 import { Algorithm, GcsWrapper, init_planegcs_module, SolveStatus, type SketchPrimitive } from '@salusoft89/planegcs';
 import { relationCrossings } from './ops';
-import { brokenJoin, HANDLE_TRIES, poleEnd } from './curvatureJoin';
+import { brokenJoin, HANDLE_TRIES, poleEnd, turnedBack } from './curvatureJoin';
 import {
   constraintRefs,
   entityPoints,
@@ -13,6 +13,7 @@ import {
   sketchAxisDir,
   SKETCH_ORIGIN,
   type Id,
+  type SketchConstraint,
   type SketchEntity,
   type SketchFeature,
 } from '@3db/model';
@@ -133,6 +134,24 @@ function startOf(geometry: Map<Id, SolvedGeometry>): Start {
     else if (g.type === 'circle') out.radii.set(id, g.r);
   }
   return out;
+}
+
+/**
+ * The same system with every smooth tangency (ADR 0318) said with its direction: the angle from the one tangent line or radius to the other instead of
+ * "parallel" or "square", which a curve that turns back meets as well. As many equations, so the freedoms are the same.
+ */
+function directed(sketch: SketchFeature, prims: Prim[]): Prim[] {
+  const smooth = new Map(sketch.constraints.flatMap((c): [Id, Extract<SketchConstraint, { type: 'endpointTangent' }>][] => (c.type === 'endpointTangent' && c.smooth ? [[c.id, c]] : [])));
+  const kind = new Map(sketch.entities.map((e) => [e.id, e.type]));
+  // how far the line that stands for an end is turned from the way into its curve there: a tangent as it is drawn, or the radius to an end of an arc
+  const turned = (id: Id, end: 'start' | 'end') => (kind.get(id) === 'arc' ? (end === 'start' ? -1 : 1) * (Math.PI / 2) : end === 'start' ? 0 : Math.PI);
+  return prims.map((p) => {
+    if (p.type !== 'parallel' && p.type !== 'perpendicular_ll') return p;
+    const c = smooth.get(p.id.split('#')[0]!);
+    if (!c) return p;
+    const angle = Math.PI + turned(c.b, c.bEnd) - turned(c.a, c.aEnd);
+    return { id: p.id, type: 'l2l_angle_ll', l1_id: p.l1_id, l2_id: p.l2_id, angle: Math.atan2(Math.sin(angle), Math.cos(angle)) };
+  });
 }
 
 /** Other places to start from: the handles of every spline with an equal-curvature join at both ends at the lengths of `HANDLE_TRIES`. */
@@ -1330,14 +1349,16 @@ export class PlaneGcsSolver implements SketchSolver {
     }
   }
 
-  private solveMapped(sketch: SketchFeature, options: SolveOptions, begin: Start, prims: Prim[]): SolvedSketch {
+  private solveMapped(sketch: SketchFeature, options: SolveOptions, begin: Start, plain: Prim[], held = false): SolvedSketch {
+    // `held`: smooth tangencies are solved with their direction
+    const as = (list: Prim[]) => (held ? directed(sketch, list) : list), prims = as(plain);
     const pull = dragPrimitives(sketch, options.drag);
     let run = this.run([...prims, ...pull]);
     let ok = run.ok;
     // curves that meet with equal curvature only because they turn back on each other, or because one shrank to a point, are no answer; the handles of splines joined at both ends are tried at other lengths
     let broken = ok ? brokenJoin(sketch.constraints, readGeometry(run.values, sketch)) : null;
     if ((!ok || broken) && run.conflicting.length + run.redundant.length === 0) for (const start of otherHandles(sketch, begin)) {
-      const again = this.run([...toPrimitives(sketch, start), ...pull]);
+      const again = this.run([...as(toPrimitives(sketch, start)), ...pull]);
       if (!again.ok || brokenJoin(sketch.constraints, readGeometry(again.values, sketch))) continue;
       [run, ok, broken] = [again, true, null];
       break;
@@ -1352,7 +1373,7 @@ export class PlaneGcsSolver implements SketchSolver {
         if (!held.ok || held.conflicting.length + held.redundant.length > 0) continue;
         const placed = readGeometry(held.values, sketch);
         if (lostRounds(placed, radii).length > 0 || brokenJoin(sketch.constraints, placed) || lostLines(placed, lineLengths(sketch, begin)).length > 0) continue;
-        run = this.run(toPrimitives(sketch, startOf(placed)));
+        run = this.run(as(toPrimitives(sketch, startOf(placed))));
         answer = placed;
         break;
       }
@@ -1381,7 +1402,7 @@ export class PlaneGcsSolver implements SketchSolver {
         const [c, s] = [Math.cos(turn), Math.sin(turn)];
         nudged.points.set(line.p2, [a[0] + (b[0] - a[0]) * c - (b[1] - a[1]) * s, a[1] + (b[0] - a[0]) * s + (b[1] - a[1]) * c]);
       });
-      const start = toPrimitives(sketch, nudged);
+      const start = as(toPrimitives(sketch, nudged));
       let placed: Map<Id, SolvedGeometry> | null = null;
       for (let round = 0, rounds = holds.length + 1; round < rounds && holds.length > 0 && !placed; round++) {
         const keep: Prim[] = holds.map((id) => ({ id: `@keep:${id}`, type: 'p2p_distance', p1_id: lines.get(id)!.p1, p2_id: lines.get(id)!.p2, distance: before.get(id)! }));
@@ -1399,7 +1420,7 @@ export class PlaneGcsSolver implements SketchSolver {
       if (placed && lostLines(placed, before).length === 0) {
         // the freedoms and conflicts are those of the sketch as it is, without the holds; the answer is the held one, which meets all of it: solved again
         // from there, a sketch that leaves the length free (two lines made one) slides along it
-        run = this.run(toPrimitives(sketch, startOf(placed)));
+        run = this.run(as(toPrimitives(sketch, startOf(placed))));
         ok = true;
         answer = placed;
         lost = [];
@@ -1430,6 +1451,11 @@ export class PlaneGcsSolver implements SketchSolver {
       if (e.type !== 'offsetCurve' || result.geometry.has(e.id) || !ok) continue;
       const g = offsetGeometry(e, sketch, result.geometry);
       if ('problem' in g) { result.status = 'failed'; result.message = offsetProblemText(g.problem); }
+    }
+    // curves that ran on into each other and now turn back at the join: solved again with the direction said; kept as it is when that leads nowhere (ADR 0318)
+    if (!held && (status === 'fully' || status === 'under') && turnedBack(sketch.constraints, result.geometry)) {
+      const again = this.solveMapped(sketch, options, begin, plain, true);
+      if (again.status === 'fully' || again.status === 'under') return again;
     }
     if (options.analyze) Object.assign(result, this.analyzeApart(sketch, result, ok));
     return result;

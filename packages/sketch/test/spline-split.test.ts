@@ -98,7 +98,7 @@ it('keeps what holds the points it still has, moves the tangency of its far end,
   expect(s.constraints.find((c) => c.id === 'c1')).toMatchObject({ a: copy, aEnd: 'end', b: 'l1' });
   expect(s.constraints.map((c) => c.id)).toContain('d1');
   expect(s.constraints.map((c) => c.id)).not.toContain('d2');
-  expect(s.constraints.find((c) => c.type === 'endpointTangent' && c.id !== 'c1')).toMatchObject({ a: 'sp1', aEnd: 'end', b: copy, bEnd: 'start' });
+  expect(s.constraints.find((c) => c.type === 'endpointTangent' && c.id !== 'c1')).toMatchObject({ a: 'sp1', aEnd: 'end', b: copy, bEnd: 'start', smooth: true });
   const after = solve(next, true);
   expect([after.conflicting, after.redundant]).toEqual([[], []]);
   // still smooth at the cut after the far end is moved by its dimension
