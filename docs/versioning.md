@@ -26,6 +26,7 @@ node scripts/version.mjs bump minor
   - `apps/desktop/src-tauri/Cargo.toml`、`apps/desktop/src-tauri/Cargo.lock`：桌面程式；
   - `apps/mcp/src/main.ts` 的 `VERSION`：MCP 伺服器回報的版本。
 - **不會推送**。要發行時，自己推送提交與標籤：`git push origin HEAD v<版本>`。
+- **不用指令打標籤**（2026-12-26 起）：升版提交進了 `main` 之後，在 GitHub 的 Actions → Tag release → Run workflow（分支選 `main`）按一下。它把 `main` 最新的提交標成該提交裡寫的版本；四處版號不一致、標籤已存在或不是 `main` 時拒絕。雲端工作階段不能推送標籤，所以由使用者按。
 - 先看結果、不寫任何檔案：`node scripts/version.mjs bump minor --dry-run`。
 - 建置、驗收與發行後的紀錄照[桌面版版本履歷](desktop-release-history.md)的「升版與重建 SOP」，並在該檔補一列。
 
