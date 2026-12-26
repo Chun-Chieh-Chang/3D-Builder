@@ -34,12 +34,28 @@ function wayIn(g: SolvedGeometry | undefined, end: 'start' | 'end'): P2 | null {
   return null;
 }
 
-/** The first equal-curvature relation whose curves turn back on each other: tangents in line and curvatures equal, and yet a point, not a smooth run. */
-export function foldedJoin(constraints: readonly SketchConstraint[], geometry: ReadonlyMap<Id, SolvedGeometry>): Id | null {
+/** How long what gives a curve its way at an end is: the radius of an arc, the first handle of a spline (a line shrunk to a point is found by ADR 0211). */
+function reach(g: SolvedGeometry | undefined, end: 'start' | 'end'): number {
+  if (g?.type === 'arc') return Math.abs(g.r);
+  if (g?.type !== 'spline') return Infinity;
+  const [a, b] = end === 'start' ? [g.points[0]!, g.points[1]!] : [g.points.at(-1)!, g.points.at(-2)!];
+  return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+/** Below this (mm) an arc or a handle is a point: every relation of directions and heights holds for it, whatever the other curve does. */
+const NO_REACH = 1e-4;
+
+/**
+ * Why the first equal-curvature relation that is only met in name is no answer: `gone`, an arc or a handle at the join shrank to a point; `folded`, the
+ * curves turn back on each other (tangents in line and curvatures equal, and yet a point, not a smooth run). Null when every one is a smooth join.
+ */
+export function brokenJoin(constraints: readonly SketchConstraint[], geometry: ReadonlyMap<Id, SolvedGeometry>): 'gone' | 'folded' | null {
   for (const c of constraints) {
     if (c.type !== 'endpointCurvature') continue;
-    const [a, b] = [wayIn(geometry.get(c.a), c.aEnd), wayIn(geometry.get(c.b), c.bEnd)];
-    if (a && b && !(a[0] * b[0] + a[1] * b[1] < 0)) return c.id;
+    const [ga, gb] = [geometry.get(c.a), geometry.get(c.b)];
+    if (Math.min(reach(ga, c.aEnd), reach(gb, c.bEnd)) < NO_REACH) return 'gone';
+    const [a, b] = [wayIn(ga, c.aEnd), wayIn(gb, c.bEnd)];
+    if (a && b && !(a[0] * b[0] + a[1] * b[1] < 0)) return 'folded';
   }
   return null;
 }

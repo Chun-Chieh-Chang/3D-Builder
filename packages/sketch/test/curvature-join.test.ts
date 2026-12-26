@@ -1,6 +1,7 @@
 import { applyCommand, createEmptyPart, parsePart, SCHEMA_VERSION, serializePart, type SketchConstraint, type SketchEntity, type SketchFeature, type SplineNurbs } from '@3db/model';
-import { PlaneGcsSolver, type SolvedSketch } from '@3db/sketch';
+import { PlaneGcsSolver, type SolvedGeometry, type SolvedSketch } from '@3db/sketch';
 import { applicableRelations, sameRelation } from '@3db/sketch/interact';
+import { brokenJoin } from '../src/curvatureJoin';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { endShape } from '../../../tests/support/curvature';
 
@@ -101,17 +102,18 @@ describe('curves that meet with equal curvature (ADR 0317)', () => {
 
   it('one cubic between two curves, joined so at both ends: found nearly always, and never a wrong or folded answer', () => {
     let solved = 0;
-    for (let n = 1; n <= 100; n++) {
+    for (let n = 1; n <= 400; n++) {
       const r = rng(n), r1 = 4 + r() * 10, r2 = 4 + r() * 10, d = 12 + r() * 10, s = r() < 0.5 ? 1 : -1, line = r() < 0.3, zEnd: End = line || s > 0 ? 'start' : 'end';
       const got = solver.solve(sk([P('c', 0, r1), P('s', -r1, r1), P('o', 0, 0), P('p1', 4, 0), P('p2', 8, 1), P('e', d, 4), P('m', d + 1, 4 + s * r2), P('z', d + r2, 4 + s * r2 * 0.9), { id: 'a', type: 'arc', center: 'c', start: 's', end: 'o' },
         line ? { id: 'z1', type: 'line', p1: 'e', p2: 'z' } : { id: 'z1', type: 'arc', center: 'm', ...(s > 0 ? { start: 'e', end: 'z' } : { start: 'z', end: 'e' }) }, { id: 'b', type: 'spline', points: ['o', 'p1', 'p2', 'e'], bezier: true }],
       [...fix('o', 'c'), g2('g', 'a', 'end', 'b', 'start'), g2('h', 'z1', zEnd, 'b', 'end')]));
       if (got.status === 'failed') { expect(got.message).toBeTruthy(); continue; }
       solved++;
+      expect(got.geometry.get('z1')).toSatisfy((g: SolvedGeometry) => g.type === 'line' || (g.type === 'arc' && g.r > 0.1));
       smooth(got, 'a', 'end', 'b', 'start');
       smooth(got, 'z1', zEnd, 'b', 'end');
     }
-    expect(solved).toBeGreaterThanOrEqual(90);
+    expect(solved).toBeGreaterThanOrEqual(390);
   });
 
   it('says so when the curves would turn back on each other', () => {
@@ -123,6 +125,14 @@ describe('curves that meet with equal curvature (ADR 0317)', () => {
     const none = solver.solve({ ...f, constraints: [...fix('o', 'p1', 'p2', 'p3', 'q3'), { id: 'x', type: 'distanceX', a: 'o', b: 'q1', value: '4' }, g2('g', 'a', 'start', 'b', 'start')] });
     expect(none.status).toBe('failed');
     expect(none.message).toMatch(/折返/);
+  });
+
+  it('an arc or a handle shrunk to a point is no join, though every relation then holds', () => {
+    const arc = (r: number): SolvedGeometry => ({ type: 'arc', c: [0, r], r, a0: Math.PI, a1: -Math.PI / 2, center: 'c', start: 's', end: 'o', construction: false });
+    const curve = (l: number): SolvedGeometry => ({ type: 'spline', bezier: true, points: [[0, 0], [l, 0], [8, 2], [12, 5]], closed: false, pointIds: ['o', 'p1', 'p2', 'p3'], construction: false });
+    const why = (a: SolvedGeometry, b: SolvedGeometry) => brokenJoin([g2('g', 'a', 'end', 'b', 'start')], new Map([['a', a], ['b', b]]));
+    expect([why(arc(6), curve(4)), why(arc(0), curve(4)), why(arc(-1e-9), curve(4)), why(arc(6), curve(1e-6)), why(arc(6), curve(-4))]).toEqual([null, 'gone', 'gone', 'gone', 'folded']);
+    // that the solver asks it: the random joins at both ends above, where an arc of a free radius went to nought and the sketch was called solved
   });
 
   it('stands beside a tangency or a coincidence said on its own without repeating it', () => {

@@ -21,6 +21,7 @@ export const sketch = {
   'sketch.bezierRequired': '端點相切與曲率連續須使用控制點曲線（Bézier，或分割後的樣條）；通過點樣條保留既有定義。',
   'sketch.curvatureNeedsPoles': '曲率連續的兩條曲線中，至少一條須為控制點曲線，且至少有 3 個控制點、次數 2 以上。',
   'sketch.curvatureFolded': '曲率連續無法成立：兩條曲線在接點折返，沒有平順接續。請把控制點移到接點的另一側，或放寬其他限制條件。',
+  'sketch.curvatureGone': '曲率連續無法成立：接點旁的圓弧或控制柄會縮成一點。請標註圓弧半徑或控制點位置，或放寬其他限制條件。',
   'sketch.entry.length': '長度',
   'sketch.entry.angle': '角度',
   'sketch.entry.width': '寬度',

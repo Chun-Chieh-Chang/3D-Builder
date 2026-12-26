@@ -23,6 +23,7 @@ export const sketch: Translation = {
   'sketch.bezierRequired': 'Endpoint tangency and equal curvature need a control-point curve (a Bezier, or a spline that was split); splines through points keep their definition.',
   'sketch.curvatureNeedsPoles': 'For equal curvature at least one of the two curves must be a control-point curve, with 3 control points or more and a degree of 2 or more.',
   'sketch.curvatureFolded': 'Equal curvature cannot be met: the two curves turn back on each other where they join. Move the control points to the other side of the join, or free other relations.',
+  'sketch.curvatureGone': 'Equal curvature cannot be met: an arc or a handle at the join would shrink to a point. Dimension the radius of the arc or place the control points, or free other relations.',
   'sketch.entry.length': 'Length',
   'sketch.entry.angle': 'Angle',
   'sketch.entry.width': 'Width',

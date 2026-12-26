@@ -1,7 +1,7 @@
 import { t } from '@3db/i18n';
 import { Algorithm, GcsWrapper, init_planegcs_module, SolveStatus, type SketchPrimitive } from '@salusoft89/planegcs';
 import { relationCrossings } from './ops';
-import { foldedJoin, HANDLE_TRIES, poleEnd } from './curvatureJoin';
+import { brokenJoin, HANDLE_TRIES, poleEnd } from './curvatureJoin';
 import {
   constraintRefs,
   entityPoints,
@@ -1315,16 +1315,15 @@ export class PlaneGcsSolver implements SketchSolver {
     const pull = dragPrimitives(sketch, options.drag);
     let run = this.run([...prims, ...pull]);
     let ok = run.ok;
-    // curves that meet with equal curvature but turn back on each other are no answer; the handles of splines joined at both ends are tried at other lengths
-    const folded = () => (ok ? foldedJoin(sketch.constraints, readGeometry(run.values, sketch)) : null);
-    let turned = folded();
-    if ((!ok || turned) && run.conflicting.length + run.redundant.length === 0) for (const start of otherHandles(sketch, begin)) {
+    // curves that meet with equal curvature only because they turn back on each other, or because one shrank to a point, are no answer; the handles of splines joined at both ends are tried at other lengths
+    let broken = ok ? brokenJoin(sketch.constraints, readGeometry(run.values, sketch)) : null;
+    if ((!ok || broken) && run.conflicting.length + run.redundant.length === 0) for (const start of otherHandles(sketch, begin)) {
       const again = this.run([...toPrimitives(sketch, start), ...pull]);
-      if (!again.ok || foldedJoin(sketch.constraints, readGeometry(again.values, sketch))) continue;
-      [run, ok, turned] = [again, true, null];
+      if (!again.ok || brokenJoin(sketch.constraints, readGeometry(again.values, sketch))) continue;
+      [run, ok, broken] = [again, true, null];
       break;
     }
-    if (turned) return { geometry: readGeometry(startValuesOf(prims), sketch), status: 'failed', dof: 0, conflicting: [], redundant: [], message: t('sketch.curvatureFolded') };
+    if (broken) return { geometry: readGeometry(startValuesOf(prims), sketch), status: 'failed', dof: 0, conflicting: [], redundant: [], message: t(broken === 'gone' ? 'sketch.curvatureGone' : 'sketch.curvatureFolded') };
     // a line the relations shrank to a point is not a solution (ADR 0211): the solve is made again with each such line held at the length it had, which
     // makes the relations turn it or move it; then the sketch is solved once more as it is, from where that left it, for its own freedoms and conflicts
     const before = lineLengths(sketch, begin);
