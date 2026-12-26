@@ -27,7 +27,7 @@
 | 3 | P17-3 | MCP 組合件檢視／運動研究執行緒隔離與逾時＋環狀陣列步長捷徑 | 無頭 `AssemblySession` 檢視／干涉／運動研究隔離至可強殺 Worker 並加硬逾時（相容 Tauri sidecar）；運動研究繞軸多圈環狀複本步長捷徑加速 | [ADR 0308](adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md)／不升版 | 已完成（2026-12-25） |
 | 暫緩 | P17-D1 | MCP 組合件其餘 `subsetProblems` 阻擋 | 隱藏／抑制元件、爆炸視圖、抑制配合、其餘配合種類、跨次組合件 `turn`／`pattern` 軸 `path` | 待定 | 等 `v0.17.0` 實機回饋 |
 | 需確認 | P17-D2 | 運動研究影片輸出 | 時間軸動畫匯出影片（格式、解析度／影格率與 UI 入口待確認） | 待定 | 需使用者確認後立項 |
-| 外部 | P17-E | 實機與外部環境待驗 | Windows `v0.17.0` 安裝檔實機重測、5 個真實組合件以 `v0.17.0` 實機試用、舊版 WebView2、真實 NAS 共用資料夾、`D:` 碟 `3D-Craft` 同步、`R1-8032` 同版受控 3D | — | 等使用者實機環境 |
+| 外部 | P17-E | 實機與外部環境待驗 | Windows `v0.17.0` 安裝檔實機重測、5 個真實組合件以 `v0.17.0` 實機試用、舊版 WebView2、真實 NAS 共用資料夾 | — | 等使用者實機環境 |
 
 ---
 
@@ -88,9 +88,9 @@
 
 | 順序 | 編號 | 項目 | 真實範圍與技術方案 | Schema／架構影響 | 狀態 |
 |---|---|---|---|---|---|
-| 1 | W2-1 | 運動研究影片輸出 | 以已解算的 `result.frames` 執行**決定性離線逐格繪製與編碼**（避免即時 `captureStream`＋`MediaRecorder` 在重場景掉格或 CI 抖動），支援解析度、FPS、單程／往返；格式待使用者二選一：**`WebCodecs` `VideoEncoder`＋輕量 TS MP4／WebM muxer**（相容 Windows PowerPoint）或 **GIF／PNG 影格序列**。註：鏡射步長捷徑（`mirrorDrift`）僅有單一複本且無實測瓶頸，降為選配不列主線 | 不升版／需確認輸出格式 | 待使用者確認格式 |
-| 2 | W2-2 | 工程圖與 3D 互動真缺口 | ① [ADR 0282](adr/0282-drawing-feature-callouts.md) 特徵文字標註（螺紋／孔口倒角／長錐面）連動模型重建並接線至 App 單視圖自動標註；② 跨視圖重複尺寸自動去重；③ 剖面逐件手動剖面線樣式（[ADR 0207](adr/0207-component-hatches-and-view-captions.md) 餘項）；④ 3D 畫布其餘特徵操控器（旋轉角／圓角半徑／導角距離） | 低～中（視是否存每件樣式決定） | 待開工 |
-| 3 | W2-3 | 進階草圖擴充（按需排程） | 承接既有技術探針落地產品功能：① 持久化自由曲線偏移（[ADR 0228](adr/0228-sketch-curve-offset-probe.md)，須升草圖 Schema 存 `offsetCurve`）；② 交叉／分岔輪廓子區域分割（[ADR 0229](adr/0229-sketch-subregion-probe.md)，先做非持久化平面分割純函式）；③ 樣條／Bézier 分割（[ADR 0222](adr/0222-sketch-split-probe.md)）與一般樣條 G2（[ADR 0230](adr/0230-sketch-spline-g2-probe.md)） | 中（① 須升零件 Schema） | 按需排程 |
+| 1 | W2-1 | 運動研究影片輸出 | 以已解算的 `result.frames` 執行**決定性離線逐格繪製與編碼**（避免即時 `captureStream`＋`MediaRecorder` 在重場景掉格或 CI 抖動），支援解析度、FPS、單程／往返；使用者選定 **MP4（H.264）**，以 `VideoEncoder` 編碼、自寫 MP4 封裝——**已完成**（[ADR 0313](adr/0313-motion-study-film.md)）。註：鏡射步長捷徑（`mirrorDrift`）僅有單一複本且無實測瓶頸，降為選配不列主線 | 不升版 | 完成 |
+| 2 | W2-2 | 工程圖與 3D 互動真缺口 | ① [ADR 0282](adr/0282-drawing-feature-callouts.md) 特徵文字標註（螺紋／孔口倒角／長錐面）連動模型重建並接線至 App 單視圖自動標註——**已完成**（[ADR 0309](adr/0309-drawing-words-follow-the-model.md)）；② 跨視圖重複尺寸：自動標註時略過並告知數量，不動既有尺寸——**已完成**（[ADR 0310](adr/0310-automatic-dimensions-not-repeated.md)）；③ 剖面逐件手動剖面線樣式，只限該剖面視圖——**已完成**（[ADR 0311](adr/0311-section-hatching-of-single-parts.md)）；④ 3D 畫布其餘特徵操控器（旋轉角／圓角半徑／導角距離）——**已完成**（[ADR 0312](adr/0312-value-handles-on-the-model.md)） | 低～中（視是否存每件樣式決定） | ①②③④ 完成 |
+| 3 | W2-3 | 進階草圖擴充（按需排程） | 承接既有技術探針落地產品功能：① 持久化自由曲線偏移——**已完成**（[ADR 0315](adr/0315-spline-offset-curve.md)，零件格式 v99）；② 交叉／分岔輪廓子區域分割——**已完成**（[ADR 0316](adr/0316-areas-between-crossing-curves.md)，零件格式 v100）；③ 樣條／Bézier 分割——**已完成**（[ADR 0314](adr/0314-splitting-splines.md)）；④ 樣條端點 G2——**已完成**（[ADR 0317](adr/0317-equal-curvature-joins.md)，零件格式 v101） | 中 | 按需排程 |
 | 4（長期） | W2-4 | 大型架構級藍圖 P2 待辦池 | ① **模型組態與設計表格**（跨零件／BOM／工程圖／MCP）；② **組合件就地編輯跨元件幾何關聯**（就地編輯時投影／參照另一元件幾何）與 **MCP 端 `FileRef.link` 外部參照管理**（[ADR 0274](adr/0274-assembly-in-place-part-edit.md) §2）；須單獨技術評審與立項 | 高（必升 Schema 與跨模組架構） | 長期池（獨立立項） |
 
 ### 4.2 各批驗收準則（共用）

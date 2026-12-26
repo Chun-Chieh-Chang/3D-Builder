@@ -6,6 +6,7 @@
 import commandsSource from '../../../packages/model/src/commands.ts?raw';
 import drawingSource from '../../../packages/model/src/drawing.ts?raw';
 import annotationsSource from '../../../packages/model/src/drawingAnnotations.ts?raw';
+import modelWordsSource from '../../../packages/model/src/drawingModelWords.ts?raw';
 import cadSource from '../../../packages/model/src/drawingCad.ts?raw';
 import idsSource from '../../../packages/model/src/ids.ts?raw';
 import generalToleranceSource from '../../../packages/model/src/generalTolerance.ts?raw';
@@ -13,7 +14,7 @@ import schemaSource from '../../../packages/model/src/schema.ts?raw';
 import i18nSource from '../../../packages/i18n/src/index.ts?raw';
 import { PLATE_WITH_HOLE, PLATE_WITH_HOLE_VOLUME } from './examples';
 
-const SOURCES = [schemaSource, commandsSource, drawingSource, annotationsSource, cadSource, idsSource, generalToleranceSource,
+const SOURCES = [schemaSource, commandsSource, drawingSource, annotationsSource, modelWordsSource, cadSource, idsSource, generalToleranceSource,
   // of the translations only the one type a drawing command uses
   declaration('Locale', i18nSource) ?? ''];
 

@@ -2,7 +2,7 @@ import { isDimension, isShown, Parameters, settingsOf, type Id, type PartDoc } f
 import type { OverlayFill, SketchOverlay } from '@3db/render';
 import type { P2 } from '@3db/sketch';
 import { layoutSketchDimensions, measuredText, sample } from '@3db/sketch/interact';
-import { sameContour } from '@3db/sketch/profiles';
+import type { AreasOf } from '@3db/sketch/cells';
 import type { RebuildPayload } from '../worker/protocol';
 import { dimensionLabel, SKETCH_COLORS } from './overlay';
 
@@ -10,7 +10,7 @@ export interface ShownSketchContourPick {
   featureId: Id;
   sketchId: Id;
   outlines: { outer: P2[]; holes: P2[][] }[];
-  choices: { ids: Id[] }[];
+  on(f: AreasOf): boolean[];
 }
 
 export interface ShownSketchActiveAxis {
@@ -43,7 +43,6 @@ export function buildShownSketchOverlays({
 }: ShownSketchOverlayInput): SketchOverlay[] {
   const overlays: SketchOverlay[] = [];
   const pickedFeature = contourPick ? doc.features.find((f) => f.id === contourPick.featureId) : undefined;
-  const pickedContours = pickedFeature && 'contours' in pickedFeature ? pickedFeature.contours ?? null : null;
   const params = new Parameters(doc);
   const precision = settingsOf(doc).dimensionPrecision;
   for (const [id, geometry] of result?.sketchGeometry ?? []) {
@@ -84,9 +83,9 @@ export function buildShownSketchOverlays({
     }
     const fills: OverlayFill[] = [];
     if (forced && contourPick) {
+      const used = contourPick.on((pickedFeature ?? {}) as AreasOf);
       contourPick.outlines.forEach((o, i) => {
-        const c = contourPick.choices[i];
-        const on = pickedContours === null || (c !== undefined && pickedContours.some((w) => sameContour(w, c.ids)));
+        const on = used[i];
         const hovered = contourHover === i;
         fills.push({
           outer: o.outer,

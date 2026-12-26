@@ -6,9 +6,9 @@
 
 | 項目 | 程式來源值 |
 |---|---|
-| 零件／組合件／工程圖 Schema | 98／9／51 |
-| ADR 文件 | 307 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 250／245／307 |
+| 零件／組合件／工程圖 Schema | 101／9／53 |
+| ADR 文件 | 316 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 259／254／322 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -680,6 +680,15 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0306: MCP 無頭重建執行緒隔離與單特徵硬超時](<adr/0306-mcp-rebuild-worker-isolation.md>)
 - [ADR 0307: MCP 無頭組合件支援次組合件](<adr/0307-mcp-sub-assemblies.md>)
 - [ADR 0308：MCP 組合件檢視／運動研究執行緒隔離與逾時、及環狀陣列步長捷徑](<adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md>)
+- [ADR 0309：工程圖的特徵文字跟著模型更新，並接到 App 單視圖自動標註](<adr/0309-drawing-words-follow-the-model.md>)
+- [ADR 0310：自動加入尺寸時，略過其他視圖已標的尺寸](<adr/0310-automatic-dimensions-not-repeated.md>)
+- [ADR 0311：剖面視圖裡單一零件的剖面線](<adr/0311-section-hatching-of-single-parts.md>)
+- [ADR 0312：在模型上拖曳旋轉角、圓角半徑與導角距離](<adr/0312-value-handles-on-the-model.md>)
+- [ADR 0313：把運動研究輸出成 MP4 影片](<adr/0313-motion-study-film.md>)
+- [ADR 0314：分割樣條與 Bézier 曲線](<adr/0314-splitting-splines.md>)
+- [ADR 0315：樣條與 Bézier 曲線的偏移（零件格式 v99）](<adr/0315-spline-offset-curve.md>)
+- [ADR 0316：交叉輪廓的子區域（零件格式 v100）](<adr/0316-areas-between-crossing-curves.md>)
+- [ADR 0317：曲線接點的曲率連續（G2，零件格式 v101）](<adr/0317-equal-curvature-joins.md>)
 
 ### 歷史驗證
 
@@ -786,6 +795,10 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 
 - [Automated acceptance evidence](<automated-acceptance.md>)
 - [MCP 安裝後的端到端驗收](<mcp-clean-acceptance.md>)
+
+### 驗證證據
+
+- [v0.18.0 驗收](<v0.18.0-acceptance.md>)
 
 ## 資源盤點
 

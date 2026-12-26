@@ -402,10 +402,24 @@ export function AssemblyViewport() {
       {mating && <MateFlyout />}
       {!bootMs && <div className="boot-overlay">{bootError ? t('boot.failed', { why: bootError }) : t('boot.loading')}</div>}
       <LoadProgress />
+      {asm.motion?.video && <FilmProgress done={asm.motion.video.done} total={asm.motion.video.total} />}
       <MeasurePanel />
       <InterferencePanel />
       <ClearancePanel />
       {hint && <div className="pick-hint">{hint}</div>}
     </main>
+  );
+}
+
+/** Over the graphics area while a motion study's film is made (ADR 0313): how far it is, and 「取消」. It takes the pointer, so nothing in the view is changed or lit meanwhile. */
+function FilmProgress({ done, total }: { done: number; total: number }) {
+  return (
+    <div data-film-progress={done} role="status" style={{ position: 'absolute', inset: 0, zIndex: 30, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', paddingBottom: 24 }}>
+      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center' }}>
+        <span>{t('motion.filmProgress', { done, total })}</span>
+        <progress max={total} value={done} />
+        <button className="pm-button" data-action="cancelFilm" onClick={() => store.assembly?.setMotionFilm(null)}>{t('motion.filmCancel')}</button>
+      </div>
+    </div>
   );
 }
