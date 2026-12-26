@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-26 — v0.18.0 公開發布
+
+- **經過**：使用者按「Tag release」打上標籤（第二次按下因標籤已存在而拒絕，符合設計）；對標籤打包，全部步驟通過；發佈後由公開網址重新下載，SHA-256 與 `SHA256SUMS.txt` 一致。數字與連結見[版本履歷](docs/desktop-release-history.md)。
+- **發布說明多一項已知限制**：圓弧夾在兩條曲線之間、兩端相切時偶爾縮成一點（標籤之後才查出，修正放進 v0.19.0）。
+- **未驗**：實機安裝與真實檔案、影片顏色、舊版 WebView2、NAS。
+
 ## 2026-12-26 — GitHub 上的「Tag release」按鈕
 
 - **內容**：新增 `.github/workflows/tag-release.yml`。使用者在 Actions 頁面按一下，把 `main` 最新的提交標成該提交裡寫的版本。用法見 [版本規則](docs/versioning.md)。

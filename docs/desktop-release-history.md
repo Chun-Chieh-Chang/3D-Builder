@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.17.0 | 2026-12-25 | `7a0867cf` | 53,501,675 B | GitHub Release `v0.17.0`（Latest，正式公開 2026-12-25T07:10:36Z） |
+| 0.18.0 | 2026-12-26 | `0df29d49` | 53,655,723 B | GitHub Release `v0.18.0`（Latest，正式公開 2026-12-26T09:29:29Z） |
+| 0.17.0 | 2026-12-25 | `7a0867cf` | 53,501,675 B | GitHub Release `v0.17.0`（正式公開 2026-12-25T07:10:36Z） |
 | 0.16.0 | 2026-12-24 | `b5e34277` | 53,478,479 B | GitHub Release `v0.16.0`（正式公開 2026-12-24T04:14:44Z） |
 | 0.15.0 | 2026-12-23 | `2c36e4a1` | 53,523,645 B | GitHub Release `v0.15.0`（正式公開 2026-12-23T00:36:38Z） |
 | 0.14.0 | 2026-12-22 | `1ecde003` | 53,551,503 B | GitHub Release `v0.14.0`（正式公開 2026-12-22T05:46:41Z） |
@@ -58,12 +59,22 @@
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
 
+## 0.18.0（2026-12-26）
+
+- **升版提交**：`177f40e1`；標籤 `v0.18.0` 指向 `0df29d49`（兩者之間只多了打標籤的工作流程與文件）。由 `0.17.0` 升第二碼，因新增功能且檔案格式升版。
+- **重點變更**：運動研究輸出 MP4；特徵文字跟著模型更新、自動加入尺寸不重複、逐件剖面線；模型上拖曳旋轉角、圓角、導角；草圖的樣條分割、自由曲線偏移、交叉輪廓子區域、曲率連續（G2）；修正封閉樣條孔的無效實體。完整清單見 [v0.18.0 驗收](v0.18.0-acceptance.md) §5。
+- **格式相容性**：零件 `98` → `101`、工程圖 `51` → `53`、組合件 `9` 不變。`v0.17.0` 以前打不開新版存過的零件與工程圖。
+- **發佈**：[GitHub Release v0.18.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.18.0)（`Latest`，`2026-12-26T09:29:29Z`）；`3D-Builder_0.18.0_x64-setup.exe` 53,655,723 B（51.17 MiB，未簽章），SHA-256 `14df05f3b82c4e16a752b0a0d23296cc3cc7b54f7289acb59d2a8b3f8ed4c7ac`（發佈流程三方核對，另由公開網址重新下載核對，一致）。
+- **CI**：[`windows-release-package` run 51927110745](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51927110745)（含 `0.17.0 → 0.18.0` 升級、MCP 端對端驗收、1,990 檔 payload 比對、解除安裝）；[`Repository integrity` run 51926069867](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51926069867)（Windows、Ubuntu）；[`Tag release` run 51927006900](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51927006900)；[`Publish GitHub Release` run 51928304910](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51928304910)。
+- **未驗**：依使用者決定不做實機驗收。真實零件、組合件與工程圖、影片在 PowerPoint 與 Windows 播放器的顏色、舊版 WebView2、真正的 NAS 共用資料夾。
+- **已知缺陷**：半徑沒有標註的圓弧夾在兩條曲線之間、兩端都相切時，偶爾縮成一點卻顯示成功；標註半徑可避免，`v0.19.0` 修正。
+
 ## 0.17.0（2026-12-25）
 
 - **升版提交**：`7a0867cf`（標籤 `v0.17.0`；由 `0.16.0` 升第二碼，因新增功能）。
 - **重點變更**：內建 MCP 無視窗模式組合件新增平行／垂直配合、放行透明零件、工作區沙盒內自動載入衍生零件（`derivedBody`）來源檔，並支援多層次組合件（`.3dba`）與跨入次組合件的配合（`mate.*.path`）、干涉、運動研究、平展 BOM、階層 STEP 輸出與存檔（[ADR 0305 §7–§8](adr/0305-mcp-assembly-patterns.md)、[ADR 0307](adr/0307-mcp-sub-assemblies.md)）；內建 MCP 無頭零件重建改由獨立 `worker_threads` 隔離執行並支援單特徵硬超時終止與 WASM Heap 回收（[ADR 0306](adr/0306-mcp-rebuild-worker-isolation.md)）；3D 視圖「全部顯示」（`Viewer.fitView`）納入已顯示草圖並接通尺寸線 `fit: false`。
 - **格式相容性**：零件 `98`、組合件 `9`、工程圖 `51`，皆不變。
-- **發佈**：[GitHub Release v0.17.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.17.0)（`Latest`，`2026-12-25T07:10:36Z`）；`3D-Builder_0.17.0_x64-setup.exe` 53,501,675 B（51.02 MiB，未簽章），SHA-256 `2f98d22e16b21efc63d55c1e11f0a1a46c046e175844546a23157a2b863a879f`（CI 產物、`SHA256SUMS.txt` 與 Release 重新下載三方一致）。
+- **發佈**：[GitHub Release v0.17.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.17.0)（`2026-12-25T07:10:36Z`）；`3D-Builder_0.17.0_x64-setup.exe` 53,501,675 B（51.02 MiB，未簽章），SHA-256 `2f98d22e16b21efc63d55c1e11f0a1a46c046e175844546a23157a2b863a879f`（CI 產物、`SHA256SUMS.txt` 與 Release 重新下載三方一致）。
 - **CI**：[`windows-release-package` run 51742196852](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196852)（含 `0.16.0 → 0.17.0` 兩輪原地升級、MCP 端對端驗收與 1,988 檔 payload 比對）；[`Repository integrity` run 51742196947](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196947)（Ubuntu／Windows 雙平台）；[`Publish GitHub Release` run 51745064809](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51745064809)（標籤提交核對與三方 SHA-256 驗證）。
 - **本機驗收**：`37f0ca7c` 完整 `verify:ui` 307／307；其後變更限於 `apps/mcp` 與版號／CI，`apps/mcp/test` 52／52 檔與新增組合件／次組合件測試全數通過。
 - **未驗**：安裝檔未在開發者實機重測；透明零件、衍生零件與次組合件尚未以開發者本機 5 個真實組合件檔案實機重開試用；舊版 WebView2、真正的 NAS 共用資料夾。
