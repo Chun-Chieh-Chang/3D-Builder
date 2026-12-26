@@ -26,9 +26,9 @@ export const help: Translation = {
   'help.toolEllipse.body': "Pick center, major-axis endpoint, then a smaller minor radius. Select the ellipse to constrain and edit both axis radii using expressions. Its center and major-axis point accept point relations. A line can be tangent, or a point can lie on the curve. Use a circle for equal axes.",
   'help.toolEllipse.keywords': "ellipse major minor axes radius tangent",
   'help.toolEllipse.see': "tool-circle tool-bezier tool-dimension sketch",
-  'help.toolBezier.summary': "Draw a cubic Bezier with four control points and endpoint tangency.",
-  'help.toolBezier.body': "Pick start, start tangent control point, end tangent control point, then end. The curve passes through the endpoints; the inner points control tangents. Select two open entities to join nearest endpoints and make them tangent: Bezier to line, arc or Bezier. Export retains an exact Bezier. Existing fit splines keep their meaning. G2 curvature continuity is not supported.",
-  'help.toolBezier.keywords': "spline Bezier control points G1 tangent",
+  'help.toolBezier.summary': "Draw a cubic Bezier with four control points, endpoint tangency and equal curvature.",
+  'help.toolBezier.body': "Pick start, start tangent control point, end tangent control point, then end. The curve passes through the endpoints; the inner points control tangents. Select two open entities to join nearest endpoints and make them tangent: Bezier to line, arc or Bezier. Export retains an exact Bezier. Existing fit splines keep their meaning. \n\nFor a smoother join select the same two entities and use \"Join nearest endpoints + equal curvature (G2)\": the curves are tangent there and bend equally, so reflections and surfaces show no break. The other curve can be a line, an arc or another control-point curve; at a line the curve becomes straight at the join. It is kept when a radius is changed or a control point is dragged. Adding it moves control points; when the curves would turn back on each other at the join it says so instead of giving a wrong shape.\n\nA spline through points cannot take these two relations as it is; split it first, and the control-point curves that gives can. Existing splines through points are not converted by themselves.",
+  'help.toolBezier.keywords': "spline Bezier control points G1 G2 tangent curvature continuity",
   'help.toolBezier.see': "tool-line tool-ellipse sketch",
 
   "help.gear.summary": "Build an involute external spur gear from module, tooth count and pressure angle.",

@@ -34,9 +34,9 @@ export const help = {
   'help.toolEllipse.body': "依序點選中心、長軸端點，再設定較小的短軸半徑。選取橢圓可加入軸半徑拘束，並在現有拘束清單修改表達式。中心與長軸端點可套用點拘束；橢圓可與直線相切，或讓點落在曲線上。長短軸相等請改用圓。",
   'help.toolEllipse.keywords': "橢圓 長軸 短軸 半徑 相切",
   'help.toolEllipse.see': "tool-circle tool-bezier tool-dimension sketch",
-  'help.toolBezier.summary': "以四個控制點建立三次 Bézier 曲線，支援端點相切。",
-  'help.toolBezier.body': "依序選起點、起點切線控制點、終點切線控制點及終點。曲線通過首尾點，中間兩點控制切線。選取兩個開放圖元可用最近端點重合＋相切；支援 Bézier 與線、圓弧或另一條 Bézier。匯出保留真實 Bézier。既有擬合樣條不會改為控制點曲線；尚不支援 G2 曲率連續。",
-  'help.toolBezier.keywords': "樣條 Bézier 控制點 G1 相切",
+  'help.toolBezier.summary': "以四個控制點建立三次 Bézier 曲線，支援端點相切與曲率連續。",
+  'help.toolBezier.body': "依序選起點、起點切線控制點、終點切線控制點及終點。曲線通過首尾點，中間兩點控制切線。選取兩個開放圖元可用最近端點重合＋相切；支援 Bézier 與線、圓弧或另一條 Bézier。匯出保留真實 Bézier。\n\n要更平順，選同樣兩個圖元後改用「最近端點重合＋曲率連續 (G2)」：接點除了相切，兩邊彎曲的程度也相同，反光與曲面不會在接點出現折線。對象可以是線、圓弧或另一條控制點曲線；接直線時，曲線在接點變平直。之後改半徑或拖曳控制點，都會自動維持。加入時會移動控制點；兩條曲線若會在接點折返，會說明原因而不套用成錯的形狀。\n\n通過點樣條不能直接加這兩種關係；先用「分割圖元」切開，得到的控制點曲線就可以。既有的通過點樣條不會自動改為控制點曲線。",
+  'help.toolBezier.keywords': "樣條 Bézier 控制點 G1 G2 相切 曲率連續 曲率",
   'help.toolBezier.see': "tool-line tool-ellipse sketch",
 
   "help.gear.summary": "從模數、齒數與壓力角建構漸開線直齒外齒輪。",

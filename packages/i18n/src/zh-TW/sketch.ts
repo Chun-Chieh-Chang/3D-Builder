@@ -18,7 +18,9 @@ export const sketch = {
   'sketch.ellipseTangentLine': '橢圓相切目前須搭配直線。',
   'sketch.nurbsInvalid': '樣條 {id} 的 B-spline 定義無效：次數須為 1～25 的整數且控制點多於次數；節點須嚴格遞增，兩端重數為次數加一、中間重數 1～次數，總重數等於控制點數加次數加一；權重須逐點為正數；不可同時為 Bézier 或封閉曲線。',
   'sketch.bezierInvalid': 'Bézier 曲線須為開放曲線，含 2～4 個不同控制點，且端點控制柄長度須大於零。',
-  'sketch.bezierRequired': '端點相切須使用控制點 Bézier 曲線；擬合樣條保留既有定義。',
+  'sketch.bezierRequired': '端點相切與曲率連續須使用控制點曲線（Bézier，或分割後的樣條）；通過點樣條保留既有定義。',
+  'sketch.curvatureNeedsPoles': '曲率連續的兩條曲線中，至少一條須為控制點曲線，且至少有 3 個控制點、次數 2 以上。',
+  'sketch.curvatureFolded': '曲率連續無法成立：兩條曲線在接點折返，沒有平順接續。請把控制點移到接點的另一側，或放寬其他限制條件。',
   'sketch.entry.length': '長度',
   'sketch.entry.angle': '角度',
   'sketch.entry.width': '寬度',
@@ -50,6 +52,7 @@ export const sketch = {
   'relation.tangentExternal': '外相切',
   'relation.tangentInternal': '內相切',
   'relation.endpointTangent': '最近端點重合＋相切',
+  'relation.endpointCurvature': '最近端點重合＋曲率連續 (G2)',
   'sketch.endpointInvalid': '請指定有效的起點／終點及相切方向。',
 
   'relation.symmetricEntity': '圖元鏡射（最後選取為軸）',

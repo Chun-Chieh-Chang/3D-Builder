@@ -844,7 +844,7 @@ export function applicableRelations(geometry: Geometry, selection: Id[], sketch?
   const axes = selection.filter(isSketchAxis).length;
   if (axes > 1) return [];
   const end=selection.length===2?endpointTangentOffer(geometry,selection[0]!,selection[1]!):null;
-  const all = [...candidateRelations(geometry, selection, sketch), ...blockOffer(geometry, selection, sketch),...(end?[end]:[])];
+  const all = [...candidateRelations(geometry, selection, sketch), ...blockOffer(geometry, selection, sketch),...(end?[end,...curvatureOffer(geometry,end)]:[])];
   return axes === 0 ? all : all.filter((r) => AXIS_RELATIONS.has(r.type));
 }
 
@@ -1012,10 +1012,18 @@ export function endpointTangentOffer(geometry:Geometry,a:Id,b:Id):Extract<Relati
   return {type:'endpointTangent',a,b,aEnd:ai===0?'start':'end',bEnd:bi===0?'start':'end',opposed:dot(normal(ga,ea[ai]!),normal(gb,eb[bi]!))<0};
 }
 
+/** The same join with equal curvature as well (ADR 0317), when one of the two is a spline drawn by its poles and has a curvature to match. */
+function curvatureOffer(geometry: Geometry, end: Extract<RelationBody, { type: 'endpointTangent' }>): RelationBody[] {
+  const splines = [end.a, end.b].flatMap((id) => { const g = geometryOf(geometry, id); return g?.type === 'spline' ? [g] : []; });
+  if (splines.length === 0 || splines.some((g) => g.points.length < 3 || (g.nurbs?.degree ?? 2) < 2)) return [];
+  return [{ type: 'endpointCurvature', a: end.a, b: end.b, aEnd: end.aEnd, bEnd: end.bEnd }];
+}
+
 /** Same relation type between the same entities (so the UI does not offer a duplicate). */
 export function sameRelation(a: RelationBody | SketchConstraint, b: RelationBody | SketchConstraint): boolean {
   if (a.type !== b.type) return false;
   if(a.type==='endpointTangent'&&b.type==='endpointTangent')return a.a===b.a&&a.b===b.b&&a.aEnd===b.aEnd&&a.bEnd===b.bEnd;
+  if(a.type==='endpointCurvature'&&b.type==='endpointCurvature')return a.a===b.a&&a.b===b.b&&a.aEnd===b.aEnd&&a.bEnd===b.bEnd;
   if(a.type==='symmetricEntity'&&b.type==='symmetricEntity')return a.a===b.a&&a.b===b.b&&a.axis===b.axis;
   if(a.type==='symmetricEntityPoint'&&b.type==='symmetricEntityPoint')return a.a===b.a&&a.b===b.b&&a.point===b.point;
   if(a.type==='lengthRatio'&&b.type==='lengthRatio')return a.a===b.a&&a.b===b.b;

@@ -280,6 +280,8 @@ const migrations: Record<number, (doc: Json) => Json> = {
   98: (doc) => doc,
   // v100: a boss or cut may use some of the areas its sketch's crossing curves cut out (`cells`, ADR 0316). Nothing to convert; an older version refuses the file rather than use the whole sketch.
   99: (doc) => doc,
+  // v101: two curves may meet with equal curvature (`endpointCurvature`, ADR 0317). Nothing to convert; an older version refuses the file rather than lose the relation.
+  100: (doc) => doc,
 };
 
 /**

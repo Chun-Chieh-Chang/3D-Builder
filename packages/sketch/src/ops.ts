@@ -910,11 +910,11 @@ function splitCurve(sketch: Pick<SketchFeature, 'entities' | 'constraints' | 'pa
   for (const k of sketch.constraints) {
     const refs = constraintRefs(k);
     if (refs.some((r) => gone.has(r))) { edit.remove!.push(k.id); lost = true; }
-    else if (k.type === 'endpointTangent') {
+    else if (k.type === 'endpointTangent' || k.type === 'endpointCurvature') {
       // its last end is now the second piece's
       const set = { ...(k.a === e.id && k.aEnd === 'end' ? { a: copy } : {}), ...(k.b === e.id && k.bEnd === 'end' ? { b: copy } : {}) };
-      const left = [[k.a, k.aEnd, one], [k.b, k.bEnd, one]] as const;
-      const bare = left.some(([curve, end]) => curve === e.id && !('bezier' in (end === 'end' ? two : one).form));
+      // a piece with no handle to speak of at that end has no direction to keep
+      const bare = ([[k.a, k.aEnd], [k.b, k.bEnd]] as const).some(([curve, end]) => { const p = (end === 'end' ? two : one).poles; return curve === e.id && dist(...(end === 'end' ? [p.at(-1)!.at, p.at(-2)!.at] : [p[0]!.at, p[1]!.at]) as [P2, P2]) <= 1e-7; });
       if (bare) { edit.remove!.push(k.id); lost = true; }
       else if (Object.keys(set).length > 0) edit.constraints!.push({ id: k.id, set });
     }

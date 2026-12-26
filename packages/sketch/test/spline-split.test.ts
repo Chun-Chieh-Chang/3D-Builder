@@ -154,6 +154,14 @@ it('as good as on a point is on that point; two cuts as good as one are none', (
   expect(split(sketchOf(doc), s.geometry, ids(doc), 'sp1', truth(g, 0.5), truth(g, 0.5 + 4e-10))).toHaveProperty('error');
 });
 
+it('equal curvature at the far end goes with the second piece', () => {
+  const doc = start([...points([[0, 0], [5, 10], [15, 10], [20, 0], [30, -20]]), { id: 'sp1', type: 'spline', points: names(4), bezier: true }, { id: 'l1', type: 'line', p1: 'p4', p2: 'p5' }],
+    [{ id: 'c1', type: 'endpointCurvature', a: 'sp1', b: 'l1', aEnd: 'end', bEnd: 'start' }]);
+  const s = solve(doc), g = spline(s, 'sp1'), next = sketchOf(run(doc, split(sketchOf(doc), s.geometry, ids(doc), 'sp1', truth(g, 0.4))));
+  const copy = next.entities.find((e) => e.type === 'spline' && e.id !== 'sp1')!.id;
+  expect(next.constraints.find((c) => c.id === 'c1')).toEqual({ id: 'c1', type: 'endpointCurvature', a: copy, b: 'l1', aEnd: 'end', bEnd: 'start' });
+});
+
 it('a construction spline stays one, and a tangency its piece is too short for goes', () => {
   const doc = start([...points([[0, 0], [10, 0], [15, 10], [20, 0], [-9, 0]]), { id: 'sp1', type: 'spline', points: names(4), bezier: true, construction: true }, { id: 'l2', type: 'line', p1: 'p5', p2: 'p1' }],
     [{ id: 'c1', type: 'endpointTangent', a: 'l2', b: 'sp1', aEnd: 'end', bEnd: 'start', opposed: false }]);

@@ -42,6 +42,7 @@ const RULES: { [T in SketchConstraint['type']]: Partial<Record<RefField, RefKind
   tangentExternal:{a:RADIAL,b:RADIAL},
   tangentInternal:{a:RADIAL,b:RADIAL},
   endpointTangent:{a:['line','arc','spline'],b:['line','arc','spline']},
+  endpointCurvature:{a:['line','arc','spline'],b:['line','arc','spline']},
   concentric: { a: RADIAL, b: RADIAL },
   coradial: { a: RADIAL, b: RADIAL },
   intersection: { point: POINT, a: CURVE_OR_AXIS, b: CURVE_OR_AXIS },
@@ -208,7 +209,13 @@ export function sketchError(sketch: Pick<SketchFeature, 'entities' | 'constraint
     const straight = (k: RefKind | undefined) => k === 'line' || k === 'axis';
     if (c.type === 'tangent' && straight(ks[0]) && straight(ks[1])) return t('rules.tangentNeedsCurve');
     if(c.type==='tangent'&&(ks[0]==='ellipse'||ks[1]==='ellipse')&&!(ks.includes('line')||ks.includes('axis')))return t('sketch.ellipseTangentLine');
-    if(c.type==='endpointTangent'&&[c.a,c.b].some(id=>{const e=byId.get(id);return e?.type==='spline'&&!e.bezier;}))return t('sketch.bezierRequired');
+    if((c.type==='endpointTangent'||c.type==='endpointCurvature')&&[c.a,c.b].some(id=>{const e=byId.get(id);return e?.type==='spline'&&!e.bezier&&!e.nurbs;}))return t('sketch.bezierRequired');
+    if (c.type === 'endpointCurvature') {
+      if (!['start', 'end'].includes(c.aEnd) || !['start', 'end'].includes(c.bEnd)) return t('sketch.endpointInvalid');
+      // a spline of two poles or of straight pieces has no curvature to match; and one of the two has to be a spline
+      const splines = [c.a, c.b].flatMap((id) => { const e = byId.get(id); return e?.type === 'spline' ? [e] : []; });
+      if (splines.length === 0 || splines.some((e) => e.points.length < 3 || (e.nurbs?.degree ?? 2) < 2)) return t('sketch.curvatureNeedsPoles');
+    }
     if(c.type==='endpointTangent'&&(!['start','end'].includes(c.aEnd)||!['start','end'].includes(c.bEnd)||typeof c.opposed!=='boolean'))return t('sketch.endpointInvalid');
     if(c.type==='symmetricEntity'||c.type==='symmetricEntityPoint'){
       if(ks[0]!==ks[1]||(c.reverse!==undefined&&typeof c.reverse!=='boolean'))return t('sketch.symmetryKinds');

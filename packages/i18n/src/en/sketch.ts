@@ -20,7 +20,9 @@ export const sketch: Translation = {
   'sketch.ellipseTangentLine': 'Ellipse tangency currently requires a line.',
   'sketch.nurbsInvalid': 'Spline {id} has an invalid B-spline definition: the degree must be a whole number from 1 to 25 with more poles than the degree; knots must rise strictly, end multiplicities be degree + 1 and inner ones 1 to the degree, totalling poles + degree + 1; weights must be positive, one per pole; it cannot also be a Bezier or a closed curve.',
   'sketch.bezierInvalid': 'A Bezier curve needs 2–4 distinct control points, positive endpoint handle lengths and an open curve.',
-  'sketch.bezierRequired': 'Endpoint tangency requires a control-point Bezier curve; fit splines must keep their existing definition.',
+  'sketch.bezierRequired': 'Endpoint tangency and equal curvature need a control-point curve (a Bezier, or a spline that was split); splines through points keep their definition.',
+  'sketch.curvatureNeedsPoles': 'For equal curvature at least one of the two curves must be a control-point curve, with 3 control points or more and a degree of 2 or more.',
+  'sketch.curvatureFolded': 'Equal curvature cannot be met: the two curves turn back on each other where they join. Move the control points to the other side of the join, or free other relations.',
   'sketch.entry.length': 'Length',
   'sketch.entry.angle': 'Angle',
   'sketch.entry.width': 'Width',
@@ -52,6 +54,7 @@ export const sketch: Translation = {
   'relation.tangentExternal': 'External tangent',
   'relation.tangentInternal': 'Internal tangent',
   'relation.endpointTangent': 'Join nearest endpoints + tangent',
+  'relation.endpointCurvature': 'Join nearest endpoints + equal curvature (G2)',
   'sketch.endpointInvalid': 'Choose valid start/end points and tangent direction.',
 
   'relation.symmetricEntity': 'Mirror entities (last selection is axis)',
