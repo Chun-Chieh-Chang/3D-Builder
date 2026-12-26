@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 102／9／53 |
-| ADR 文件 | 317 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 260／255／323 |
+| ADR 文件 | 318 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 261／256／326 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -690,6 +690,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0316：交叉輪廓的子區域（零件格式 v100）](<adr/0316-areas-between-crossing-curves.md>)
 - [ADR 0317：曲線接點的曲率連續（G2，零件格式 v101）](<adr/0317-equal-curvature-joins.md>)
 - [ADR 0318：端點相切記住「平順」，不折返成尖角（零件格式 v102）](<adr/0318-smooth-tangency.md>)
+- [ADR 0319：修剪與延伸樣條](<adr/0319-trim-and-extend-splines.md>)
 
 ### 歷史驗證
 
