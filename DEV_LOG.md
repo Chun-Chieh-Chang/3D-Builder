@@ -1,5 +1,16 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-26 — v0.18.0 發布前：FreeCAD 外部檢查、STL 對照檔
+
+- **環境**：雲端以 micromamba 從 conda-forge 安裝 FreeCAD 26.3.0（約 35 秒），放在暫存區，不入庫。
+- **結果**：`npm run verify:external-acceptance` 通過。另把 4 個金樣零件輸出成 STEP，由 FreeCAD 讀回都是 1 個實體，體積相對差最大 4.3e-7（鑽頭，螺旋面）；5 個 STL 對照檔都是封閉實體、外框一致。
+- **雲端重跑要注意（都不是匯出檔的問題）**：
+  1. 沒設 `LC_ALL=C.UTF-8` 時，FreeCAD 讀不到中文檔名。
+  2. Chromium 以 root 執行要加 `--no-sandbox`，用外部包裝腳本給 `CHROME_PATH`。
+  3. `freecadcmd` 執行的腳本出錯時結束碼仍是 0，只能從「沒有寫出報告」看出失敗。
+  4. `scripts/freecad-step-report.py` 遇到讀成複合形狀的 STEP 會因 `CenterOfMass` 出錯（鑽頭就是）；這次改用直接讀取核對，腳本未修。
+- **邊界**：FreeCAD 也用 OCCT，不是獨立核心的證明；它不匯入直徑與半徑型的 DXF 尺寸。
+
 ## 2026-12-26 — W2-3：樣條端點曲率連續 G2（ADR 0317，零件格式 v101）
 
 - **內容**：新關係「最近端點重合＋曲率連續 (G2)」，用求解器原有的拘束組成，不改 WASM。說明內文中英皆已更新。
