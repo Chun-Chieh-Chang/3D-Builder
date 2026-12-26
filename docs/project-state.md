@@ -49,5 +49,5 @@ Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍�
 - **桌面版與發行**：`v0.17.0`（`7a0867cf`）通過 [`windows-release-package`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196852)（Rust 測試、唯讀目錄拒絕、`0.16.0 → 0.17.0` 兩輪原地升級、MCP 驗收、1,988 檔 payload 比對、解除安裝）與 [`Repository integrity`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51742196947)（Ubuntu／Windows 雙平台），並經三方 SHA-256 核對公開於 GitHub Release。
 - **瀏覽器全量回歸**：`37f0ca7c` 完整 `npm run verify:ui` **307／307 PASS**（0 KNOWN、0 FAIL）；其後至 `v0.17.0` 的變更限於 `apps/mcp` 與版號／CI。
 - **完整單元測試**：`f26ec93` 手動觸發 [`repository-integrity.yml`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51746840981)（`workflow_dispatch` run `51746840981`）全綠：`integrity`（Ubuntu／Windows）、`full-suite` shard 1–8 與 `section-offset-cost` 全數通過。
-- **下一版**：`v0.18.0` 由使用者決定不做實機驗收、直接發布，等合併 PR #19；結果與發布步驟見 [v0.18.0 驗收](v0.18.0-acceptance.md)。
+- **下一版**：`v0.18.0` 由使用者決定不做實機驗收、直接發布；已升版，等打標籤與打包；結果與發布步驟見 [v0.18.0 驗收](v0.18.0-acceptance.md)。
 - **實機未驗**：`v0.17.0` 安裝檔實機安裝、5 個真實組合件以 `v0.17.0` 實機重開、舊版 WebView2、真實 NAS 共用資料夾。
