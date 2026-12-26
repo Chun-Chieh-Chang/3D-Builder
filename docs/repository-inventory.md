@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 102／9／53 |
-| ADR 文件 | 321 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 265／260／331 |
+| ADR 文件 | 322 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 265／260／333 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -694,6 +694,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0320：草圖曲率梳](<adr/0320-curvature-comb.md>)
 - [ADR 0321：點圖上的剖面線選零件](<adr/0321-choose-a-part-by-its-hatching.md>)
 - [ADR 0322：找出舊圖上重複的尺寸](<adr/0322-find-repeated-dimensions.md>)
+- [ADR 0323：在模型上拖曳變化半徑圓角的半徑與導角角度](<adr/0323-variable-radius-and-chamfer-angle-handles.md>)
 
 ### 歷史驗證
 
