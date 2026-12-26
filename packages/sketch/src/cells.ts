@@ -17,10 +17,10 @@ export interface Cell {
 /** Why some cells make no region: the outline comes back to a point it has been through. */
 export type CellProblem = 'pinch';
 
-type Drawn = Exclude<SolvedGeometry, { type: 'point' | 'text' }>;
-interface Source { id: Id; g: Drawn; curve: Curve; closed: boolean }
+export type Drawn = Exclude<SolvedGeometry, { type: 'point' | 'text' }>;
+export interface Source { id: Id; g: Drawn; curve: Curve; closed: boolean }
 /** A stretch of one curve that turns little enough to be crossed by another such stretch in a way that can be sampled. */
-interface Span { source: number; index: number; u0: number; u1: number; h: Pole['h'][]; box: [number, number, number, number] }
+export interface Span { source: number; index: number; u0: number; u1: number; h: Pole['h'][]; box: [number, number, number, number] }
 interface Piece { source: number; u0: number; u1: number; from: number; to: number; line: P2[]; area: number }
 interface Half { piece: number; forward: boolean; loop: number }
 
@@ -197,7 +197,8 @@ export interface Crossing { u: number; at: P2 }
 // a solve makes new curves and none is changed after: under a moving cursor the same ones are asked for again and again
 const CROSSINGS = new WeakMap<SolvedGeometry, WeakMap<SolvedGeometry, Crossing[]>>();
 const SPANS = new WeakMap<SolvedGeometry, { s: Source; spans: Span[] } | null>();
-function spanned(g: Drawn): { s: Source; spans: Span[] } | null {
+/** A curve as the stretches it is taken in, each a rational Bézier. */
+export function spanned(g: Drawn): { s: Source; spans: Span[] } | null {
   let r = SPANS.get(g);
   if (r === undefined) {
     const s = sourceOf('', g);

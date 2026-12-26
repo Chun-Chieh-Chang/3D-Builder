@@ -554,6 +554,7 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .overlay-label.relation.related { background: var(--warn-soft); border-color: var(--warn); color: var(--warn-ink); }
 .overlay-label.relation.dim { opacity: 0.4; }
 .overlay-label.motion { font-size: var(--fs-xs); padding: 1px 3px; background: var(--card); border: 1px solid var(--under); border-radius: var(--r-xs); color: var(--under); }
+.overlay-label.comb { font-size: var(--fs-xs); padding: 1px 3px; background: var(--card); border: 1px solid var(--child); border-radius: var(--r-xs); color: var(--child); }
 .overlay-label.selected { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
 .overlay-label.over { color: var(--error); border-color: var(--error-line); background: var(--error-soft); }
 .overlay-label.hint { font-size: var(--fs-xs); padding: 1px 4px; background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: var(--r-xs); color: var(--warn-ink); }
