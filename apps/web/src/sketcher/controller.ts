@@ -81,6 +81,7 @@ import {
   extend,
   fillet,
   hitsOf,
+  refsOf,
   isCurve,
   mergePoints,
   mirror,
@@ -2308,7 +2309,7 @@ export class SketchController {
     const edits: SketchEdit[] = [];
     for (const [id, p] of at) {
       const r = trim(sketch, geometry, ids, id, p);
-      if (!('error' in r)) edits.push(r.edit); // a curve the op cannot trim (a spline, a point) is left out of the sweep
+      if (!('error' in r)) edits.push(r.edit); // a curve the op cannot trim (an ellipse, an offset) is left out of the sweep
     }
     return edits.length > 0 ? mergeEdits(edits) : null;
   }
@@ -3137,6 +3138,7 @@ function mergeEdits(edits: SketchEdit[]): SketchEdit {
   const remove = new Set<Id>();
   const addEntities: SketchEntity[] = [];
   const addConstraints: SketchConstraint[] = [];
+  const reshape = edits.flatMap((e) => e.reshapeSpline ?? []);
   for (const e of edits) {
     entities.push(...(e.entities ?? []));
     constraints.push(...(e.constraints ?? []));
@@ -3144,7 +3146,10 @@ function mergeEdits(edits: SketchEdit[]): SketchEdit {
     addEntities.push(...(e.add?.entities ?? []));
     addConstraints.push(...(e.add?.constraints ?? []));
   }
+  // an end one curve lost may be where another was cut off and now ends (ADR 0319): it stays
+  for (const p of [...entities.flatMap((x) => Object.values(x.set).flat()), ...reshape.flatMap((r) => r.points), ...addEntities.flatMap(refsOf)]) if (typeof p === 'string') remove.delete(p);
   const out: SketchEdit = {};
+  if (reshape.length) out.reshapeSpline = reshape;
   if (entities.length) out.entities = entities;
   if (constraints.length) out.constraints = constraints;
   if (remove.size) out.remove = [...remove];
@@ -3177,7 +3182,7 @@ function editPreviewShapes(edit: SketchEdit, geometry: Geometry): PreviewShape[]
     const pts = controlSamples(poles, nurbs);
     for (let i = 1; i < pts.length; i++) shapes.push({ kind: 'line', a: pts[i - 1]!, b: pts[i]!, role });
   };
-  if (edit.reshapeSpline) spline(edit.reshapeSpline.points, 'nurbs' in edit.reshapeSpline ? edit.reshapeSpline.nurbs : undefined, 'change');
+  for (const r of edit.reshapeSpline ? [edit.reshapeSpline].flat() : []) spline(r.points, 'nurbs' in r ? r.nurbs : undefined, 'change');
   for (const en of edit.add?.entities ?? []) {
     if (en.type === 'spline' && (en.bezier || en.nurbs)) spline(en.points, en.nurbs, 'add');
     if (en.type === 'offsetCurve') {
