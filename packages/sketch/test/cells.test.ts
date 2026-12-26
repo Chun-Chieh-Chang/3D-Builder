@@ -46,6 +46,30 @@ describe('the areas between crossing curves', () => {
     expect(new Arrangement({ entities: [] }, new Map()).crossed).toBe(false);
   });
 
+  it('curves that only touch, or cross and come back at once, wherever along them it is', () => {
+    for (let k = 0; k < 40; k++) {
+      const r = rng(k + 1), a = 6.283 * r(), n = [Math.cos(a), Math.sin(a)], shift = 8 * r() - 4;
+      // a chord of a circle of radius 10 at distance h, and half a circle resting on that line: h = 10 only touches
+      const chord = (h: number): Shape => line(n[0]! * h - n[1]! * (30 + shift), n[1]! * h + n[0]! * (30 + shift), n[0]! * h + n[1]! * (30 - shift), n[1]! * h - n[0]! * (30 - shift));
+      const cap = (h: number) => 100 * Math.acos(h / 10) - h * Math.sqrt(100 - h * h), whole = 100 * Math.PI;
+      close(areas(of(circle(0, 0, 10), chord(9.9995))), [cap(9.9995), whole - cap(9.9995)], 1e-6);
+      expect(of(circle(0, 0, 10), chord(10.001)).cells).toHaveLength(1);
+      // two circles that touch from outside, and one inside the other: the ring between comes back to the point of touch
+      const out = of(circle(0, 0, 10), circle(15 * n[0]!, 15 * n[1]!, 5)), inn = of(circle(0, 0, 10), circle(5 * n[0]!, 5 * n[1]!, 5));
+      close(areas(out), [25 * Math.PI, whole]);
+      close(areas(inn), [25 * Math.PI, 75 * Math.PI]);
+      expect(out.crossed && inn.crossed).toBe(true);
+      expect(inn.regionsOf([inn.cells.findIndex((c) => c.area > 80)])).toEqual({ problem: 'pinch' });
+    }
+  });
+
+  it('an end that lies on another line as near as the sketch tells is on it, however flat the two meet', () => {
+    // the slope comes down on the base at (30, 0) and stops 4e-7 above it: along the slope it is 4e-5 short
+    const a = of(line(0, 0, 40, 0), line(0, 0, 0, 0.3), line(0, 0.3, 30, 4e-7));
+    close(areas(a), [4.5], 1e-6);
+    expect(of(line(0, 0, 40, 0), line(0, 0, 0, 0.3), line(0, 0.3, 30, 4e-5)).cells).toHaveLength(0);
+  });
+
   it('says whether the contours of the sketch say all there is', () => {
     expect(of(...box(0, 0, 40, 20), circle(20, 10, 5)).crossed).toBe(false);
     expect(of(...box(0, 0, 40, 20), circle(40, 10, 5)).crossed).toBe(true);

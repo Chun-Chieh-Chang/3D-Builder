@@ -346,15 +346,10 @@ export class Arrangement {
   private prune(): number[] {
     let live = this.pieces.map((_, i) => i);
     for (;;) {
-      const degree = new Map<number, number>();
-      for (const i of live) for (const n of [this.pieces[i]!.from, this.pieces[i]!.to]) degree.set(n, (degree.get(n) ?? 0) + 1);
-      const next = live.filter((i) => degree.get(this.pieces[i]!.from)! > 1 && degree.get(this.pieces[i]!.to)! > 1);
-      if (next.length === live.length) {
-        this.link(live);
-        const kept = live.filter((i) => this.halves[2 * i]!.loop !== this.halves[2 * i + 1]!.loop);
-        if (kept.length === live.length) return live;
-        live = kept;
-      } else live = next;
+      this.link(live);
+      const kept = live.filter((i) => this.halves[2 * i]!.loop !== this.halves[2 * i + 1]!.loop); // the same face on both sides
+      if (kept.length === live.length) return live;
+      live = kept;
     }
   }
 
