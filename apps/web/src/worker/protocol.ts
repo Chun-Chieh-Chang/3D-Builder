@@ -383,6 +383,34 @@ export interface AutoDrawingResult {
 
 export type DrawingElementsResult = { elements: (ElementFacts | { error: string })[] } | { error: string };
 
+/** What the external-reference update loop needs (ADR 0324, slice 2): the assembly, where its file is, and where its parts and components are now. */
+export interface ExternalUpdateRequest {
+  assembly: AssemblyDoc;
+  /** The project path of the assembly's own file: what `externalRefs[].owner.assembly` is matched against. */
+  assemblyKey: string;
+  /** Component id → what it is (from the assembly store): a part by its key, or a sub-assembly. */
+  trees: Record<Id, SourceTree>;
+  /** The solved pose of each component. */
+  poses: Map<Id, Pose>;
+}
+
+/** What the external-reference update loop came to (ADR 0324, slice 2). */
+export interface ExternalUpdateReply {
+  /** `unchanged`: no relative pose moved; `stable`: settled; `unstable`: rolled back, everything as it was. */
+  status: 'unchanged' | 'stable' | 'unstable';
+  passes: number;
+  /** Where the components ended up (on `unstable`, the poses that came in). */
+  poses: Map<Id, Pose>;
+  /** The parts whose document changed: the part file's project path, its updated document as a `.3dbx` file's bytes, and what failed while rebuilding it. */
+  updated: { path: string; bytes: Uint8Array; problems: string[] }[];
+  /** The project paths of the parts that took part in the update (for the rollback report). */
+  partPaths: string[];
+  /** The names of the mates related to those parts (for the rollback report). */
+  mateNames: string[];
+  /** Why the update was rolled back, when it was. */
+  message?: string;
+}
+
 export interface KernelApi {
   entranceTarget(refs: Ref[], seq: number): Promise<import('@3db/regen').EntranceTarget>;
   /** Where a fillet or a chamfer being edited can be dragged (ADR 0312), on the model of rebuild `seq`; null when that is no longer the model. */
@@ -478,6 +506,13 @@ export interface KernelApi {
    * (dragging, numeric moves).
    */
   solveAssembly(doc: AssemblyDoc, trees: Record<Id, SourceTree>, options?: AssemblySolveOptions): Promise<AssemblyResult>;
+  /**
+   * Follows the external part references of the assembly's own components (ADR 0324, slice 2): each part whose
+   * relative pose moved is rebuilt with the new poses and the mates are solved again, at most 5 passes; an update
+   * that does not settle is rolled back whole. Nothing is written: the updated documents come back as bytes for
+   * the page to show and to save when the user says so.
+   */
+  updateExternalParts(req: ExternalUpdateRequest): Promise<ExternalUpdateReply>;
   /** A motion study's driver measured where the components are (ADR 0301 §3.2): mm, or radians (a turn: in (−π, π]). Rejects saying why it cannot be. */
   motionDriverValue(doc: AssemblyDoc, trees: Record<Id, SourceTree>, driver: MotionStudy['driver'], poses: Map<Id, Pose>): Promise<number>;
 }

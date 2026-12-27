@@ -75,6 +75,7 @@ export const lowlevel = {
   'profile.openEnd': '開放端點（圖元 {source}）',
   'profile.branch': '分支點：{sources} 交會於同一點（節點 {n}）',
   'worker.failedShort': '失敗',
+  'worker.externalRebuildFailed': '零件無法以新的相對位置重算：{why}',
   'worker.noBodyExport': '沒有可輸出的本體',
   'worker.noBodyForPart': '零件「{name}」沒有可輸出的本體',
   'overlay.relationTip': '{name}（按一下選取，Delete 刪除）',

@@ -241,6 +241,37 @@ export function UnpackDialog() {
   );
 }
 
+/** 「一起存檔」 (A3, ADR 0324): the parts the update loop changed on screen only, listed before they are written with the assembly. */
+export function ConfirmUpdatesDialog() {
+  const asm = useStore((s) => s.asm);
+  const ok = useRef<HTMLButtonElement>(null);
+  const list = asm?.confirmUpdates ?? null;
+  useEffect(() => ok.current?.focus(), [list]);
+  if (!asm || !list) return null;
+  const a = store.assembly;
+  return (
+    <div className="modal-backdrop" onPointerDown={() => a?.answerUpdates(false)}>
+      <div className="modal" role="dialog" aria-label={t('asm.updatesTitle')} onPointerDown={(e) => e.stopPropagation()}>
+        <h3>{t('asm.updatesTitle')}</h3>
+        <p className="muted">{t('asm.updatesBody')}</p>
+        <ul className="delete-list">
+          {list.map((u) => (
+            <li key={u.path}>
+              <Icon name="part" /> {u.name}
+            </li>
+          ))}
+        </ul>
+        <div className="modal-actions">
+          <button ref={ok} className="primary" onClick={() => a?.answerUpdates(true)}>
+            {t('asm.updatesSave')}
+          </button>
+          <button onClick={() => a?.answerUpdates(false)}>{t('asm.updatesAssemblyOnly')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** 「確認刪除」 for components and mates (C15.12): what goes. A component takes its mates along; part files stay. */
 export function DeleteComponentsDialog() {
   const asm = useStore((s) => s.asm);

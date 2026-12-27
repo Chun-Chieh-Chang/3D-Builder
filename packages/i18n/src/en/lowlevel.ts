@@ -77,6 +77,7 @@ export const lowlevel: Translation = {
   'profile.openEnd': 'Open end point (entity {source})',
   'profile.branch': 'Branch point: {sources} meet at one point (node {n})',
   'worker.failedShort': 'failed',
+  'worker.externalRebuildFailed': 'The part could not be rebuilt at the new relative pose: {why}',
   'worker.noBodyExport': 'There is no body to export',
   'worker.noBodyForPart': 'The part "{name}" has no body to export',
   'overlay.relationTip': '{name} (click to select, Delete to delete)',

@@ -31,4 +31,12 @@ export const asmui: Translation = {
   'movepm.toXyz': 'To XYZ Position',
   'movepm.toHint': "The component's origin goes to this position (assembly coordinates).",
   'movepm.turnHint': "Rotates about the assembly's X, Y and Z axes in turn, through the centre of the part.",
+  'asm.updatesTitle': 'Save the updated parts too',
+  'asm.updatesBody': 'These parts followed the assembly and are not saved yet. Save them along with it?',
+  'asm.updatesSave': 'Save them too',
+  'asm.updatesAssemblyOnly': 'Save the assembly only',
+  'asm.updatesFailed': 'Could not update {path}: {why}',
+  'asm.externalUpdateFailed': 'The external reference update failed: {why}',
+  'asm.externalUnstable': 'The external reference update did not settle and was rolled back',
+  'asm.partChangedOutside': '{path} was saved by another program; it was not overwritten, and will be read and updated again',
 };
