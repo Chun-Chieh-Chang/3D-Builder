@@ -774,6 +774,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 
 ### 階段計畫快照
 
+- [評估：在組合件裡參照別的零件來畫](<assembly-context-references-plan.md>)
 - [組合件：爆炸線與動畫、多組爆炸、形成新次組合件（計畫）](<assembly-explode-plan.md>)
 - [工程圖：螺紋孔與錐形沉孔的標註、DXF 的 DIMENSION 圖元（計畫）](<drawing-callouts-plan.md>)
 - [自動出圖改善計畫（依《工程圖標註與配置通則》）](<drawing-improvement-plan.md>)

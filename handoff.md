@@ -7,7 +7,7 @@
 - **完整 `verify:ui` 已跑**：333 項，276 項通過、56 項 CONSOLE、1 項失敗。CONSOLE 都是雲端網路擋住字型；失敗的 `phase5-output.js` 是同一原因（PDF 抓不到中文字型），放入本機字型後通過。
 - **使用者決定（2026-12-27）**：接受這次的完整 `verify:ui` 結果作為發版依據，不重跑；PR #28 已合併，版號改為 0.19.0。
 - **v0.19.0 已公開**（2026-12-27T04:15:06Z）：[Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.19.0)。全量單元測試與打包都通過，沒有做實機驗收；證據見[版本履歷](docs/desktop-release-history.md)。打包流程的升級基準已改為 `0.19.0`。
-- **下一動作**：「在組合件裡參照別的零件來畫」的[評估](docs/assembly-context-references-assessment.md)已寫好（2026-12-27），等使用者決定 §7 的四個問題並同意後才動工。使用者回報的問題隨時優先。
+- **下一動作**：「在組合件裡參照別的零件來畫」的[評估](docs/assembly-context-references-plan.md)已寫好（2026-12-27），等使用者決定 §7 的四個問題並同意後才動工。使用者回報的問題隨時優先。
 
 ## 2026-12-26 — v0.19.0 小缺口第 5 項完成：找出舊圖上重複的尺寸（ADR 0322）
 
