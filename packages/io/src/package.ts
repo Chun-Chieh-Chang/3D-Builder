@@ -1,5 +1,5 @@
 import { t } from '@3db/i18n';
-import { dirName, isDerived, isFilePath, isStlData, joinPath } from '@3db/model';
+import { dirName, externalRefPaths, isDerived, isFilePath, isStlData, joinPath, validExternalRefPath } from '@3db/model';
 import { readAnyDocumentFile } from './drawingFile';
 import { isIgesData, isStepData } from './stepPart';
 import { isZip, zipEntries } from './container';
@@ -41,7 +41,7 @@ const safe = (path: string) => isFilePath(path) && !path.split('/').includes('..
 
 /**
  * The files a file uses, by their paths in the project folder: the parts and sub-assemblies of an assembly, the models of a drawing's views, the
- * masters of a part's derived bodies. A STEP, IGES or STL file uses none. A path that leaves the project folder is given as it is (with its "..").
+ * masters of a part's derived bodies and its external part references (ADR 0324). A STEP, IGES or STL file uses none. A path that leaves the project folder is given as it is (with its "..").
  */
 export async function referencesOf(path: string, bytes: Uint8Array): Promise<string[]> {
   if (isStepData(bytes) || isIgesData(bytes) || (!isZip(bytes) && isStlData(bytes))) return [];
@@ -51,7 +51,7 @@ export async function referencesOf(path: string, bytes: Uint8Array): Promise<str
       ? file.doc.files.map((f) => f.path)
       : file.kind === 'drawing'
         ? file.doc.pages.flatMap((p) => p.views.flatMap((v) => (isDerived(v) ? [] : [v.source])))
-        : file.doc.features.flatMap((f) => (f.type === 'derivedBody' ? [f.source] : []));
+        : [...file.doc.features.flatMap((f) => (f.type === 'derivedBody' ? [f.source] : [])), ...externalRefPaths(file.doc).filter(validExternalRefPath)];
   return [...new Set(refs.map((r) => joinPath(dirName(path), r)))];
 }
 

@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import type { SolvedGeometry } from '@3db/sketch';
-import { modelRefOf, type Id, type PlaneFrame, type Ref, type SketchEntity, type SketchFeature, type Vec3 } from '@3db/model';
+import { modelRefOf, type ExternalProjected, type Id, type PlaneFrame, type Ref, type SketchEntity, type SketchFeature, type Vec3 } from '@3db/model';
 import { rethrowTrap, type Topology } from '@3db/kernel';
 import { edgeFingerprint, faceFingerprint, resolveRef, vertexFingerprint, type Candidate, type ElementNames } from '@3db/naming';
 
@@ -12,13 +12,8 @@ import { edgeFingerprint, faceFingerprint, resolveRef, vertexFingerprint, type C
 
 type P2 = [number, number];
 
-/** What an edge looks like on the sketch plane (sketch coordinates). */
-export type Projected =
-  | { kind: 'line'; a: P2; b: P2 }
-  | { kind: 'circle'; c: P2; r: number }
-  /** Counter-clockwise from `start` to `end`. */
-  | { kind: 'arc'; c: P2; r: number; start: P2; end: P2 }
-  | { kind: 'spline'; points: P2[]; closed?: boolean };
+/** What an edge looks like on the sketch plane (sketch coordinates). Same shape as the lines saved for an external reference. */
+export type Projected = ExternalProjected;
 
 /** A reference that cannot be followed: the message, and the reference itself when it is the model that no longer has it. */
 export class ReferenceProblem extends Error {
@@ -62,6 +57,14 @@ export interface ReferenceScope {
   /** Every outline of a face on the plane, `silhouette` numbering them (ADR 0217): what a sketch snaps to; none when it has none. */
   outlines?: (face: Ref) => Projected[];
   sketches?: (id: Id) => OtherSketch | undefined;
+  /** Scopes of other part files, by `externalRefs` id (v103, ADR 0324); each frame is already in that part's coordinates. */
+  externals?: Map<Id, ReferenceScope>;
+  /** External refs locked as a whole part (v103, A2). */
+  lockedExternals?: ReadonlySet<Id>;
+  /** Last saved projection of a locked or missing external ref, by `<xref id>|<sketch id>:<entity id>` (v103, A4). */
+  externalGeometry?: (xref: Id, key: string) => ExternalProjected | undefined;
+  /** Reports each resolved external projection, so the last lines can be saved (v103, ADR 0324). */
+  onExternal?: (xref: Id, key: string, projected: ExternalProjected) => void;
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -321,8 +324,26 @@ export function followReferences(sketch: SketchFeature, scope: ReferenceScope): 
     } else throw new ReferenceProblem(t('reference.changedKind', { id: e.id }));
     return e;
   };
+  /** The scope of an external part, or the last saved lines when it is locked or missing (v103, ADR 0324). */
+  const externalOf = (ref: Ref, entityId: Id): ReferenceScope | ExternalProjected => {
+    const xref = ref.external!;
+    if (!scope.lockedExternals?.has(xref)) {
+      const ext = scope.externals?.get(xref);
+      if (ext) return ext;
+    }
+    const saved = scope.externalGeometry?.(xref, `${sketch.id}:${entityId}`);
+    if (saved) return saved;
+    throw new ReferenceProblem(t('regen.externalGeometryMissing', { name: `${xref}:${ref.name}` }), [{ ref, reason: 'missing', candidates: [] }]);
+  };
   const entities: SketchEntity[] = sketch.entities.map((e) => {
     if (e.type === 'point' && e.pierce) {
+      if (e.pierce.external) {
+        const target = externalOf(e.pierce, e.id);
+        if ('kind' in target) throw new ReferenceProblem(t('regen.externalGeometryMissing', { name: `${e.pierce.external}:${e.pierce.name}` }));
+        move.set(e.id, piercePoint(target, edgeIndex(target, e.pierce), [e.x, e.y]));
+        hold(e.id, 0, e.id);
+        return e;
+      }
       // a curve may cross the plane several times: the crossing nearest where the point was (ADR 0173); a curve of an earlier sketch the same (ADR 0175)
       const all = e.pierce.kind === 'sketch' ? sketchPierces(scope, e.pierce) : null;
       const at = all ? nearestTo(all, [e.x, e.y]) : piercePoint(scope, edgeIndex(scope, e.pierce), [e.x, e.y]);
@@ -331,6 +352,22 @@ export function followReferences(sketch: SketchFeature, scope: ReferenceScope): 
       return e;
     }
     const own = 'ref' in e ? e.ref : undefined;
+    if (own?.external) {
+      const target = externalOf(own, e.id);
+      if ('kind' in target) {
+        scope.onExternal?.(own.external, `${sketch.id}:${e.id}`, target);
+        return followProjected(e, target);
+      }
+      const index = edgeIndex(target, own);
+      if (e.type === 'point') {
+        move.set(e.id, vertexPoint(target.topology, index, target.frame).at);
+        hold(e.id, 0, e.id);
+        return e;
+      }
+      const projected = projectEdge(target.topology, index, target.frame);
+      scope.onExternal?.(own.external, `${sketch.id}:${e.id}`, projected);
+      return followProjected(e, projected);
+    }
     if(own?.silhouette!==undefined) {
       if(!scope.silhouettes)throw new ReferenceProblem(t('silhouette.empty'));
       return followProjected(e,scope.silhouettes(own));

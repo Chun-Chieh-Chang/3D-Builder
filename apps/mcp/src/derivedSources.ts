@@ -1,11 +1,11 @@
 /**
- * Workspace-sandboxed loader for derived-body master part files (`derivedBody`, C7.5) in headless MCP sessions.
+ * Workspace-sandboxed loader for other part files a part uses (`derivedBody` masters, C7.5, and external part references, ADR 0324) in headless MCP sessions.
  * Resolves relative paths from each part's own directory, enforces the workspace sandbox via `inside` + `realpath`,
  * handles multi-level chains, and guards cycles so `Regenerator.derivedBody` reports `regen.derivedCycle`.
  */
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, posix, resolve } from 'node:path';
-import { createEmptyPart, type PartDoc } from '@3db/model';
+import { createEmptyPart, externalRefPaths, validExternalRefPath, type PartDoc } from '@3db/model';
 import { readPartFile } from '@3db/io';
 import type { SourcePart, SourceProvider } from '@3db/regen';
 import { AgentError } from '@3db/autodraw';
@@ -25,16 +25,10 @@ export function hasDerivedBody(doc: PartDoc): boolean {
 }
 
 function derivedRefsOf(doc: PartDoc): string[] {
-  const refs: string[] = [];
-  const seen = new Set<string>();
-  for (const f of doc.features) {
-    if (f.type !== 'derivedBody') continue;
-    if (!seen.has(f.source)) {
-      seen.add(f.source);
-      refs.push(f.source);
-    }
-  }
-  return refs;
+  return [...new Set([
+    ...doc.features.flatMap((f) => (f.type === 'derivedBody' ? [f.source] : [])),
+    ...externalRefPaths(doc).filter(validExternalRefPath),
+  ])];
 }
 
 /**

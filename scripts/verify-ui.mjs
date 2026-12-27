@@ -52,8 +52,10 @@ const CALL_TIMEOUT_MS = (() => {
   const set = Number(process.env.VERIFY_UI_CALL_TIMEOUT);
   return Number.isFinite(set) && set > 0 ? set : 120_000;
 })();
-/** What `Runtime.evaluate` is given as its own deadline — so also the longest a script may legitimately take. The call is set a margin past it. */
-const EVAL_TIMEOUT_MS = 600_000;
+/** What `Runtime.evaluate` is given as its own deadline — so also the longest a script may legitimately take. The call is set a margin past it.
+ *  180 s (call deadline 240 s) replaces the old 600 s/660 s: a renderer that cannot answer under four parallel jobs used to stall the whole run for 660 s
+ *  without leaving a reason (C2, 2026-12-27). */
+const EVAL_TIMEOUT_MS = 180_000;
 /** The browser is replaced by a fresh one every this many jobs (0: never); see verify-ui-args.mjs. */
 const RECYCLE_EVERY = recycleEvery(process.env.VERIFY_UI_RECYCLE_EVERY);
 
@@ -275,7 +277,11 @@ async function main() {
         } else if (d.method === 'Page.javascriptDialogOpening') {
           // a panel the page put up (an `alert`, or the `beforeunload` of an unsaved part) stops it dead, and calls into a stopped page never come back
           dialogs.push(d.params.message);
-          send('Page.handleJavaScriptDialog', { accept: true }, 5000, socket).catch(() => {});
+          send('Page.handleJavaScriptDialog', { accept: true }, 5000, socket).catch(async (e) => {
+            dialogs.push(`dialog answer failed: ${e.message}; retrying`);
+            await new Promise((r) => setTimeout(r, 500));
+            send('Page.handleJavaScriptDialog', { accept: true }, 5000, socket).catch((e2) => dialogs.push(`dialog answer failed again: ${e2.message}`));
+          });
         } else if (d.method === 'Page.frameRequestedNavigation') {
           // only a reload: the frames a script puts in the page (about:blank, srcdoc, a sample) are first loads, and a script that follows a link is its own business
           if (d.params.reason === 'reload') navigations.push(`${d.params.reason} ${d.params.url}`);
@@ -396,8 +402,13 @@ window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(
     const evaluate = async (expression) => {
       // the browser itself ends a script that runs past EVAL_TIMEOUT_MS and says so; our call is given a margin past that, so only a renderer
       // that cannot answer at all ever reaches the deadline
-      const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, timeout: EVAL_TIMEOUT_MS }, EVAL_TIMEOUT_MS + 60_000);
-      return r.result?.exceptionDetails ? { error: r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text } : { value: r.result?.result?.value };
+      try {
+        const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, timeout: EVAL_TIMEOUT_MS }, EVAL_TIMEOUT_MS + 60_000);
+        return r.result?.exceptionDetails ? { error: r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text } : { value: r.result?.result?.value };
+      } catch (e) {
+        const state = { dialogs: dialogs.slice(-5), navigations: navigations.slice(-5), errors: errors.slice(-5), stderrTail: chrome?.stderrTail?.slice(-1000) };
+        throw new Error(`${e.message}\nverify-ui state: ${JSON.stringify(state)}`, { cause: e });
+      }
     };
     /** A fresh load of the page; the browser storage is emptied only when `clear` (a script that runs in two loads, like the recovery one, needs what the first left). */
     const navigateWithRetry = async (url, tries = 2) => {
