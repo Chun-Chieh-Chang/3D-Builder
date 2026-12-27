@@ -303,6 +303,8 @@ export interface AssemblyState {
   solution: AssemblyResult | null;
   /** Components or mates whose 「確認刪除」 dialog is open. */
   confirmDelete: Id[] | null;
+  /** The parts updated on screen only (ADR 0324, slice 2): listed for confirmation when the assembly is saved. */
+  confirmUpdates: { path: string; name: string }[] | null;
   /** The file whose 「斷開連結」 dialog is open (B4.4, ADR 0274 §5.4): detaching says what it costs before it is done. */
   confirmDetach: Id | null;
   /** Bumped when the view should fit the assembly once its parts are shown. */
@@ -408,6 +410,12 @@ export class AssemblyStore {
   private stamps = new Map<string, string>();
   /** The master files a derived part was built from (C7.5), by the part's path, with the stamp each had: a part is read again when one of them changes. */
   private masterStamps = new Map<string, Map<string, string>>();
+  /** The parts the external-reference update changed on screen only (ADR 0324, slice 2): the updated `.3dbx` bytes and the build they are shown with, by project path. Nothing is written until the assembly is saved (A3). */
+  private externalUpdates = new Map<string, { bytes: Uint8Array; key: string }>();
+  /** The external-reference update loop runs one at a time, after a solve. */
+  private updatingExternals = false;
+  /** The confirmation the save dialog is waiting for (A3): whether the updated parts are written along. */
+  private updateConfirm: ((ok: boolean) => void) | null = null;
   private refreshing = false;
   /** The mates that were not holding when a part file was read again, to tell which ones the change broke (ADR 0274 §3.3). */
   private brokenBefore: ReadonlySet<Id> | null = null;
@@ -465,6 +473,7 @@ export class AssemblyStore {
       smartMate: false,
       solution: null,
       confirmDelete: null,
+      confirmUpdates: null,
       confirmDetach: null,
       fitRequest: 1,
       drag: null,
@@ -496,6 +505,10 @@ export class AssemblyStore {
   /** The assembly is replaced by another document: nothing it still has running may show up. */
   close(): void {
     this.closed = true;
+    // a save waiting on the 「一起存檔」 answer must not hang when the assembly closes
+    const done = this.updateConfirm;
+    this.updateConfirm = null;
+    done?.(false);
   }
 
   name(): string {
@@ -536,7 +549,7 @@ export class AssemblyStore {
       folder: this.folder,
       canUndo: this.history.canUndo,
       canRedo: this.history.canRedo,
-      dirty: serializeAssembly(doc) !== this.savedText,
+      dirty: serializeAssembly(doc) !== this.savedText || this.externalUpdates.size > 0,
       // What undo took away is no longer selected; nor is a datum of a component deleted or suppressed.
       selected: selected && !exists(selected) ? null : selected,
       selectedComponents: this.state.selectedComponents.filter(id=>exists(id)),
@@ -610,7 +623,7 @@ export class AssemblyStore {
         const s = this.state;
         // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2): the agent may not change it then
         if (this.host.locked?.()) return true;
-        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.confirmDetach || s.relink || s.pattern || s.explode || s.exploded || s.formSub || s.motion);
+        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.confirmUpdates || s.confirmDetach || s.relink || s.pattern || s.explode || s.exploded || s.formSub || s.motion);
       },
       sources: async (doc) => {
         const out = new Map<Id, Uint8Array>();
@@ -688,6 +701,8 @@ export class AssemblyStore {
       if (links.get(path) === 'detached' && status.status !== 'loading') kept.set(path, status);
     }
     this.set({ files: kept });
+    // every file is read again, so an update that only reached the screen is dropped with them (ADR 0324, slice 2)
+    this.externalUpdates.clear();
     this.loadFiles();
     const chosen = this.state.insert?.chosen;
     if (chosen) this.load(chosen);
@@ -717,6 +732,8 @@ export class AssemblyStore {
     if (generation !== this.generation) return null; // reloaded meanwhile
     const status = this.checked(path, read);
     this.setFile(path, status);
+    // what the file holds now is what shows; an update that only reached the screen is dropped with it (ADR 0324, slice 2)
+    if (this.externalUpdates.delete(path)) this.set({ dirty: serializeAssembly(this.history.doc) !== this.savedText || this.externalUpdates.size > 0 });
     if (status.status === 'ok' && status.assembly) this.loadFilesOf(status.assembly, dirName(path));
     if (![...this.state.files.values()].some((s) => s.status === 'loading')) {
       this.settled();
@@ -929,7 +946,7 @@ export class AssemblyStore {
   private treeOf(path: string, above: readonly string[] = []): SourceTree | null {
     const status = this.state.files.get(path);
     if (status?.status !== 'ok' || above.includes(path)) return null;
-    if (!status.assembly) return { kind: 'part', key: status.key, path };
+    if (!status.assembly) return { kind: 'part', key: this.externalUpdates.get(path)?.key ?? status.key, path };
     const children: Record<Id, SourceTree> = {};
     for (const c of status.assembly.components) {
       const file = status.assembly.files.find((f) => f.id === c.file);
@@ -1235,7 +1252,10 @@ export class AssemblyStore {
     this.solving = true;
     try {
       const solution = await this.host.api.solveAssembly(this.solveDoc(), this.trees());
-      if (!this.solveAgain) this.set({ solution });
+      if (!this.solveAgain) {
+        this.set({ solution });
+        void this.updateExternals(solution);
+      }
       this.reportBroken(solution);
     } catch (e) {
       this.host.notify(`結合求解失敗：${e instanceof Error ? e.message : String(e)}`, 'error');
@@ -1245,6 +1265,48 @@ export class AssemblyStore {
         this.solveAgain = false;
         void this.solve();
       }
+    }
+  }
+
+  /**
+   * Follows the external part references on the solved assembly (ADR 0324, slice 2): each part whose relative pose
+   * moved is rebuilt with the new poses, at most 5 passes; an update that does not settle is rolled back whole and
+   * the related parts and mates are named. What settled updates the screen and is marked unsaved; the part files
+   * are written only when the assembly is saved and the user confirms it (A3).
+   */
+  private async updateExternals(solution: AssemblyResult): Promise<void> {
+    if (this.updatingExternals || this.closed || this.host.locked?.()) return;
+    const assemblyKey = this.ownPath();
+    if (!assemblyKey) return; // references belong to a saved assembly file: nothing to match them against yet
+    if (this.state.drag || this.motionJob) return; // what is shown now is not where the assembly sits
+    this.updatingExternals = true;
+    try {
+      const reply = await this.host.api.updateExternalParts({ assembly: this.history.doc, assemblyKey, trees: this.trees(), poses: new Map(solution.poses) });
+      if (this.closed) return;
+      if (reply.status === 'unstable') {
+        this.host.notify(reply.message ?? t('asm.externalUnstable'), 'error');
+        return;
+      }
+      if (reply.updated.length === 0) return;
+      const project = this.project;
+      if (!project) return;
+      for (const u of reply.updated) {
+        const masters = await gatherSources(project, u.path, u.bytes);
+        const key = await contentKey(u.bytes, masters.sources);
+        const build = await this.host.api.buildPart(key, u.bytes, undefined, masters.sources.length > 0 ? masters.sources : undefined);
+        if (!build.mesh && build.problems.length > 0) {
+          this.host.notify(t('asm.updatesFailed', { path: u.path, why: build.problems.join('; ') }), 'error');
+          continue;
+        }
+        this.inWorker.add(key);
+        this.set({ builds: new Map(this.state.builds).set(key, build) });
+        this.externalUpdates.set(u.path, { bytes: u.bytes, key });
+      }
+      this.set({ solution: { ...solution, poses: new Map(reply.poses) }, dirty: true });
+    } catch (e) {
+      this.host.notify(t('asm.externalUpdateFailed', { why: e instanceof Error ? e.message : String(e) }), 'error');
+    } finally {
+      this.updatingExternals = false;
     }
   }
 
@@ -3158,15 +3220,73 @@ export class AssemblyStore {
   private async write(handle: FileSystemFileHandle): Promise<boolean> {
     const doc = this.history.doc; // what is written, even if an edit lands while writing
     try {
+      if (this.externalUpdates.size > 0 && !(await this.askAboutUpdates())) {
+        // only the assembly is saved; the parts stay as they are on screen, still unsaved
+      } else {
+        await this.writeUpdatedParts();
+      }
       await writeFile(handle, await writeAssemblyFile(doc));
       this.handle = handle;
       this.savedText = serializeAssembly(doc);
-      this.set({ fileName: handle.name, dirty: serializeAssembly(this.history.doc) !== this.savedText });
+      this.set({ fileName: handle.name, dirty: serializeAssembly(this.history.doc) !== this.savedText || this.externalUpdates.size > 0 });
       this.host.notify(`已儲存 ${handle.name}`);
       return true;
     } catch (e) {
       this.host.notify(`存檔失敗：${e instanceof Error ? e.message : String(e)}`, 'error');
       return false;
+    }
+  }
+
+  /** Asks whether the parts updated on screen only are written along with the assembly (A3, ADR 0324). */
+  private askAboutUpdates(): Promise<boolean> {
+    const files = this.history.doc.files;
+    const list = [...this.externalUpdates.keys()].map((path) => {
+      const own = files.find((f) => joinPath(this.folder, f.path) === path);
+      return { path, name: own?.path.split('/').pop() ?? path.split('/').pop() ?? path };
+    });
+    this.set({ confirmUpdates: list });
+    return new Promise<boolean>((done) => {
+      this.updateConfirm = done;
+    });
+  }
+
+  /** What the 「一起存檔」 dialog answered. */
+  answerUpdates(ok: boolean): void {
+    this.set({ confirmUpdates: null });
+    const done = this.updateConfirm;
+    this.updateConfirm = null;
+    done?.(ok);
+  }
+
+  /**
+   * Writes the parts updated on screen only (A3, ADR 0324). A part file that another program saved since it was
+   * read is not overwritten: it is read again instead, and the update runs again on what it now holds (§5).
+   */
+  private async writeUpdatedParts(): Promise<void> {
+    const project = this.project;
+    if (!project) return;
+    for (const [path, u] of [...this.externalUpdates]) {
+      let stamp: string | null = null;
+      try {
+        const file = await (await fileIn(project, path)).getFile();
+        stamp = `${file.lastModified}:${file.size}`;
+      } catch {
+        stamp = null;
+      }
+      if (stamp !== this.stamps.get(path)) {
+        this.externalUpdates.delete(path);
+        this.host.notify(t('asm.partChangedOutside', { path }), 'error');
+        this.setFile(path, { status: 'loading', stage: 'reading', since: Date.now() });
+        void this.readInto(path);
+        continue;
+      }
+      await writeFile(await fileIn(project, path), u.bytes);
+      const file = await (await fileIn(project, path)).getFile();
+      this.stamps.set(path, `${file.lastModified}:${file.size}`);
+      this.externalUpdates.delete(path);
+      // the file now holds what the build shows: reading it again gives the same build without work
+      this.setFile(path, { status: 'loading', stage: 'reading', since: Date.now() });
+      void this.readInto(path);
     }
   }
 }

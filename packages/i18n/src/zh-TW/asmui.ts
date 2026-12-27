@@ -29,4 +29,12 @@ export const asmui = {
   'movepm.toXyz': '至 XYZ 位置',
   'movepm.toHint': '零組件的原點移到這個位置（組合件座標）。',
   'movepm.turnHint': '依序繞組合件的 X、Y、Z 軸旋轉，轉軸通過零件的中心。',
+  'asm.updatesTitle': '一起存檔',
+  'asm.updatesBody': '這些零件跟著組合件更新了，但檔案還沒存。要把它們一起存檔嗎？',
+  'asm.updatesSave': '一起存檔',
+  'asm.updatesAssemblyOnly': '只存組合件',
+  'asm.updatesFailed': '無法更新「{path}」：{why}',
+  'asm.externalUpdateFailed': '外部參照更新失敗：{why}',
+  'asm.externalUnstable': '外部參照更新未穩定，已還原',
+  'asm.partChangedOutside': '「{path}」已被其他程式修改，未覆寫；重新讀取後會再更新一次',
 } as const;

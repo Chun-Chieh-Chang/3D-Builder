@@ -6,6 +6,7 @@ export * from './dag';
 export * from './assembly';
 export * from './references';
 export * from './external';
+export * from './externalUpdate';
 export * from './silhouette';
 export * from './placements';
 export * from './appearance';

@@ -52,8 +52,8 @@ v102 migrate 到 v103 不改任何欄位；v103 檔被舊版程式開啟時依 `
 
 | 片 | 內容 | 狀態 |
 |---|---|---|
-| 1 | 資料格式、單獨重算、三處讀檔、環的檢查 | **已完成（本 ADR）** |
-| 2 | 組合件的更新迴圈、不穩定時整批還原並說明、存檔確認 | 待辦 |
+| 1 | 資料格式、單獨重算、三處讀檔、環的檢查 | **已完成** |
+| 2 | 組合件的更新迴圈、不穩定時整批還原並說明、存檔確認 | **已完成（本片）** |
 | 3 | 就地編輯時顯示並點選其他零件；孔、邊線、外形、平面 | 待辦 |
 | 4 | 外部參照面板、鎖住、改接、找不到時的警告與說明內文 | 待辦 |
 
@@ -71,3 +71,20 @@ v102 migrate 到 v103 不改任何欄位；v103 檔被舊版程式開啟時依 `
 ## 7. 驗證
 
 見 [DEV_LOG](../../DEV_LOG.md) 2026-12-27「ADR 0324 第 1 片」。10 項驗收測試在 `tests/phase4/external-context-references.test.ts`，含 300 組隨機位置比對、環拒絕、舊版拒絕與三處讀檔一致；30 次更新量到 +0.0 MiB（不宣稱零洩漏）且 `liveShapes` 不變。
+
+## 8. 第 2 片：組合件的更新迴圈、整批還原與存檔（已完成）
+
+**核心模組 `packages/regen/src/externalUpdate.ts`**：`updateExternalParts(req)` 逐輪比對 `externalRefs[].pose` 與組合件解算出的相對位置；有差就以新位置重算該零件（呼叫端提供 `rebuild`）、再解一次結合（`solve`），最多 `EXTERNAL_UPDATE_MAX_PASSES = 5` 輪（容差 `EXTERNAL_UPDATE_TOL = 1e-6`）。停不下來就**整批還原**：回傳原本的文件與位姿、`passes: 0`、相關零件路徑與結合名稱，訊息 `regen.externalUnstable` 列出兩者。locked 的參照、別的組合件擁有的參照一律跳過（A2、歸屬）。全程不碰磁碟（A3）。
+
+**接線**：
+- Worker `kernel.worker.ts` 的 `updateExternalParts(req)`（`ExternalUpdateRequest`／`ExternalUpdateReply`）：從組合件的樹取得各零件已建的文件（`builtSources` 記住每個 key 建立時的來源檔），`rebuild` 以 `writePartFile` → 既有 `build()` 重算，`externalRefsWithLastGeometry` 把最後線條與平面併入文件；`solve` 用 `solveAssembly`（更新過的零件用新拓樸，沒動的用原本的）；逐輪的 `Regenerator` 用完即 `dispose`；更新過的文件序列化成 `.3dbx` 位元組回傳。
+- `AssemblyStore.solve()` 之後跑 `updateExternals()`：拖曳中、運動模擬中、就地編輯鎖住時跳過；`unchanged` 不做事；`unstable` 通知還原訊息；`stable` 把更新的零件以新內容鍵 `buildPart` 後顯示，記在 `externalUpdates`（路徑 → 位元組與建置鍵），`treeOf` 改用新鍵讓畫面即時更新，`dirty` 把這些未存檔零件也算進去，組合件文件本身不變。
+- **存檔（A3）**：組合件存檔時若有未存零件，先以 `confirmUpdates` 對話框列出（`ConfirmUpdatesDialog`，「一起存檔」／「只存組合件」）；同意後逐一寫出，**寫前比對檔案的修改時間與大小戳記**，被別的程式改過的不覆寫、通知後重新讀檔再更新（§5）；只存組合件則零件留在畫面上、標記未存檔。重新讀檔（`readInto`、`reload`）會丟掉只在畫面上的更新。
+
+**驗證**（`tests/phase4/external-update-loop.test.ts`，4 項全綠）：
+1. A 變深且孔移位、B 被結合帶到新位置：更新收斂（1–5 輪），`lastGeometry` 記下新的圓（跟著孔位）。
+2. **矛盾情境**：B 的草圖線參照 A 的右邊，同一個面又被 3 mm 距離結合壓住——每輪重算把線投影到新位置、求解又把零件搬回去，在 `Bx = 3 ↔ 0` 之間振盪；5 輪後整批還原，文件與位姿和更新前完全相同、列出相關結合、訊息含「還原」、恰好 5 次 `rebuild`。
+3. 別的組合件擁有的參照：不更新、不重算。
+4. locked 的參照：不跟隨。
+
+測試設計的教訓（記給後面的片）：草圖圖元帶外部參照時，`followProjected` 會把線的兩端點「釘死」，與殘留約束構成冗餘（`rv1`、`rd`、`rw` 都會撞）；參照的邊端點方向與草圖線相反時求解器會因端點交叉而無法求解（改參照到端點平移方向的線）。矛盾情境的起跑位姿必須是「解算過的位姿」，不是擺放位姿。

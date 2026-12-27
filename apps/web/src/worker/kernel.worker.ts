@@ -8,16 +8,16 @@ import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLA
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
-import { featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, type ReferenceScope, solveAssemblyTree, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits } from '@3db/regen';
+import { featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalRefsWithLastGeometry, updateExternalParts as runExternalUpdate, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
-import { exportAssemblyStep, placedParts, placeMesh, writeStl, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
+import { exportAssemblyStep, placedParts, placeMesh, writeStl, writePartFile, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
 import type { SnapItem, SourcePart, SourceProvider } from '@3db/regen';
 import { subtractionVolumes, type SubtractionVolume } from '@3db/regen';
 import { mergeMeshes } from './mergeMesh';
 import { reportingCrashes } from './crash';
 import { heapOf } from './heap';
 import { partFeatures } from './partOutline';
-import type { AssemblyStepRequest, AutoDrawingResult, MainViewChoice, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, MotionPartData, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
+import type { AssemblyStepRequest, AutoDrawingResult, MainViewChoice, DrawingElementsResult, DrawingFeaturesResult, DrawingViewRequest, DrawingViewResult, ClearanceResult, CollisionResult, ExternalUpdateReply, ExternalUpdateRequest, MotionPartData, SweepOutcome, ConvertPayload, InterferenceResult, PartExportOptions, PartIgesOptions, ConvertRequest, KernelApi, StlExportOptions, StlOutput, MeshExportOptions, MeshOutput, PartBuildPayload, PartStage, RebuildPayload, RebuildRequest, SketchSolvePayload, SketchSolveRequest, SourceFileData, StepOutput } from './protocol';
 
 let kernel: Kernel;
 let solver: PlaneGcsSolver;
@@ -107,6 +107,8 @@ function referenceMeshesOf(part: BuiltPart, mirrored: boolean): { featureId: str
 
 /** By content: an unchanged file is never rebuilt again, a changed one is a new entry (B9.4). */
 const parts = new Map<string, Promise<BuiltPart>>();
+/** The other part files each built part was built with, by its key: what rebuilding it with new poses reads the other parts from (ADR 0324, slice 2). */
+const builtSources = new Map<string, SourceFileData[]>();
 
 /** What is drawn of a part is what it is made of: the reference bodies (a workpiece) are left out, unless they are all there is. A joined shape is added to `made` for the caller to release. */
 function drawnShape(bodies: BuiltPart['result']['bodies'], whole: ShapeId, made: ShapeId[]): ShapeId {
@@ -578,6 +580,7 @@ const api: KernelApi = {
     let entry = parts.get(key);
     const fresh = !entry;
     if (!entry) {
+      builtSources.set(key, sources ?? []);
       stage('building');
       entry = build(bytes, sources);
       parts.set(key, entry);
@@ -622,6 +625,63 @@ const api: KernelApi = {
 
   async solveAssembly(doc: AssemblyDoc, trees: Record<Id, SourceTree>, options: AssemblySolveOptions = {}): Promise<AssemblyResult> {
     return solveAssemblyTree(doc, trees, await matePartsOf(trees), options);
+  },
+
+  async updateExternalParts(req: ExternalUpdateRequest): Promise<ExternalUpdateReply> {
+    await api.init();
+    // this assembly's own components that are parts, by project path (sub-assemblies are not in this slice, ADR 0324 §6)
+    const docs = new Map<string, PartDoc>();
+    const componentPaths = new Map<Id, string>();
+    const original = new Map<string, { part: BuiltPart; key: string }>();
+    for (const c of req.assembly.components) {
+      const tree = req.trees[c.id];
+      if (!tree || tree.kind !== 'part' || !tree.path) continue;
+      const path = tree.path;
+      const part = await parts.get(tree.key)?.catch(() => null);
+      if (!part) continue;
+      docs.set(path, part.doc);
+      componentPaths.set(c.id, path);
+      original.set(path, { part, key: tree.key });
+    }
+    const made: Regenerator[] = [];
+    const latest = new Map<string, BuiltPart>();
+    const outcome = await runExternalUpdate({
+      assembly: req.assembly,
+      assemblyKey: req.assemblyKey,
+      componentPaths,
+      poses: req.poses,
+      parts: docs,
+      rebuild: async (path, doc, overrides) => {
+        const src = original.get(path);
+        if (!src) return { error: t('worker.externalPartNotBuilt', { path }) };
+        const next: PartDoc = { ...doc, externalRefs: doc.externalRefs?.map((x) => (overrides.has(x.id) ? { ...x, pose: overrides.get(x.id)! } : x)) };
+        const built = await build(await writePartFile(next), builtSources.get(src.key));
+        made.push(built.regen);
+        if (built.result.features.some((f) => f.status === 'error')) return { error: t('worker.externalRebuildFailed', { why: built.problems.join(' | ') || t('worker.failedShort') }) };
+        latest.set(path, built);
+        // the last projected lines and planes go with the document, for a later lock or a missing file (v103, A4)
+        return { doc: { ...next, externalRefs: externalRefsWithLastGeometry(next, built.result) } };
+      },
+      solve: async () => {
+        const mateOf = (id: Id): MatePart | null => {
+          const path = componentPaths.get(id);
+          const part = path ? (latest.get(path) ?? original.get(path)?.part) : undefined;
+          const body = part?.result.body;
+          return body ? { topology: body.topology, names: body.names, frames: part.result.frames } : null;
+        };
+        return solveAssembly(req.assembly, mateOf, { start: req.poses }).poses;
+      },
+    });
+    // the per-pass regenerators keep their shapes alive; the updated documents do not need them
+    for (const r of made) r.dispose();
+    const updated: ExternalUpdateReply['updated'] = [];
+    if (outcome.status !== 'unstable') {
+      for (const [path, doc] of outcome.parts) {
+        if (docs.get(path) === doc) continue;
+        updated.push({ path, bytes: await writePartFile(doc), problems: latest.get(path)?.problems ?? [] });
+      }
+    }
+    return { status: outcome.status, passes: outcome.passes, poses: new Map(outcome.poses), updated, partPaths: outcome.partPaths, mateNames: outcome.mateNames, ...(outcome.message ? { message: outcome.message } : {}) };
   },
 
   async motionDriverValue(doc: AssemblyDoc, trees: Record<Id, SourceTree>, driver: MotionStudy['driver'], poses: Map<Id, Pose>): Promise<number> {

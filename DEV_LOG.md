@@ -1,5 +1,15 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-27 — ADR 0324 第 2 片：組合件更新迴圈、不穩定整批還原與存檔確認
+
+- **核心**：新模組 `packages/regen/src/externalUpdate.ts`（`updateExternalParts`）：逐輪比對 `externalRefs[].pose` 與解算出的相對位置，有差就重算該零件並再解結合，最多 5 輪（容差 1e-6）；停不下來整批還原（回傳原文件與位姿、相關零件與結合、`regen.externalUnstable` 訊息）。locked 與別的組合件擁有的參照跳過；全程不寫檔（A3）。
+- **接線**：Worker 新 API `updateExternalParts`（`builtSources` 記住每個 key 的來源檔；重算走既有 `build()`；`externalRefsWithLastGeometry` 併入最後線條；逐輪 `Regenerator` 用完即 `dispose`；更新過的文件序列化成 `.3dbx` 位元組）。`AssemblyStore.solve()` 之後跑 `updateExternals()`：拖曳／運動模擬／就地編輯鎖住時跳過；`stable` 把更新零件以新內容鍵建置顯示（`treeOf` 改用新鍵），記在 `externalUpdates` 並計入 `dirty`；`unstable` 通知還原訊息。
+- **存檔（A3）**：組合件存檔時若零件只在畫面上更新過，`confirmUpdates` 對話框（`ConfirmUpdatesDialog`）列出「一起存檔／只存組合件」；同意後逐一寫出，**寫前比對檔案時間與大小戳記**，被別的程式改過的不覆寫、重新讀檔再更新；重新讀檔（`readInto`、`reload`、關閉）丟掉只在畫面上的更新。
+- **驗收**：新測試 `tests/phase4/external-update-loop.test.ts` 4 項全過：變深＋孔移位後收斂、`lastGeometry` 記下新圓位；**矛盾情境**（草圖線參照 A 的右邊、同一面被 3 mm 距離結合壓住）在 `Bx = 3 ↔ 0` 振盪，5 輪後整批還原、文件與位姿完全相同、列出相關結合、恰好 5 次 `rebuild`；別的組合件擁有的參照與 locked 參照不更新。既有 `tests/phase4` 14 項全過；`npm run prepush` 通過。
+- **靜態檢查抓到的修正**：`tests/phase3/crash-no-swallow.test.ts` 抓到更新迴圈的兩個 `catch` 會吞掉 WebAssembly trap（違反 ADR 0242「幾何路徑的 catch 不得吞 trap」）。已改為 `isTrap(e)` 就重新拋出，讓 trap 到頁面、由頁面更換 Worker；一般錯誤才轉為更新失敗訊息。
+- **測試設計教訓**（寫進 [ADR 0324](docs/adr/0324-assembly-context-references.md) §8）：線圖元帶外部參照時兩端點被釘死，`rv1`／`rd`／`rw` 都成冗餘約束（`草圖過多定義`）；參照邊的端點方向與草圖線相反時，端點交叉讓求解器回「無法求解」——改參照到端點平移方向一致的線。矛盾情境的起跑位姿必須先用結合解算，不能用擺放位姿。
+- **範圍限制**：子組合件裡的零件、鏡射零組件不在本片（計畫 §6「第一版不做」）；更新的觸發點是組合件解算完成與開檔（拖曳或編輯途中不更新，量測結論 §3）。
+
 ## 2026-12-27 — ADR 0324 第 1 片：在零件裡參照別的零件（v103）；C2 主動調查與驗收腳本修正
 
 - **裁定與分支**：依 2026-12-27 選擇題，取 [ADR 0324](docs/adr/0324-assembly-context-references.md)，分支 `claude/assembly-context-references-slice1`。A1 從第 1 片開工；A2 鎖住單位＝對方零件；A3 先畫面更新並標示未儲存、按組合件儲存時確認；A4 找不到檔案沿用最後線條並警告；A5 第一版只支援 `.3dbx`。B1／B2／C1 維持現況。

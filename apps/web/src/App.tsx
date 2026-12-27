@@ -7,7 +7,7 @@ import { AssemblyViewport } from './components/AssemblyViewport';
 import { CommandBar } from './components/CommandBar';
 import { AppearanceDialog, AutoDrawingDialog, EquationsDialog, OptionsDialog, IgesOptionsDialog, MeshOptionsDialog, PropertiesDialog, ShortcutsDialog, StepOptionsDialog, StlImportDialog, StlOptionsDialog, TemplateDialog } from './components/ParametersDialogs';
 import { BrowserProjectsDialog, ProjectFileDialog } from './components/BrowserProjects';
-import { DeleteComponentsDialog, DeleteDialog, DxfImportDialog, FolderDialog, MissingFilesDialog, DetachFileDialog, RecoveryDialog, UnpackDialog, UnsavedDialog, WhatsWrongDialog } from './components/Dialogs';
+import { DeleteComponentsDialog, DeleteDialog, DxfImportDialog, FolderDialog, MissingFilesDialog, DetachFileDialog, ConfirmUpdatesDialog, RecoveryDialog, UnpackDialog, UnsavedDialog, WhatsWrongDialog } from './components/Dialogs';
 import { FeatureTree } from './components/FeatureTree';
 import { HelpPanel } from './components/HelpPanel';
 import { currentTopicId, topicOf } from './help/context';
@@ -200,6 +200,7 @@ export function App() {
       <ProjectFileDialog />
       <MissingFilesDialog />
       <DetachFileDialog />
+      <ConfirmUpdatesDialog />
       <ShutdownOverlay />
     </div>
   );
