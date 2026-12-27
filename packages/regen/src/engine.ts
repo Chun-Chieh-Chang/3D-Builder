@@ -95,12 +95,19 @@ import {
   generateStandardThreadProfile,
   sketchAxisDir,
   modelRefOf,
+  IDENTITY_ROTATION,
+  relativePose,
+  transformPoint,
+  type ExternalPartRef,
+  type ExternalProjected,
+  type Pose,
+  validExternalRefPath,
 } from '@3db/model';
 import { Arrangement, bentPath, BendProblem, findOutlines, findProfiles, reversePath, ribbonOf, selectCells, selectContours, ThinProblem, thinRegions, type AreasOf, type ProfileResult, type SketchSolver, type SketchStatus, type SolvedSketch } from '@3db/sketch';
 import { KernelCrash, KernelError, KNURL_OVERSHOOT, SURFACE_TOLERANCE, isTrap, rethrowTrap, type Frame, type KnurlSpec, type Region, type Segment, type SweepSpec, type ThreadSpec, type FaceOrigin, type ImportDiagnostics, type Kernel, type OpResult, type ShapeId, type Topology } from '@3db/kernel';
 import { nameElements, nameFromFaces, resolveRef, type Candidate, type ElementNames } from '@3db/naming';
 import { Bodies, type BodyState, type BodyView } from './bodies';
-import { followReferences, NO_NAMES, NO_TOPOLOGY, ReferenceProblem, type DatumScope } from './references';
+import { followReferences, NO_NAMES, NO_TOPOLOGY, ReferenceProblem, type DatumScope, type ReferenceScope } from './references';
 import { notchOf, obroundFits, obroundRegion, type Notch } from './relief';
 import { angleStep, curveMotion, mirror, slide, turn, type Motion } from './placements';
 
@@ -311,6 +318,8 @@ export interface RebuildResult {
   cosmeticThreads: CosmeticThreadInfo[];
   /** The STL meshes imported as references (F2.3, ADR 0221), in the order of their features. Plain arrays, nothing of the kernel. */
   meshes: ImportedMeshInfo[];
+  /** Last projected lines of external references by `<xref id>|<sketch id>:<entity id>`, for saving (v103, ADR 0324). */
+  externalGeometry: Map<string, ExternalProjected>;
   totalMs: number;
 }
 
@@ -397,6 +406,20 @@ interface Master {
   regen: Regenerator;
   result: RebuildResult;
 }
+
+/** The inverse of a pose (v103, ADR 0324). */
+const inversePose = (pose: Pose): Pose => relativePose(pose, { position: [0, 0, 0], rotation: IDENTITY_ROTATION });
+
+/** A plane frame moved by a rigid pose. */
+const poseFrame = (frame: PlaneFrame, pose: Pose): PlaneFrame => {
+  const rot = { position: [0, 0, 0] as Vec3, rotation: pose.rotation };
+  return {
+    origin: transformPoint(pose, frame.origin),
+    xDir: transformPoint(rot, frame.xDir),
+    yDir: transformPoint(rot, frame.yDir),
+    normal: transformPoint(rot, frame.normal),
+  };
+};
 
 /** A file read once: its solids (or why it could not be read), kept while the document uses it. */
 type ImportedShape = { shape: ShapeId; faceOrigins: FaceOrigin[][]; warnings: string[]; diagnostics: ImportDiagnostics } | { error: string };
@@ -681,6 +704,12 @@ export class Regenerator {
   /** The masters of derived bodies, by file key (C7.5), and which of them this rebuild used. */
   private masters = new Map<string, Master>();
   private mastersUsed = new Set<string>();
+  /** External part files rebuilt for `externalRefs` (v103, ADR 0324), by source key. */
+  private externalMasters = new Map<string, Master>();
+  /** The document being rebuilt, to reject an external part that points back to it. */
+  private currentDoc: PartDoc | undefined;
+  /** Last resolved external projections of the rebuild under way, by `<xref id>|<sketch id>:<entity id>`. */
+  private externalGeometry = new Map<string, ExternalProjected>();
   /** What a derived body takes from its master and the document does not say: its name and whether it is a reference body. */
   private inherited = new Map<Id, { name: string; reference: boolean }>();
   /** When `knit` closes surface bodies into a solid while preserving `first.id` for persistent refs, records `body.id -> knitFeature.id` for default display naming (ADR 0304). */
@@ -702,6 +731,8 @@ export class Regenerator {
     private sources?: SourceProvider,
     /** The keys of the files this one is a master's master of, up from the top: a file that comes round again is a cycle. */
     private readonly trail: readonly string[] = [],
+    /** This file's own key and the documents above it, for external-reference cycle detection (ADR 0324). */
+    private readonly context?: { key?: string; ancestry?: readonly PartDoc[] },
   ) {}
 
   /** Where the files that derived bodies come from are found, for the rebuilds that follow (C7.5). */
@@ -716,6 +747,8 @@ export class Regenerator {
     this.imports.clear();
     for (const m of this.masters.values()) m.regen.dispose();
     this.masters.clear();
+    for (const m of this.externalMasters.values()) m.regen.dispose();
+    this.externalMasters.clear();
   }
 
   /** The volume of the solid bodies of `set` (surface and curve bodies have none); null when one of them cannot be measured. */
@@ -740,6 +773,8 @@ export class Regenerator {
 
   rebuild(doc: PartDoc, options: RebuildOptions = {}): RebuildResult {
     this.releaseResult();
+    this.currentDoc = doc;
+    this.externalGeometry = new Map();
     this.largestFilletRadius = options.largestFilletRadius ?? true;
     const t0 = performance.now();
     const requestedLimit = Math.min(options.until ?? doc.features.length, doc.rollbackIndex ?? doc.features.length);
@@ -1155,7 +1190,7 @@ export class Regenerator {
           };
         })
       : [];
-    return { features: results, body: view, bodies, sketches, frames, axes: this.axes, points: this.points, systems: this.systems, sheet: this.sheet, cosmeticThreads: this.cosmeticThreads, meshes: this.meshes, totalMs: performance.now() - t0 };
+    return { features: results, body: view, bodies, sketches, frames, axes: this.axes, points: this.points, systems: this.systems, sheet: this.sheet, cosmeticThreads: this.cosmeticThreads, meshes: this.meshes, externalGeometry: this.externalGeometry, totalMs: performance.now() - t0 };
   }
 
   /**
@@ -1234,11 +1269,79 @@ export class Regenerator {
 
   // ------------------------------------------------------------------ sketches (C1.1)
 
+  /** The other part an `external` reference names, rebuilt once per file with the current ancestry (v103, ADR 0324). */
+  private externalFor(id: Id): { ref: ExternalPartRef; source: SourcePart; master: Master } | undefined {
+    const ref = this.currentDoc?.externalRefs?.find((x) => x.id === id);
+    if (!ref) throw new FeatureError(t('regen.externalRefMissing', { id }));
+    const path = ref.path;
+    if (!validExternalRefPath(path)) {
+      throw new FeatureError(t('regen.externalPath', { path: String(path) }));
+    }
+    if (!this.sources) return undefined;
+    const src = this.sources.get(path);
+    if (!src) return undefined;
+    if (src.doc === this.currentDoc || this.context?.ancestry?.includes(src.doc) || this.trail.includes(src.key)) {
+      throw new FeatureError(t('regen.externalCycle', { path }));
+    }
+    let master = this.externalMasters.get(src.key);
+    if (!master || master.doc !== src.doc) {
+      master?.regen.dispose();
+      const trail = [...this.trail, ...(this.context?.key ? [this.context.key] : []), src.key];
+      const ancestry = [...(this.context?.ancestry ?? []), ...(this.currentDoc ? [this.currentDoc] : [])];
+      const regen = new Regenerator(this.kernel, this.solver, src.blobs, src.sources, trail, { key: src.key, ancestry });
+      master = { doc: src.doc, regen, result: regen.rebuild(src.doc) };
+      this.externalMasters.set(src.key, master);
+    }
+    return { ref, source: src, master };
+  }
+
+  /** The reference scope of an external part, with `frame` already expressed in that part's coordinates. */
+  private externalScope(id: Id, frame: PlaneFrame): ReferenceScope | undefined {
+    const ext = this.externalFor(id);
+    if (!ext || ext.ref.locked) return undefined;
+    const body = ext.master.result.body;
+    if (!body) return undefined;
+    const localFrame = poseFrame(frame, inversePose(ext.ref.pose));
+    return {
+      names: body.names,
+      topology: body.topology,
+      frame: localFrame,
+      curves: { crossings: (i: number) => this.kernel.edgePlaneCrossings(body.shape, i, { origin: localFrame.origin, normal: localFrame.normal }) },
+    };
+  }
+
+  /** Reports a missing external part file once per rebuild (v103, ADR 0324). */
+  private warnExternalMissing(id: Id): void {
+    const path = this.currentDoc?.externalRefs?.find((x) => x.id === id)?.path ?? id;
+    const message = t('regen.externalMissing', { path });
+    if (!this.warnings.includes(message)) this.warnings.push(message);
+  }
+
   /**
    * A plane reference: a default plane, a reference plane or a coordinate system built earlier in this
-   * rebuild, or a planar face of the model so far.
+   * rebuild, or a planar face of the model so far, or a face of an external part (v103, ADR 0324).
    */
   private planeOf(ref: Ref, set: Bodies, labels: { what: string; notPlanar: string }): PlaneFrame {
+    if (ref.external) {
+      const ext = this.externalFor(ref.external);
+      if (!ext) {
+        const saved = this.currentDoc?.externalRefs?.find((x) => x.id === ref.external)?.lastPlane;
+        if (saved) {
+          this.warnExternalMissing(ref.external);
+          return saved;
+        }
+        throw new FeatureError(t('regen.externalMissing', { path: this.currentDoc?.externalRefs?.find((x) => x.id === ref.external)?.path ?? ref.external }));
+      }
+      if (ext.ref.locked) {
+        if (ext.ref.lastPlane) return ext.ref.lastPlane;
+        throw new FeatureError(t('regen.externalGeometryMissing', { name: `${ref.external}:${ref.name}` }));
+      }
+      const body = ext.master.result.body;
+      if (!body) throw new FeatureError(t('regen.derivedNoBodies'));
+      const face = body.topology.faces[this.resolve({ ...ref, external: undefined }, body, labels.what)]!;
+      if (face.surface !== 'plane' || !face.normal) throw new FeatureError(labels.notPlanar);
+      return poseFrame(planeFrame(face.center, face.normal), ext.ref.pose);
+    }
     if (ref.kind === 'datum') {
       if (isDatumPlaneName(ref.name)) return DATUM_PLANES[ref.name];
       const system = this.systems.get(ref.name);
@@ -1503,17 +1606,41 @@ export class Regenerator {
     const frame = this.frame(f, set);
     // projected model edges and pierce points are put where the model has them now (C1.18)
     let followed = f;
+    const externals = new Map<Id, ReferenceScope>();
+    const lockedExternals = new Set<Id>();
     if (f.entities.some((e) => modelRefOf(e))) {
       const body = set.view;
-      // reference geometry needs no model (ADR 0172); an edge or a vertex does
-      // reference geometry and other sketches need no model (ADR 0172, 0175); an edge or a vertex does
-      if (!body && f.entities.some((e) => !['datum', 'sketch'].includes(modelRefOf(e)?.kind ?? 'datum'))) throw new FeatureError(t('reference.noModel'));
+      // reference geometry, earlier sketches and external parts need no model of this part (ADR 0172, 0175, 0324)
+      if (!body && f.entities.some((e) => {
+        const r = modelRefOf(e);
+        return r && !r.external && !['datum', 'sketch'].includes(r.kind);
+      })) throw new FeatureError(t('reference.noModel'));
+      const usedExternals = new Set<Id>();
+      for (const e of f.entities) {
+        const r = modelRefOf(e);
+        if (r?.external) usedExternals.add(r.external);
+        if (e.type === 'point' && e.pierce?.external) usedExternals.add(e.pierce.external);
+      }
+      for (const id of usedExternals) {
+        const ref = this.currentDoc?.externalRefs?.find((x) => x.id === id);
+        if (ref?.locked) {
+          lockedExternals.add(id);
+          continue;
+        }
+        const scope = this.externalScope(id, frame);
+        if (scope) externals.set(id, scope);
+        else this.warnExternalMissing(id);
+      }
       try {
         followed = followReferences(f, {
           names: body?.names ?? NO_NAMES,
           topology: body?.topology ?? NO_TOPOLOGY,
           frame,
           datums: this.datumScope(set),
+          externals,
+          lockedExternals,
+          externalGeometry: (xref, key) => this.currentDoc?.externalRefs?.find((x) => x.id === xref)?.lastGeometry?.[key],
+          onExternal: (xref, key, projected) => this.externalGeometry.set(`${xref}|${key}`, projected),
           ...(body ? { silhouettes: silhouetteProjector(this.kernel,body.shape,body.names,body.topology,frame).branch } : {}),
           // the sketches rebuilt before this one: the history is in order, so a sketch sees only those before it (ADR 0175)
           sketches: (id: Id) => {
@@ -3564,7 +3691,7 @@ export class Regenerator {
     let master = this.masters.get(src.key);
     if (!master || master.doc !== src.doc) {
       master?.regen.dispose();
-      const regen = new Regenerator(this.kernel, this.solver, src.blobs, src.sources, [...this.trail, src.key]);
+      const regen = new Regenerator(this.kernel, this.solver, src.blobs, src.sources, [...this.trail, src.key], { key: src.key, ancestry: [...(this.context?.ancestry ?? []), ...(this.currentDoc ? [this.currentDoc] : [])] });
       master = { doc: src.doc, regen, result: regen.rebuild(src.doc) };
       this.masters.set(src.key, master);
     }

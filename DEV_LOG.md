@@ -1,5 +1,19 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-27 — ADR 0324 第 1 片：在零件裡參照別的零件（v103）；C2 主動調查與驗收腳本修正
+
+- **裁定與分支**：依 2026-12-27 選擇題，取 [ADR 0324](docs/adr/0324-assembly-context-references.md)，分支 `claude/assembly-context-references-slice1`。A1 從第 1 片開工；A2 鎖住單位＝對方零件；A3 先畫面更新並標示未儲存、按組合件儲存時確認；A4 找不到檔案沿用最後線條並警告；A5 第一版只支援 `.3dbx`。B1／B2／C1 維持現況。
+- **第 1 片內容**（沒有介面）：零件格式 v102 → v103，`PartDoc.externalRefs` 以對方零件為一筆（含相對路徑、建立它的組合件與兩元件、相對位置、`locked`、`lastGeometry`、`lastPlane`），`Ref.external` 指向其中一筆；`serialize.ts` 加 102→103 migration，v103 被舊版拒絕。
+  - `Regenerator` 依記下的相對位置把草圖平面換算到對方零件座標，沿用 `projectEdge` 投影對方持久名稱的邊；支援草圖平面貼齊對方平面、鎖住與找不到檔案時沿用它存下的最後線條並警告、直接或間接參照回本零件時拒絕並報 `regen.externalCycle`。新增 `externalRefsWithLastGeometry` 供第 2／4 片存檔時更新最後線條。
+  - 三處讀檔接線：`apps/web/src/state/sources.ts`、`apps/mcp/src/derivedSources.ts`、`packages/io/src/package.ts`；`packages/regen/src/dag.ts` 排除外部參照，避免與本零件同名特徵誤連。
+- **驗收**：新測試 `tests/phase4/external-context-references.test.ts` 10 項全過：300 組隨機位置與「把對方搬過來再投影」比對（最大差小於 1e-9 mm，其中不平行而雙方一致拒絕的也核對）；對方改形狀時單獨重算跟著改；鎖住整筆、找不到檔案沿用最後線條並警告；外部平面貼齊；環拒絕；v103 讀寫與舊版拒絕；三處讀檔與打包一致；30 次更新以唯一真實路徑 `(oc as any).wasmMemory?.buffer?.byteLength`（基準 > 0）量到 +0.0 MiB、`liveShapes` 不變（不宣稱零洩漏，見 §3.5）。`npm run prepush` 通過；`tests/phase4`、`packages/io/test`、`apps/web/test` 共 760 項，759 通過、1 項 `apps/web/test/overlay-fit.test.ts` 在主資料夾既有失敗（把本分支更動 stash 後仍失敗，乾淨 worktree 重新 `npm ci` 則 5/5 通過，屬本機簽出狀態差異，非本項引入）。
+- **紅隊四問**：
+  1. 輸入破壞：非相對路徑、非 `.3dbx` 一律丟 `regen.externalPath`，不默默改路徑；草原圖只有 `lastGeometry` 而沒有來源時，明確報「沒有最後一次的線條」，不退化成原草圖座標冒充成功。
+  2. 幾何：不移動或複製實體，只換算座標與投影；相對姿態使圓不平行於草圖平面而投影被拒時，雙方一致拒絕（300 組隨機位置附帶核對）。
+  3. 依賴鏈：`dag.ts` 排除 `Ref.external`，外部參照不成為內部特徵父親；`refs.ts`／`commands.ts`／`engine.ts` 皆沿用既有 `Ref` 欄位；三處讀檔與打包一致。
+  4. 真值：以真實核心重建、真實 `.3dbx` 讀寫、實體投影片段與體積比對；結果投影與「搬過來再量」獨立對照，WASM Heap 用唯一真實路徑量測並先斷言基準大於 0。
+- **C2 主動調查**（唯一非建議選項）：三輪受控四組並行未重現 660 秒停住（單獨 34–40 秒，四組 82.7–111 秒，峰值 68 個 chrome.exe、17 個 node.exe）；另有一次四組各 5 支腳本且原始碼同時被改，見 Vite 整頁 reload、`__drawingModelWords is not defined` 與 `beforeunload` 守衛，但快速 FAIL 而非 660 秒。碼證顯示 660 秒 = `scripts/verify-ui.mjs` 的 `EVAL_TIMEOUT_MS=600_000`＋60 秒餘額，一路逸出 `main()` 中止整組；原生對話框應答失敗被 `.catch(() => {})` 吞掉是兩條有碼證候選之一，另一條是較小容器在四組 SwiftShader 負載下 renderer 無回應。已修正 `scripts/verify-ui.mjs`：對話框應答失敗記錄並重試一次、`EVAL_TIMEOUT_MS` 降為 180_000（呼叫端 240_000）、逾時附上 `dialogs`／`navigations`／`errors`／`stderrTail` 狀態。現場與日誌保留在 `out/c2-investigation/`。
+
 ## 2026-12-27 — 交接整理：六個小缺口收尾，下一項留待接手（只改文件）
 
 - **使用者決定**：「在組合件裡參照別的零件來畫」的評估先不開工，等其他電腦或 AI agent 接手。

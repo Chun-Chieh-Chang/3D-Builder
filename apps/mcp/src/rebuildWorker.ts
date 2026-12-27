@@ -105,6 +105,7 @@ port.on('message', (req: WorkerRebuildRequest) => {
         sheet: result.sheet,
         cosmeticThreads: result.cosmeticThreads,
         meshes: result.meshes,
+        externalGeometry: result.externalGeometry,
         totalMs: result.totalMs,
       };
       port.postMessage({ type: 'ok', id: req.id, result: serialized } satisfies WorkerMessage, transfer);

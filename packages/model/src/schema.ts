@@ -1,4 +1,5 @@
 import type { Id } from './ids';
+import type { PlaneFrame } from './datums';
 
 /**
  * SSOT document schema (B1, B2, B5, B8, B9).
@@ -6,7 +7,7 @@ import type { Id } from './ids';
  * DOF status, mass properties and error lists are derived data and never stored.
  */
 
-export const SCHEMA_VERSION = 102;
+export const SCHEMA_VERSION = 103;
 
 /** Value expression (B5.2, B5.3): "20", "25.4mm", "30deg", "wall_t*2", "D1@草圖1/2", "property('厚度')"; see `expr/`. */
 export type Expr = string;
@@ -42,7 +43,16 @@ export interface Ref {
   fingerprint?: Fingerprint;
   /** An apparent contour branch of the referenced face, viewed along the sketch normal (v78). */
   silhouette?: number;
+  /** v103 (ADR 0324): this element belongs to another part file, named by an entry of `PartDoc.externalRefs`. */
+  external?: Id;
 }
+
+/** A projected element kept as the last known line of an external reference (v103, ADR 0324), in sketch coordinates. */
+export type ExternalProjected =
+  | { kind: 'line'; a: [number, number]; b: [number, number] }
+  | { kind: 'circle'; c: [number, number]; r: number }
+  | { kind: 'arc'; c: [number, number]; r: number; start: [number, number]; end: [number, number] }
+  | { kind: 'spline'; points: [number, number][]; closed?: boolean };
 
 export type DatumPlaneName = 'plane:front' | 'plane:top' | 'plane:right';
 
@@ -1429,6 +1439,36 @@ export interface SheetGauge {
   kFactor: number;
 }
 
+/**
+ * One other part referenced from an assembly context (v103, ADR 0324). The lock unit is the whole other
+ * part, so one entry serves every sketch entity and datum that points at it through `Ref.external`.
+ */
+export interface ExternalPartRef {
+  id: Id;
+  /** Relative path to the other part's `.3dbx` file, from this part's folder. */
+  path: string;
+  /** The assembly and the two components that established the reference. */
+  owner?: { assembly: string; component: string; otherComponent: string };
+  /** Pose of the other part in this part's coordinates. */
+  pose: Pose;
+  /** Lock unit is the other part (A2). */
+  locked?: boolean;
+  /** Last projected geometry by `<sketch id>:<entity id>`, for locked refs and missing files (A4). */
+  lastGeometry?: Record<string, ExternalProjected>;
+  /** Last plane frame in this part's coordinates, for a sketch plane aligned to a locked or missing external face. */
+  lastPlane?: PlaneFrame;
+}
+
+/** A path an external reference may name: relative to the part's folder, and a `.3dbx` part file (v103, A5). */
+export function validExternalRefPath(path: unknown): path is string {
+  return typeof path === 'string' && path.trim() !== '' && !path.startsWith('/') && !/^[a-zA-Z]:/.test(path) && path.toLowerCase().endsWith('.3dbx');
+}
+
+/** Paths of the other part files this part references, once each (v103, ADR 0324). */
+export function externalRefPaths(doc: PartDoc): string[] {
+  return [...new Set((doc.externalRefs ?? []).map((x) => x.path))];
+}
+
 export interface PartDoc {
   kind: 'part';
   schemaVersion: number;
@@ -1460,6 +1500,8 @@ export interface PartDoc {
    * Ids are never reused, so a stale reference can never silently bind to a new object (B1.3).
    */
   idCounters: Record<string, number>;
+  /** External part references (v103, ADR 0324); absent in older parts. */
+  externalRefs?: ExternalPartRef[];
 }
 
 export function findFeature(doc: PartDoc, id: Id): Feature | undefined {

@@ -284,6 +284,8 @@ const migrations: Record<number, (doc: Json) => Json> = {
   100: (doc) => doc,
   // v102: a tangency at an end may say it is smooth (`smooth`, ADR 0318). Nothing to convert, a file without it solves as it did; an older version refuses the file rather than draw a cusp.
   101: (doc) => doc,
+  // v103: external references to other parts (`externalRefs`, `Ref.external`, ADR 0324). Nothing to convert; an older version refuses the file rather than draw a part as if those lines were its own.
+  102: (doc) => doc,
 };
 
 /**

@@ -299,6 +299,7 @@ export class CadSession {
           sheet: wire.sheet,
           cosmeticThreads: wire.cosmeticThreads,
           meshes: wire.meshes,
+          externalGeometry: wire.externalGeometry,
           totalMs: wire.totalMs,
         },
       };

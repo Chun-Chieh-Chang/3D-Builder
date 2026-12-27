@@ -1,12 +1,12 @@
-import { dirName, joinPath, type PartDoc } from '@3db/model';
+import { dirName, externalRefPaths, joinPath, validExternalRefPath, type PartDoc } from '@3db/model';
 import { isStepData, readPartFile, sha256Hex } from '@3db/io';
 import { fileIn } from '../files';
 import type { SourceFileData } from '../worker/protocol';
 
 /**
- * The master files of a part's derived bodies (C7.5), read from the project folder for the worker: for each derived body, the file it names (relative to
- * the part), and in turn the files that one is derived from. A file that is not there is left out (the rebuild says which); a file that comes round
- * again is left without its own sources, so a cycle ends and the rebuild reports it.
+ * The other part files a part uses (derived-body masters, C7.5, and external part references, ADR 0324), read from the project folder for the worker:
+ * each file it names (relative to the part), and in turn the files that one uses. A file that is not there is left out (the rebuild says which); a file
+ * that comes round again is left without its own sources, so a cycle ends and the rebuild reports it.
  */
 export interface GatheredSources {
   sources: SourceFileData[];
@@ -16,8 +16,11 @@ export interface GatheredSources {
 
 const MAX_DEPTH = 8;
 
-/** The master files a document's derived bodies name, once each. */
-const refsOf = (doc: PartDoc): string[] => [...new Set(doc.features.flatMap((f) => (f.type === 'derivedBody' ? [f.source] : [])))];
+/** The other part files a document's derived bodies and external references name, once each (ADR 0324). */
+const refsOf = (doc: PartDoc): string[] => [...new Set([
+  ...doc.features.flatMap((f) => (f.type === 'derivedBody' ? [f.source] : [])),
+  ...externalRefPaths(doc).filter(validExternalRefPath),
+])];
 
 /** `source` is the part file's bytes, or the document as it is now (an open part, which may differ from its file). */
 export async function gatherSources(project: FileSystemDirectoryHandle, path: string, source: Uint8Array | PartDoc): Promise<GatheredSources> {
