@@ -112,9 +112,9 @@
 | 3 | 曲率梳 | 已完成（[ADR 0320](adr/0320-curvature-comb.md)） |
 | 4 | 點圖上的剖面線選零件 | 已完成（[ADR 0321](adr/0321-choose-a-part-by-its-hatching.md)） |
 | 5 | 找出舊圖上重複的尺寸；一併修正第 2 張圖頁起的批次編輯 | 已完成（[ADR 0322](adr/0322-find-repeated-dimensions.md)，PR #26 已合併） |
-| 6 | 更多拖曳把手（變化半徑圓角、導角角度） | **下一項**，承接 [ADR 0312](adr/0312-value-handles-on-the-model.md) |
+| 6 | 更多拖曳把手（變化半徑圓角、導角角度） | 已完成（[ADR 0323](adr/0323-variable-radius-and-chamfer-angle-handles.md)） |
 
-六項做完後：
+六項都已完成。接下來：
 
-1. 跑一次完整 `verify:ui`（第 1～5 項只跑了相關腳本），通過後發 `v0.19.0`。
+1. 完整 `verify:ui` 已跑（333 項，1 項失敗，原因是雲端網路擋住字型，見 [DEV_LOG](../DEV_LOG.md)）；使用者確認後發 `v0.19.0`。
 2. 評估「在組合件裡參照別的零件來畫」（W2-4 ②），使用者同意後才動工。
