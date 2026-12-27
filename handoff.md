@@ -2,10 +2,12 @@
 
 ## 接手從這裡開始（2026-12-27）
 
-- **現況**：v0.19.0 已公開，六個小缺口全部完成並合併（PR #23～#28）。**第 1 片已完成並在本機提交（`ed2c7a48`，分支 `claude/assembly-context-references-slice1`，未推送）；第 2 片已在分支 `claude/assembly-context-references-slice2` 完成實作與測試（詳下）。**
+- **現況**：v0.19.0 已公開，六個小缺口全部完成並合併（PR #23～#28）。**ADR 0324 第 1、2 片都已完成並推送**：第 1 片分支 `claude/assembly-context-references-slice1`（`ed2c7a48`）已開 **PR #34**；第 2 片分支 `claude/assembly-context-references-slice2`（`adac7caa`）待 #34 合併後開 PR。**接著開工第 3 片**（就地編輯時顯示並點選其他零件）。
 - **下一項（進行中）：「在組合件裡參照別的零件來畫」，[ADR 0324](docs/adr/0324-assembly-context-references.md)。** 使用者 2026-12-27 選擇題裁定：從第 1 片開始、鎖住單位＝對方零件、存檔＝畫面更新＋儲存時確認、找不到檔案＝沿用最後線條並警告、第一版只支援 `.3dbx`；B1／B2／C1 維持現況，C2 主動調查 `manual-drawing-model-words.js` 偶發停住。評估見[評估](docs/assembly-context-references-plan.md)，原本的要求見[路線圖](docs/post-v0.17-roadmap-plan.md) §6。
-  - **第 2 片已完成**（更新迴圈、不穩定整批還原、存檔確認）：核心 `packages/regen/src/externalUpdate.ts`；Worker API `updateExternalParts`；`AssemblyStore` 解算後自動更新（拖曳／運動／就地編輯時跳過）；存檔時「一起存檔」對話框＋檔案戳記防護。驗收 `tests/phase4/external-update-loop.test.ts` 4 項全過，`npm run prepush` 通過。**尚未提交**。詳見 [ADR 0324](docs/adr/0324-assembly-context-references.md) §8 與 [DEV_LOG](DEV_LOG.md) 同日。
-  - **接下來**：第 3 片（就地編輯時顯示並點選其他零件）之前，先提交並推送第 1、2 片開 PR；第 3 片完成後請使用者用真實組合件試一次。
+  - **第 1 片已完成**（資料格式 v103、單獨重算、三處讀檔、環檢查）：驗收 `tests/phase4/external-context-references.test.ts` 10 項全過，含 300 組隨機位置比對與 WASM Heap 量測。
+  - **第 2 片已完成**（更新迴圈、不穩定整批還原、存檔確認）：核心 `packages/regen/src/externalUpdate.ts`；Worker API `updateExternalParts`；`AssemblyStore` 解算後自動更新（拖曳／運動／就地編輯時跳過）；存檔時「一起存檔」對話框＋檔案戳記防護。驗收 `tests/phase4/external-update-loop.test.ts` 4 項全過，`npm run prepush` 通過。詳見 [ADR 0324](docs/adr/0324-assembly-context-references.md) §8 與 [DEV_LOG](DEV_LOG.md) 同日。
+  - **PR 與合併**：#34 合併（合併提交，不用壓縮）後，第 2 片分支的父提交即在 `main` 上，第 2 片 PR 只顯示第 2 片；CI（`repository-integrity` 的 ubuntu 與 windows）全綠、無衝突、無留言後可依 `AGENTS.md` §2.3 自行合併並回報。CI 失敗不得以「既有」跳過（§3.6）。
+  - **接下來**：第 3 片（就地編輯時顯示並點選其他零件）；完成後請使用者用真實組合件試一次，再做第 4 片。
 - **使用者回報的問題隨時優先**於下一項。
 - **開工步驟**：
   1. `git switch main`、`git pull`、`npm ci`。

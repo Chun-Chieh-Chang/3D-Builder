@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-27 — ADR 0324 第 1、2 片推送與 PR
+
+- **推送與 PR**：使用者指示「推送兩個分支並開 PR（第 1、2 片各一個），之後再開工第 3 片」。第 1 片分支 `claude/assembly-context-references-slice1`（`ed2c7a48`）已推送並開 PR **#34**（base `main`）。第 2 片分支 `claude/assembly-context-references-slice2`（`adac7caa`）的父提交就是第 1 片，待 #34 以合併提交合併後，第 1 片的內容即在 `main` 上，第 2 片的 PR 只會顯示第 2 片；若改用壓縮合併則先 `git rebase main` 再推。
+- **合併規則**：依 `AGENTS.md` §2.3，自己開的 PR 在檢查通過、與 `main` 無衝突、無未處理留言時可自行合併並回報；打標籤、發布新版本、合併別人開的 PR 仍須先問。
+- **CI**：`repository-integrity`（ubuntu-latest 與 windows-latest）在 PR 上執行；`full-suite` 與 `section-offset-cost` 在 PR 上略過（全量在每晚排程或手動觸發）。CI 有失敗不得標為「既有」跳過（`AGENTS.md` §3.6）：當輪修掉，或明確向使用者說明並取得延後同意。
+- **第 3 片（待開工）**：就地編輯時顯示並點選其他零件；孔、邊線、外形、平面。已讀的就地編輯流程在 `apps/web/src/state/store.ts`（`editingPart`），「轉換實體引用」為既有 `convertReferences` Worker API。
+
 ## 2026-12-27 — ADR 0324 第 2 片：組合件更新迴圈、不穩定整批還原與存檔確認
 
 - **核心**：新模組 `packages/regen/src/externalUpdate.ts`（`updateExternalParts`）：逐輪比對 `externalRefs[].pose` 與解算出的相對位置，有差就重算該零件並再解結合，最多 5 輪（容差 1e-6）；停不下來整批還原（回傳原文件與位姿、相關零件與結合、`regen.externalUnstable` 訊息）。locked 與別的組合件擁有的參照跳過；全程不寫檔（A3）。
