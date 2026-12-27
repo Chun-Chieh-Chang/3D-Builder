@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.18.0 | 2026-12-26 | `0df29d49` | 53,655,723 B | GitHub Release `v0.18.0`（Latest，正式公開 2026-12-26T09:29:29Z） |
+| 0.19.0 | 2026-12-27 | `dbb659b1` | 53,616,722 B | GitHub Release `v0.19.0`（Latest，正式公開 2026-12-27T04:15:06Z） |
+| 0.18.0 | 2026-12-26 | `0df29d49` | 53,655,723 B | GitHub Release `v0.18.0`（正式公開 2026-12-26T09:29:29Z） |
 | 0.17.0 | 2026-12-25 | `7a0867cf` | 53,501,675 B | GitHub Release `v0.17.0`（正式公開 2026-12-25T07:10:36Z） |
 | 0.16.0 | 2026-12-24 | `b5e34277` | 53,478,479 B | GitHub Release `v0.16.0`（正式公開 2026-12-24T04:14:44Z） |
 | 0.15.0 | 2026-12-23 | `2c36e4a1` | 53,523,645 B | GitHub Release `v0.15.0`（正式公開 2026-12-23T00:36:38Z） |
@@ -58,6 +59,16 @@
 - 輸出方式：開啟有爆炸步驟的組合件，選「檔案 → 輸出互動拆解示意」，再用支援 WebGL 2 的瀏覽器開啟下載的 HTML。
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
+
+## 0.19.0（2026-12-27）
+
+- **升版提交**：`8dcab6fe`；標籤 `v0.19.0` 指向 `dbb659b1`（PR #29 的合併，兩者之間只多了文件）。由 `0.18.0` 升第二碼，因新增功能且零件格式升版。
+- **重點變更**：樣條修剪與延伸、曲率梳；模型上拖曳變化半徑圓角與導角角度；點剖面線選零件、找出重複的尺寸；修正端點相切縮成一點與折返、第 2 張以後圖頁的批次編輯（ADR 0318～0323）。
+- **格式相容性**：零件 `101` → `102`；工程圖 `53`、組合件 `9` 不變。`v0.18.0` 以前打不開新版存過的零件。
+- **發佈**：[GitHub Release v0.19.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.19.0)（`Latest`，`2026-12-27T04:15:06Z`）；`3D-Builder_0.19.0_x64-setup.exe` 53,616,722 B（51.13 MiB，未簽章），SHA-256 `d0b3a075691c66d0879420b0669b45feb5e18fb240e417d6823093f437ec24af`（發佈流程三方核對，另由公開網址重新下載核對，一致）。
+- **CI**：[`windows-release-package` run 52050632225](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52050632225)（含 `0.18.0 → 0.19.0` 升級、MCP 端對端驗收、payload 比對、解除安裝）；[全量單元測試 run 52050803852](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52050803852)（7533 項通過、29 項略過、0 失敗）；[`Repository integrity` run 52046209106](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52046209106)（Windows、Ubuntu）；[`Tag release` run 52050385218](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52050385218)；[`Publish GitHub Release` run 52055422207](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52055422207)。
+- **瀏覽器**：完整 `verify:ui` 333 項，276 通過、56 項只有字型下載被擋、1 項（PDF 含中文）因同一原因失敗，補上中文字型後單獨重跑通過；使用者接受此結果。
+- **未驗**：實機安裝，真實零件、組合件與工程圖，舊版 WebView2，真正的 NAS 共用資料夾。
 
 ## 0.18.0（2026-12-26）
 
