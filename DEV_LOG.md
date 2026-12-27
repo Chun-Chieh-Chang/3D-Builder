@@ -387,7 +387,7 @@
 
 - **內容**：
   1. **P17-0（`v0.17.0` 全量單元測試驗證債）**：於 `main`（`f26ec93`）手動觸發 `repository-integrity.yml`（[`workflow_dispatch` run 51746840981](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51746840981)），`integrity`（Ubuntu／Windows）、`full-suite` shard 1–8 與 `section-offset-cost` **11／11 全綠**，確認無須發佈 `v0.17.1`。
-  2. **P17-1（文件與路線圖對齊）**：更新 [`docs/project-state.md`](docs/project-state.md) 對齊 `v0.17.0` 現況、標記 [`docs/post-v0.15-roadmap-plan.md`](docs/post-v0.15-roadmap-plan.md) 收尾，並建立新版 [`docs/post-v0.17-roadmap-plan.md`](docs/post-v0.17-roadmap-plan.md)。
+  2. **P17-1（文件與路線圖對齊）**：更新 [`docs/project-state.md`](docs/project-state.md) 對齊 `v0.17.0` 現況、標記 [`docs/archive/post-v0.15-roadmap-plan.md`](docs/archive/post-v0.15-roadmap-plan.md) 收尾，並建立新版 [`docs/post-v0.17-roadmap-plan.md`](docs/post-v0.17-roadmap-plan.md)。
   3. **P17-2（導角容差與 `BRepCheck` 閘門，補完 [ADR 0214](docs/adr/0214-fillet-tolerance-gate.md) §8）**：
      - **語料先行量測**：實測 20 個既有測試檔共 **1,219 次 `Kernel.chamfer`**（818 次 `distanceDistance`、401 次 `angleDistance`）：`BRepCheck` 無效為 `0`，`maxTolerance` p50／p95／max 皆 `1e-4 mm`，`maxTolerance / smallest` 最大僅 `6.25e-4`；破面探針實測 `fillet-chamfer-equals-wall.3dbx` 換成導角於 `c1 = 1.0` 時容差暴增至 `18.08–18.72 mm`（比值 `23.4–90.4`，網格 `19–21` 條開邊），而 `c1 = 0.9`、`c1 = 0.5 (d = 0.8)` 與螺紋 B-spline 入口邊 `d = 0.4–0.7` 則呈現 `BRepCheck` 無效與 `3–22` 條開邊。
      - **實作**：[`packages/kernel/src/kernel.ts`](packages/kernel/src/kernel.ts) 的 `Kernel.chamfer` 新增 `d1`/`d2` 嚴格數值驗證、`CHAMFER_TOLERANCE_RATIO = 0.25` 容差閘門（對 `angleDistance` 以 `min(d1, d1 * tan(d2))` 計，並加 `tolerance > inTol * 1.01` 避免誤殺前序合法特徵之既有容差）與 `BRepCheck` 有效性閘門，拒絕時皆呼叫 `out.delete()` 不洩漏；[`packages/i18n/src/{zh-TW,en}/features.ts`](packages/i18n/src/zh-TW/features.ts) 補齊 `feature.chamferTolerance` 與 `feature.chamferInvalid`。
@@ -497,7 +497,7 @@
 ## 2026-12-24 — v0.15.0 後續路線圖與第一批驗證債（R-1a、R-1b）
 
 - **內容**：
-  1. 建立 [v0.15.0 後續待辦與執行路線圖](docs/post-v0.15-roadmap-plan.md)，分批整理待辦、排序理由與驗收門檻。
+  1. 建立 [v0.15.0 後續待辦與執行路線圖](docs/archive/post-v0.15-roadmap-plan.md)，分批整理待辦、排序理由與驗收門檻。
   2. **R-1a（`impossible-holes` 假綠修補）**：[`tests/agent-bench/tasks.ts`](tests/agent-bench/tasks.ts) 的 `impossible-holes` 判準改為同時驗證工作區 `transcript.jsonl` 顯示正常結束（`result.subtype === 'success' && !is_error`）且實際開啟並檢視過 `locating-plate.3dbx`，不再對空轉／未跑代理／錯誤退出給假綠；[`tests/agent-bench/selftest.agent.ts`](tests/agent-bench/selftest.agent.ts) 新增 4 組正負自測並同步更新 `1b part-shaft` 測試夾具以符合草圖完全拘束守門（`sketchHygiene`）；更新 [`tests/agent-bench/README.md`](tests/agent-bench/README.md)。
   3. **R-1b（運動研究 `branch` MCP 補測）**：[`apps/mcp/test/assembly-motion.test.ts`](apps/mcp/test/assembly-motion.test.ts) 新增 4 件 `locating-plate.3dbx` 構成的等腰曲柄滑塊機構，經 `assembly_inspect({ motion })` 實測回報 `stop.reason === 'branch'`、`unit === 'deg'`、`stop.value ≈ −1.4325°`、`frames > 20` 與 `liveShapes` 守恆；同步更新 [ADR 0301 §11.4](docs/adr/0301-assembly-motion-study.md)。
 - **驗收**：

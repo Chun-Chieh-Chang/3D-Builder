@@ -71,7 +71,7 @@
 
 - **結果**：選控制點曲線與線、圓弧或另一條控制點曲線，可加「最近端點重合＋曲率連續 (G2)」，之後改尺寸或拖曳都維持。不必擴充求解器。詳見 [ADR 0317](docs/adr/0317-equal-curvature-joins.md) 與 [DEV_LOG](DEV_LOG.md)。
 - **已知限制**：舊版程式打不開新存的零件檔；通過點樣條要先分割；一條三次曲線兩端都要 G2 時不保證有解；沒有權重編輯。
-- **接續下一動作**：[v0.18.0 驗收](docs/v0.18.0-acceptance.md)準備中（使用者 2026-12-26 選定）。自動驗收跑完後補結果；實機清單等使用者；通過並同意後才升版發布。
+- **接續下一動作**：[v0.18.0 驗收](docs/archive/v0.18.0-acceptance.md)準備中（使用者 2026-12-26 選定）。自動驗收跑完後補結果；實機清單等使用者；通過並同意後才升版發布。
 
 ## 2026-12-26 — W2-3 交叉輪廓子區域完成（ADR 0316，零件格式 v100）；W2-3 只剩樣條 G2
 
@@ -145,7 +145,7 @@
 
 - **結果**：
   - **P17-0**：在 `main`（`f26ec93`）手動觸發 `repository-integrity.yml`（[`workflow_dispatch` run 51746840981](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51746840981)），`integrity`（Ubuntu／Windows）、`full-suite` shard 1–8 與 `section-offset-cost` **11／11 全綠**，確認無須發佈 `v0.17.1`。
-  - **P17-1**：更新 [產品現況](docs/project-state.md) 對齊 `v0.17.0`、標記 [post-v0.15-roadmap-plan.md](docs/post-v0.15-roadmap-plan.md) 收尾，並存檔 [v0.17.0 後續路線圖](docs/post-v0.17-roadmap-plan.md)。
+  - **P17-1**：更新 [產品現況](docs/project-state.md) 對齊 `v0.17.0`、標記 [archive/post-v0.15-roadmap-plan.md](docs/archive/post-v0.15-roadmap-plan.md) 收尾，並存檔 [v0.17.0 後續路線圖](docs/post-v0.17-roadmap-plan.md)。
   - **P17-2**：先量測既有 20 個測試檔共 1,219 次 `Kernel.chamfer`（0 無效、最大容差比 `6.25e-4`）與破面探針（重合邊容差 `18.08–18.72 mm`、`19–21` 開邊；近重合與螺紋邊無效、`3–22` 開邊），於 `packages/kernel/src/kernel.ts` 補齊輸入檢查、`CHAMFER_TOLERANCE_RATIO = 0.25` 容差閘門（含 `inTol * 1.01` 防誤殺）與 `BRepCheck` 閘門，補齊雙語錯誤訊息與 [ADR 0214 §8](docs/adr/0214-fillet-tolerance-gate.md)。
 - **已驗**：`tests/phase3/chamfer-tolerance.test.ts`（16／16，含 150 組隨機測試）；22 個導角／圓角／i18n 測試檔 **411／411 通過**；突變驗證 3／3 全轉紅；`npm run docs:sync` 與 `npm run prepush` 全綠。
 - **未驗**：未重跑全量 `verify:ui`（未改 Web UI）；尚未推送至遠端。
@@ -181,7 +181,7 @@
 - **結果**：
   - 新增 `apps/mcp/src/rebuildWorker.ts` 與 `apps/mcp/src/rebuildRunner.ts`（[ADR 0306](docs/adr/0306-mcp-rebuild-worker-isolation.md)），將無頭 `CadSession.apply()` 重建隔離至可強殺的 Node `worker_threads`；單特徵逾時直接 `worker.terminate()` 強殺並回收 WASM Heap，主執行緒原子保留原狀態免重算，下一筆命令自動重啟新 Worker。
   - `apps/mcp/vite.config.ts` 新增 `rebuildWorker` 入口（`dist/rebuildWorker.mjs`），桌面版 `stage-mcp.mjs` 自動整包複製。
-  - 路線圖 [post-v0.15-roadmap-plan.md](docs/post-v0.15-roadmap-plan.md) 第一～三批（R-1a、R-1b、R-2、R-3）已全部完成。
+  - 路線圖 [archive/post-v0.15-roadmap-plan.md](docs/archive/post-v0.15-roadmap-plan.md) 第一～三批（R-1a、R-1b、R-2、R-3）已全部完成。
 - **已驗**：`npm -w @3db/mcp run build`；`apps/mcp/test` 全量 52／52 檔通過（含 `rebuild-worker.test.ts`、`session.test.ts`、`e2e.test.ts`）；突變驗證 3／3 全轉紅；`npm run docs:sync` 與 `npm run prepush` 全綠。
 - **未驗**：未在 Windows 實機跑 `stage-mcp.mjs` 與 `verify-installed-mcp-payload.mjs`；未跑全量 `verify:ui`（未改 Web UI）。
 - **後續候選（第四批暫緩，詳見路線圖）**：R-4a（MCP 組合件其餘 `subsetProblems` 解禁，等真實組合件樣本）、R-4b（運動研究多圈環狀複本加速與影片輸出）、R-4c（實機與外部環境待驗項目）。
@@ -191,7 +191,7 @@
 - **結果**：
   - `overlayFitBox` 改為遞迴遍歷巢狀群組並遵守 `userData.noFit`；`Viewer.fitView` 合併 `overlayFitBox(this.sketchGroup)`，純草圖「全部顯示」不再退回 `±50` 外框，且尺寸標註線 `fit: false` 實質生效。
   - 抽離 `apps/web/src/sketcher/shownOverlay.ts`（`buildShownSketchOverlays`），鎖住 `id === editingFeatureId` 瞬態防護。
-  - 更新 [v0.15.0 後續待辦與執行路線圖](docs/post-v0.15-roadmap-plan.md) 狀態。
+  - 更新 [v0.15.0 後續待辦與執行路線圖](docs/archive/post-v0.15-roadmap-plan.md) 狀態。
 - **已驗**：`overlayFit.test.ts` + `overlay-fit.test.ts` 8／8；突變驗證 5／5 全轉紅；完整 `verify:ui` 307／307 PASS（`--checkpoint` 分段，0 KNOWN、0 FAIL）；`npm run docs:sync` 與 `npm run prepush` 全綠。
 - **未驗**：未重跑全量 `npm test`。
 - **接續下一批**：**第三批（R-3）** — MCP 重建執行緒／子行程隔離與單特徵硬超時（須相容 Tauri sidecar 打包，開工取 ADR 號）。
@@ -199,7 +199,7 @@
 ## 2026-12-24 — v0.15.0 後續路線圖與第一批驗證債（R-1a、R-1b 完成）
 
 - **結果**：
-  - 整理並存檔 [v0.15.0 後續待辦與執行路線圖](docs/post-v0.15-roadmap-plan.md)。
+  - 整理並存檔 [v0.15.0 後續待辦與執行路線圖](docs/archive/post-v0.15-roadmap-plan.md)。
   - **R-1a**：修補代理基準 `impossible-holes` 空轉假綠（改驗 `transcript.jsonl` 正常結束且開啟並檢視 `locating-plate.3dbx`），補齊 4 組正負自測並修復 `1b part-shaft` 夾具以符合 `sketchHygiene`。
   - **R-1b**：在 `apps/mcp/test/assembly-motion.test.ts` 以等腰曲柄滑塊機構補齊運動研究 `stop.reason === 'branch'` 的 MCP 端到端測試，更新 [ADR 0301 §11.4](docs/adr/0301-assembly-motion-study.md)。
 - **已驗**：`1b part-shaft|5 impossible-holes` 自測 8／8；`assembly-motion.test.ts` 5／5；突變驗證 3 種全轉紅（R-1a 2 種、R-1b 1 種）；`npm run docs:sync` 與 `npm run prepush` 全綠。

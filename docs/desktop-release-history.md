@@ -73,7 +73,7 @@
 ## 0.18.0（2026-12-26）
 
 - **升版提交**：`177f40e1`；標籤 `v0.18.0` 指向 `0df29d49`（兩者之間只多了打標籤的工作流程與文件）。由 `0.17.0` 升第二碼，因新增功能且檔案格式升版。
-- **重點變更**：運動研究輸出 MP4；特徵文字跟著模型更新、自動加入尺寸不重複、逐件剖面線；模型上拖曳旋轉角、圓角、導角；草圖的樣條分割、自由曲線偏移、交叉輪廓子區域、曲率連續（G2）；修正封閉樣條孔的無效實體。完整清單見 [v0.18.0 驗收](v0.18.0-acceptance.md) §5。
+- **重點變更**：運動研究輸出 MP4；特徵文字跟著模型更新、自動加入尺寸不重複、逐件剖面線；模型上拖曳旋轉角、圓角、導角；草圖的樣條分割、自由曲線偏移、交叉輪廓子區域、曲率連續（G2）；修正封閉樣條孔的無效實體。完整清單見 [v0.18.0 驗收](archive/v0.18.0-acceptance.md) §5。
 - **格式相容性**：零件 `98` → `101`、工程圖 `51` → `53`、組合件 `9` 不變。`v0.17.0` 以前打不開新版存過的零件與工程圖。
 - **發佈**：[GitHub Release v0.18.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.18.0)（`Latest`，`2026-12-26T09:29:29Z`）；`3D-Builder_0.18.0_x64-setup.exe` 53,655,723 B（51.17 MiB，未簽章），SHA-256 `14df05f3b82c4e16a752b0a0d23296cc3cc7b54f7289acb59d2a8b3f8ed4c7ac`（發佈流程三方核對，另由公開網址重新下載核對，一致）。
 - **CI**：[`windows-release-package` run 51927110745](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51927110745)（含 `0.17.0 → 0.18.0` 升級、MCP 端對端驗收、1,990 檔 payload 比對、解除安裝）；[`Repository integrity` run 51926069867](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51926069867)（Windows、Ubuntu）；[`Tag release` run 51927006900](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51927006900)；[`Publish GitHub Release` run 51928304910](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51928304910)。

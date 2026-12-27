@@ -1,6 +1,6 @@
 # v0.17.0 後續待辦與執行路線圖
 
-> **文件角色：階段／設計計畫快照。** 本文承接已收尾的 [v0.15.0 後續待辦與執行路線圖](post-v0.15-roadmap-plan.md)，整理 `v0.17.0` 正式發行後的核准執行順序、驗收門檻與暫緩邊界；不預先佔用 ADR 或 Schema 編號（需寫 ADR 時於開工當下取號）。最新交付與能力邊界以 [產品現況](project-state.md)、[handoff](../handoff.md) 與 [DEV_LOG](../DEV_LOG.md) 為準。
+> **文件角色：階段／設計計畫快照。** 本文承接已收尾的 [v0.15.0 後續待辦與執行路線圖](archive/post-v0.15-roadmap-plan.md)，整理 `v0.17.0` 正式發行後的核准執行順序、驗收門檻與暫緩邊界；不預先佔用 ADR 或 Schema 編號（需寫 ADR 時於開工當下取號）。最新交付與能力邊界以 [產品現況](project-state.md)、[handoff](../handoff.md) 與 [DEV_LOG](../DEV_LOG.md) 為準。
 
 - 建立日期：2026-12-25
 - 基準提交：`f26ec93`（`v0.17.0` 發行與履歷同步）
@@ -22,7 +22,7 @@
 | 順序 | 編號 | 項目 | 目標與範圍 | ADR／Schema | 狀態 |
 |---|---|---|---|---|---|
 | 0 | P17-0 | `v0.17.0` 完整單元測試驗證債 | 在 `main`（`f26ec93`）手動觸發 `repository-integrity.yml`（`workflow_dispatch`）跑 8-shard 全量單元測試與 `section-offset-cost`；有失敗立即追查並評估 `v0.17.1` | 免 ADR／不升版 | 已完成（2026-12-25，run `51746840981` 全綠，無須 `0.17.1`） |
-| 1 | P17-1 | 產品現況與路線圖文件對齊 | 更新 [產品現況](project-state.md) 至 `v0.17.0`、標記 [post-v0.15-roadmap-plan.md](post-v0.15-roadmap-plan.md) 收尾、存檔本檔 | 免 ADR／不升版 | 已完成（2026-12-25） |
+| 1 | P17-1 | 產品現況與路線圖文件對齊 | 更新 [產品現況](project-state.md) 至 `v0.17.0`、標記 [archive/post-v0.15-roadmap-plan.md](archive/post-v0.15-roadmap-plan.md) 收尾、存檔本檔 | 免 ADR／不升版 | 已完成（2026-12-25） |
 | 2 | P17-2 | 導角容差與破面檢查（補完 [ADR 0214](adr/0214-fillet-tolerance-gate.md)） | 為 `Kernel.chamfer` 補上 `BRepCheck` 與最大容差閘門；先量測現有語料分布定門檻，補破面回歸、隨機模糊測試與突變驗證 | 擴充 [ADR 0214](adr/0214-fillet-tolerance-gate.md) §8／不升版 | 已完成（2026-12-25） |
 | 3 | P17-3 | MCP 組合件檢視／運動研究執行緒隔離與逾時＋環狀陣列步長捷徑 | 無頭 `AssemblySession` 檢視／干涉／運動研究隔離至可強殺 Worker 並加硬逾時（相容 Tauri sidecar）；運動研究繞軸多圈環狀複本步長捷徑加速 | [ADR 0308](adr/0308-mcp-assembly-worker-and-circular-motion-shortcut.md)／不升版 | 已完成（2026-12-25） |
 | 暫緩 | P17-D1 | MCP 組合件其餘 `subsetProblems` 阻擋 | 隱藏／抑制元件、爆炸視圖、抑制配合、其餘配合種類、跨次組合件 `turn`／`pattern` 軸 `path` | 待定 | 等 `v0.17.0` 實機回饋 |
@@ -45,7 +45,7 @@
 
 - **內容**：
   1. 更新 [docs/project-state.md](project-state.md) 對齊 `v0.17.0`（涵蓋 ADR 0302／0303／0304／0305／0306／0307、草圖尺寸守門與「全部顯示」、macOS CI 停用與 `v0.17.0` 驗證現況）。
-  2. 標記 [docs/post-v0.15-roadmap-plan.md](post-v0.15-roadmap-plan.md) 已收尾並指向本檔。
+  2. 標記 [docs/archive/post-v0.15-roadmap-plan.md](archive/post-v0.15-roadmap-plan.md) 已收尾並指向本檔。
   3. 存檔本檔並執行 `npm run docs:sync` 與 `npm run prepush` 確認連結與索引一致。
 
 ---

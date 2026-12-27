@@ -351,6 +351,8 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [交接快照封存：截至2026-10-26](<archive/handoff-through-2026-10-26.md>)
 - [交接快照封存：截至2026-11-08](<archive/handoff-through-2026-11-08.md>)
 - [交接快照封存：截至 2026-11-30](<archive/handoff-through-2026-11-30.md>)
+- [v0.15.0 後續待辦與執行路線圖（已收尾）](<archive/post-v0.15-roadmap-plan.md>)
+- [v0.18.0 驗收](<archive/v0.18.0-acceptance.md>)
 
 ### 工作規則
 
@@ -788,7 +790,6 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [Phase 5 計畫：工程圖](<phase5-plan.md>)
 - [Phase 6 計畫：塑膠件](<phase6-plan.md>)
 - [Phase 7 計畫：鈑金](<phase7-plan.md>)
-- [v0.15.0 後續待辦與執行路線圖（已收尾）](<post-v0.15-roadmap-plan.md>)
 - [v0.17.0 後續待辦與執行路線圖](<post-v0.17-roadmap-plan.md>)
 - [鈑金：平板型式進工程圖、斜接、凸折（計畫）](<sheet-metal-drawing-plan.md>)
 - [零件 / 組合件側邊欄比照工程圖(ADR 0133)重做 — 範圍與方案](<sidebar-parity-plan.md>)
@@ -802,10 +803,6 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 
 - [Automated acceptance evidence](<automated-acceptance.md>)
 - [MCP 安裝後的端到端驗收](<mcp-clean-acceptance.md>)
-
-### 驗證證據
-
-- [v0.18.0 驗收](<v0.18.0-acceptance.md>)
 
 ## 資源盤點
 
