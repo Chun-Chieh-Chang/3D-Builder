@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { t } from '@3db/i18n';
 import { activeExplosion, componentPatternLabels, explosionSteps, joinPath, type Component, type ComponentPattern, type Id, type Mate } from '@3db/model';
+import { conflictText } from '@3db/assembly';
 import { componentName } from '@3db/io';
 import { store, useDocumentName, useStore } from '../state/store';
 import type { AssemblyState } from '../state/assembly';
@@ -43,11 +44,14 @@ export function componentPrefix(asm: AssemblyState, c: Component): string {
   return { fixed: '(f) ', under: '(-) ', over: '(+) ', full: '' }[status];
 }
 
+/** A mate by its name (its id when it is not in the document: the one being defined). */
+export const mateName = (asm: AssemblyState, id: Id): string => asm.doc.mates.find((m) => m.id === id)?.name ?? id;
+
 /** A mate's trouble, as 「錯誤為何？」 tells it; undefined when it holds. */
 export function mateProblem(asm: AssemblyState, m: Mate): string | undefined {
   const r = asm.solution?.mates.get(m.id);
   if (!r || r.status === 'ok' || r.status === 'suppressed') return undefined;
-  if (r.status === 'conflict') return '與前面的結合矛盾：組合件過多定義';
+  if (r.status === 'conflict') return conflictText(r, (id) => mateName(asm, id));
   return r.message;
 }
 

@@ -1,5 +1,6 @@
+import { t } from '@3db/i18n';
 import type { Id, Mate, Pose, Quat, Vec3 } from '@3db/model';
-import { compileMate, type Compiled, type MateEnd, type MateSpec, type ResidualN } from './equations';
+import { compileMate, mateGap, type Compiled, type MateGap, type MateEnd, type MateSpec, type ResidualN } from './equations';
 import { placed, type MateGeometry } from './geometry';
 import { across, add, cross, dot, expRotation, qmul, qnormalize, rotate, scale, sub, unit } from './math';
 import { nullSpace, rank, solveDamped } from './linalg';
@@ -20,8 +21,19 @@ export interface SolverBody {
 export type MateResult =
   | { status: 'ok' }
   /** The mate cannot hold together with the mates before it: the assembly is over-defined (A3.4). */
-  | { status: 'conflict'; residual: number }
+  | ({ status: 'conflict'; residual: number } & Partial<Contradiction>)
   | { status: 'unsupported'; message: string };
+
+/** Why a mate cannot hold (ADR 0325): only with `explain`, and only where it was found out. */
+export interface Contradiction {
+  /**
+   * The mates before it that it contradicts, in order: they hold together, with this one they do not, and (up to a dozen) without any one of them they do. Empty: it cannot
+   * hold whatever the other mates are (between components that never move, or an impossible one).
+   */
+  with: string[];
+  /** What is left between its elements when the components go as near as those mates let them. */
+  gap: MateGap;
+}
 
 /** A mate in an assembly's solution: solved, left out, or not found. */
 export type MateState = MateResult | { status: 'suppressed' } | { status: 'missing'; message: string };
@@ -41,6 +53,29 @@ export function brokenMates(mates: readonly Mate[], before: ReadonlySet<Id>, aft
     if (!now || now.status === 'ok' || now.status === 'suppressed') return false;
     return !before.has(m.id);
   });
+}
+
+/** What is left between a mate's elements, as it is written: 「48.6415 mm」, 「10°」, or both. Lengths and angles too small to be the reason are left out. */
+export function gapText(gap: MateGap): string {
+  const four = (v: number) => +v.toFixed(4);
+  const parts = [...(four(gap.mm) > 0 ? [`${four(gap.mm)} mm`] : []), ...(four(gap.deg) > 0 ? [`${four(gap.deg)}°`] : [])];
+  if (parts.length > 0) return parts.join(t('mate.gapAnd'));
+  return gap.mm >= gap.deg ? `${gap.mm.toExponential(1)} mm` : `${gap.deg.toExponential(1)}°`;
+}
+
+/**
+ * A conflict in words (ADR 0325): the mates it contradicts, by name, and by how much. Without an explanation (during a drag, or where it could not be told)
+ * only that it contradicts the ones before it.
+ */
+export function conflictText(r: Extract<MateResult, { status: 'conflict' }>, nameOf: (id: Id) => string): string {
+  if (!r.with || !r.gap) return t('mate.conflictBefore');
+  const gap = gapText(r.gap);
+  if (r.with.length === 0) return t('mate.conflictAlone', { gap });
+  // a long chain of parts can take dozens of mates: the first few say where it is
+  const shown = r.with.length > 4 ? r.with.slice(0, 3) : r.with;
+  const listed = shown.map((id) => t('mate.quoted', { name: nameOf(id) })).join(t('cmd.listSeparator'));
+  const names = shown.length < r.with.length ? t('mate.andMore', { names: listed, n: r.with.length }) : listed;
+  return t(r.with.length === 1 ? 'mate.conflictWith' : 'mate.conflictWithAll', { names, gap });
 }
 
 export interface BodyResult {
@@ -99,6 +134,8 @@ export interface SolveOptions {
   goal?: MoveGoal;
   /** Equations solved with the mates, after them (ADR 0301). */
   extra?: ExtraEquation[];
+  /** Also finds, for each conflict, the mates it contradicts and by how much (`Contradiction`). Takes further solves: not for a drag or a sweep. */
+  explain?: boolean;
 }
 
 interface Body {
@@ -122,6 +159,7 @@ interface Live {
   /** The body of each element (null: the assembly itself); a body may be the body of several. */
   ends: (Body | null)[];
   rows: number;
+  gap: (g: readonly MateGeometry[], p: readonly Pose[]) => MateGap;
 }
 
 const endsOf = (spec: MateSpec): MateEnd[] => [spec.a, spec.b, ...(spec.more ?? [])];
@@ -170,8 +208,8 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
   const mates = new Map<string, MateResult>();
   const live: Live[] = [];
   const sources = [
-    ...specs.map((spec) => ({ id: spec.id, elements: endsOf(spec), limited: spec.min !== undefined || spec.max !== undefined, compile: (starts: MateGeometry[]) => compileMate(spec, starts) })),
-    ...(options.extra ?? []).map((x) => ({ id: x.id, elements: x.ends, limited: false, compile: (): Compiled => ({ residual: x.residual }) })),
+    ...specs.map((spec) => ({ id: spec.id, elements: endsOf(spec), limited: spec.min !== undefined || spec.max !== undefined, spec: spec as MateSpec | null, compile: (starts: MateGeometry[]) => compileMate(spec, starts) })),
+    ...(options.extra ?? []).map((x) => ({ id: x.id, elements: x.ends, limited: false, spec: null, compile: (): Compiled => ({ residual: x.residual }) })),
   ];
   for (const source of sources) {
     const ends = source.elements.map((e) => (e.body === null ? null : bodies.get(e.body)));
@@ -189,7 +227,7 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
       mates.set(source.id, { status: 'unsupported', message: compiled.unsupported });
       continue;
     }
-    const m: Live = { id: source.id, elements: source.elements, limited: source.limited, residual: compiled.residual, ends: ends as (Body | null)[], rows: 0 };
+    const m: Live = { id: source.id, elements: source.elements, limited: source.limited, residual: compiled.residual, ends: ends as (Body | null)[], rows: 0, gap: (g, p) => mateGap(source.spec, compiled, g, p) };
     m.rows = evaluate(m, L).length;
     live.push(m);
   }
@@ -226,6 +264,9 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
     }
   }
 
+  const why = new Map<Live, Contradiction>();
+  if (options.explain) for (const m of conflicts.keys()) why.set(m, { with: [], gap: gapOf(m) }); // so far only those between things that never move
+
   const dofs = new Map<Body, number>();
   const goal = options.goal;
   const goalBody = goal ? bodies.get(goal.body) : undefined;
@@ -236,12 +277,18 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
       follow(g.bodies, held, goalBody, goal!.terms, L, tol, maxIterations);
       group = g.bodies.map((b) => b.id);
     }
+    if (options.explain) {
+      g.mates.forEach((m, i) => {
+        const found = conflicts.has(m) ? contradiction(m, g.mates.slice(0, i).filter((x) => !conflicts.has(x)), L, tol, maxIterations) : null;
+        if (found) why.set(m, found);
+      });
+    }
     freedoms(g.bodies, held, L).forEach((dof, i) => dofs.set(g.bodies[i]!, dof));
   }
 
   for (const m of live) {
     const r = conflicts.get(m);
-    mates.set(m.id, r === undefined ? { status: 'ok' } : { status: 'conflict', residual: r });
+    mates.set(m.id, r === undefined ? { status: 'ok' } : { status: 'conflict', residual: r, ...why.get(m) });
   }
   const over = new Set<Body>();
   for (const m of conflicts.keys()) for (const b of involved(m)) if (floating(b)) over.add(b);
@@ -297,6 +344,162 @@ function solveGroup(bodies: Body[], mates: Live[], L: number, tol: { converged: 
   settle(bodies, kept, L, tol, maxIterations);
   for (const m of found) conflicts.set(m, maxAbs(evaluate(m, L)));
   return kept;
+}
+
+const gapOf = (m: Live): MateGap => {
+  const poses = m.ends.map(pose);
+  return m.gap(m.elements.map((e, i) => placed(e.geom, poses[i]!)), poses);
+};
+
+/** Up to how many mates each is tried by solving without it: a solve each, and a message names only the first few of so many. */
+const THINNED = 12;
+
+/**
+ * Which of the mates `before` it (that hold, and hold now) `m` contradicts, and by how much (ADR 0325). The set is minimal: without any one of them `m` holds with
+ * the rest. Those that press against `m` where it is nearest to holding (`pressing`) are the only ones worth trying, and each is then tried by solving without
+ * it, the farthest from `m` in the assembly first
+ * (more than `THINNED` are left as they are: all press, not each is proved needed). Null when it cannot be told: from where the components are now they do hold together, so naming any mate
+ * would be a guess. The bodies are left where they were.
+ */
+function contradiction(m: Live, before: Live[], L: number, tol: { converged: number; holds: number }, maxIterations: number): Contradiction | null {
+  const all = [...new Set([...before, m].flatMap(involved))].filter((b) => !b.fixed);
+  const home = snapshot(all);
+  const ks = all.map((b) => b.k);
+  /** Works on the bodies of `mates` only, numbered for the small system they make. */
+  const on = <T>(mates: Live[], f: (bodies: Body[]) => T): T => {
+    const bodies = [...new Set(mates.flatMap(involved))].filter((b) => !b.fixed);
+    restore(all, home);
+    bodies.forEach((b, i) => (b.k = i));
+    return f(bodies);
+  };
+  /** Whether `m` holds with `mates`: gone toward it from where they are, or else as any group is solved (a part facing exactly the wrong way has no way to go). */
+  const holds = (mates: Live[]) =>
+    on([...mates, m], (bodies) => {
+      approach(bodies, mates, m, L, tol, maxIterations);
+      if (maxAbs(evaluate(m, L)) <= tol.holds) return true;
+      restore(all, home);
+      return settle(bodies, [...mates, m], L, tol, maxIterations);
+    });
+  try {
+    let culprits: Live[] = [];
+    if (holds([])) {
+      const order = nearest(m, before);
+      culprits = on([...order, m], (bodies) => {
+        approach(bodies, order, m, L, tol, maxIterations);
+        return pressing(bodies, order, m, L);
+      });
+      if (holds(culprits)) {
+        culprits = order;
+        if (holds(culprits)) return null;
+      }
+      for (const c of culprits.length > THINNED ? [] : [...culprits].reverse()) {
+        const rest = culprits.filter((x) => x !== c);
+        if (!holds(rest)) culprits = rest;
+      }
+    }
+    const gap = on([...culprits, m], (bodies) => {
+      approach(bodies, culprits, m, L, tol, maxIterations);
+      return gapOf(m);
+    });
+    return { with: before.filter((x) => culprits.includes(x)).map((x) => x.id), gap };
+  } finally {
+    restore(all, home);
+    all.forEach((b, i) => (b.k = ks[i]!));
+  }
+}
+
+/**
+ * Moves the bodies until `m` is as near to holding as `kept`, which hold, let it be (least squares). Each step goes only where they leave the bodies free (the
+ * null space of their Jacobian), and they are solved again after it, so they hold all the way: weighing them heavily against `m` instead stops short, somewhere
+ * along the curved way they allow. A step that does not bring `m` nearer is halved.
+ */
+function approach(bodies: Body[], kept: Live[], m: Live, L: number, tol: { converged: number; holds: number }, maxIterations: number): void {
+  const n = bodies.length * 6;
+  const off = () => Math.hypot(...evaluate(m, L));
+  const small = 1e-9 * Math.max(1, L);
+  let best = off();
+  for (let iteration = 0; iteration < 50 && best > tol.converged; iteration++) {
+    let N: Float64Array = Float64Array.from({ length: n * n }, (_, i) => (i % (n + 1) === 0 ? 1 : 0));
+    let k = n;
+    if (kept.length > 0) ({ basis: N, count: k } = nullSpace(normalEquations(blocks(kept, kept.map((x) => evaluate(x, L)), L, true), n).A, n));
+    if (k === 0) return;
+    const { A, g } = normalEquations(blocks([m], [evaluate(m, L)], L), n);
+    // the same least squares in the coordinates of the free moves: NᵀAN·y = Nᵀg
+    const AN = new Float64Array(n * k);
+    for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (A[r * n + q] !== 0) for (let c = 0; c < k; c++) AN[r * k + c] = AN[r * k + c]! + A[r * n + q]! * N[q * k + c]!;
+    const M = new Float64Array(k * k);
+    const h = new Float64Array(k);
+    for (let r = 0; r < n; r++) {
+      for (let a = 0; a < k; a++) {
+        const v = N[r * k + a]!;
+        h[a] = h[a]! + v * g[r]!;
+        for (let c = 0; c < k; c++) M[a * k + c] = M[a * k + c]! + v * AN[r * k + c]!;
+      }
+    }
+    // Damped by m's own scale, not by what is left of it in the free moves: where they cannot bring it nearer that is rounding only, and the step it gives has
+    // no end — parts flung so far off that a turn within the tolerance passes for the missing distance.
+    let top = 0;
+    for (let i = 0; i < n; i++) top = Math.max(top, A[i * n + i]!);
+    const y = top > 0 ? solveDamped(M, h, k, 1e-9 * top) : null;
+    if (!y) return;
+    const step = new Float64Array(n);
+    for (let r = 0; r < n; r++) for (let c = 0; c < k; c++) step[r] = step[r]! + N[r * k + c]! * y[c]!;
+    // at most half a radian a step, as in `follow`
+    let turn = 0;
+    for (const b of bodies) turn = Math.max(turn, Math.hypot(step[6 * b.k + 3]!, step[6 * b.k + 4]!, step[6 * b.k + 5]!) / b.size);
+    let factor = turn > 0.5 ? 0.5 / turn : 1;
+    const before = snapshot(bodies);
+    const was = best;
+    for (let tries = 0; tries < 12 && best === was; tries++, factor /= 2) {
+      restore(bodies, before);
+      const x = step.map((v) => v * factor);
+      for (const b of bodies) Object.assign(b, moved(b, x, 6 * b.k));
+      if ((kept.length === 0 || levenbergMarquardt(bodies, kept, L, tol, maxIterations).holds) && off() < was) best = off();
+    }
+    if (best === was) return restore(bodies, before);
+    if (was - best < small) return;
+  }
+}
+
+/**
+ * The mates of `kept` that press against `m` where it is as near to holding as they let it (`approach`): there its pull Jᵀr is balanced by theirs, as forces
+ * are, and a mate whose share is nil has no part in it. Where several could take the same share it is spread over them all (the least shares), none is missed.
+ */
+function pressing(bodies: Body[], kept: Live[], m: Live, L: number): Live[] {
+  const n = bodies.length * 6;
+  const bs = blocks(kept, kept.map((x) => evaluate(x, L)), L);
+  const { A } = normalEquations(bs, n);
+  const pull = normalEquations(blocks([m], [evaluate(m, L)], L), n).g;
+  let top = 0;
+  for (let i = 0; i < n; i++) top = Math.max(top, A[i * n + i]!);
+  const z = top > 0 ? solveDamped(A, pull, n, 1e-10 * top) : null;
+  if (!z) return kept;
+  const shares = bs.map(({ mate, parts }) => {
+    let most = 0;
+    for (let row = 0; row < mate.rows; row++) {
+      let v = 0;
+      for (const { body, d } of parts) for (let j = 0; j < 6; j++) v += d[row * 6 + j]! * z[6 * body.k + j]!;
+      most = Math.max(most, Math.abs(v));
+    }
+    return most;
+  });
+  const most = Math.max(...shares);
+  return kept.filter((_, i) => shares[i]! > 1e-5 * most);
+}
+
+/** The mates that `m` is connected to through floating components, the nearest first; those it is not connected to have no part in it. */
+function nearest(m: Live, mates: Live[]): Live[] {
+  const floating = (x: Live) => involved(x).filter((b) => !b.fixed);
+  const reached = new Set(floating(m));
+  const order: Live[] = [];
+  let rest = mates;
+  for (;;) {
+    const next = rest.filter((x) => floating(x).some((b) => reached.has(b)));
+    if (next.length === 0) return order;
+    rest = rest.filter((x) => !next.includes(x));
+    order.push(...next);
+    for (const x of next) for (const b of floating(x)) reached.add(b);
+  }
 }
 
 const snapshot = (bodies: Body[]) => bodies.map((b) => ({ q: b.q, t: b.t }));

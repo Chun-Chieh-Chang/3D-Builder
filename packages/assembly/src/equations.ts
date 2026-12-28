@@ -63,8 +63,9 @@ export type Residual = (a: MateGeometry, b: MateGeometry, pa: Pose, pb: Pose, L:
 /** The equations of a mate of any number of elements: their geometry as placed and the poses of their components, in the order a, b, `more`. */
 export type ResidualN = (g: readonly MateGeometry[], p: readonly Pose[], L: number) => number[];
 
-type Compiled2 = { residual: Residual } | { unsupported: string };
-export type Compiled = { residual: ResidualN } | { unsupported: string };
+/** `facing`: the direction equations ask for one of the two ways (u = ±v, not only parallel), which decides how an angle is read from them (`mateGap`). */
+type Compiled2 = { residual: Residual; facing?: true } | { unsupported: string };
+export type Compiled = { residual: ResidualN; facing?: true } | { unsupported: string };
 
 /** The order pairs are written in: a mate between a point and a plane is the plane–point case. */
 const ORDER: GeometryKind[] = ['plane', 'line', 'circle', 'cylinder', 'cone', 'sphere', 'point'];
@@ -99,7 +100,7 @@ export function compileMate(m: MateSpec, starts: readonly MateGeometry[]): Compi
   if (m.type === 'width') return width(starts);
   if (m.type === 'symmetric') return symmetric(m, starts);
   const two = compilePair(m, starts[0]!, starts[1]!);
-  return 'unsupported' in two ? two : { residual: (g, p, L) => two.residual(g[0]!, g[1]!, p[0]!, p[1]!, L) };
+  return 'unsupported' in two ? two : { ...two, residual: (g, p, L) => two.residual(g[0]!, g[1]!, p[0]!, p[1]!, L) };
 }
 
 function compilePair(m: MateSpec, a0: MateGeometry, b0: MateGeometry): Compiled2 {
@@ -109,7 +110,7 @@ function compilePair(m: MateSpec, a0: MateGeometry, b0: MateGeometry): Compiled2
   const s = alignment(m, directionOf(A0), directionOf(B0));
   const inner = equations(m, A0, B0, s);
   if ('unsupported' in inner) return inner;
-  return swap ? { residual: (a, b, pa, pb, L) => inner.residual(b, a, pb, pa, L) } : inner;
+  return swap ? { ...inner, residual: (a, b, pa, pb, L) => inner.residual(b, a, pb, pa, L) } : inner;
 }
 
 const X: Vec3 = [1, 0, 0];
@@ -138,7 +139,7 @@ function equations(m: MateSpec, A: MateGeometry, B: MateGeometry, s: number): Co
       switch (pair) {
         // Coplanar, facing each other unless aligned.
         case 'plane+plane':
-          return { residual: (a, b, _pa, _pb, L) => [dot(n(a), sub(o(b), o(a))), ...directions(n(a), n(b), s, L)] };
+          return { facing: true, residual: (a, b, _pa, _pb, L) => [dot(n(a), sub(o(b), o(a))), ...directions(n(a), n(b), s, L)] };
         case 'plane+line':
           return { residual: (a, b, _pa, _pb, L) => [dot(n(a), sub(o(b), o(a))), L * dot(n(a), d(b))] };
         // The circle lies in the plane.
@@ -148,7 +149,7 @@ function equations(m: MateSpec, A: MateGeometry, B: MateGeometry, s: number): Co
           return { residual: (a, b) => [dot(n(a), sub(c(b), o(a)))] };
         // Collinear.
         case 'line+line':
-          return { residual: (a, b, _pa, _pb, L) => [...across(sub(o(b), o(a)), d(a)), ...directions(d(a), d(b), s, L)] };
+          return { facing: true, residual: (a, b, _pa, _pb, L) => [...across(sub(o(b), o(a)), d(a)), ...directions(d(a), d(b), s, L)] };
         case 'line+point':
           return { residual: (a, b) => across(sub(c(b), o(a)), d(a)) };
         // The line lies on the cylinder.
@@ -166,7 +167,7 @@ function equations(m: MateSpec, A: MateGeometry, B: MateGeometry, s: number): Co
     case 'concentric': {
       const roundAxis = (g: MateGeometry) => ROUND.includes(g.kind);
       if (axisOf(A) && axisOf(B) && (roundAxis(A) || roundAxis(B))) {
-        return { residual: (a, b, _pa, _pb, L) => [...across(sub(o(b), o(a)), d(a)), ...directions(d(a), d(b), s, L)] };
+        return { facing: true, residual: (a, b, _pa, _pb, L) => [...across(sub(o(b), o(a)), d(a)), ...directions(d(a), d(b), s, L)] };
       }
       // A center on an axis: a ball or a point in a hole or on a shaft's axis.
       if (axisOf(A) && centerOf(B) && (roundAxis(A) || B.kind === 'sphere')) return { residual: (a, b) => across(sub(c(b), o(a)), d(a)) };
@@ -175,9 +176,9 @@ function equations(m: MateSpec, A: MateGeometry, B: MateGeometry, s: number): Co
     }
 
     case 'parallel':
-      if (pair === 'plane+plane') return { residual: (a, b, _pa, _pb, L) => directions(n(a), n(b), s, L) };
+      if (pair === 'plane+plane') return { facing: true, residual: (a, b, _pa, _pb, L) => directions(n(a), n(b), s, L) };
       if (A.kind === 'plane' && STRAIGHT_AXIS.includes(B.kind)) return { residual: (a, b, _pa, _pb, L) => [L * dot(n(a), d(b))] };
-      if (STRAIGHT_AXIS.includes(A.kind) && STRAIGHT_AXIS.includes(B.kind)) return { residual: (a, b, _pa, _pb, L) => directions(d(a), d(b), s, L) };
+      if (STRAIGHT_AXIS.includes(A.kind) && STRAIGHT_AXIS.includes(B.kind)) return { facing: true, residual: (a, b, _pa, _pb, L) => directions(d(a), d(b), s, L) };
       return no();
 
     case 'perpendicular':
@@ -217,7 +218,7 @@ function equations(m: MateSpec, A: MateGeometry, B: MateGeometry, s: number): Co
       const dist = (alongNormal: number) => (limited ? off(sign * alongNormal) : alongNormal - sign * value);
       const apart = (norm_: number) => (limited ? off(norm_) : norm_ - value);
       const centerLike = (g: MateGeometry) => g.kind === 'point' || g.kind === 'sphere' || g.kind === 'circle';
-      if (pair === 'plane+plane') return { residual: (a, b, _pa, _pb, L) => [...directions(n(a), n(b), s, L), dist(dot(n(a), sub(o(b), o(a))))] };
+      if (pair === 'plane+plane') return { facing: true, residual: (a, b, _pa, _pb, L) => [...directions(n(a), n(b), s, L), dist(dot(n(a), sub(o(b), o(a))))] };
       if (A.kind === 'plane' && STRAIGHT_AXIS.includes(B.kind)) return { residual: (a, b, _pa, _pb, L) => [L * dot(n(a), d(b)), dist(dot(n(a), sub(o(b), o(a))))] };
       if (A.kind === 'plane' && centerLike(B)) return { residual: (a, b) => [dist(dot(n(a), sub(c(b), o(a))))] };
       if (STRAIGHT_AXIS.includes(A.kind) && STRAIGHT_AXIS.includes(B.kind)) {
@@ -283,6 +284,7 @@ function symmetric(m: MateSpec, starts: readonly MateGeometry[]): Compiled {
   if (A0!.kind === 'plane' && B0!.kind === 'plane') {
     const s = alignment(m, reflectDir(n(A0!), P0 as Extract<MateGeometry, { kind: 'plane' }>), n(B0!));
     return {
+      facing: true,
       residual: (g, _p, L) => {
         const P = g[2] as Extract<MateGeometry, { kind: 'plane' }>;
         const na = reflectDir(n(g[0]!), P);
@@ -337,6 +339,41 @@ export function measureMate(m: MateSpec, a: MateGeometry, b: MateGeometry): numb
   if (A.kind === 'plane' && straight(B)) return Math.asin(unit1(sign * dot(n(A), d(B))));
   if (straight(A) && straight(B)) return Math.acos(unit1(sign * dot(d(A), d(B))));
   return null;
+}
+
+/** How far a mate is from holding, lengths and angles apart: millimetres and degrees. */
+export interface MateGap {
+  mm: number;
+  deg: number;
+}
+
+/**
+ * How far a mate is from holding with its elements as placed. The residual cannot be shown as it is: it weighs directions by a length (`L`), so it is
+ * neither mm nor degrees. It is linear in `L`: with L = 0 only its lengths are left, and what L = 1 adds is its directions, unitless.
+ */
+export function mateGap(m: MateSpec | null, compiled: Exclude<Compiled, { unsupported: string }>, g: readonly MateGeometry[], p: readonly Pose[]): MateGap {
+  const lengths = compiled.residual(g, p, 0);
+  const directions_ = compiled.residual(g, p, 1).map((v, i) => v - lengths[i]!);
+  const mm = Math.hypot(...lengths);
+  const off = Math.hypot(...directions_);
+  const deg = (radians: number) => (radians * 180) / Math.PI;
+  if (m?.type === 'angle') {
+    const now = measureMate(m, g[0]!, g[1]!);
+    if (now !== null) {
+      const limited = m.min !== undefined || m.max !== undefined;
+      const wanted = limited ? Math.min(Math.max(now, m.min ?? -Infinity), m.max ?? Infinity) : (m.value ?? 0);
+      return { mm, deg: deg(Math.abs(now - wanted)) };
+    }
+  }
+  if (m?.type === 'lock' && m.relative) {
+    // the turn between where b is and where it was locked
+    const want = qmul(p[0]!.rotation, m.relative.rotation);
+    const is = p[1]!.rotation;
+    const vector = Math.hypot(...sub([is[0], is[1], is[2]], [want[0], want[1], want[2]]), is[3] - want[3]);
+    const other = Math.hypot(...add([is[0], is[1], is[2]], [want[0], want[1], want[2]]), is[3] + want[3]);
+    return { mm, deg: deg(4 * Math.asin(Math.min(1, Math.min(vector, other) / 2))) };
+  }
+  return { mm, deg: deg(compiled.facing ? 2 * Math.asin(Math.min(1, off / 2)) : Math.asin(Math.min(1, off))) };
 }
 
 /**
