@@ -121,6 +121,7 @@ export function idsInUse(doc: PartDoc): Id[] {
   }
   for (const b of doc.blobs) out.push(b.id);
   for (const v of doc.variables) out.push(v.id);
+  for (const x of doc.externalRefs ?? []) out.push(x.id);
   return out;
 }
 

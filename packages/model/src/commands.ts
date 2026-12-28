@@ -3,12 +3,12 @@ import { validThreadTolerance } from './threadTolerance';
 import { holeSize } from './holes';
 import { current, produce, type Draft } from 'immer';
 import { countersFor, type Id } from './ids';
-import type { SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchCell, SketchFeature, SketchPatternGroup, SketchPicture, SplineNurbs, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach, FillContinuity } from './schema';
-import { isSketchAxis } from './schema';
+import type { SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, ExternalPartRef, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchCell, SketchFeature, SketchPatternGroup, SketchPicture, SplineNurbs, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach, FillContinuity } from './schema';
+import { isSketchAxis, validExternalRefPath } from './schema';
 import { isDatumPlaneName } from './datums';
 import { canBeSeed } from './patterns';
 import { colorOk, materialOk, sameTarget } from './materials';
-import { isFilePath } from './paths';
+import { isFilePath, normalizePath } from './paths';
 import { DOWEL_FITS } from './dowel';
 import { mapRefs } from './refs';
 import { bodyFeature, isBodyKey, isHideable } from './visibility';
@@ -233,6 +233,8 @@ ull). */
   | { type: 'setRollback'; index: number | null }
   /** Changes the plane or planar face a sketch lies in (SolidWorks 「編輯草圖基準面」). */
   | { type: 'redefineSketchPlane'; featureId: Id; plane: Ref }
+  /** Adds one entry to the part's external references (v103, ADR 0324 slice 3b); an entry of the same id updates its pose and owner. */
+  | { type: 'addExternalRef'; ref: ExternalPartRef }
   /** Takes the origin and the x direction of a sketch from the model (ADR 0181); `null` takes the attachment away. */
   | { type: 'setSketchAttach'; featureId: Id; attach: SketchAttach | null }
   /** Sketch editing (C1): add geometry together with its relations and dimensions. */
@@ -2001,6 +2003,23 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
       // the same rule as placing a sketch: a plane that exists, earlier in the history than the sketch (a later one would be a cycle in the DAG)
       planeRef(draft as PartDoc, cmd.plane, draft.features.findIndex((x) => x.id === f.id));
       f.plane = cmd.plane;
+      return;
+    }
+    case 'addExternalRef': {
+      const x = cmd.ref;
+      if (!x.id || !/^[a-zA-Z][\w:.-]*$/.test(x.id)) throw new CommandError(t('cmd.externalRefId', { id: x.id }));
+      if (!validExternalRefPath(x.path)) throw new CommandError(t('regen.externalPath', { path: String(x.path) }));
+      const finite = (v: number) => typeof v === 'number' && Number.isFinite(v);
+      if (!x.pose.position.every(finite) || !x.pose.rotation.every(finite) || Math.hypot(...x.pose.rotation) < 1e-9) throw new CommandError(t('cmd.externalRefPose'));
+      const list = draft.externalRefs ?? [];
+      const at = list.findIndex((p) => p.id === x.id);
+      if (at >= 0) {
+        if (normalizePath(list[at]!.path) !== normalizePath(x.path)) throw new CommandError(t('cmd.externalRefConflict', { id: x.id }));
+        list[at] = { ...list[at]!, pose: x.pose, ...(x.owner ? { owner: x.owner } : {}) };
+      } else {
+        draft.externalRefs = [...list, x];
+        draft.idCounters = countersFor([x.id], draft.idCounters);
+      }
       return;
     }
     case 'setSketchAttach': {

@@ -393,9 +393,13 @@ export type ModelItem =
 /** A model edge as it lies in the sketch plane (or projected onto it). */
 export type ModelEdge = Extract<ModelItem, { projected: unknown }>;
 
+/** Two references to the same element: an external reference's names live in the other part, so its id is part of the identity (v103, ADR 0324). */
+const sameRef = (a: Ref | undefined, b: Ref): boolean => !!a && a.name === b.name && a.external === b.external && a.silhouette === b.silhouette;
+const refKey = (kind: 'pierce' | 'vertex' | 'ref', ref: Ref): string => `${kind}:${ref.external ?? ''}|${ref.name}${ref.silhouette !== undefined ? ':silhouette:' + ref.silhouette : ''}`;
+
 /** The sketch point that follows where `item` pierces the plane: the one the sketch or this action already has, else a new one. */
 function piercePoint(sketch: Pick<SketchFeature, 'entities'>, made: Maker, item: Extract<ModelItem, { pierce: P2 }>): Id {
-  const have = [...sketch.entities, ...made.entities].find((e) => e.type === 'point' && e.pierce?.name === item.ref.name);
+  const have = [...sketch.entities, ...made.entities].find((e) => e.type === 'point' && sameRef(e.pierce, item.ref));
   if (have) return have.id;
   const id = made.ids.take('p');
   made.entities.push({ id, type: 'point', x: item.pierce[0], y: item.pierce[1], pierce: item.ref });
@@ -404,7 +408,7 @@ function piercePoint(sketch: Pick<SketchFeature, 'entities'>, made: Maker, item:
 
 /** The sketch point that follows model vertex `item` (ADR 0171): the one the sketch or this action already has, else a new one. */
 function vertexPoint(sketch: Pick<SketchFeature, 'entities'>, made: Maker, item: Extract<ModelItem, { vertex: P2 }>): Id {
-  const have = [...sketch.entities, ...made.entities].find((e) => e.type === 'point' && e.ref?.name === item.ref.name);
+  const have = [...sketch.entities, ...made.entities].find((e) => e.type === 'point' && sameRef(e.ref, item.ref));
   if (have) return have.id;
   const id = made.ids.take('p');
   made.entities.push({ id, type: 'point', x: item.vertex[0], y: item.vertex[1], ref: item.ref });
@@ -535,11 +539,10 @@ export function anchorModelForSelection(
  * the sketch already follows is left out, and when there is nothing new that is the message.
  */
 export function referenceEntities(sketch: Pick<SketchFeature, 'entities'>, ids: IdAllocator, items: ModelItem[]): OpResult {
-  const key = (kind: 'pierce' | 'vertex' | 'ref', name: string) => `${kind}:${name}`;
   const have = new Set(
-    sketch.entities.flatMap((e) => (e.type === 'point' ? (e.pierce ? [key('pierce', e.pierce.name)] : e.ref ? [key('vertex', e.ref.name)] : []) : 'ref' in e && e.ref ? [key('ref', e.ref.name+(e.ref.silhouette!==undefined?':silhouette:'+e.ref.silhouette:''))] : [])),
+    sketch.entities.flatMap((e) => (e.type === 'point' ? (e.pierce ? [refKey('pierce', e.pierce)] : e.ref ? [refKey('vertex', e.ref)] : []) : 'ref' in e && e.ref ? [refKey('ref', e.ref)] : [])),
   );
-  const fresh = items.filter((i) => !have.has(key('pierce' in i ? 'pierce' : 'vertex' in i ? 'vertex' : 'ref', i.ref.name+(i.ref.silhouette!==undefined?':silhouette:'+i.ref.silhouette:''))));
+  const fresh = items.filter((i) => !have.has(refKey('pierce' in i ? 'pierce' : 'vertex' in i ? 'vertex' : 'ref', i.ref)));
   if (fresh.length === 0) return error('reference.already');
   const b = new Parts(ids);
   const points: { id: Id; at: P2 }[] = [];

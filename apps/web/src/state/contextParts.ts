@@ -15,6 +15,8 @@ export interface ContextPart {
   path: Id[];
   /** The key of its build. */
   key: string;
+  /** Its file in the project folder, when known (what an external reference points to by a relative path). */
+  file?: string;
   /** Where it is in the edited part's coordinates. */
   pose: Pose;
   problem: ContextProblem | null;
@@ -28,6 +30,6 @@ export function contextPartsOf(leaves: readonly Leaf[], edited: Id): ContextPart
   return leaves.flatMap((l) => {
     if (l === own || l.hidden) return [];
     const problem: ContextProblem | null = sameFile(l) ? 'samePart' : l.instanceOf ? 'derived' : l.path.length > 0 ? 'subAssembly' : !/\.3dbx$/i.test(l.file ?? '') ? 'notNative' : null;
-    return [{ id: l.id, component: l.top, path: l.path, key: l.key, pose: relativePose(own.pose, l.pose), problem }];
+    return [{ id: l.id, component: l.top, path: l.path, key: l.key, ...(l.file ? { file: l.file } : {}), pose: relativePose(own.pose, l.pose), problem }];
   });
 }

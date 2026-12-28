@@ -72,9 +72,12 @@ import {
   SKETCH_AXIS_V,
   isShown,
   bodyKey,
+  applyCommand,
+  type ExternalPartRef,
 } from '@3db/model';
-import { readAnyDocumentFile, collectPackage, compareWithFolder, isPackageData, PACKAGE_FILE_EXTENSION, readPackage, writePackage, ASSEMBLY_FILE_EXTENSION, assemblyName, derivedAssemblyFiles, PART_FILE_EXTENSION, partFileName, partName, readDocumentFile, sha256Hex, imageFileName, igesFileName, isStepData, safeFileName, stepAssemblyFiles, stepFileName, stlEntryNames, stlFileName, windowTitle, writePartFile, writeZip } from '@3db/io';
+import { readAnyDocumentFile, collectPackage, compareWithFolder, isPackageData, PACKAGE_FILE_EXTENSION, readPackage, writePackage, ASSEMBLY_FILE_EXTENSION, assemblyName, derivedAssemblyFiles, PART_FILE_EXTENSION, partFileName, partName, readDocumentFile, readPartFile, sha256Hex, imageFileName, igesFileName, isStepData, safeFileName, stepAssemblyFiles, stepFileName, stlEntryNames, stlFileName, windowTitle, writePartFile, writeZip } from '@3db/io';
 import { gatherSources } from './sources';
+import { externalRefCycle, externalRefOf } from './contextRefs';
 import { sharedPartUsageInProject } from './sharedPartUsage';
 import { DrawingStore, type DrawingSource, type DrawingState } from './drawing';
 import { buildSource } from './partSource';
@@ -92,7 +95,7 @@ import type { UnresolvedRef } from '../sketcher/sketch-references';
 import type { PickFilter, ReferenceMeshHit, ReferenceMeshMark, Snap, Viewer } from '@3db/render';
 import { meshMarkOf, meshRefOfHit } from '../meshPicking';
 import { captureVertexAnchor, resolveVertexAnchor } from './measureAnchors';
-import type { CavityGraphic, JobApi, KernelApi, MainViewChoice, PartExportOptions, PartIgesOptions, StlExportOptions, MeshExportOptions, ProbeApi, RebuildPayload, SketchSolvePayload, SketchSolveRequest, SourceFileData } from '../worker/protocol';
+import type { CavityGraphic, ConvertPayload, JobApi, KernelApi, MainViewChoice, PartExportOptions, PartIgesOptions, StlExportOptions, MeshExportOptions, ProbeApi, RebuildPayload, SketchSolvePayload, SketchSolveRequest, SourceFileData } from '../worker/protocol';
 import { isWorkerCrash } from '../worker/crash';
 import { shouldRestartHeap } from '../worker/heap';
 import { JobStopped, startJob, type RunningJob } from '../worker/job';
@@ -3880,13 +3883,13 @@ class AppStore {
   }
 
   /**
-   * The master files of the open part's derived bodies (C7.5), read from the project folder; none when it has no derived body or is not a file in the
-   * project (the rebuild then says it cannot read the master).
+   * The other files the open part reads (its derived bodies' masters, C7.5, and its external references, ADR 0324), read from the project folder;
+   * none when it has neither or is not a file in the project (the rebuild then says it cannot read the file).
    */
   private async masterFiles(doc: PartDoc): Promise<SourceFileData[] | undefined> {
     const project = this.project;
     const handle = this.fileHandle;
-    if (!project || !handle || !doc.features.some((f) => f.type === 'derivedBody')) return undefined;
+    if (!project || !handle || !(doc.features.some((f) => f.type === 'derivedBody') || doc.externalRefs?.length)) return undefined;
     try {
       const path = await pathIn(project, handle);
       if (path === null) return undefined;
@@ -4769,14 +4772,104 @@ class AppStore {
   }
 
   /**
-   * A click on an element of another part (ADR 0324 slice 3a): it is marked and named, or why its part cannot be referenced is said. Nothing of the
-   * document changes: making the reference is slice 3b.
+   * A click on an element of another part while a part is edited in its assembly (ADR 0324 slice 3b):
+   * with 「轉換實體引用」 or 「編輯草圖基準面」 it creates an external reference in the part (undoable,
+   * cycle-free, .3dbx only), and marks and names the element. Why a part cannot be referenced is said.
    */
   pickContext(id: string, kind: 'face' | 'edge' | 'vertex', index: number): void {
     const pick = this.contextElement(id, kind, index);
     if (!pick) return;
     if (pick.problem) return this.notify(t(`context.${pick.problem}`, { part: pick.label }), 'error');
+    const e = this.state.editing;
+    if (e?.kind === 'sketchPlane') {
+      if (kind !== 'face') return this.notify(t('context.planeOnly', { part: pick.label }), 'error');
+      if (pick.ref.fingerprint?.type !== 'plane') return this.notify(t('sketch.planeOnly'), 'error');
+      void this.referenceContextFace(pick, e.featureId);
+      return;
+    }
+    if (e?.kind === 'sketch' && this.sketcher?.getView().tool === 'convert') {
+      void this.referenceContextElement(pick, kind);
+      return;
+    }
     this.set({ contextPick: pick });
+    this.notify(t('context.markOnly', { part: pick.label }), 'info');
+  }
+
+  /** The external-reference entry for an element of another part, or null when it cannot be made (ADR 0324 slice 3b). */
+  private async contextExternalRef(pick: ContextPick): Promise<ExternalPartRef | null> {
+    const edit = this.state.editingPart;
+    const part = this.contextParts().find((p) => p.id === pick.id);
+    if (!edit || !part || part.problem || !part.file || !this.assembly || !this.project) return null;
+    const owner = this.assembly.ownProjectPath();
+    if (!owner) {
+      this.notify(t('context.noAssemblyFile'), 'error');
+      return null;
+    }
+    const made = externalRefOf({
+      part,
+      ownPath: edit.path,
+      owner: { assembly: owner, component: edit.componentId, otherComponent: part.component },
+      existing: this.history.doc.externalRefs ?? [],
+      takeId: (prefix) => this.allocator().take(prefix),
+    });
+    if ('error' in made) {
+      this.notify(t('context.notNative', { part: pick.label }), 'error');
+      return null;
+    }
+    // refuse a reference that would make this part (directly or through others) refer back to itself
+    const read = async (path: string): Promise<PartDoc | null> => {
+      const file = await (await fileIn(this.project!, path)).getFile();
+      const opened = await readPartFile(new Uint8Array(await file.arrayBuffer()));
+      return opened.doc;
+    };
+    if (await externalRefCycle(edit.path, part.file, read)) {
+      this.notify(t('context.cycle', { part: pick.label }), 'error');
+      return null;
+    }
+    try {
+      applyCommand(this.history.doc, { type: 'addExternalRef', ref: made.ref });
+    } catch (e) {
+      this.notify(e instanceof Error ? e.message : String(e), 'error');
+      return null;
+    }
+    return made.ref;
+  }
+
+  /** Convert Entities from another part: project its element into the sketch and add the external reference in the same undo step. */
+  private async referenceContextElement(pick: ContextPick, kind: 'face' | 'edge' | 'vertex'): Promise<void> {
+    const sketcher = this.sketcher;
+    const sketch = this.editedSketch();
+    if (!sketcher || !sketch) return;
+    const xref = await this.contextExternalRef(pick);
+    if (!xref) return;
+    const part = this.contextParts().find((p) => p.id === pick.id);
+    if (!part) return;
+    const ref: Ref = { ...pick.ref, external: xref.id };
+    const one = kind === 'edge' || kind === 'vertex';
+    let r: ConvertPayload;
+    try {
+      r = await this.api.convertReferences({ sketchId: sketch.id, edges: one ? [ref] : [], faces: kind === 'face' ? [ref] : [], mode: 'convert', external: { id: xref.id, key: part.key, pose: part.pose } });
+    } catch (e) {
+      return this.notify(t('rebuild.failed', { why: e instanceof Error ? e.message : String(e) }), 'error');
+    }
+    if (r.errors.length > 0 && r.items.length === 0) return this.notify(r.errors[0]!, 'error');
+    if (r.items.length === 0) return;
+    sketcher.addReferences(r.items, () => {
+      this.history.amend({ type: 'addExternalRef', ref: xref });
+      this.set({ contextPick: pick });
+      this.notify(t('context.picked', { part: pick.label }), 'info');
+    });
+    if (r.errors.length > 0) this.notify(r.errors[0]!, 'info');
+  }
+
+  /** Edit Sketch Plane on a planar face of another part: align the sketch's plane to it through an external reference. */
+  private async referenceContextFace(pick: ContextPick, featureId: Id): Promise<void> {
+    const xref = await this.contextExternalRef(pick);
+    if (!xref) return;
+    if (this.state.editing?.featureId !== featureId) return;
+    if (!this.execute({ type: 'redefineSketchPlane', featureId, plane: { ...pick.ref, external: xref.id } })) return;
+    this.history.amend({ type: 'addExternalRef', ref: xref });
+    this.set({ contextPick: pick, selectedFace: null, selected: featureId, selectedElements: [] });
     this.notify(t('context.picked', { part: pick.label }), 'info');
   }
 

@@ -5,6 +5,7 @@ import type { Command } from '@3db/model';
  * The server refuses a kind that is not here. `satisfies` makes the compiler check the list both ways: a kind left out, or one that is not a command, does not compile.
  */
 export const COMMAND_TYPES = {
+  addExternalRef: true,
   addSketchItems: true,
   addSketchPicture: true,
   addVariable: true,
