@@ -1,5 +1,11 @@
 # 交接與接續工作
 
+## 2026-12-28 — 運動研究影片顏色修正（ADR 0313 §2.8，分支 `claude/motion-film-colour-5f30b2`）
+
+- **結果**：「輸出影片」的顏色現在與畫面一致，`phase4-motion-film.js` 在這台電腦通過。根因是編碼器沒在影片裡寫顏色資訊，見 [ADR 0313](docs/adr/0313-motion-study-film.md) 與 [DEV_LOG](DEV_LOG.md)。
+- **以前輸出的影片不會自動變正確**，顏色不對的要重新輸出。
+- **待使用者**：用平常的播放器看一次新影片；PR 合併由使用者決定。
+
 ## 2026-12-28 — 結合衝突說明完成（ADR 0325，分支 `claude/old-assembly-mates`）
 
 - **結果**：結合矛盾時，訊息會說明和哪個結合矛盾、差多少 mm 或幾度。見 [ADR 0325](docs/adr/0325-explain-mate-conflicts.md)，驗證見 [DEV_LOG](DEV_LOG.md)。

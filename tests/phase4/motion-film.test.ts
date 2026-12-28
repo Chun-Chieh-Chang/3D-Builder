@@ -1,7 +1,8 @@
 // The film of a motion study (ADR 0313): which solved frame each picture shows, and the MP4 file, read back box by box.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { writeMp4, type Mp4Sample } from '@3db/io';
 import { filmFrames, filmSeconds, nearestFrame } from '../../apps/web/src/motion/frames';
+import { colourOf, filmPictures, toI420 } from '../../apps/web/src/motion/picture';
 
 const avcC = Uint8Array.of(1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 2, 0x67, 0x64, 1, 0, 1, 0x68);
 const rnd = (() => { let s = 313; return () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648); })();
@@ -92,4 +93,55 @@ it('200 random studies: the film starts on the first frame, ends on the last, an
 it('a length outside 1 to 60 seconds is refused, not changed', () => {
   expect(['1', '60', ' 2.5 ', '1e1'].map(filmSeconds)).toEqual([1, 60, 2.5, 10]);
   for (const bad of ['', ' ', '0', '-4', '0.99', '60.1', 'NaN', 'Infinity', '4s', '四']) expect(filmSeconds(bad), bad).toBeNull();
+});
+
+/** One colour over a picture of 4 x 2. */
+const flat = (rgb: readonly number[]) => Uint8ClampedArray.from({ length: 32 }, (_, i) => (i % 4 === 3 ? 255 : rgb[i % 4]!));
+
+it('the pictures are BT.709 in the limited range: the values of the colour bars of ITU-R BT.709', () => {
+  for (const [rgb, y, u, v] of [[[0, 0, 0], 16, 128, 128], [[255, 255, 255], 235, 128, 128], [[255, 0, 0], 63, 102, 240], [[0, 255, 0], 173, 42, 26], [[0, 0, 255], 32, 240, 118], [[255, 255, 0], 219, 16, 138]] as const) {
+    expect([...toI420(flat(rgb), 4, 2)], String(rgb)).toEqual([...Array<number>(8).fill(y), u, u, v, v]);
+  }
+});
+
+it('200 random colours come back through the BT.709 formulas of a player, each block its own', () => {
+  const W = 8, H = 6, worst = { e: 0, wrong: 0 };
+  for (let k = 0; k < 200; k++) {
+    const colours = Array.from({ length: (W * H) / 4 }, () => [0, 1, 2].map(() => Math.floor(rnd() * 256)));
+    const at = (x: number, y: number) => (y >> 1) * (W / 2) + (x >> 1), rgba = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) rgba.set([...colours[at(x, y)]!, 255], 4 * (y * W + x));
+    const p = toI420(rgba, W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const c = at(x, y), Y = ((p[y * W + x]! - 16) * 255) / 219, U = ((p[W * H + c]! - 128) * 255) / 224, V = ((p[W * H * 1.25 + c]! - 128) * 255) / 224;
+      const shown = (kr: number, kb: number) => { const r = Y + 2 * (1 - kr) * V, b = Y + 2 * (1 - kb) * U; return Math.max(...[r, (Y - kr * r - kb * b) / (1 - kr - kb), b].map((s, i) => Math.abs(s - colours[c]![i]!))); };
+      worst.e = Math.max(worst.e, shown(0.2126, 0.0722)); worst.wrong = Math.max(worst.wrong, shown(0.299, 0.114));
+    }
+  }
+  expect(worst.e).toBeLessThan(2); // half a step of Y and of U or V: 0.58 + 0.57 * 1.86
+  expect(worst.wrong).toBeGreaterThan(20); // BT.601, what the players took the films for: this check tells them apart
+});
+
+it('U and V are the mean of the four pixels, each of them counted', () => {
+  const block = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [0, 0, 0]].flatMap((c) => [...c, 255]);
+  const mean = [...toI420(Uint8Array.from(Array<number[]>(4).fill([63.75, 63.75, 63.75, 255]).flat()), 2, 2)].slice(4);
+  expect(mean).toEqual([128, 128]);
+  expect([...toI420(block, 2, 2)]).toEqual([63, 173, 32, 16, 128, 128]); // red + green + blue + black: grey
+  expect([...toI420(block.map((x, i) => (i >= 12 && i < 14 ? 255 : x)), 2, 2)].slice(4)).toEqual([100, 131]); // the last one yellow
+});
+
+it('a picture that is not whole blocks, or not the size said, is refused', () => {
+  for (const [w, h, n] of [[3, 2, 24], [4, 1, 16], [0, 2, 0], [NaN, 2, 32], [4, 2.5, 40], [4, 2, 31], [4, 2, 36]] as const) expect(() => toI420(new Uint8Array(n), w, h), `${w} x ${h}`).toThrow(RangeError);
+});
+
+it('the encoder is given those pictures with their colours said, never the canvas, and the file says the same', () => {
+  const made: [unknown, VideoFrameBufferInit][] = [], drawn: unknown[] = [], canvas = {} as HTMLCanvasElement;
+  vi.stubGlobal('VideoFrame', class { constructor(data: unknown, init: VideoFrameBufferInit) { made.push([data, init]); } });
+  vi.stubGlobal('OffscreenCanvas', class { getContext() { return { drawImage: (c: unknown) => drawn.push(c), getImageData: () => ({ data: flat([136, 38, 34]) }) }; } });
+  try { filmPictures(4, 2)(canvas, { timestamp: 33333, duration: 33333 }); } finally { vi.unstubAllGlobals(); }
+  expect(drawn).toEqual([canvas]);
+  expect(made).toEqual([[toI420(flat([136, 38, 34]), 4, 2), { format: 'I420', codedWidth: 4, codedHeight: 2, timestamp: 33333, duration: 33333, colorSpace: { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709', fullRange: false } }]]);
+  const same = { primaries: 1, transfer: 13, matrix: 1, fullRange: false };
+  expect(colourOf(made[0]![1].colorSpace)).toEqual(same);
+  for (const unsaid of [undefined, {}, { primaries: 'bt709', transfer: 'bt709', matrix: null, fullRange: true }, { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709' }] as (VideoColorSpaceInit | undefined)[]) expect(colourOf(unsaid)).toEqual(same);
+  expect(colourOf({ primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', fullRange: true })).toEqual({ primaries: 6, transfer: 6, matrix: 6, fullRange: true }); // an encoder that converts is believed
 });
