@@ -749,6 +749,11 @@ export class AssemblyStore {
     return this.state.fileName ? joinPath(this.folder, this.state.fileName) : null;
   }
 
+  /** The project path of this assembly's own file (what `externalRefs[].owner.assembly` names); null while unsaved. */
+  ownProjectPath(): string | null {
+    return this.ownPath();
+  }
+
   /** The project paths of the files the assembly file at `path` uses; null for anything that is not an assembly read so far. `known` is a file just read, not in the state yet. */
   private refsOf(path: string, known?: { path: string; doc: AssemblyDoc }, extra?: string): string[] | null {
     if (path === this.ownPath()) return [...usedFiles(this.history.doc, this.folder), ...(extra ? [extra] : [])];

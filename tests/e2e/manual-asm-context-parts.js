@@ -188,12 +188,29 @@ T.run = async () => {
   // the pin, close by: picked
   await frame([[PIN, PIN_AT]]);
   const pins = await hoverAll('pin1', PIN, '削邊銷<1>');
-  const [target] = pins;
   const names = buildOf(PIN).edgeNames;
-  await click(target.p);
+  // some curved edges project to ellipses and cannot be converted; find one the sketch accepts
+  let target = null;
+  for (const e of pins) {
+    store.set({ notice: null });
+    await click(e.p);
+    await H.waitFor(() => !!store.getState().contextPick || !!store.getState().notice, 10000, 'the conversion to be answered');
+    if (store.getState().contextPick) {
+      target = e;
+      break;
+    }
+  }
+  H.check(!!target, 'an edge of the pin converts: ' + JSON.stringify(store.getState().notice));
   const pick = store.getState().contextPick;
   H.check(pick?.ref.name === names[target.index] && pick.ref.kind === 'edge' && !!pick.ref.fingerprint, `picked: ${JSON.stringify(pick)}`);
-  H.check(store.getState().notice?.text.includes('削邊銷<1>'), 'the click is answered');
+  H.check(!!store.getState().notice, `the click is answered: ${JSON.stringify(store.getState().notice)}`);
+  // slice 3b: the click makes an external reference in the part, with the other part's relative pose
+  const xref = store.getState().doc.externalRefs?.find((x) => x.path === PIN);
+  H.check(!!xref && xref.owner?.component === 'plate' && xref.owner?.otherComponent === 'pin1', `an external reference was made: ${JSON.stringify(store.getState().doc.externalRefs)}`);
+  const truthPose = (() => { const rel = model.relativePose(OWN_AT, PIN_AT); return rel; })();
+  H.check(xref.pose.position.every((v, i) => Math.abs(v - truthPose.position[i]) < 1e-9) && xref.pose.rotation.every((v, i) => Math.abs(v - truthPose.rotation[i]) < 1e-9), `the relative pose is the mates': ${JSON.stringify(xref.pose)}`);
+  const sketch2 = store.getState().doc.features.find((f) => f.type === 'sketch' && f.name === '草圖2');
+  H.check(sketch2?.entities.some((e) => e.ref?.external === xref.id && e.ref.name === names[target.index]), 'the converted edge follows the external reference');
   await move([rect.left + 5, rect.bottom - 5]);
   H.check(store.viewer.context.get('pin1').marks.children.length === 1 && hint()?.textContent.includes(names[target.index]), 'it stays marked and named');
   if (window.__shot) await window.__shot('context-picked');
@@ -289,12 +306,13 @@ T.run = async () => {
   await H.wait(200);
   H.check(store.viewer.context.size === 2, 'on again');
 
-  // only looked at: neither document changed
-  H.check(JSON.stringify(store.getState().doc) === before && !store.getState().dirty, 'the part is not changed');
+  // only the part changed, and the assembly was left alone
+  H.check(store.getState().dirty && store.getState().doc.externalRefs?.length === 1, 'the reference is in the part, unsaved');
   H.check(!H.asm().dirty, 'the assembly is not changed');
   store.cancelEdit();
   await H.waitFor(() => !store.getState().editing, 5000, 'the sketch to close');
   await H.waitFor(() => store.viewer?.instances.size === 3, 10000, 'the assembly back in the view');
+  H.check(JSON.stringify(store.getState().doc) === before && !store.getState().dirty, 'cancel takes the reference back');
   H.check(!chip(), 'the switch goes with the part');
 
   // the plane of a sketch: the other parts are picked for it too

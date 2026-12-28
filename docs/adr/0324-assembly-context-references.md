@@ -55,7 +55,7 @@ v102 migrate 到 v103 不改任何欄位；v103 檔被舊版程式開啟時依 `
 | 1 | 資料格式、單獨重算、三處讀檔、環的檢查 | **已完成** |
 | 2 | 組合件的更新迴圈、不穩定時整批還原並說明、存檔確認 | **已完成（本片）** |
 | 3a | 就地編輯時顯示並點選其他零件（不建立參照） | **已完成** |
-| 3b | 建立參照：接上「轉換實體引用」與草圖平面，環檢查、復原 | 待辦 |
+| 3b | 建立參照：接上「轉換實體引用」與草圖平面，環檢查、復原 | **已完成** |
 | 4 | 外部參照面板、鎖住、改接、找不到時的警告與說明內文 | 待辦 |
 
 每片一個 PR。第 3 片完成後請使用者用真實組合件試一次，再做第 4 片。第一版不做子組合件裡的零件、鏡射零組件、曲面輪廓線、自由曲線邊、MCP 建立參照工具；已有參照的零件 MCP 仍要能正確重算。
@@ -112,3 +112,22 @@ v102 migrate 到 v103 不改任何欄位；v103 檔被舊版程式開啟時依 `
 **3b 接手點**：`store.pickContext()` 已取得元件、持久名稱與指紋（`UiState.contextPick`）；相對位置是 `contextParts()` 的 `pose`，方向與 `externalRefs[].pose` 相同（對方零件在本零件座標中的位置）。
 
 **驗證**：`tests/phase4/context-parts.test.ts` 與 `tests/e2e/manual-asm-context-parts.js`，數字見 [DEV_LOG](../../DEV_LOG.md) 2026-12-28。
+
+## 10. 第 3b 片：建立外部參照（2026-12-28，已完成）
+
+在 3a 的點選之上，把點到的元素真正接成零件裡的外部參照。兩處入口：「轉換實體引用」把對方的面、邊線、頂點投影進草圖；「編輯草圖基準面」把草圖平面貼齊對方的平面。兩者都在**同一次復原步驟**裡完成，且拒絕會成環或無效的參照。
+
+**一筆參照的建立（`apps/web/src/state/contextRefs.ts`、`store.ts`）**：
+- `externalRefOf` 由正在編輯的零件路徑與對方零件的專案路徑算出相對路徑（必須是相對、`.3dbx`），由 `ContextPart.pose` 取得相對位置（方向與 `externalRefs[].pose` 相同），由 `AssemblyStore.ownProjectPath()`、`editingPart.componentId`、`part.component` 取得 `owner`。同一個組合件、同樣兩元件的同一檔案只建立一筆（`xref`），再點只更新 pose（鎖住單位＝對方零件，A2）。
+- `externalRefCycle` 沿目標零件的 `externalRefs` 與derived-body `source` 走訪（深度上限 8），若走回正在編輯的零件就拒絕（`context.cycle`）；讀不到的檔案不算成環，交給重算時的警告（A4）。
+- 新指令 `addExternalRef`（`packages/model/src/commands.ts`、`apps/mcp/src/commandTypes.ts`、`sketch-rules.ts`）驗證 id 格式、相對 `.3dbx` 路徑、有限且非退化 pose，並與既有 id 的路徑衝突檢查；`idsInUse` 把 `externalRefs` 的 id 也算進去。
+- **原子復原**：先讓 Worker 投影、草圖試算，成功後才用 `history.amend({ type: 'addExternalRef', ref })` 把這筆參照併進同一個 `editSketch`／`redefineSketchPlane` 步驟；失敗時文件完全不變。取消編輯或 `undo` 一次就連參照帶圖元一起退回去。
+
+**Worker 與重算**：
+- `ConvertRequest.external` 帶 `{ id, key, pose }`；Worker 直接取 3a 已建好的 `BuiltPart`，不必重讀檔案，以 `poseFrame(frame, inversePose(pose))` 把草圖座標換算到對方零件座標，再由 `convertEdges`／`faceEdges` 投影（`scopeOf` 提供 `externals`、`lockedExternals`、`externalGeometry`）。
+- `packages/regen/src/references.ts` 解析 `ref.external` 對應的外部 scope；`faceEdges` 把輸出的邊標上同一個外部 id；`packages/sketch/src/ops.ts` 的去重鍵加入 `ref.external`，避免兩零件持久名稱相同時誤判為已有。
+- `Regenerator.externalBodyOf` 供重算時依 `externalRefs` 取回對方本體；`masterFiles` 與三處讀檔已含 `externalRefs`，所以存檔後單獨重開零件也能重算。
+
+**介面內文**：3a 的「只能點選」改為可引用並跟著變化；新增 `context.markOnly`、`context.planeOnly`、`context.noAssemblyFile`、`context.cycle` 與 `help.finishPartEdit` 的更新（中英）。
+
+**驗證**（見 [DEV_LOG](../../DEV_LOG.md) 2026-12-28）：`tests/phase4/context-refs.test.ts` 9 項（含 300 組隨機相對位置誤差 < 1e-9）；`tests/e2e/manual-asm-context-parts.js` 更新、`tests/e2e/manual-asm-context-refs.js` 新增，真實瀏覽器核對建立、復原／重做、一筆共用、存檔重開、基準面貼齊與投影座標；故意改壞 13 處全部被抓到。

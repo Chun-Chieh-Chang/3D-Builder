@@ -277,6 +277,8 @@ export interface ConvertRequest {
   faces: Ref[];
   /** A whole earlier sketch to convert (ADR 0175): its lines, circles, arcs and free points. */
   sketch?: Id;
+  /** Another part shown round the one being edited (ADR 0324 slice 3b): the built part and its pose in this part's coordinates. */
+  external?: { id: Id; key: string; pose: Pose };
   mode: 'convert' | 'pierce' | 'intersect' | 'silhouette';
 }
 

@@ -1,5 +1,15 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-28 — ADR 0324 第 3b 片：就地編輯時引用其他零件（分支 `claude/assembly-context-references-slice3b`）
+
+- **內容**：接上 3a 的點選，在「轉換實體引用」與「編輯草圖基準面」建立真正的外部參照。以 `externalRefOf` 算相對路徑與 `owner`（一筆／對方零件，A2）、`externalRefCycle` 拒絕直接或經 derived-body master 間接成環、`addExternalRef` 驗證並以 `history.amend` 併入同一個 undo 步驟。Worker 直接取 3a 已建好的 `BuiltPart`，以 `poseFrame(frame, inversePose(pose))` 換算座標後投影；草圖去重鍵加 `ref.external` 避免同名衝突。3a 的「目前只能點選」內文與 `help.finishPartEdit` 一併改掉。見 [ADR 0324](docs/adr/0324-assembly-context-references.md) §10。
+- **驗證**：`tests/phase4/context-refs.test.ts` 9 項（含 300 組隨機相對位置誤差 < 1e-9）；`tests/phase4` 34 檔 333 項全過；`tests/e2e/manual-asm-context-parts.js` 更新並通過、`tests/e2e/manual-asm-context-refs.js` 新增並通過（真實瀏覽器核對建立、原子復原／重做、一筆共用、存檔後單獨重開、草圖基準面貼齊、投影座標與四元數相對位置）；故意改壞 13 處，第一輪 4 處沒被抓到（derived-body 環、路徑驗證、草圖去重、Worker pose），補上測試後 13／13 全被抓到。`npm run prepush` 通過；完整 `verify:ui` **335／335**（可連外網的電腦，來源全程不變，沒有字型造成的 CONSOLE）。未跑全量 vitest。
+- **紅隊四問**：
+  1. 輸入破壞：絕對路徑、非 `.3dbx`、非有限或退化 pose、既有 id 改路徑，都在指令層或 `externalRefOf` 明確拒絕，不默默改寫；投影被拒（圓邊線投影成橢圓）則回報原因，不留半筆參照。
+  2. 幾何：只換算座標與投影，不移動或複製實體；300 組隨機位置與「搬過來再投影」一致（< 1e-9 mm），瀏覽器另以四元數獨立算出投影座標核對。
+  3. 依賴鏈：`schema`／`commands`／`commandTypes`／`sketch-rules`／`contextParts`／`contextRefs`／`assembly`／`store`／`protocol`／`kernel.worker`／`regen`／`sketch`／`i18n`／`help` 全接上，存檔後單獨重算亦經瀏覽器確認。
+  4. 真值：以真實核心重建、真實 `.3dbx` 讀寫、實體投影與位移比對；不 hardcode 假資料，故意改壞 13 處全數轉紅。
+
 ## 2026-12-28 — ADR 0324 第 3a 片：就地編輯時顯示並點選其他零件
 
 - **內容**：開著零件的草圖或特徵時，組合件的其他零件以半透明顯示；「轉換實體引用」與編輯草圖基準面時可以點選它們的面、邊線與頂點。只能點選，不建立參照（第 3b 片）。決定見 [ADR 0324](docs/adr/0324-assembly-context-references.md) §9。

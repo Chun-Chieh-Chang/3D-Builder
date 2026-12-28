@@ -408,10 +408,10 @@ interface Master {
 }
 
 /** The inverse of a pose (v103, ADR 0324). */
-const inversePose = (pose: Pose): Pose => relativePose(pose, { position: [0, 0, 0], rotation: IDENTITY_ROTATION });
+export const inversePose = (pose: Pose): Pose => relativePose(pose, { position: [0, 0, 0], rotation: IDENTITY_ROTATION });
 
 /** A plane frame moved by a rigid pose. */
-const poseFrame = (frame: PlaneFrame, pose: Pose): PlaneFrame => {
+export const poseFrame = (frame: PlaneFrame, pose: Pose): PlaneFrame => {
   const rot = { position: [0, 0, 0] as Vec3, rotation: pose.rotation };
   return {
     origin: transformPoint(pose, frame.origin),
@@ -1293,6 +1293,22 @@ export class Regenerator {
       this.externalMasters.set(src.key, master);
     }
     return { ref, source: src, master };
+  }
+
+  /**
+   * The rebuilt body of another part an external reference names (v103), for picking and sketching in it (ADR 0324 slice 3b).
+   * Returns undefined when the file is not available, locked or refused; a WebAssembly trap is rethrown.
+   */
+  externalBodyOf(id: Id): { ref: ExternalPartRef; names: ElementNames; topology: Topology; shape: ShapeId } | undefined {
+    try {
+      const ext = this.externalFor(id);
+      if (!ext || ext.ref.locked) return undefined;
+      const body = ext.master.result.body;
+      return body ? { ref: ext.ref, names: body.names, topology: body.topology, shape: body.shape } : undefined;
+    } catch (e) {
+      rethrowTrap(e);
+      return undefined;
+    }
   }
 
   /** The reference scope of an external part, with `frame` already expressed in that part's coordinates. */

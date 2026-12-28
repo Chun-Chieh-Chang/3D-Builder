@@ -11,12 +11,13 @@ import cadSource from '../../../packages/model/src/drawingCad.ts?raw';
 import idsSource from '../../../packages/model/src/ids.ts?raw';
 import generalToleranceSource from '../../../packages/model/src/generalTolerance.ts?raw';
 import schemaSource from '../../../packages/model/src/schema.ts?raw';
+import datumsSource from '../../../packages/model/src/datums.ts?raw';
 import i18nSource from '../../../packages/i18n/src/index.ts?raw';
 import { PLATE_WITH_HOLE, PLATE_WITH_HOLE_VOLUME } from './examples';
 
 const SOURCES = [schemaSource, commandsSource, drawingSource, annotationsSource, modelWordsSource, cadSource, idsSource, generalToleranceSource,
-  // of the translations only the one type a drawing command uses
-  declaration('Locale', i18nSource) ?? ''];
+  // of the translations only the one type a drawing command uses; PlaneFrame is reached from ExternalPartRef.lastPlane (ADR 0324)
+  declaration('Locale', i18nSource) ?? '', declaration('PlaneFrame', datumsSource) ?? ''];
 
 /** The declaration `interface name` or `type name`, exported or not (`DimensionCommon` is not), with the comment above it, or null. */
 export function declaration(name: string, source: string): string | null {

@@ -162,4 +162,7 @@ export const model: Translation = {
   'cmd.dimensionLabelInvalid': 'A dimension name can only use letters, digits and underscores, and cannot start with a digit: "{name}"',
   'cmd.dimensionLabelTaken': 'This sketch already has a dimension named "{name}"',
   'cmd.sketchAttachEmpty': 'A sketch attachment needs an origin, an x direction or a flip; clear it to take it away',
+  'cmd.externalRefId': 'An external reference id must not be empty: "{id}"',
+  'cmd.externalRefPose': 'An external reference needs a finite position and a non-zero rotation',
+  'cmd.externalRefConflict': 'External reference {id} already points at another file',
 };

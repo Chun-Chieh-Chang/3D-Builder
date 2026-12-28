@@ -4,11 +4,11 @@ import { setLocale as setWorkerLocale, t } from '@3db/i18n';
 import { AutoDrawer } from '@3db/autodraw';
 import occtWasm from 'libcascade/single/wasm?url';
 import gcsWasm from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
-import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree, type Pose, type MotionStudy } from '@3db/model';
+import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLANES, isDatumPlaneName, isShown, mirrorKey, modelRefOf, type PlaneFrame, MESH_QUALITY, placementRows, settingsOf, type ViewFeature, type ViewEdgeSet, type AssemblyDoc, type Id, type MeasureReport, type PartDoc, type SourceTree, type Pose, type MotionStudy, type ExternalPartRef } from '@3db/model';
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
-import { featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalRefsWithLastGeometry, updateExternalParts as runExternalUpdate, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits } from '@3db/regen';
+import { featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalRefsWithLastGeometry, updateExternalParts as runExternalUpdate, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits, poseFrame, inversePose } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
 import { exportAssemblyStep, placedParts, placeMesh, writeStl, writePartFile, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
 import type { SnapItem, SourcePart, SourceProvider } from '@3db/regen';
@@ -28,7 +28,19 @@ let ready: Promise<{ occtMs: number; gcsMs: number }> | null = null;
  * The model as the last rebuild left it, which an edited sketch follows (C1.18): its names and shapes (empty while there is no body), the frames of the
  * sketches and planes, and the reference axes and points (ADR 0172). The rebuild stops at the edited sketch, so what is here is what is before it.
  */
-let lastModel: { names: NonNullable<RebuildResult['body']>['names']; topology: NonNullable<RebuildResult['body']>['topology']; frames: RebuildResult['frames']; axes: RebuildResult['axes']; points: RebuildResult['points']; sketches: RebuildResult['sketches']; hasBody: boolean; shape?: ShapeId; upstream?: string } | null = null;
+/** The body of another part an external reference names, in the worker's built form (ADR 0324 slice 3b). */
+type ExternalBody = { ref: ExternalPartRef; names: NonNullable<RebuildResult['body']>['names']; topology: NonNullable<RebuildResult['body']>['topology']; shape?: ShapeId };
+/** The scope of an external part, with its frame already in that part's coordinates (pose is its place in this part's coordinates). */
+function externalScopeOf(body: ExternalBody, frame: PlaneFrame): ReferenceScope {
+  const localFrame = poseFrame(frame, inversePose(body.ref.pose));
+  return {
+    names: body.names,
+    topology: body.topology,
+    frame: localFrame,
+    ...(body.shape !== undefined ? { curves: { crossings: (i: number) => kernel.edgePlaneCrossings(body.shape!, i, { origin: localFrame.origin, normal: localFrame.normal }) } } : {}),
+  };
+}
+let lastModel: { names: NonNullable<RebuildResult['body']>['names']; topology: NonNullable<RebuildResult['body']>['topology']; frames: RebuildResult['frames']; axes: RebuildResult['axes']; points: RebuildResult['points']; sketches: RebuildResult['sketches']; hasBody: boolean; shape?: ShapeId; upstream?: string; externalRefs: readonly ExternalPartRef[]; externalBodies: Map<Id, ExternalBody> } | null = null;
 /**
  * The last snap items of an edited sketch (ADR 0217), by what they come from: the outlines of curved faces cost the kernel a hidden-line pass each, and the
  * part is rebuilt after every edit of the sketch while the model before it stays the same.
@@ -40,11 +52,19 @@ function scopeOf(model: NonNullable<typeof lastModel>, frame: PlaneFrame): Refer
   const origin = { 'axis:x': [1, 0, 0], 'axis:y': [0, 1, 0], 'axis:z': [0, 0, 1] } as const;
   // one projector, so a face's outlines are worked out once for what the sketch follows and what it snaps to (ADR 0217)
   const projector = model.shape !== undefined ? silhouetteProjector(kernel, model.shape, model.names, model.topology, frame) : null;
+  const externals = new Map<Id, ReferenceScope>();
+  for (const [id, body] of model.externalBodies) {
+    if (model.externalRefs.some((x) => x.id === id && x.locked)) continue;
+    externals.set(id, externalScopeOf(body, frame));
+  }
   return {
     names: model.names,
     topology: model.topology,
     frame,
     ...(projector ? { silhouettes: projector.branch, outlines: projector.outlines } : {}),
+    externals,
+    lockedExternals: new Set(model.externalRefs.filter((x) => x.locked).map((x) => x.id)),
+    externalGeometry: (xref, key) => model.externalRefs.find((x) => x.id === xref)?.lastGeometry?.[key],
     // a curved edge's crossings with the plane, from the kernel (ADR 0173): the shape is the last rebuild's, alive until the next one
     ...(model.shape !== undefined ? { curves: { crossings: (i: number) => kernel.edgePlaneCrossings(model.shape!, i, { origin: frame.origin, normal: frame.normal }) } } : {}),
     // the sketches the rebuild made before the edited one (it stops there): what its entities may follow (ADR 0175)
@@ -341,7 +361,28 @@ const api: KernelApi = {
       : null;
     // what the model before the edited sketch is made from, when the document alone says (no master files, which change behind it): the same, the same model
     const upstream = until !== undefined && !sources ? JSON.stringify({ ...doc, features: doc.features.slice(0, until), idCounters: undefined, visibility: undefined, appearances: undefined, properties: undefined }) : undefined;
-    lastModel = { names: body?.names ?? NO_NAMES, topology: body?.topology ?? NO_TOPOLOGY, frames: r.frames, axes: r.axes, points: r.points, sketches: r.sketches, hasBody: !!body, ...(body ? { shape: body.shape } : {}), ...(upstream ? { upstream } : {}) };
+    const externalRefs = doc.externalRefs ?? [];
+    const externalBodies = new Map<Id, ExternalBody>();
+    // only the external parts actually used by the sketch being edited or its plane (ADR 0324 slice 3b)
+    const used = new Set<Id>();
+    for (const f of doc.features) {
+      if (f.type !== 'sketch') continue;
+      if (f.plane?.external) used.add(f.plane.external);
+      for (const e of f.entities) {
+        const ref = 'ref' in e ? e.ref : undefined;
+        if (ref?.external) used.add(ref.external);
+        if ('pierce' in e && e.pierce?.external) used.add(e.pierce.external);
+      }
+    }
+    for (const id of used) {
+      try {
+        const b = regen.externalBodyOf(id);
+        if (b) externalBodies.set(id, b);
+      } catch (e) {
+        rethrowTrap(e);
+      }
+    }
+    lastModel = { names: body?.names ?? NO_NAMES, topology: body?.topology ?? NO_TOPOLOGY, frames: r.frames, axes: r.axes, points: r.points, sketches: r.sketches, hasBody: !!body, ...(body ? { shape: body.shape } : {}), ...(upstream ? { upstream } : {}), externalRefs, externalBodies };
     const shown = r.bodies.map((b) => isShown(doc, bodyKey(b.id)));
     const mesh = meshOf(r, shown, MESH_QUALITY[settingsOf(doc).meshQuality]);
     const payload: RebuildPayload = {
@@ -383,8 +424,12 @@ const api: KernelApi = {
     if (sketch.entities.some((e) => modelRefOf(e))) {
       const frame = lastModel?.frames.get(sketch.id);
       try {
-        // reference geometry needs no model (ADR 0172); an edge or a vertex does
-        if (!lastModel || !frame || (!lastModel.hasBody && sketch.entities.some((e) => !['datum', 'sketch'].includes(modelRefOf(e)?.kind ?? 'datum')))) throw new ReferenceProblem(t('reference.noModel'));
+        // reference geometry needs no model (ADR 0172); an edge or a vertex of this part does, an external or datum one does not
+        const needsOwnBody = sketch.entities.some((e) => {
+          const r = modelRefOf(e);
+          return !!r && !r.external && !['datum', 'sketch'].includes(r.kind);
+        });
+        if (!lastModel || !frame || (!lastModel.hasBody && needsOwnBody)) throw new ReferenceProblem(t('reference.noModel'));
         followed = followReferences(sketch, scopeOf(lastModel, frame));
       } catch (e) {
         if (!(e instanceof ReferenceProblem)) throw e;
@@ -396,9 +441,18 @@ const api: KernelApi = {
     return { seq, ...r, problems, ms: performance.now() - began };
   },
 
-  async convertReferences({ sketchId, edges, faces, mode, sketch }: ConvertRequest): Promise<ConvertPayload> {
+  async convertReferences({ sketchId, edges, faces, mode, sketch, external }: ConvertRequest): Promise<ConvertPayload> {
     const frame = lastModel?.frames.get(sketchId);
     if (!lastModel || !frame) return { items: [], errors: [t('reference.noModel')] };
+    // an element of another part picked in the assembly (ADR 0324 slice 3b): its built shape is already in the worker
+    if (external) {
+      const built = await parts.get(external.key)?.catch(() => null);
+      const body = built?.result.body;
+      if (!body) return { items: [], errors: [t('reference.noModel')] };
+      const ext: ExternalBody = { ref: { id: external.id, path: '', pose: external.pose }, names: body.names, topology: body.topology, shape: body.shape };
+      lastModel.externalBodies.set(external.id, ext);
+      lastModel.externalRefs = [...lastModel.externalRefs.filter((x) => x.id !== external.id), ext.ref];
+    }
     const scope = scopeOf(lastModel, frame);
     try {
       if (mode === 'silhouette') {
@@ -409,7 +463,7 @@ const api: KernelApi = {
         const items = intersectFaces(scope, faces);
         return { items, errors: [] };
       }
-      const outline = faces.flatMap((f) => faceEdges(scope, f, (i) => edgeFingerprint(scope.topology, i)));
+      const outline = faces.flatMap((f) => faceEdges(scope, f));
       // a whole earlier sketch picked (ADR 0175): its curves and its free points
       const other = sketch ? lastModel.sketches.get(sketch)?.sketch : undefined;
       if (sketch && !other) return { items: [], errors: [t('reference.sketchMissing', { name: sketch })] };

@@ -425,30 +425,33 @@ export function convertEdges(scope: ReferenceScope, refs: Ref[], mode: 'convert'
   const errors: string[] = [];
   for (const ref of refs) {
     try {
+      // an external part's scope has its own names, topology and a frame already in its coordinates (v103, ADR 0324)
+      const s = ref.external ? scope.externals?.get(ref.external) : scope;
+      if (!s) throw new ReferenceProblem(t('regen.externalGeometryMissing', { name: `${ref.external}:${ref.name}` }));
       if (ref.kind === 'sketch') {
         // an entity of an earlier sketch (ADR 0175): a point or a projection, or where a curve of it passes through the plane
-        if (mode === 'pierce') items.push(...sketchPierces(scope, ref).map((pierce) => ({ ref, pierce })));
+        if (mode === 'pierce') items.push(...sketchPierces(s, ref).map((pierce) => ({ ref, pierce })));
         else {
-          const item = sketchItem(scope, ref);
+          const item = sketchItem(s, ref);
           items.push('point' in item ? { ref, vertex: item.point } : { ref, projected: item.projected });
         }
         continue;
       }
       if (ref.kind === 'datum') {
         if (mode === 'pierce') throw new ReferenceProblem(t('reference.pierceStraight'));
-        const item = datumItem(scope, ref);
+        const item = datumItem(s, ref);
         items.push('point' in item ? { ref, vertex: item.point } : { ref, projected: { kind: 'line', a: item.line[0], b: item.line[1] } });
         continue;
       }
-      const index = edgeIndex(scope, ref);
+      const index = edgeIndex(s, ref);
       if (ref.kind === 'vertex') {
         if (mode === 'pierce') throw new ReferenceProblem(t('reference.pierceStraight'));
-        items.push({ ref, vertex: vertexPoint(scope.topology, index, scope.frame).at });
+        items.push({ ref, vertex: vertexPoint(s.topology, index, s.frame).at });
         continue;
       }
       // a pierce point at each place the edge passes through the plane (a curve may several times, ADR 0173)
-      if (mode === 'pierce') items.push(...piercePoints(scope, index).map((pierce) => ({ ref, pierce })));
-      else items.push({ ref, projected: projectEdge(scope.topology, index, scope.frame) });
+      if (mode === 'pierce') items.push(...piercePoints(s, index).map((pierce) => ({ ref, pierce })));
+      else items.push({ ref, projected: projectEdge(s.topology, index, s.frame) });
     } catch (e) {
       rethrowTrap(e);
       errors.push(e instanceof Error ? e.message : String(e));
@@ -467,11 +470,13 @@ export function sketchEntityRefs(sketch: Pick<SketchFeature, 'id' | 'entities'>)
   return taken.map((e): Ref => ({ kind: 'sketch', name: `${sketch.id}:${e.id}` }));
 }
 
-/** The edges around a planar face (its outline and its holes), as references. */
-export function faceEdges(scope: Pick<ReferenceScope, 'names' | 'topology'>, face: Ref, fingerprintOf: (edge: number) => Ref['fingerprint']): Ref[] {
-  const r = resolveRef(face, scope.names, scope.topology);
+/** The edges around a planar face (its outline and its holes), as references; an external face resolves in its own part (v103, ADR 0324). */
+export function faceEdges(scope: Pick<ReferenceScope, 'names' | 'topology' | 'externals'>, face: Ref, fingerprintOf?: (edge: number) => Ref['fingerprint']): Ref[] {
+  const s = face.external ? scope.externals?.get(face.external) : scope;
+  if (!s) throw new ReferenceProblem(t('regen.externalGeometryMissing', { name: `${face.external}:${face.name}` }));
+  const r = resolveRef(face, s.names, s.topology);
   if (!r.ok) throw new ReferenceProblem(t('reference.lost'));
-  return scope.topology.edges.flatMap((e, i) => (e.faces.includes(r.index) ? [{ kind: 'edge' as const, name: scope.names.edges[i]!, fingerprint: fingerprintOf(i) }] : []));
+  return s.topology.edges.flatMap((e, i) => (e.faces.includes(r.index) ? [{ kind: 'edge' as const, name: s.names.edges[i]!, fingerprint: face.external ? edgeFingerprint(s.topology, i) : (fingerprintOf?.(i) ?? edgeFingerprint(s.topology, i)), ...(face.external ? { external: face.external } : {}) }] : []));
 }
 
 /**
@@ -536,7 +541,7 @@ export function intersectFaces(scope: ReferenceScope, faces: Ref[]): Converted[]
         throw new ReferenceProblem(t('reference.noIntersection'));
       }
       // If coplanar, convert its boundary edges
-      const outline = faceEdges(scope, faceRef, (i) => edgeFingerprint(topology, i));
+      const outline = faceEdges(scope, faceRef);
       const res = convertEdges(scope, outline, 'convert');
       items.push(...res.items);
       continue;

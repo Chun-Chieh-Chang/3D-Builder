@@ -2837,9 +2837,12 @@ export class SketchController {
 
   // ------------------------------------------------------------------ entities that follow the model (C1.18, C1.26)
 
-  /** Adds what the model's edges look like on this sketch's plane (the worker projected them) as entities that follow them. */
-  addReferences(items: ModelItem[]): void {
-    this.run(referenceEntities(this.sketch(), this.allocator(), items), () => this.host.notify(t('reference.added', { n: items.length }), 'info'));
+  /** Adds what the model's edges look like on this sketch's plane (the worker projected them) as entities that follow them. `after` runs once the edit is committed. */
+  addReferences(items: ModelItem[], after?: () => void): void {
+    this.run(referenceEntities(this.sketch(), this.allocator(), items), () => {
+      after?.();
+      this.host.notify(t('reference.added', { n: items.length }), 'info');
+    });
   }
 
   /** Dissolves a sketch text entity into standard line entities. */

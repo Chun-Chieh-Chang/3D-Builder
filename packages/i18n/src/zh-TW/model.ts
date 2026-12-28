@@ -160,4 +160,7 @@ export const model = {
   'cmd.dimensionLabelInvalid': '尺寸名稱只能用文字、數字與底線，且不能以數字開頭：「{name}」',
   'cmd.dimensionLabelTaken': '這個草圖已經有名稱是「{name}」的尺寸',
   'cmd.sketchAttachEmpty': '草圖附著要有原點、X 方向或反向；要取消附著，請清除它',
+  'cmd.externalRefId': '外部參照編號不可空白：「{id}」',
+  'cmd.externalRefPose': '外部參照需要有限的位置與不為零的旋轉',
+  'cmd.externalRefConflict': '外部參照 {id} 已經指向另一個檔案',
 } as const;
