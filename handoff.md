@@ -4,7 +4,8 @@
 
 - **結果**：就地編輯零件時，用「轉換實體引用」或「編輯草圖基準面」點選其他零件的面、邊線與頂點，現在會建立真正的外部參照並跟著對方變化；同一組合件的同一對方零件只記一筆，可一次復原，拒絕循環與非 `.3dbx`。見 [ADR 0324](docs/adr/0324-assembly-context-references.md) §10。
 - **3a 的「記得改」已完成**：`context.picked` 與 `help.finishPartEdit` 的內文已改為可引用並跟著變化。
-- **下一步**：PR 合併後，**請使用者用自己的真實組合件試一次**（含拖曳／改另一零件後的更新迴圈），再做第 4 片（外部參照面板、鎖住、改接、找不到時的警告與說明）。
+- **PR #37 已合併至 `main`（`a3c65e7a`）**：CI 全綠（integrity ubuntu/windows + GitGuardian）。首輪 `command-reference.test.ts` 抓到 `ExternalPartRef.lastPlane` 的 `PlaneFrame` 宣告沒進 MCP `SOURCES`，已在 `apps/mcp/src/reference.ts` 補上。
+- **下一步**：**請使用者用自己的真實組合件試一次**（含拖曳／改另一零件後的更新迴圈），再做第 4 片（外部參照面板、鎖住、改接、找不到時的警告與說明）。
 - **驗證**：`tests/phase4/context-refs.test.ts` 9 項、`tests/phase4` 34 檔 333 項、`npm run prepush`、兩支瀏覽器腳本（`manual-asm-context-parts.js` 與新增 `manual-asm-context-refs.js`）全過；故意改壞 13 處全被抓到。完整 `verify:ui` **335／335**（可連外網、來源全程不變、無字型 CONSOLE）。未跑全量 vitest。
 
 ## 2026-12-28 — ADR 0324 第 3a 片完成（分支 `claude/assembly-context-references-slice3a`）
