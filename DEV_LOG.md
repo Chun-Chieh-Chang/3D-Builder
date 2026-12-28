@@ -1,5 +1,22 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-28 — 結合衝突說明：和哪個結合矛盾、差多少（ADR 0325，分支 `claude/old-assembly-mates`）
+
+- **起因**：使用者的舊組合件（組合件4）結合異常，畫面只寫「與前面的結合矛盾」，要用探針才查出是「重合1」擋住「同軸心1」、差 48.6415 mm。檔案已依使用者指示修好，與本項程式變更無關。
+- **內容**：求解器的衝突多帶 `with`（最小的矛盾名單）與 `gap`（mm 與度分開，守住那些結合時補不上的差距）。顯示在結合面板、設計樹該列與「錯誤為何？」，MCP 組合件工具一併回傳。拖曳、運動模擬、次組合件內部求解不算。檔案格式與求解位置不變。見 [ADR 0325](docs/adr/0325-explain-mate-conflicts.md)。
+- **驗證**：
+  - 新測試 `conflict-explained.test.ts` 12 項（預期值手算）與 `conflict-explained-fuzz.test.ts` 200 組（每組另外求解，核對名單會矛盾、少任何一個就成立）。開發時另跑 1000 組，名單全對，差距相對誤差最多 3.3e-8。
+  - 使用者原檔的副本：「與「重合1」矛盾，差 48.6415 mm」。
+  - 真實瀏覽器 `manual-mate-conflict.js`（新增）與相關組合件腳本共 9／9。`tests/phase2`、`tests/phase4` 全過；`apps/web`、`packages/i18n`、`packages/assembly` 50 檔 565 項；MCP 組合件 4 檔 27 項。未跑完整 `verify:ui` 與全量 vitest。
+  - 故意改壞 12 處，11 處被抓到；存活的一處結果相同、只是較慢（有退回完整名單的路徑）。
+- **速度**（單一矛盾的長鏈，每個零件都牽涉在內）：20 個零件 68 → 194 ms，40 個 351 → 853 ms。
+- **開發中查出並修掉的缺陷**：加重權重的最小平方會提早停住，量錯差距；步長以捨入誤差為基準時，零件被甩到極遠處而「假裝成立」，隨機測試第 81 組抓到。
+- **紅隊四問**：
+  1. 輸入：沒有說明資料（拖曳中、說不準）時退回原訊息；極小差距以科學記號寫出，不顯示成 0。
+  2. 幾何：不建立實體，只算位姿；量測時移動零件，結束後還原，測試確認位置與未說明時完全相同。
+  3. 依賴鏈：`equations`／`solver`／`regen`／Worker／面板／樹／對話框／MCP／說明（中英）都已接上。
+  4. 真值：預期值手算或由產生方式得知，並以另一次求解核對。
+
 ## 2026-12-28 — ADR 0324 第 3b 片：就地編輯時引用其他零件（分支 `claude/assembly-context-references-slice3b`）
 
 - **內容**：接上 3a 的點選，在「轉換實體引用」與「編輯草圖基準面」建立真正的外部參照。以 `externalRefOf` 算相對路徑與 `owner`（一筆／對方零件，A2）、`externalRefCycle` 拒絕直接或經 derived-body master 間接成環、`addExternalRef` 驗證並以 `history.amend` 併入同一個 undo 步驟。Worker 直接取 3a 已建好的 `BuiltPart`，以 `poseFrame(frame, inversePose(pose))` 換算座標後投影；草圖去重鍵加 `ref.external` 避免同名衝突。3a 的「目前只能點選」內文與 `help.finishPartEdit` 一併改掉。見 [ADR 0324](docs/adr/0324-assembly-context-references.md) §10。

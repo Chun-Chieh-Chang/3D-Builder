@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { t } from '@3db/i18n';
 import { DATUM_PLANES, type MateRef, type MateType } from '@3db/model';
-import { MATE_LABEL } from '@3db/assembly';
+import { conflictText, MATE_LABEL } from '@3db/assembly';
 import { store, useStore } from '../state/store';
 import { isAdvancedMate, mateSlots, PREVIEW_MATE, type AssemblyState, type MateDraft } from '../state/assembly';
 import { DATUM_ITEMS } from '../strings';
-import { componentInfo } from './AssemblyTree';
+import { componentInfo, mateName } from './AssemblyTree';
 import { Icon } from './Icon';
 
 const TYPES: MateType[] = ['coincident', 'parallel', 'perpendicular', 'tangent', 'concentric', 'lock', 'distance', 'angle']; // the mates of two elements; width and symmetric are under the advanced mates
@@ -27,7 +27,7 @@ function previewStatus(asm: AssemblyState, d: MateDraft): { kind: 'ok' | 'error'
   const r = asm.solution?.mates.get(d.editing ?? PREVIEW_MATE);
   if (!r || !d.a || !d.b || (isAdvancedMate(d.type) && mateSlots(d).some((s) => s === null))) return null;
   if (r.status === 'ok') return { kind: 'ok', text: '結合成立' };
-  if (r.status === 'conflict') return { kind: 'error', text: '這個結合與之前的結合矛盾，組合件會過多定義' };
+  if (r.status === 'conflict') return { kind: 'error', text: conflictText(r, (id) => mateName(asm, id)) };
   if (r.status === 'suppressed') return { kind: 'ok', text: '結合已抑制' };
   return { kind: 'error', text: r.message };
 }

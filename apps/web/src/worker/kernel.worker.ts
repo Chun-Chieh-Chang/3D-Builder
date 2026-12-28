@@ -723,7 +723,7 @@ const api: KernelApi = {
           const body = part?.result.body;
           return body ? { topology: body.topology, names: body.names, frames: part.result.frames } : null;
         };
-        return solveAssembly(req.assembly, mateOf, { start: req.poses }).poses;
+        return solveAssembly(req.assembly, mateOf, { start: req.poses, explain: false }).poses;
       },
     });
     // the per-pass regenerators keep their shapes alive; the updated documents do not need them

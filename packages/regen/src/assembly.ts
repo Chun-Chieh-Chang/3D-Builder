@@ -76,6 +76,8 @@ export interface AssemblySolveOptions {
   start?: ReadonlyMap<Id, Pose>;
   /** A move of one component (C15.3, A3.5): `body` is its id. */
   goal?: MoveGoal;
+  /** Whether each conflict says which mates it contradicts and by how much (ADR 0325). Default: yes, except for a move. */
+  explain?: boolean;
 }
 
 /**
@@ -85,7 +87,7 @@ export interface AssemblySolveOptions {
  */
 export function solveAssembly(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, options: AssemblySolveOptions = {}): AssemblyResult {
   const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf, options.start);
-  const s = solve(bodies, specs, options.goal ? { goal: options.goal } : {});
+  const s = solve(bodies, specs, { ...(options.goal ? { goal: options.goal } : {}), explain: options.explain ?? !options.goal });
   for (const [id, r] of s.mates) mates.set(id, r);
   // FeatureManager order.
   const ordered = new Map(doc.mates.map((m) => [m.id, mates.get(m.id)!] as const));
@@ -225,7 +227,7 @@ export function motionDriverValue(doc: AssemblyDoc, partOf: (componentId: Id) =>
 export function solveSubAssembly(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null): { part: SubAssemblyPart; result: AssemblyResult } {
   const parts = new Map<Id, MateSource | null>();
   for (const c of doc.components) if (!c.suppressed) parts.set(c.id, partOf(c.id)); // once each: a sub-assembly's own parts are built when it is asked for
-  const result = solveAssembly(doc, (id) => parts.get(id) ?? null);
+  const result = solveAssembly(doc, (id) => parts.get(id) ?? null, { explain: false }); // the assembly above only takes its poses
   const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
   return { part: { kind: 'assembly', poses: result.poses, parts, leftOut }, result };
 }

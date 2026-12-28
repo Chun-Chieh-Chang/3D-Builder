@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 103／9／53 |
-| ADR 文件 | 323 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 267／262／335 |
+| ADR 文件 | 324 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 268／263／336 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -698,6 +698,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0322：找出舊圖上重複的尺寸](<adr/0322-find-repeated-dimensions.md>)
 - [ADR 0323：在模型上拖曳變化半徑圓角的半徑與導角角度](<adr/0323-variable-radius-and-chamfer-angle-handles.md>)
 - [ADR 0324：在組合件裡參照別的零件來畫（第 1 片：資料格式、單獨重算、三處讀檔、環檢查）](<adr/0324-assembly-context-references.md>)
+- [ADR 0325：結合衝突時說明和哪個結合矛盾、差多少](<adr/0325-explain-mate-conflicts.md>)
 
 ### 歷史驗證
 
