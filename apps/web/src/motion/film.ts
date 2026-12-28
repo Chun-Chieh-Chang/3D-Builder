@@ -4,19 +4,12 @@ import { safeFileName, writeMp4, type Mp4Sample, type Mp4Track } from '@3db/io';
 import { download } from '../files';
 import { store } from '../state/store';
 import { filmFrames } from './frames';
+import { colourOf, filmPictures } from './picture';
 
 export interface FilmOptions { width: number; height: number; fps: number; seconds: number }
 
 /** H.264 High at the lowest level that holds the size and rate (ITU-T H.264 table A-1): 3.1, 3.2, 4 and 4.2. */
 export const filmCodec = (height: number, fps: number): string => `avc1.6400${height <= 720 ? (fps <= 30 ? '1f' : '20') : fps <= 30 ? '28' : '2a'}`;
-
-const PRIMARIES: Record<string, number> = { bt709: 1, bt470bg: 5, smpte170m: 6 };
-const TRANSFER: Record<string, number> = { bt709: 1, smpte170m: 6, 'iec61966-2-1': 13 };
-const MATRIX: Record<string, number> = { rgb: 0, bt709: 1, bt470bg: 5, smpte170m: 6 };
-function colourOf(c: VideoColorSpaceInit | undefined): Mp4Track['colour'] {
-  const [primaries, transfer, matrix] = [PRIMARIES[c?.primaries ?? ''], TRANSFER[c?.transfer ?? ''], MATRIX[c?.matrix ?? '']];
-  return primaries === undefined || transfer === undefined || matrix === undefined ? undefined : { primaries, transfer, matrix, fullRange: !!c?.fullRange };
-}
 
 /** Lets the page go on (a press on 「取消」, a repaint). Not a timer: those are slowed to one a second in a tab that is not in front. */
 const breathe = () => new Promise<void>((resolve) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); resolve(); }; c.port2.postMessage(0); });
@@ -62,7 +55,7 @@ export async function exportMotionFilm({ width, height, fps, seconds }: FilmOpti
       error: (e) => { broken = e; },
     });
     encoder.configure(config);
-    const shoot = viewer.film(width, height);
+    const shoot = viewer.film(width, height), pictureOf = filmPictures(width, height);
     for (let i = 0; i < frames.length; i++) {
       while (encoder.encodeQueueSize > 4 && !broken && live()) await breathe();
       await breathe();
@@ -70,7 +63,7 @@ export async function exportMotionFilm({ width, height, fps, seconds }: FilmOpti
       if (!live()) return void store.notify(t('motion.filmStopped'));
       // the pose goes to the view through the page (what is hidden, coloured or in contact is decided there); this has it all done when it returns
       flushSync(() => assembly.setMotionFilm({ job, done: i, total: frames.length }, frames[i]!));
-      const picture = shoot((canvas) => new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) }));
+      const picture = shoot((canvas) => pictureOf(canvas, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) }));
       try { encoder.encode(picture, { keyFrame: i % fps === 0 }); } finally { picture.close(); }
     }
     await encoder.flush();

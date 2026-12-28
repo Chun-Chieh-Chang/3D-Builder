@@ -165,4 +165,8 @@ export const model: Translation = {
   'cmd.externalRefId': 'An external reference id must not be empty: "{id}"',
   'cmd.externalRefPose': 'An external reference needs a finite position and a non-zero rotation',
   'cmd.externalRefConflict': 'External reference {id} already points at another file',
+  'cmd.externalRefLocked': '"{path}" is locked, so no new line can be taken from it; unlock it in External References first',
+  'cmd.externalRefNoLast': 'Cannot lock or break: the last lines of {names} are not known (the feature is suppressed or after the rollback bar, or the other file was never found)',
+  'cmd.replaceSamePart': 'Only an element of the same part can take its place',
+  'cmd.fixedPlaneFrame': 'A fixed plane needs a finite position and three unit directions square to one another',
 };

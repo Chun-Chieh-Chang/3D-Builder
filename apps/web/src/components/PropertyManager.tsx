@@ -750,6 +750,7 @@ const NO_UNRESOLVED: UnresolvedRef[] = []; // a stable empty: a fresh array per 
 
 function ReferencesBox({ f, sketcher }: { f: SketchFeature; sketcher: SketchController }) {
   const unresolved = useStore((s) => s.referenceProblems[f.id] ?? NO_UNRESOLVED);
+  const externalRefs = useStore((s) => s.doc.externalRefs);
   const [reassigning, setReassigning] = useState<ReferenceRow | null>(null);
   const [trial, setTrial] = useState<{ candidate: Candidate; status: 'running' | 'ok' | 'fail'; state?: string; at?: [number, number]; message?: string } | null>(null);
   const version = useRef(0);
@@ -761,6 +762,7 @@ function ReferencesBox({ f, sketcher }: { f: SketchFeature; sketcher: SketchCont
   );
   if (!f.entities.some((e) => modelRefOf(e))) return null;
   const rows = referenceRows(f, unresolved);
+  const fileOf = (ref: Ref) => externalRefs?.find((x) => x.id === ref.external)?.path;
   const runTrial = (row: ReferenceRow, candidate: Candidate) => {
     const current = ++version.current;
     setTrial({ candidate, status: 'running' });
@@ -791,13 +793,14 @@ function ReferencesBox({ f, sketcher }: { f: SketchFeature; sketcher: SketchCont
       <h4>{t('pm.modelReferences')}</h4>
       <ul className="relation-list">
         {rows.map((row) => (
-          <li key={`${row.entityId}:${row.ref.name}`} className={row.state === 'failed' ? 'over' : ''}>
+          <li key={`${row.entityId}:${row.ref.external ?? ''}:${row.ref.name}`} className={row.state === 'failed' ? 'over' : ''}>
             <span>
               <button type="button" className="link" onClick={() => sketcher.select([row.entityId])}>
                 {describe(f, row.entityId)}
               </button>{' '}
               <code>{row.ref.name}</code>{' '}
               <span className="muted">{t(row.semantic)}</span>{' '}
+              {row.ref.external && <span className="muted" data-external-file>{t('external.of', { file: fileOf(row.ref) ?? row.ref.external })} </span>}
               {row.state === 'ok' ? (
                 <span className="ok-text">{t('reference.ok')}</span>
               ) : (
@@ -2518,7 +2521,7 @@ function RefPlanePanel({ f }: { f: RefPlaneFeature }) {
   };
   return (
     <>
-      <ModeSelect heading={t('pm.plane.type')} value={d.mode} labels={PLANE_MODE_LABEL} onChange={(mode) => store.execute(set(planeDefinitionFor(mode as PlaneDefinition['mode'], d)))} />
+      <ModeSelect heading={t('pm.plane.type')} value={d.mode} labels={d.mode === 'fixed' ? { fixed: t('planeMode.fixed'), ...PLANE_MODE_LABEL } : PLANE_MODE_LABEL} onChange={(mode) => store.execute(set(planeDefinitionFor(mode as PlaneDefinition['mode'], d)))} />
       <section className="pm-group">
         <h4>{t('pm.refs')}</h4>
         <SlotList f={f} />

@@ -43,6 +43,8 @@ function makePayload(opts: {
     axes: new Map(opts.axes ?? []),
     points: new Map(),
     systems: new Map(),
+    externalLast: new Map(),
+    externalProblems: new Map(),
     sketchGeometry: new Map((opts.sketches ?? []).map(([id, entries]) => [id, new Map(entries)])),
     cosmeticThreads: [],
     meshes: [],

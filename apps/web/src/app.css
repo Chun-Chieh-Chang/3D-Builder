@@ -665,6 +665,27 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .xyz-fields { margin-top: 4px; }
 .return-bar { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0 0 6px; padding: 5px 8px; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); border-radius: var(--r-sm); font: inherit; text-align: left; cursor: pointer; }
 .return-bar:hover { background: var(--accent-hover); }
+/* 「外部參照 (n)」 (ADR 0324 slice 4): one line above the tree, in the warning color when a file cannot be read; its list opens under it */
+.external-refs { margin: 0 6px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); font-size: var(--fs-sm); }
+.external-refs.warning { border-color: var(--warn-line); }
+.external-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.external-row:hover { background: var(--accent-soft); }
+.external-row .name { flex: 1; min-width: 0; }
+.external-refs.warning .external-row { background: var(--warn-soft); color: var(--warn-ink); }
+.external-panel { padding: 0 8px 8px; border-top: 1px solid var(--line); }
+.external-panel ul { list-style: none; margin: 0; padding: 0; }
+.external-panel > ul > li { padding: 8px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.external-panel p { margin: 3px 0; overflow-wrap: anywhere; }
+.external-file { overflow-wrap: anywhere; }
+.external-uses, .external-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.external-actions { margin-top: 6px; }
+.external-relink { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.external-relink input { width: 100%; box-sizing: border-box; }
+.external-targets, .external-lost { max-height: 180px; overflow: auto; }
+.external-panel .external-targets, .external-panel .external-lost { margin: 6px 0; }
+.external-panel .link { border: 0; background: none; color: var(--accent); padding: 2px 0; font: inherit; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.external-status { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 768px) { .external-refs button, .external-relink input { min-height: 44px; } }
 .relink-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
 .relink-list li { padding: 6px 0; border-top: 1px solid var(--line); }
 .relink-file { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; word-break: break-all; }

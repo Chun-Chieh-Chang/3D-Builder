@@ -1,4 +1,4 @@
-import { relativePose, type AssemblyDoc, type Id, type PartDoc, type Pose } from '@3db/model';
+import { dirName, joinPath, normalizePath, relativePose, type AssemblyDoc, type Id, type PartDoc, type Pose } from '@3db/model';
 import { isTrap } from '@3db/kernel';
 import { t } from '@3db/i18n';
 
@@ -117,7 +117,10 @@ export async function updateExternalParts(req: ExternalUpdateRequest): Promise<E
       for (const x of doc.externalRefs) {
         // Locked references keep their last geometry and do not follow (A2).
         if (x.locked || x.owner?.assembly !== req.assemblyKey || x.owner.component !== componentId) continue;
-        const otherPose = x.owner.otherComponent ? currentPoses.get(x.owner.otherComponent) : undefined;
+        // that component must still use the file the reference names: another part's place would put its lines somewhere else (slice 4)
+        const otherPath = req.componentPaths.get(x.owner.otherComponent);
+        if (otherPath === undefined || normalizePath(otherPath) !== normalizePath(joinPath(dirName(path), x.path))) continue;
+        const otherPose = currentPoses.get(x.owner.otherComponent);
         if (!otherPose) continue;
         const rel = relativePose(ownPose, otherPose);
         if (samePose(rel, x.pose, tol)) continue;

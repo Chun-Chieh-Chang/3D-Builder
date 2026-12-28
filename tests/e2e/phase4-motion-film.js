@@ -24,9 +24,7 @@ async function ready(to) {
   put({ type: 'insertMate', mate: mate('shank', '同軸心', 'concentric', 'cut1:side:sketch2.ci6', 'revolve1:side:sketch1.l3#1', { align: 'aligned' }) });
   put({ type: 'insertMate', mate: mate('lift', '升降', 'distance', 'extrude1:cap:end', 'revolve1:side:sketch1.l4', { value: '10', align: 'antiAligned' }) });
   await H.writeAt('升降.3dba', await io.writeAssemblyFile(doc));
-  H.next.open = '升降.3dba'; await H.action('檔案', '開啟舊檔'); await H.wait(300);
-  if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
-  await H.loaded(); await H.waitFor(() => H.asm().solution && store.viewer.instances.size === 3, 20000, 'the assembly');
+  await H.open('升降.3dba'); await H.waitFor(() => H.asm().solution && store.viewer.instances.size === 3, 20000, 'the assembly');
   await H.action('組合件', '運動研究'); await H.waitFor(panel, 5000, 'the panel');
   store.assembly.setMotionValue('from', '2'); store.assembly.setMotionValue('to', String(to)); await H.wait(60);
   button('motionRun').click(); await H.waitFor(() => draft().run && draft().run.status !== 'running', 120000, 'the run');
@@ -107,8 +105,13 @@ window.__motionFilm = {
     await seek(p, 0.01); const before = red(pixels(p, 960, 540)); await seek(p, 59.5 / 60); const after = red(pixels(p, 960, 540));
     const truth = store.viewer.film(1920, 1080)((c) => red(pixels(c, 960, 540))); // the timeline is on the contact
     must(truth > 500 && Math.abs(after - truth) < 0.1 * truth && before < 0.1 * truth, `the contact is red at the end: ${before} -> ${after}, the timeline shows ${truth}`);
+    // the same film with nothing in the file on its colours: a player that reads none of it shows them right as well (ADR 0313 §2.8)
+    const bare = new Uint8Array(await film.blob.arrayBuffer()), tag = bare.findIndex((_, i) => String.fromCharCode(...bare.subarray(i, i + 8)) === 'colrnclx'); must(tag > 0, 'the file says its colours');
+    bare.set([0x66, 0x72, 0x65, 0x65], tag); // the box becomes a 'free' one
+    const q = await player(new Blob([bare], { type: 'video/mp4' })); await seek(q, 59.5 / 60); const untold = red(pixels(q, 960, 540));
+    must(Math.abs(untold - truth) < 0.1 * truth, `red without the colour box: ${untold}, the timeline shows ${truth}`);
     await none('closed', () => button('closeMotion').click(), '已停止輸出影片');
     must(!panel(), 'the panel is closed');
-    return { pass: true, before, after, truth };
+    return { pass: true, before, after, untold, truth };
   },
 };
