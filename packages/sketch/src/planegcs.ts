@@ -338,9 +338,11 @@ function toPrimitives(sketch: SketchFeature, start: Start, pinned: ReadonlySet<I
   for(const id of [...linkedArcs.keys()]) {const seen=new Set<Id>();let at=id;while(linkedArcs.has(at)&&!seen.has(at)){seen.add(at);at=linkedArcs.get(at)!;}if(seen.has(at))linkedArcs.delete(id);}
   // An arc that follows a model edge with its center, start and end all fixed (followReferences): the points already lie on the circle (they are the
   // edge's), so the arc's own rule would repeat one equation. Its radius and two angles are taken from the points instead. Only such arcs: a drawn arc
-  // whose three points are fixed by hand may not have them on one circle, and that must still be reported.
+  // whose three points are fixed by hand counts too when they are on one circle (an arc once taken from another part, ADR 0324 §11); when they are not, that
+  // must still be reported.
   const fixedPoints=new Set(sketch.constraints.flatMap((c)=>(c.type==='fix'?[c.point]:[])));
-  const heldArcs=new Set(sketch.entities.flatMap((e)=>(e.type==='arc'&&e.ref&&!linkedArcs.has(e.id)&&[e.center,e.start,e.end].every((p)=>fixedPoints.has(p))?[e.id]:[])));
+  const onOneCircle=(c:Id,s:Id,t:Id)=>{const [o,a,b]=[c,s,t].map(pointXY);return Math.abs(Math.hypot(a![0]-o![0],a![1]-o![1])-Math.hypot(b![0]-o![0],b![1]-o![1]))<1e-7;};
+  const heldArcs=new Set(sketch.entities.flatMap((e)=>(e.type==='arc'&&(e.ref||onOneCircle(e.center,e.start,e.end))&&!linkedArcs.has(e.id)&&[e.center,e.start,e.end].every((p)=>fixedPoints.has(p))?[e.id]:[])));
   // Complementary arcs from a split circle use the same center and two endpoint IDs.
   // One arc enforces equal endpoint radii. The other still needs its own radius and angles.
   const arcTriples = new Set<string>();

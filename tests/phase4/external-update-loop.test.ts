@@ -224,6 +224,24 @@ describe('external reference update loop (ADR 0324 slice 2)', () => {
     expect(called).toBe(0);
   });
 
+  it('does not place a reference by a component that no longer uses its file (relinked, slice 4)', async () => {
+    const b = coverHole(xref({ path: 'other.3dbx', pose: { position: [5, 0, 0], rotation: [0, 0, 0, 1] } }));
+    const asm = assembly([co(F('A', 'e:cap:end'), F('B', 'e:cap:start'))]);
+    let called = 0;
+    const run = (path: string) => updateExternalParts({
+      assembly: asm,
+      assemblyKey: ASM,
+      componentPaths: new Map([['A', path], ['B', COVER]]),
+      poses: new Map([['A', IDENTITY], ['B', START]]),
+      parts: new Map([[path, baseDoc(25)], [COVER, b]]),
+      rebuild: (_p, doc, over) => { called++; return { doc: { ...doc, externalRefs: doc.externalRefs!.map((x) => ({ ...x, pose: over.get(x.id) ?? x.pose })) } }; },
+      solve: () => new Map([['A', IDENTITY], ['B', START]]),
+    });
+    expect((await run(BASE)).status).toBe('unchanged');
+    expect(called).toBe(0);
+    expect((await run('other.3dbx')).status).toBe('stable'); // the same, with the file it names: it is placed
+  });
+
   it('does not follow a locked reference', async () => {
     const a = baseDoc(25);
     const b = coverHole(xref({ locked: true }));

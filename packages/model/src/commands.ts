@@ -3,7 +3,8 @@ import { validThreadTolerance } from './threadTolerance';
 import { holeSize } from './holes';
 import { current, produce, type Draft } from 'immer';
 import { countersFor, type Id } from './ids';
-import type { SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, ExternalPartRef, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchCell, SketchFeature, SketchPatternGroup, SketchPicture, SplineNurbs, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach, FillContinuity } from './schema';
+import { mergeLast, usesWithoutLast, withoutExternal, withoutLastMessage } from './externalRefs';
+import type { ExternalLast, SpurGearFeature, RackFeature, SheetGauge, AppearanceTarget, DocSettings, MaterialRef, Variable, BlobRef, ChamferFeature, FilletKind, FilletVariablePoint, CombineFeature, JogFeature, HoleFeature, ScrewBossFeature, BaseFlangeFeature, MidBendFeature, EdgeFlangeFeature, HemFeature, BreakCornerFeature, SnapHookFeature, SnapCatchFeature, VentFeature, LoftFeature, RibFeature, SweepFeature, Draft as WallDraft, EndCondition, Thin, Expr, Feature, ImportedBodyFeature, ImportedMeshFeature, AxisDefinition, CoordSysFeature, MirrorFeature, ExternalPartRef, PartDoc, PatternDefinition, PatternFeature, PlaneDefinition, PointDefinition, Ref, RevolveCondition, SketchConstraint, SketchEntity, SketchCell, SketchFeature, SketchPatternGroup, SketchPicture, SplineNurbs, CutWithSurfaceFeature, ThreadFeature, KnurlFeature, CosmeticThreadFeature, HelixFeature, ProjectedCurveFeature, RuledSurfaceFeature, RadiatedSurfaceFeature, ReplaceFaceFeature, SketchAttach, FillContinuity } from './schema';
 import { isSketchAxis, validExternalRefPath } from './schema';
 import { isDatumPlaneName } from './datums';
 import { canBeSeed } from './patterns';
@@ -235,6 +236,18 @@ ull). */
   | { type: 'redefineSketchPlane'; featureId: Id; plane: Ref }
   /** Adds one entry to the part's external references (v103, ADR 0324 slice 3b); an entry of the same id updates its pose and owner. */
   | { type: 'addExternalRef'; ref: ExternalPartRef }
+  /**
+   * Stops following another part, all of it at once (ADR 0324 A2), or follows it again. `last`: the lines and planes of the last rebuild, which the part
+   * keeps while it is locked; locking is refused while one it uses is not known.
+   */
+  | { type: 'setExternalRefLock'; id: Id; locked: boolean; last?: ExternalLast }
+  /**
+   * Takes the same elements (by name) from another `.3dbx` file, given relative to the part's folder; the reference follows again when it was locked.
+   * `pose`: where that part is, in this part's coordinates (absent: as it was). `owner`: whose assembly places it (absent: as it was; null: no assembly's).
+   */
+  | { type: 'relinkExternalRef'; id: Id; path: string; pose?: ExternalPartRef['pose']; owner?: NonNullable<ExternalPartRef['owner']> | null }
+  /** Never follows it again: the lines stay where they last were as the part's own, fixed; a plane taken from it becomes a fixed reference plane. */
+  | { type: 'breakExternalRef'; id: Id; last?: ExternalLast }
   /** Takes the origin and the x direction of a sketch from the model (ADR 0181); `null` takes the attachment away. */
   | { type: 'setSketchAttach'; featureId: Id; attach: SketchAttach | null }
   /** Sketch editing (C1): add geometry together with its relations and dimensions. */
@@ -414,6 +427,14 @@ function planeDefinition(doc: PartDoc, def: PlaneDefinition, index: number): voi
       planeRef(doc, def.plane, index);
       axisRef(doc, def.axis, index);
       return;
+    case 'fixed': {
+      const { origin, xDir, yDir, normal } = def.frame;
+      const sound = [origin, xDir, yDir, normal].every((v) => v.length === 3 && v.every(Number.isFinite));
+      const unit = (v: readonly number[]) => Math.abs(Math.hypot(...v) - 1) < 1e-6;
+      const square = (a: readonly number[], b: readonly number[]) => Math.abs(a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!) < 1e-6;
+      if (!sound || ![xDir, yDir, normal].every(unit) || !square(xDir, yDir) || !square(yDir, normal) || !square(xDir, normal)) throw new CommandError(t('cmd.fixedPlaneFrame'));
+      return;
+    }
     case 'threePoint':
       if (def.points.length > 3) throw new CommandError(t('cmd.threePointNeedsVertices'));
       for (const p of def.points) pointRef(doc, p, index);
@@ -933,6 +954,18 @@ function insert(draft: Draft<PartDoc>, feature: Feature, index: number): void {
   checkExprs(draft as PartDoc, feature); // in place, so a sketch's own dimensions can refer to each other
   if (draft.rollbackIndex !== null) draft.rollbackIndex += 1;
   countersFor(ids, draft.idCounters);
+}
+
+/** A position and a turn a part can be placed with: finite numbers, a quaternion that is not zero. */
+function soundPose(p: ExternalPartRef['pose']): boolean {
+  return p.position.every(Number.isFinite) && p.rotation.every(Number.isFinite) && Math.hypot(...p.rotation) >= 1e-9;
+}
+
+/** The entry of another part (ADR 0324) with this id. */
+function externalRefOf(draft: Draft<PartDoc>, id: Id): Draft<ExternalPartRef> {
+  const x = draft.externalRefs?.find((r) => r.id === id);
+  if (!x) throw new CommandError(t('regen.externalRefMissing', { id }));
+  return x;
 }
 
 /** A name an expression can use bare: letters, digits and underscores, not starting with a digit. */
@@ -2009,17 +2042,60 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
       const x = cmd.ref;
       if (!x.id || !/^[a-zA-Z][\w:.-]*$/.test(x.id)) throw new CommandError(t('cmd.externalRefId', { id: x.id }));
       if (!validExternalRefPath(x.path)) throw new CommandError(t('regen.externalPath', { path: String(x.path) }));
-      const finite = (v: number) => typeof v === 'number' && Number.isFinite(v);
-      if (!x.pose.position.every(finite) || !x.pose.rotation.every(finite) || Math.hypot(...x.pose.rotation) < 1e-9) throw new CommandError(t('cmd.externalRefPose'));
+      if (!soundPose(x.pose)) throw new CommandError(t('cmd.externalRefPose'));
       const list = draft.externalRefs ?? [];
       const at = list.findIndex((p) => p.id === x.id);
       if (at >= 0) {
         if (normalizePath(list[at]!.path) !== normalizePath(x.path)) throw new CommandError(t('cmd.externalRefConflict', { id: x.id }));
+        // a locked reference keeps its last lines, and a new line has none: unlock first (A2)
+        if (list[at]!.locked) throw new CommandError(t('cmd.externalRefLocked', { path: x.path }));
         list[at] = { ...list[at]!, pose: x.pose, ...(x.owner ? { owner: x.owner } : {}) };
       } else {
         draft.externalRefs = [...list, x];
         draft.idCounters = countersFor([x.id], draft.idCounters);
       }
+      return;
+    }
+    case 'setExternalRefLock': {
+      const x = externalRefOf(draft, cmd.id);
+      if (!cmd.locked) {
+        delete x.locked;
+        return;
+      }
+      const last = mergeLast(current(x) as ExternalPartRef, cmd.last);
+      const missing = usesWithoutLast(current(draft) as PartDoc, cmd.id, last);
+      if (missing.length > 0) throw new CommandError(withoutLastMessage(draft as PartDoc, missing));
+      Object.assign(x, last);
+      x.locked = true;
+      return;
+    }
+    case 'relinkExternalRef': {
+      const x = externalRefOf(draft, cmd.id);
+      if (!validExternalRefPath(cmd.path)) throw new CommandError(t('regen.externalPath', { path: String(cmd.path) }));
+      if (cmd.pose && !soundPose(cmd.pose)) throw new CommandError(t('cmd.externalRefPose'));
+      x.path = normalizePath(cmd.path);
+      if (cmd.pose) x.pose = cmd.pose;
+      if (cmd.owner === null) delete x.owner;
+      else if (cmd.owner) x.owner = cmd.owner;
+      delete x.locked;
+      return;
+    }
+    case 'breakExternalRef': {
+      const x = externalRefOf(draft, cmd.id);
+      const doc = current(draft) as PartDoc;
+      const last = mergeLast(current(x) as ExternalPartRef, cmd.last);
+      const missing = usesWithoutLast(doc, cmd.id, last);
+      if (missing.length > 0) throw new CommandError(withoutLastMessage(doc, missing));
+      const next = withoutExternal(doc, cmd.id, last, (features, name) => freeFeatureName({ features: [...features] }, name));
+      for (const f of next.features) {
+        const err = f.type === 'sketch' ? sketchError(f) : null;
+        if (err) throw new CommandError(err);
+      }
+      draft.features = next.features as Draft<Feature[]>;
+      draft.rollbackIndex = next.rollbackIndex;
+      draft.idCounters = next.idCounters;
+      if (next.externalRefs) draft.externalRefs = next.externalRefs as Draft<ExternalPartRef[]>;
+      else delete draft.externalRefs;
       return;
     }
     case 'setSketchAttach': {
@@ -2091,7 +2167,9 @@ export function mutate(draft: Draft<PartDoc>, cmd: Command): void {
       const { from, to } = cmd;
       if (from.kind !== 'face' && from.kind !== 'edge' && from.kind !== 'vertex') throw new CommandError(t('cmd.replaceOnlyElements'));
       if (to.kind !== from.kind) throw new CommandError(t('cmd.replaceSameKind'));
-      const { feature: next, replaced } = mapRefs(current(draft.features[at]!) as Feature, (r) => (r.kind === from.kind && r.name === from.name ? to : r));
+      // the same name in another part is another element (ADR 0324): both sides say whose it is
+      if (to.external !== from.external) throw new CommandError(t('cmd.replaceSamePart'));
+      const { feature: next, replaced } = mapRefs(current(draft.features[at]!) as Feature, (r) => (r.kind === from.kind && r.name === from.name && r.external === from.external ? to : r));
       if (replaced === 0) throw new CommandError(t('cmd.replaceRefMissing', { name: from.name }));
       // Two edges of a fillet may now name the same edge: keep one.
       if (next.type === 'fillet' || next.type === 'chamfer') {

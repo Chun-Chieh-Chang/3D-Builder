@@ -39,6 +39,15 @@ describe('the sketch reference list (G15)', () => {
     expect(rows.find((r) => r.entityId === 'p1')?.state).toBe('ok');
   });
 
+  it('the same name on this part and on another one are two references (ADR 0324)', () => {
+    const theirs: Ref = { ...edge('邊線2'), external: 'x1' };
+    const sk = sketch([followedLine, entity('l9', { type: 'line', p1: 'pa', p2: 'pb', ref: theirs })]);
+    const rows = referenceRows(sk, [{ ref: theirs, reason: 'missing', candidates: [] }]);
+    expect(rows.map((r) => [r.entityId, r.state])).toEqual([['l1', 'ok'], ['l9', 'failed']]);
+    const out = withReplacedRef(sk, theirs, { name: '邊線7' });
+    expect(out.entities.map((e) => modelRefOf(e))).toEqual([edge('邊線2'), { kind: 'edge', name: '邊線7', external: 'x1' }]);
+  });
+
   it('a silhouette reference of a face says so', () => {
     const silhouette = entity('l2', { type: 'line', p1: 'pa', p2: 'pb', ref: { kind: 'face', name: '面1', silhouette: 1 } });
     const rows = referenceRows(sketch([silhouette]), []);

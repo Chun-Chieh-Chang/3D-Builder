@@ -11,14 +11,14 @@ import { AgentError, messageOf } from '@3db/autodraw';
 import { applyCommand, createEmptyPart, parsePart, type Command, type PartDoc, type Ref } from '@3db/model';
 import { Kernel, isTrap, type MassProps, type ShapeId } from '@3db/kernel';
 import { PlaneGcsSolver } from '@3db/sketch';
-import { BudgetError, exportFaces, reconstructImported, RebuildTimeoutError, RecognizeError, Regenerator, type FeatureResult, type RebuildResult, type ReconstructReport } from '@3db/regen';
+import { BudgetError, exportFaces, externalRefsWithLastGeometry, reconstructImported, RebuildTimeoutError, RecognizeError, Regenerator, type FeatureResult, type RebuildResult, type ReconstructReport } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint } from '@3db/naming';
 import { exportPartStep, readPartFile, writePartFile, writeStl, writeThreeMf, isOwnMtl, modelMesh, objName, writeGlb, writeObj } from '@3db/io';
 import { heapOf, shouldRestartHeap, HEAP_GROWTH_LIMIT } from '../../web/src/worker/heap';
 import { isCommandType } from './commandTypes';
 import { assessSketchHygiene, type SketchHygieneReport } from './sketchHygiene';
 import { RebuildRunner, resolveRebuildWorkerUrl, type SerializedRebuildResult } from './rebuildRunner';
-import { buildSourceProvider, hasDerivedBody, loadDerivedSourcesTree, type SerializedDerivedSource } from './derivedSources';
+import { buildSourceProvider, needsSources, loadDerivedSourcesTree, type SerializedDerivedSource } from './derivedSources';
 
 export { AgentError, messageOf };
 
@@ -300,6 +300,7 @@ export class CadSession {
           cosmeticThreads: wire.cosmeticThreads,
           meshes: wire.meshes,
           externalGeometry: wire.externalGeometry,
+          externalPlanes: wire.externalPlanes,
           totalMs: wire.totalMs,
         },
       };
@@ -328,7 +329,7 @@ export class CadSession {
   }
 
   private async loadSourcesFor(doc: PartDoc): Promise<{ tree: SerializedDerivedSource[]; docKey: string | undefined }> {
-    if (!hasDerivedBody(doc)) return { tree: [], docKey: undefined };
+    if (!needsSources(doc)) return { tree: [], docKey: undefined };
     const docPath = this.path ?? join(this.root, '__unsaved__.3dbx');
     const docKey = this.path ? await realpath(this.path).catch(() => resolve(this.path!)) : undefined;
     const tree = await loadDerivedSourcesTree(doc, docPath, (p) => this.inside(p));
@@ -489,7 +490,9 @@ export class CadSession {
     if (!target) throw new AgentError('the part has no file yet: give a path ending in .3dbx');
     if (!target.toLowerCase().endsWith('.3dbx')) throw new AgentError(`a part file name ends in .3dbx, not ${target}`);
     const full = await this.inside(target);
-    const bytes = await writePartFile(this.doc, this.blobs);
+    // the last lines and planes taken from other parts go with the file, for a later lock or a missing file (ADR 0324, A4)
+    const doc = this.doc.externalRefs ? { ...this.doc, externalRefs: externalRefsWithLastGeometry(this.doc, this.result) } : this.doc;
+    const bytes = await writePartFile(doc, this.blobs);
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, bytes);
     this.path = full;
