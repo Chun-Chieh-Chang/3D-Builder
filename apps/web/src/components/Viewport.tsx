@@ -5,9 +5,9 @@ import { ModelDimensions } from './ModelDimensions';
 import { ExtrudePreviewHandle } from './ExtrudePreviewHandle';
 import { FeatureValueHandle } from './FeatureValueHandle';
 import { InstantDepthHandle } from './InstantDepthHandle';
-import { DATUM_PLANES, findFeature, isDimension, isShown, ORIGIN_KEY, Parameters, settingsOf, type DatumPlaneName, type Id, type Feature, type PlaneFrame, type Ref } from '@3db/model';
+import { DATUM_PLANES, poseMatrix, findFeature, isDimension, isShown, ORIGIN_KEY, Parameters, settingsOf, type DatumPlaneName, type Id, type Feature, type PlaneFrame, type Ref } from '@3db/model';
 import { ownerFeatures } from '@3db/naming';
-import { cubeFacets, Viewer, type DatumDisplay, type DisplayMode, type PlaneDisplay, type SectionPlane, type SketchOverlay, type StandardView } from '@3db/render';
+import { cubeFacets, Viewer, type InstanceElement, type ViewPart, type DatumDisplay, type DisplayMode, type PlaneDisplay, type SectionPlane, type SketchOverlay, type StandardView } from '@3db/render';
 import { ACTIONS, shortcutOf } from '../actions';
 import { chosen, pickable, prompt } from '../state/datumSlots';
 import { buildOverlay } from '../sketcher/overlay';
@@ -148,6 +148,7 @@ export function Viewport() {
   const [hover, setHover] = useState(-1);
   const [hoverFace, setHoverFace] = useState(-1);
   const [hoverVertex, setHoverVertex] = useState(-1);
+  const [hoverOther, setHoverOther] = useState<InstanceElement | null>(null);
   const [viewTick, setViewTick] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; what: string } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -256,6 +257,9 @@ export function Viewport() {
         setMenu({ x: x - rect.left, y: y - rect.top, items, what: sketcher.getView().tool !== 'select' ? 'sketch-tool' : hit ? 'sketch-entity' : 'sketch-empty' });
       },
       onVertexHover: setHoverVertex,
+      // the other parts of the assembly the part is edited in (ADR 0324)
+      onContextHover: setHoverOther,
+      onContextClick: (el) => store.pickContext(el.key, el.kind, el.index),
       // a reference mesh clicked while measuring (ADR 0268)
       onReferenceMeshClick: (hit) => store.measurePickMesh(hit),
       onVertexClick: (vertex, additive) => {
@@ -323,6 +327,35 @@ export function Viewport() {
     displayed.current = result;
     if (fit && !flatMesh) fittedFor.current = fitRequest;
   }, [result, flatMesh]);
+
+  // The other parts of the assembly round the part being edited in it (ADR 0324 slice 3): see-through, where the mates put them.
+  const editingPart = useStore((s) => s.editingPart);
+  const asmBuilds = useStore((s) => (s.editingPart ? s.asm?.builds : undefined));
+  const asmFiles = useStore((s) => (s.editingPart ? s.asm?.files : undefined));
+  const asmSolution = useStore((s) => (s.editingPart ? s.asm?.solution : undefined));
+  const showOthers = useStore((s) => s.options.showOtherParts);
+  const contextPick = useStore((s) => s.contextPick);
+  useEffect(() => {
+    const v = store.viewer;
+    if (!v) return;
+    const others = showOthers && !flatMesh && asmBuilds ? store.contextParts().filter((p) => asmBuilds.get(p.key)?.mesh) : [];
+    const parts = new Map<string, ViewPart>();
+    for (const { key } of others) {
+      const build = asmBuilds!.get(key)!;
+      parts.set(key, { mesh: build.mesh!, vertices: build.vertexPoints });
+    }
+    v.setParts(parts);
+    v.setContext(others.map((p) => ({ key: p.id, part: p.key, matrix: poseMatrix(p.pose) })));
+  }, [editingPart, asmBuilds, asmFiles, asmSolution, showOthers, flatMesh]);
+  // picked where a reference to one can be used: 「轉換實體引用」 and the plane of a sketch
+  const pickOthers = editingPart !== null && showOthers && !flatMesh && !measure && (modelTool === 'convert' || editing?.kind === 'sketchPlane');
+  useEffect(() => {
+    store.viewer?.setContextPicking(pickOthers);
+    if (!pickOthers) store.clearContextPick();
+  }, [pickOthers]);
+  useEffect(() => {
+    store.viewer?.setSelectedContext(contextPick && contextPick.ref.kind !== 'datum' ? [{ key: contextPick.id, kind: contextPick.ref.kind as InstanceElement['kind'], index: contextPick.index }] : []);
+  }, [contextPick]);
 
   // what an analysis colors replaces the colors of the part while it is open, if it is of the model on show
   useEffect(() => {
@@ -566,6 +599,7 @@ export function Viewport() {
     (pick.vertices && hoverVertex >= 0 ? shown?.vertexNames[hoverVertex] : undefined) ??
     (pick.edges && hover >= 0 ? shown?.edgeNames[hover] : undefined) ??
     (pick.faces && hoverFace >= 0 ? shown?.faceNames[hoverFace] : undefined);
+  const other = pickOthers ? ((hoverOther && store.contextElement(hoverOther.key, hoverOther.kind, hoverOther.index)) ?? contextPick) : null;
   const hoverFaceName = pick.faces && hoverFace >= 0 ? shown?.faceNames[hoverFace] : undefined;
   const planar = selectedFace?.fingerprint?.type === 'plane';
 
@@ -616,7 +650,12 @@ export function Viewport() {
       {!bootMs && (
         <div className="boot-overlay">{bootError ? t('boot.failed', { why: bootError }) : t('boot.loading')}</div>
       )}
-      {pick.prompt && (
+      {other && (
+        <div className="pick-hint" data-context-part={other.id}>
+          {t('context.element', { part: other.label })} <code title={other.ref.name}>{other.ref.name}</code>
+        </div>
+      )}
+      {!other && pick.prompt && (
         <div className="pick-hint">
           {hoverName ? (
             <>
@@ -650,7 +689,7 @@ export function Viewport() {
           )}
         </div>
       )}
-      {sketching && view && <div className="pick-hint">{view.hint}</div>}
+      {!other && sketching && view && <div className="pick-hint">{view.hint}</div>}
       {modelDimensions && <ModelDimensions {...modelDimensions} onClose={()=>setModelDimensions(null)} />}
       <MeasurePanel />
       <DraftPanel />
@@ -966,6 +1005,8 @@ export function ViewOptions({ assembly = false }: { assembly?: boolean }) {
   const filter = useStore((s) => s.pickFilter);
   const filterBar = useStore((s) => s.pickFilterBarVisible);
   const colorByPart = useStore((s) => s.options.colorByPart);
+  const otherParts = useStore((s) => s.options.showOtherParts);
+  const inAssembly = useStore((s) => s.editingPart !== null);
   const [mode, setMode] = useState<DisplayMode>('shadedEdges');
   const [opacity,setOpacity]=useState(35);
   const [cut, setCut] = useState<{ axis: 0 | 1 | 2; at: number; flip: boolean } | null>(null);
@@ -1063,6 +1104,11 @@ export function ViewOptions({ assembly = false }: { assembly?: boolean }) {
       {assembly && (
         <button type="button" className={`view-chip${colorByPart ? ' active' : ''}`} data-action="color-by-part" data-help="concept.view" aria-pressed={colorByPart} title={t('view.colorByPartTip')} onClick={() => store.setOptions({ colorByPart: !colorByPart })}>
           {t('view.colorByPart')}
+        </button>
+      )}
+      {!assembly && inAssembly && (
+        <button type="button" className={`view-chip${otherParts ? ' active' : ''}`} data-action="show-other-parts" data-help="finish-part-edit" aria-pressed={otherParts} title={t('context.showTip')} onClick={() => store.setOptions({ showOtherParts: !otherParts })}>
+          {t('context.show')}
         </button>
       )}
       {mode==='transparent'&&<label className="view-opacity" title={t('view.opacityTip')}><span>{t('view.opacity')}</span><input aria-label={t('view.opacity')} type="range" min="10" max="90" step="5" value={opacity} onChange={e=>setOpacity(Number(e.target.value))}/><output>{opacity}%</output></label>}

@@ -1,5 +1,12 @@
 # 交接與接續工作
 
+## 2026-12-28 — ADR 0324 第 3a 片完成（分支 `claude/assembly-context-references-slice3a`）
+
+- **結果**：就地編輯零件時，其他零件以半透明顯示並可點選；還不能引用。見 [ADR 0324](docs/adr/0324-assembly-context-references.md) §9。
+- **下一步：第 3b 片**，建立參照（可復原、拒絕循環、只收 `.3dbx`），接上「轉換實體引用」與草圖平面。接手點寫在 ADR §9。完成後請使用者用真實組合件試一次，再做第 4 片。
+- **完整 `verify:ui`**：334／334，在可連外網的電腦跑，沒有字型錯誤；下文「可以連外網的電腦跑一次」因此已完成。未跑全量 vitest。
+- **記得改**：3b 完成時，`context.picked` 訊息與 `help.finishPartEdit` 內文的「目前只能點選」要一起改掉。
+
 ## 接手從這裡開始（2026-12-27）
 
 - **現況**：v0.19.0 已公開，六個小缺口全部完成並合併（PR #23～#28）。**ADR 0324 第 1、2 片都已完成並推送**：第 1 片分支 `claude/assembly-context-references-slice1`（`ed2c7a48`）已開 **PR #34**；第 2 片分支 `claude/assembly-context-references-slice2`（`adac7caa`）待 #34 合併後開 PR。**接著開工第 3 片**（就地編輯時顯示並點選其他零件）。

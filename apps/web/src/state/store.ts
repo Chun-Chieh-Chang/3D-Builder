@@ -2,6 +2,7 @@ import { entranceFeatures } from '../entrance';
 import { importCadDxf } from '@3db/drawing';
 import { importDwg, installDwgEngine } from '../dwg';
 import { activeSheetUnfold, normalizePath } from '@3db/model';
+import { contextPartsOf, type ContextPart, type ContextProblem } from './contextParts';
 import { initialLoftSections } from './loftSections';
 import * as Comlink from 'comlink';
 import { DEFAULT_LOCALE, getLocale, LOCALES, setLocale, t, type Locale } from '@3db/i18n';
@@ -378,6 +379,16 @@ export type DocumentKind = 'part' | 'assembly' | 'drawing';
 /** A group of faces of a face fillet (`faces`, `faces2`) or a full round fillet (the two sides and the `center`). */
 export type FilletGroup = 'faces' | 'faces2' | 'center';
 
+/** An element of another part, picked while a part is edited in its assembly (ADR 0324). */
+export interface ContextPick {
+  /** The part (its leaf in the assembly) and the element's index in that part's mesh. */
+  id: string;
+  index: number;
+  label: string;
+  ref: Ref;
+  problem: ContextProblem | null;
+}
+
 /**
  * UI state. The document inside DocHistory is the only source of truth for the design;
  * everything else here is session state (selection, edit session) or derived data (results).
@@ -410,6 +421,8 @@ export interface UiState {
    * in the part slot (`doc`, `result`, `editing`, `dirty`, `fileName`, the undo history).
    */
   editingPart: { componentId: Id; path: string; featureId: Id | null } | null;
+  /** The element of another part picked last while a part is edited in its assembly (ADR 0324 slice 3), or null. */
+  contextPick: ContextPick | null;
   /** A sketch asked for on a plane the last rebuild has no frame for yet (a plane that was just made or moved): it starts when the frame comes (ADR 0127). */
   pendingSketch: Ref | null;
   result: RebuildPayload | null;
@@ -747,6 +760,7 @@ class AppStore {
       options: loadOptions(),
       editing: null,
       editingPart: null,
+      contextPick: null,
       pendingSketch: null,
       result: null,
       sketchSolve: null,
@@ -4498,7 +4512,7 @@ class AppStore {
     this.savedText = serializePart(doc);
     this.retainedMeasures = [];
     if (!this.state.recovery) void this.autosave.clear();
-    this.set({ active: inPlace ? 'assembly' : 'part', selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, outlineCheck: null, interference: null, clearance: null, check: null });
+    this.set({ active: inPlace ? 'assembly' : 'part', contextPick: null, selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, outlineCheck: null, interference: null, clearance: null, check: null });
     this.onDocChanged();
   }
 
@@ -4726,6 +4740,48 @@ class AppStore {
     // A native part is edited in place: nothing of the assembly is lost, so nothing is asked about.
     if (native && !a.isSubAssembly(componentId)) this.perform('open-component-part');
     else this.guard('open-component-part');
+  }
+
+  private contextCache: { edit: UiState['editingPart']; doc: unknown; files: unknown; solution: unknown; parts: ContextPart[] } | null = null;
+
+  /** The other parts round the one being edited in its assembly, in its coordinates (ADR 0324); none when no part is. Kept while nothing it depends on changes: hovering asks for it. */
+  contextParts(): ContextPart[] {
+    const edit = this.state.editingPart;
+    if (!edit || !this.assembly) return [];
+    const { doc, files, solution } = this.assembly.getState();
+    const c = this.contextCache;
+    if (c && c.edit === edit && c.doc === doc && c.files === files && c.solution === solution) return c.parts;
+    const parts = contextPartsOf(this.assembly.settledLeaves(), edit.componentId);
+    this.contextCache = { edit, doc, files, solution, parts };
+    return parts;
+  }
+
+  /** What an element of another part is called: 「定位板<1>」 and the element's persistent name. */
+  contextElement(id: string, kind: 'face' | 'edge' | 'vertex', index: number): ContextPick | null {
+    const part = this.contextParts().find((p) => p.id === id);
+    const build = part && this.assembly?.getState().builds.get(part.key);
+    if (!part || !build) return null;
+    const [names, prints] = kind === 'face' ? [build.faceNames, build.faceFingerprints] : kind === 'edge' ? [build.edgeNames, build.edgeFingerprints] : [build.vertexNames, build.vertexFingerprints];
+    const name = names[index];
+    const fingerprint = prints[index];
+    if (!name || !fingerprint) return null;
+    return { id, index, label: this.assembly!.ownerLabel(part.component, part.path), ref: { kind, name, fingerprint }, problem: part.problem };
+  }
+
+  /**
+   * A click on an element of another part (ADR 0324 slice 3a): it is marked and named, or why its part cannot be referenced is said. Nothing of the
+   * document changes: making the reference is slice 3b.
+   */
+  pickContext(id: string, kind: 'face' | 'edge' | 'vertex', index: number): void {
+    const pick = this.contextElement(id, kind, index);
+    if (!pick) return;
+    if (pick.problem) return this.notify(t(`context.${pick.problem}`, { part: pick.label }), 'error');
+    this.set({ contextPick: pick });
+    this.notify(t('context.picked', { part: pick.label }), 'info');
+  }
+
+  clearContextPick(): void {
+    if (this.state.contextPick) this.set({ contextPick: null });
   }
 
   /**
