@@ -5,6 +5,7 @@ import { loadingText, useLoadingParts } from './LoadProgress';
 import { useStore, store } from '../state/store';
 import { SKETCH_STATUS_LABEL } from '../strings';
 import { AUTHOR_CREDIT } from '../credit';
+import { ExternalStatus } from './ExternalRefs';
 import { AiConnectionStatus } from './AiControlDialog';
 
 /** Status bar: notices, 「錯誤為何？」 (D7.1), sketch status (C1.31), rebuild time, volume, unit system. */
@@ -36,6 +37,7 @@ export function StatusBar() {
         <span className={`notice ${notice?.kind ?? ''}`} title={notice?.text} onClick={() => store.dismissNotice()}>
           {notice?.text ?? t('status.ready')}
         </span>
+        <ExternalStatus />
         {mateErrors > 0 && (
           <button className="whats-wrong-button error" onClick={() => store.showWhatsWrong(true)} title={t('status.listMateErrors')}>
             {t('status.whatsWrong', { what: t('status.mateErrors', { n: mateErrors }) })}
@@ -76,6 +78,7 @@ export function StatusBar() {
       <span className={`notice ${notice?.kind ?? ''}`} title={notice?.text} onClick={() => store.dismissNotice()}>
         {notice?.text ?? (editingName ? t('status.editing', { name: editingName }) : t('status.ready'))}
       </span>
+      <ExternalStatus />
       {(errors > 0 || warnings > 0) && (
         <button className={`whats-wrong-button ${errors > 0 ? 'error' : 'warning'}`} onClick={() => store.showWhatsWrong(true)} title={t('status.listAll')}>
           {t('status.whatsWrong', { what: [errors > 0 && t('status.errors', { n: errors }), warnings > 0 && t('status.warnings', { n: warnings })].filter(Boolean).join(t('cmd.listSeparator')) })}

@@ -6,6 +6,7 @@ import { dependencies } from '@3db/regen/dag';
 import type { FeatureResult } from '@3db/regen';
 import { store, useDocumentName, useStore } from '../state/store';
 import { DATUM_ITEMS, featureLabel, SKETCH_STATUS_PREFIX } from '../strings';
+import { ExternalRefs } from './ExternalRefs';
 import { Icon } from './Icon';
 import { ContextMenu } from './ContextMenu';
 import { treeFilterMatches, treeNeedle } from './treeFilter';
@@ -447,6 +448,7 @@ export function FeatureTree() {
         <Icon name="part" />
         <span>{name}</span>
       </div>
+      <ExternalRefs />
       <div className="tree-filter">
         <label className="search-field">
           <Icon name="search" />

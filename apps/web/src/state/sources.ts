@@ -1,4 +1,4 @@
-import { dirName, externalRefPaths, joinPath, validExternalRefPath, type PartDoc } from '@3db/model';
+import { dirName, joinPath, liveExternalRefPaths, validExternalRefPath, type PartDoc } from '@3db/model';
 import { isStepData, readPartFile, sha256Hex } from '@3db/io';
 import { fileIn } from '../files';
 import type { SourceFileData } from '../worker/protocol';
@@ -16,10 +16,10 @@ export interface GatheredSources {
 
 const MAX_DEPTH = 8;
 
-/** The other part files a document's derived bodies and external references name, once each (ADR 0324). */
+/** The other part files a document's derived bodies and external references name, once each (ADR 0324); a locked reference reads nothing (A2). */
 const refsOf = (doc: PartDoc): string[] => [...new Set([
   ...doc.features.flatMap((f) => (f.type === 'derivedBody' ? [f.source] : [])),
-  ...externalRefPaths(doc).filter(validExternalRefPath),
+  ...liveExternalRefPaths(doc).filter(validExternalRefPath),
 ])];
 
 /** `source` is the part file's bytes, or the document as it is now (an open part, which may differ from its file). */

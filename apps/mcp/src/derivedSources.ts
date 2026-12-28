@@ -5,7 +5,7 @@
  */
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, posix, resolve } from 'node:path';
-import { createEmptyPart, externalRefPaths, validExternalRefPath, type PartDoc } from '@3db/model';
+import { createEmptyPart, liveExternalRefPaths, validExternalRefPath, type PartDoc } from '@3db/model';
 import { readPartFile } from '@3db/io';
 import type { SourcePart, SourceProvider } from '@3db/regen';
 import { AgentError } from '@3db/autodraw';
@@ -20,21 +20,25 @@ export interface SerializedDerivedSource {
 
 const MAX_DERIVED_DEPTH = 16;
 
-export function hasDerivedBody(doc: PartDoc): boolean {
-  return doc.features.some((f) => f.type === 'derivedBody');
+/** Whether the part needs other part files to be rebuilt: a derived body's master, or a part its sketches refer to (ADR 0324). */
+export function needsSources(doc: PartDoc): boolean {
+  return derivedRefsOf(doc).length > 0;
 }
+
+/** Whether only references use this file. One that cannot be read is no reason to refuse the part: the last lines stand in, with a warning (ADR 0324, A4). */
+const onlyReferred = (doc: PartDoc, ref: string): boolean => !doc.features.some((f) => f.type === 'derivedBody' && f.source === ref);
 
 function derivedRefsOf(doc: PartDoc): string[] {
   return [...new Set([
     ...doc.features.flatMap((f) => (f.type === 'derivedBody' ? [f.source] : [])),
-    ...externalRefPaths(doc).filter(validExternalRefPath),
+    ...liveExternalRefPaths(doc).filter(validExternalRefPath),
   ])];
 }
 
 /**
  * Loads all derived-body master files referenced by `doc` from disk, strictly inside the workspace sandbox.
  * Missing files (ENOENT) are omitted so `Regenerator` reports `regen.derivedSourceMissing`; paths escaping the
- * workspace or non-`.3dbx` references throw `AgentError` immediately.
+ * workspace or non-`.3dbx` references throw `AgentError` immediately. An external reference that leaves the workspace is not read, as if missing.
  */
 export async function loadDerivedSourcesTree(
   doc: PartDoc,
@@ -60,7 +64,12 @@ export async function loadDerivedSourcesTree(
       throw new AgentError(`derived source must be a workspace-relative .3dbx path, not ${JSON.stringify(ref)}`);
     }
     const candidate = resolve(baseDir, ref);
-    await inside(candidate);
+    try {
+      await inside(candidate);
+    } catch (e) {
+      if (e instanceof AgentError && onlyReferred(doc, ref)) continue;
+      throw e;
+    }
     let real: string;
     try {
       real = await realpath(candidate);
@@ -68,7 +77,12 @@ export async function loadDerivedSourcesTree(
       if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') continue; // let Regenerator report missing source
       throw e;
     }
-    await inside(real);
+    try {
+      await inside(real);
+    } catch (e) {
+      if (e instanceof AgentError && onlyReferred(doc, ref)) continue;
+      throw e;
+    }
     if (nextVisiting.has(real)) {
       // Cycle stub: Regenerator checks `this.trail.includes(src.key)` and reports `regen.derivedCycle`.
       out.push({ ref, key: real, doc: createEmptyPart(), blobs: [] });
@@ -116,6 +130,7 @@ export async function loadDerivedSourcesTreeFromReader(
     }
     const joined = posix.normalize(baseDir === '.' ? ref.replaceAll('\\', '/') : posix.join(baseDir, ref.replaceAll('\\', '/')));
     if (joined.startsWith('..')) {
+      if (onlyReferred(doc, ref)) continue;
       throw new AgentError(`derived source ${ref} escapes the project folder`);
     }
     if (nextVisiting.has(joined)) {

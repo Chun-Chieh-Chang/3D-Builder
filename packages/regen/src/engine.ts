@@ -99,7 +99,8 @@ import {
   relativePose,
   transformPoint,
   type ExternalPartRef,
-  type ExternalProjected,
+  type ExternalSaved,
+  lastPlaneKey,
   type Pose,
   validExternalRefPath,
 } from '@3db/model';
@@ -107,7 +108,7 @@ import { Arrangement, bentPath, BendProblem, findOutlines, findProfiles, reverse
 import { KernelCrash, KernelError, KNURL_OVERSHOOT, SURFACE_TOLERANCE, isTrap, rethrowTrap, type Frame, type KnurlSpec, type Region, type Segment, type SweepSpec, type ThreadSpec, type FaceOrigin, type ImportDiagnostics, type Kernel, type OpResult, type ShapeId, type Topology } from '@3db/kernel';
 import { nameElements, nameFromFaces, resolveRef, type Candidate, type ElementNames } from '@3db/naming';
 import { Bodies, type BodyState, type BodyView } from './bodies';
-import { followReferences, NO_NAMES, NO_TOPOLOGY, ReferenceProblem, type DatumScope, type ReferenceScope } from './references';
+import { followReferences, NO_NAMES, NO_TOPOLOGY, ReferenceProblem, type CurveScope, type DatumScope, type ReferenceScope } from './references';
 import { notchOf, obroundFits, obroundRegion, type Notch } from './relief';
 import { angleStep, curveMotion, mirror, slide, turn, type Motion } from './placements';
 
@@ -319,7 +320,9 @@ export interface RebuildResult {
   /** The STL meshes imported as references (F2.3, ADR 0221), in the order of their features. Plain arrays, nothing of the kernel. */
   meshes: ImportedMeshInfo[];
   /** Last projected lines of external references by `<xref id>|<sketch id>:<entity id>`, for saving (v103, ADR 0324). */
-  externalGeometry: Map<string, ExternalProjected>;
+  externalGeometry: Map<string, ExternalSaved>;
+  /** Last planes taken from other parts, by `<xref id>|<feature id>:<face name>`, for saving (v104, ADR 0324). */
+  externalPlanes: Map<string, PlaneFrame>;
   totalMs: number;
 }
 
@@ -709,7 +712,9 @@ export class Regenerator {
   /** The document being rebuilt, to reject an external part that points back to it. */
   private currentDoc: PartDoc | undefined;
   /** Last resolved external projections of the rebuild under way, by `<xref id>|<sketch id>:<entity id>`. */
-  private externalGeometry = new Map<string, ExternalProjected>();
+  private externalGeometry = new Map<string, ExternalSaved>();
+  /** Last planes taken from other parts in the rebuild under way, by `<xref id>|<feature id>:<face name>`. */
+  private externalPlanes = new Map<string, PlaneFrame>();
   /** What a derived body takes from its master and the document does not say: its name and whether it is a reference body. */
   private inherited = new Map<Id, { name: string; reference: boolean }>();
   /** When `knit` closes surface bodies into a solid while preserving `first.id` for persistent refs, records `body.id -> knitFeature.id` for default display naming (ADR 0304). */
@@ -775,6 +780,7 @@ export class Regenerator {
     this.releaseResult();
     this.currentDoc = doc;
     this.externalGeometry = new Map();
+    this.externalPlanes = new Map();
     this.largestFilletRadius = options.largestFilletRadius ?? true;
     const t0 = performance.now();
     const requestedLimit = Math.min(options.until ?? doc.features.length, doc.rollbackIndex ?? doc.features.length);
@@ -852,6 +858,7 @@ export class Regenerator {
         if (index === stopped && index < requestedLimit) return done({ status: 'incomplete', message: t('sectionClearance.incomplete') });
         if (index >= limit) {
           if (index === limit && feature.type === 'sketch') {
+            this.current = feature;
             try {
               frames.set(feature.id, this.frame(feature, set));
             } catch (e) {
@@ -1190,7 +1197,7 @@ export class Regenerator {
           };
         })
       : [];
-    return { features: results, body: view, bodies, sketches, frames, axes: this.axes, points: this.points, systems: this.systems, sheet: this.sheet, cosmeticThreads: this.cosmeticThreads, meshes: this.meshes, externalGeometry: this.externalGeometry, totalMs: performance.now() - t0 };
+    return { features: results, body: view, bodies, sketches, frames, axes: this.axes, points: this.points, systems: this.systems, sheet: this.sheet, cosmeticThreads: this.cosmeticThreads, meshes: this.meshes, externalGeometry: this.externalGeometry, externalPlanes: this.externalPlanes, totalMs: performance.now() - t0 };
   }
 
   /**
@@ -1269,10 +1276,17 @@ export class Regenerator {
 
   // ------------------------------------------------------------------ sketches (C1.1)
 
-  /** The other part an `external` reference names, rebuilt once per file with the current ancestry (v103, ADR 0324). */
-  private externalFor(id: Id): { ref: ExternalPartRef; source: SourcePart; master: Master } | undefined {
+  /** The entry of the document an `external` reference names. */
+  private externalEntry(id: Id): ExternalPartRef {
     const ref = this.currentDoc?.externalRefs?.find((x) => x.id === id);
     if (!ref) throw new FeatureError(t('regen.externalRefMissing', { id }));
+    return ref;
+  }
+
+  /** The other part an `external` reference names, rebuilt once per file with the current ancestry (v103, ADR 0324). None when it is locked (its file is not read, A2) or not found. */
+  private externalFor(id: Id): { ref: ExternalPartRef; source: SourcePart; master: Master } | undefined {
+    const ref = this.externalEntry(id);
+    if (ref.locked) return undefined;
     const path = ref.path;
     if (!validExternalRefPath(path)) {
       throw new FeatureError(t('regen.externalPath', { path: String(path) }));
@@ -1302,7 +1316,7 @@ export class Regenerator {
   externalBodyOf(id: Id): { ref: ExternalPartRef; names: ElementNames; topology: Topology; shape: ShapeId } | undefined {
     try {
       const ext = this.externalFor(id);
-      if (!ext || ext.ref.locked) return undefined;
+      if (!ext) return undefined;
       const body = ext.master.result.body;
       return body ? { ref: ext.ref, names: body.names, topology: body.topology, shape: body.shape } : undefined;
     } catch (e) {
@@ -1311,25 +1325,43 @@ export class Regenerator {
     }
   }
 
+  /** Why the other part of a reference cannot be used now (not found, refused, no body), or null when it can (ADR 0324 slice 4). */
+  externalProblem(id: Id): string | null {
+    try {
+      const ext = this.externalFor(id);
+      if (ext?.master.result.body) return null;
+      return t(ext ? 'regen.externalNoBodyNow' : 'regen.externalNotRead', { path: this.externalEntry(id).path });
+    } catch (e) {
+      rethrowTrap(e);
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /** Where the curves of another part's shape cross a plane given in that part's coordinates. */
+  curvesOf(shape: ShapeId, frame: PlaneFrame): CurveScope {
+    return { crossings: (i) => this.kernel.edgePlaneCrossings(shape, i, { origin: frame.origin, normal: frame.normal }) };
+  }
+
   /** The reference scope of an external part, with `frame` already expressed in that part's coordinates. */
   private externalScope(id: Id, frame: PlaneFrame): ReferenceScope | undefined {
     const ext = this.externalFor(id);
-    if (!ext || ext.ref.locked) return undefined;
-    const body = ext.master.result.body;
-    if (!body) return undefined;
+    const body = ext?.master.result.body;
+    if (!ext || !body) {
+      this.warnExternal(id, ext !== undefined);
+      return undefined;
+    }
     const localFrame = poseFrame(frame, inversePose(ext.ref.pose));
     return {
       names: body.names,
       topology: body.topology,
       frame: localFrame,
-      curves: { crossings: (i: number) => this.kernel.edgePlaneCrossings(body.shape, i, { origin: localFrame.origin, normal: localFrame.normal }) },
+      curves: this.curvesOf(body.shape, localFrame),
     };
   }
 
-  /** Reports a missing external part file once per rebuild (v103, ADR 0324). */
-  private warnExternalMissing(id: Id): void {
-    const path = this.currentDoc?.externalRefs?.find((x) => x.id === id)?.path ?? id;
-    const message = t('regen.externalMissing', { path });
+  /** Says once per feature that its last lines are used, not the other part's as it is now (A4): its file is not found, or it makes no body. */
+  private warnExternal(id: Id, found: boolean): void {
+    const message = t(found ? 'regen.externalNoBody' : 'regen.externalMissing', { path: this.externalEntry(id).path });
     if (!this.warnings.includes(message)) this.warnings.push(message);
   }
 
@@ -1339,24 +1371,32 @@ export class Regenerator {
    */
   private planeOf(ref: Ref, set: Bodies, labels: { what: string; notPlanar: string }): PlaneFrame {
     if (ref.external) {
-      const ext = this.externalFor(ref.external);
-      if (!ext) {
-        const saved = this.currentDoc?.externalRefs?.find((x) => x.id === ref.external)?.lastPlane;
-        if (saved) {
-          this.warnExternalMissing(ref.external);
-          return saved;
-        }
-        throw new FeatureError(t('regen.externalMissing', { path: this.currentDoc?.externalRefs?.find((x) => x.id === ref.external)?.path ?? ref.external }));
+      const xref = ref.external;
+      const entry = this.externalEntry(xref);
+      const key = lastPlaneKey(this.current!.id, ref.name);
+      const keep = (frame: PlaneFrame): PlaneFrame => {
+        this.externalPlanes.set(`${xref}|${key}`, frame);
+        return frame;
+      };
+      const ext = this.externalFor(xref);
+      const body = ext?.master.result.body;
+      if (!ext || !body) {
+        const saved = entry.lastPlanes?.[key];
+        if (!saved) throw new FeatureError(entry.locked ? t('regen.externalGeometryMissing', { name: `${entry.path} (${ref.name})` }) : t(ext ? 'regen.externalNoBodyNoLast' : 'regen.externalMissingNoLast', { path: entry.path }));
+        if (!entry.locked) this.warnExternal(xref, ext !== undefined);
+        return keep(saved);
       }
-      if (ext.ref.locked) {
-        if (ext.ref.lastPlane) return ext.ref.lastPlane;
-        throw new FeatureError(t('regen.externalGeometryMissing', { name: `${ref.external}:${ref.name}` }));
+      let index: number;
+      try {
+        index = this.resolve({ ...ref, external: undefined }, body, labels.what);
+      } catch (e) {
+        // whose face it is goes with the report, so that choosing another one stays in that part
+        if (e instanceof FeatureError && e.unresolved) throw new FeatureError(e.message, e.unresolved.map((u) => ({ ...u, ref })));
+        throw e;
       }
-      const body = ext.master.result.body;
-      if (!body) throw new FeatureError(t('regen.derivedNoBodies'));
-      const face = body.topology.faces[this.resolve({ ...ref, external: undefined }, body, labels.what)]!;
+      const face = body.topology.faces[index]!;
       if (face.surface !== 'plane' || !face.normal) throw new FeatureError(labels.notPlanar);
-      return poseFrame(planeFrame(face.center, face.normal), ext.ref.pose);
+      return keep(poseFrame(planeFrame(face.center, face.normal), ext.ref.pose));
     }
     if (ref.kind === 'datum') {
       if (isDatumPlaneName(ref.name)) return DATUM_PLANES[ref.name];
@@ -1473,6 +1513,8 @@ export class Regenerator {
     const labels = { what: t('slot.plane'), notPlanar: t('regen.refNotPlanar') };
     const signed = (n: Vec3): Vec3 => [n[0] * sign, n[1] * sign, n[2] * sign];
     switch (d.mode) {
+      case 'fixed':
+        return d.reverse ? { ...d.frame, yDir: scale(d.frame.yDir, -1), normal: scale(d.frame.normal, -1) } : d.frame;
       case 'offset': {
         const base = this.planeOf(d.plane, set, labels);
         return { ...base, origin: add(base.origin, base.normal, evalLength(d.distance) * sign) };
@@ -1645,7 +1687,6 @@ export class Regenerator {
         }
         const scope = this.externalScope(id, frame);
         if (scope) externals.set(id, scope);
-        else this.warnExternalMissing(id);
       }
       try {
         followed = followReferences(f, {
@@ -1656,6 +1697,7 @@ export class Regenerator {
           externals,
           lockedExternals,
           externalGeometry: (xref, key) => this.currentDoc?.externalRefs?.find((x) => x.id === xref)?.lastGeometry?.[key],
+          externalFile: (xref) => this.currentDoc?.externalRefs?.find((x) => x.id === xref)?.path,
           onExternal: (xref, key, projected) => this.externalGeometry.set(`${xref}|${key}`, projected),
           ...(body ? { silhouettes: silhouetteProjector(this.kernel,body.shape,body.names,body.topology,frame).branch } : {}),
           // the sketches rebuilt before this one: the history is in order, so a sketch sees only those before it (ADR 0175)

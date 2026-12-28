@@ -6,6 +6,7 @@ export * from './sketch-rules';
 export * from './commands';
 export * from './params';
 export * from './refs';
+export * from './externalRefs';
 export * from './visibility';
 export * from './paths';
 export * from './pose';

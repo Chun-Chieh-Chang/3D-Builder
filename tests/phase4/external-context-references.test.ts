@@ -93,11 +93,11 @@ const xref = (extra: Partial<ExternalPartRef> = {}): ExternalPartRef => ({ id: X
 
 describe('external part references (v103, ADR 0324)', () => {
   it('the format carries an external reference list and is refused by older programs', async () => {
-    expect(SCHEMA_VERSION).toBe(103);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(103);
     const doc = cover(xref());
     const bytes = await writePartFile(doc);
     const back = await readPartFile(bytes);
-    expect(back.doc.schemaVersion).toBe(103);
+    expect(back.doc.schemaVersion).toBe(SCHEMA_VERSION);
     expect(back.doc.externalRefs).toEqual(doc.externalRefs);
     expect(back.doc.features[2]!.type).toBe('sketch');
     if (back.doc.features[2]!.type === 'sketch') {
@@ -105,9 +105,9 @@ describe('external part references (v103, ADR 0324)', () => {
     }
     expect(externalRefPaths(back.doc)).toEqual([BASE]);
     expect(parsePart(serializePart(createEmptyPart())).externalRefs).toBeUndefined();
-    // A program that only knows up to v102 refuses a v103 file rather than draw wrong lines.
-    expect(() => parsePart(JSON.stringify({ ...JSON.parse(serializePart(doc)), schemaVersion: 104 }))).toThrow();
-    expect(serializePart(doc)).toContain('"schemaVersion": 103');
+    // A program that does not know the version refuses the file rather than draw wrong lines.
+    expect(() => parsePart(JSON.stringify({ ...JSON.parse(serializePart(doc)), schemaVersion: SCHEMA_VERSION + 1 }))).toThrow();
+    expect(serializePart(doc)).toContain(`"schemaVersion": ${SCHEMA_VERSION}`);
   });
 
   it('a single-part rebuild follows the other part when its shape changes', () => {

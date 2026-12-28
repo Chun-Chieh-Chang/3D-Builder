@@ -77,6 +77,8 @@ import {
 } from '@3db/model';
 import { readAnyDocumentFile, collectPackage, compareWithFolder, isPackageData, PACKAGE_FILE_EXTENSION, readPackage, writePackage, ASSEMBLY_FILE_EXTENSION, assemblyName, derivedAssemblyFiles, PART_FILE_EXTENSION, partFileName, partName, readDocumentFile, readPartFile, sha256Hex, imageFileName, igesFileName, isStepData, safeFileName, stepAssemblyFiles, stepFileName, stlEntryNames, stlFileName, windowTitle, writePartFile, writeZip } from '@3db/io';
 import { gatherSources } from './sources';
+import type { ExternalTrial } from '@3db/regen';
+import { externalRefsWithLast, joinPath, mergeLast, relativePath, validExternalRefPath, type ExternalLast } from '@3db/model';
 import { externalRefCycle, externalRefOf } from './contextRefs';
 import { sharedPartUsageInProject } from './sharedPartUsage';
 import { DrawingStore, type DrawingSource, type DrawingState } from './drawing';
@@ -426,6 +428,10 @@ export interface UiState {
   editingPart: { componentId: Id; path: string; featureId: Id | null } | null;
   /** The element of another part picked last while a part is edited in its assembly (ADR 0324 slice 3), or null. */
   contextPick: ContextPick | null;
+  /** The list of external references (ADR 0324 slice 4) is open in the FeatureManager. */
+  externalPanel: boolean;
+  /** The part has external references but is in no project folder that can be read, so none of the other parts can be. */
+  externalNoFolder: boolean;
   /** A sketch asked for on a plane the last rebuild has no frame for yet (a plane that was just made or moved): it starts when the frame comes (ADR 0127). */
   pendingSketch: Ref | null;
   result: RebuildPayload | null;
@@ -532,6 +538,14 @@ export interface UiState {
   clearance: ClearanceState | null;
   /** The geometry check (E3.1) while its dialog is open. Null when closed. */
   check: CheckState | null;
+}
+
+/** Something an external reference can be pointed at (ADR 0324 slice 4): a part file by its project path, and, for a part of the open assembly, where it is. */
+export interface ExternalTarget {
+  file: string;
+  label: string;
+  pose?: ExternalPartRef['pose'];
+  owner?: NonNullable<ExternalPartRef['owner']>;
 }
 
 /** One part checked: what it is called, and what the kernel found (null: it has no body, or is not built yet). */
@@ -764,6 +778,8 @@ class AppStore {
       editing: null,
       editingPart: null,
       contextPick: null,
+      externalPanel: false,
+      externalNoFolder: false,
       pendingSketch: null,
       result: null,
       sketchSolve: null,
@@ -1731,7 +1747,7 @@ class AppStore {
   /** The copy of a part with unsaved changes, kept in the browser. */
   private autosave = new Autosaver(
     { put: keepRecovery, get: recoveryCopy, clear: dropRecovery },
-    async () => (this.assembly && !this.state.editingPart ? null : { bytes: await writePartFile(this.history.doc, this.blobs), fileName: this.state.fileName, untitled: this.state.untitled }),
+    async () => (this.assembly && !this.state.editingPart ? null : { bytes: await writePartFile(this.withLast(this.history.doc), this.blobs), fileName: this.state.fileName, untitled: this.state.untitled }),
   );
   /** What an earlier session left, until the user answers. */
   private recoveryCopy: Recovery | null = null;
@@ -1990,7 +2006,7 @@ class AppStore {
 
   /** 「改用這個」 (B4.3): a feature's reference that no longer resolves now points at the candidate. */
   replaceRef(featureId: Id, from: Ref, candidate: { name: string; fingerprint: Fingerprint }): void {
-    if (this.execute({ type: 'replaceRef', featureId, from, to: { kind: from.kind, name: candidate.name, fingerprint: candidate.fingerprint } })) {
+    if (this.execute({ type: 'replaceRef', featureId, from, to: { kind: from.kind, name: candidate.name, fingerprint: candidate.fingerprint, ...(from.external ? { external: from.external } : {}) } })) {
       this.notify(t('ref.replaced', { name: candidate.name }));
     }
   }
@@ -3887,17 +3903,137 @@ class AppStore {
    * none when it has neither or is not a file in the project (the rebuild then says it cannot read the file).
    */
   private async masterFiles(doc: PartDoc): Promise<SourceFileData[] | undefined> {
-    const project = this.project;
-    const handle = this.fileHandle;
-    if (!project || !handle || !(doc.features.some((f) => f.type === 'derivedBody') || doc.externalRefs?.length)) return undefined;
+    if (!(doc.features.some((f) => f.type === 'derivedBody') || doc.externalRefs?.length)) return undefined;
+    const place = await this.partPlace();
+    if (doc === this.history.doc && this.state.externalNoFolder !== !place) this.set({ externalNoFolder: !place });
+    if (!place) return undefined;
     try {
-      const path = await pathIn(project, handle);
-      if (path === null) return undefined;
-      const { sources } = await gatherSources(project, path, doc);
-      return sources;
+      return (await gatherSources(place.project, place.path, doc)).sources;
     } catch {
       return undefined;
     }
+  }
+
+  /** The open part's file in a project folder that can be read without asking: the open project, the one remembered, or the file's own; null when there is none. */
+  private async partPlace(): Promise<{ project: FileSystemDirectoryHandle; path: string } | null> {
+    const handle = this.fileHandle;
+    if (!handle) return null;
+    for (const folder of [() => this.project, () => this.rememberedWithAccess(), () => folderOfOpened(handle)]) {
+      try {
+        const project = await folder();
+        const path = project && (await pathIn(project, handle));
+        if (project && path) return { project, path };
+      } catch {
+        // that folder is gone: the next one
+      }
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------ external references (ADR 0324, slice 4)
+
+  /** The last lines and planes the rebuilds gave of each external reference of the open part: they go into the file when it is saved. */
+  private externalLast = new Map<Id, ExternalLast>();
+
+  /** The document with those last lines, as it is rebuilt and saved. The design itself (`history.doc`) is not changed by them, so they make nothing dirty. */
+  private withLast(doc: PartDoc): PartDoc {
+    return doc.externalRefs ? { ...doc, externalRefs: externalRefsWithLast(doc, this.externalLast) } : doc;
+  }
+
+  /** Waits for a rebuild under way, so that a part saved right after a reference was made has its lines; not longer than `limit` ms. */
+  private async settledRebuild(limit = 10000): Promise<void> {
+    const end = performance.now() + limit;
+    while ((this.inFlight || this.pending) && performance.now() < end) await new Promise((r) => setTimeout(r, 25));
+  }
+
+  /** Opens or closes the list of external references in the FeatureManager. */
+  showExternal(open: boolean): void {
+    this.set({ externalPanel: open });
+  }
+
+  /** Reads the other parts again: a file that was put back or changed outside this program. */
+  rereadExternal(): void {
+    this.requestRebuild();
+  }
+
+  /** 「選擇專案資料夾…」: the part was opened without the folder its other parts are in. */
+  async askExternalFolder(): Promise<void> {
+    const handle = this.fileHandle;
+    const folder = await this.askForFolder(t('external.askFolder'), false, handle);
+    if (!folder) return;
+    if (handle && (await pathIn(folder, handle)) === null) return this.notify(t('drawing.notInProject', { folder: folder.name }), 'error');
+    this.useProject(folder);
+    this.requestRebuild();
+  }
+
+  /** 「鎖住」/「解鎖」 a whole other part (A2). */
+  async lockExternal(id: Id, locked: boolean): Promise<void> {
+    await this.settledRebuild();
+    const last = this.externalLast.get(id);
+    this.execute({ type: 'setExternalRefLock', id, locked, ...(locked && last ? { last } : {}) });
+  }
+
+  /** 「斷開」: the lines become the part's own, fixed where they are. */
+  async breakExternal(id: Id): Promise<void> {
+    await this.settledRebuild();
+    const last = this.externalLast.get(id);
+    const path = this.history.doc.externalRefs?.find((x) => x.id === id)?.path;
+    if (this.execute({ type: 'breakExternalRef', id, ...(last ? { last } : {}) })) this.notify(t('external.broken', { file: path ?? id }));
+  }
+
+  /** What a reference can be pointed at: the other parts of the assembly the part is edited in, and the part files of the project folder (those of the same name first). */
+  async externalTargets(id: Id): Promise<ExternalTarget[]> {
+    const x = this.history.doc.externalRefs?.find((r) => r.id === id);
+    const place = await this.partPlace();
+    if (!x || !place) return [];
+    const edit = this.state.editingPart;
+    const assembly = edit && this.assembly?.ownProjectPath();
+    const own = normalizePath(place.path);
+    const inAssembly = !edit || !assembly ? [] : this.contextParts().flatMap((p): ExternalTarget[] =>
+      p.problem || !p.file || normalizePath(p.file) === own ? [] : [{ file: normalizePath(p.file), label: this.assembly!.ownerLabel(p.component, p.path), pose: p.pose, owner: { assembly, component: edit.componentId, otherComponent: p.component } }]);
+    const now = joinPath(dirName(place.path), x.path);
+    const { files } = await listFiles(place.project, [PART_FILE_EXTENSION]);
+    const same = (f: string) => (baseName(f) === baseName(now) ? 0 : 1);
+    const others = files.map(normalizePath).filter((f) => f !== own && f !== now).sort((a, b) => same(a) - same(b) || a.localeCompare(b));
+    return [...inAssembly.filter((p) => p.file !== now || p.owner?.otherComponent !== x.owner?.otherComponent), ...others.map((file) => ({ file, label: file }))];
+  }
+
+  /** The command that points `id` at `target`; null when no relative path leads there. */
+  private relinkCommand(id: Id, target: ExternalTarget, own: string): Extract<Command, { type: 'relinkExternalRef' }> | null {
+    const path = relativePath(dirName(own), target.file);
+    if (!validExternalRefPath(path)) return null;
+    return { type: 'relinkExternalRef', id, path, ...(target.pose ? { pose: target.pose } : {}), ...(target.owner ? { owner: target.owner } : {}) };
+  }
+
+  /** Works out what 「改接」 would do, without doing it: how many lines are found in the new file. */
+  async tryRelinkExternal(id: Id, target: ExternalTarget): Promise<ExternalTrial> {
+    const none = { total: 0, lost: [], guessed: 0, failed: [] };
+    const place = await this.partPlace();
+    const cmd = place && this.relinkCommand(id, target, place.path);
+    if (!place || !cmd) return { ...none, refused: t('regen.externalPath', { path: target.file }) };
+    const read = async (path: string) => (await readPartFile(new Uint8Array(await (await (await fileIn(place.project, path)).getFile()).arrayBuffer()))).doc;
+    if (await externalRefCycle(place.path, target.file, read)) return { ...none, refused: t('context.cycle', { part: target.label }) };
+    await this.settledRebuild();
+    try {
+      const doc = applyCommand(this.history.doc, cmd);
+      const { sources } = await gatherSources(place.project, place.path, doc);
+      return await this.withinLimit(this.api.tryExternalRelink(doc, id, sources));
+    } catch (e) {
+      if (e instanceof StalledError) {
+        this.restartWorker();
+        return { ...none, refused: t('worker.stalled', { seconds: Math.round(this.rebuildLimitMs / 1000) }) };
+      }
+      return { ...none, refused: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** 「改接」: the same elements, by name, from another file. */
+  async relinkExternal(id: Id, target: ExternalTarget): Promise<boolean> {
+    const place = await this.partPlace();
+    const cmd = place && this.relinkCommand(id, target, place.path);
+    if (!cmd || !this.execute(cmd)) return false;
+    this.notify(t('external.relinked', { file: target.file }));
+    return true;
   }
 
   /** The answer, or `StalledError` when the worker has taken longer than `rebuildLimitMs` once its kernel is loaded. */
@@ -3940,11 +4076,12 @@ class AppStore {
       const doc = this.history.doc;
       this.asked = { doc, until };
       const sources = await this.masterFiles(doc);
-      const result = await this.withinLimit(this.api.rebuild({ seq, doc, ...(sources ? { sources } : {}), ...(until === undefined ? {} : { until }) }));
+      const result = await this.withinLimit(this.api.rebuild({ seq, doc: this.withLast(doc), ...(sources ? { sources } : {}), ...(until === undefined ? {} : { until }) }));
       if (worker !== this.workerGeneration) return; // the worker was replaced meanwhile: this is not an answer to use
       this.crashesInARow = 0;
       // A queued request supersedes this result: showing it would briefly contradict the current document.
       if (result.seq === this.seq && !this.pending) {
+        for (const [id, last] of result.externalLast) this.externalLast.set(id, mergeLast(this.externalLast.get(id) ?? {}, last));
         this.set({ result, ...this.referenceProblemsOf(result) });
         this.takePendingSketch();
         this.takePendingFeatureEdit();
@@ -4458,7 +4595,8 @@ class AppStore {
       if (target !== 'download') return await this.write(target);
       // Without file access the part is downloaded; the next save downloads again.
       const doc = this.history.doc;
-      download(name, (await writePartFile(doc, this.blobs)) as Uint8Array<ArrayBuffer>, 'application/octet-stream');
+      if (doc.externalRefs) await this.settledRebuild();
+      download(name, (await writePartFile(this.withLast(doc), this.blobs)) as Uint8Array<ArrayBuffer>, 'application/octet-stream');
       this.saved(doc, null, name);
       this.notify(t('file.downloaded', { name }));
       return true;
@@ -4471,7 +4609,8 @@ class AppStore {
   private async write(handle: FileSystemFileHandle): Promise<boolean> {
     const doc = this.history.doc; // what is written, even if an edit lands while writing
     try {
-      await writeFile(handle, await writePartFile(doc, this.blobs));
+      if (doc.externalRefs) await this.settledRebuild();
+      await writeFile(handle, await writePartFile(this.withLast(doc), this.blobs));
       this.saved(doc, handle, handle.name);
       this.notify(t('file.saved', { name: handle.name }));
       return true;
@@ -4507,6 +4646,7 @@ class AppStore {
     this.history = new DocHistory(doc);
     this.history.subscribe(() => this.onDocChanged());
     this.lastDoc = null; // a new document is always rebuilt
+    this.externalLast = new Map();
     this.fileHandle = handle;
     this.blobs = blobs;
     // the AI's link listens to the new history and sends the part now open (ADR 0238): after the blobs, which it sends with it
@@ -4515,7 +4655,7 @@ class AppStore {
     this.savedText = serializePart(doc);
     this.retainedMeasures = [];
     if (!this.state.recovery) void this.autosave.clear();
-    this.set({ active: inPlace ? 'assembly' : 'part', contextPick: null, selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, outlineCheck: null, interference: null, clearance: null, check: null });
+    this.set({ active: inPlace ? 'assembly' : 'part', contextPick: null, externalPanel: false, externalNoFolder: false, selected: null, selectedFace: null, selectedElements: [], result: null, pendingSketch: null, fileName, untitled, fitRequest: this.state.fitRequest + 1, documentSerial: this.state.documentSerial + 1, measure: null, draft: null, undercut: null, thickness: null, cavityDistribution: null, flat: null, outlineCheck: null, interference: null, clearance: null, check: null });
     this.onDocChanged();
   }
 

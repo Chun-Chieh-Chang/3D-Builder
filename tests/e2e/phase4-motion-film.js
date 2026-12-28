@@ -24,9 +24,7 @@ async function ready(to) {
   put({ type: 'insertMate', mate: mate('shank', '同軸心', 'concentric', 'cut1:side:sketch2.ci6', 'revolve1:side:sketch1.l3#1', { align: 'aligned' }) });
   put({ type: 'insertMate', mate: mate('lift', '升降', 'distance', 'extrude1:cap:end', 'revolve1:side:sketch1.l4', { value: '10', align: 'antiAligned' }) });
   await H.writeAt('升降.3dba', await io.writeAssemblyFile(doc));
-  H.next.open = '升降.3dba'; await H.action('檔案', '開啟舊檔'); await H.wait(300);
-  if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
-  await H.loaded(); await H.waitFor(() => H.asm().solution && store.viewer.instances.size === 3, 20000, 'the assembly');
+  await H.open('升降.3dba'); await H.waitFor(() => H.asm().solution && store.viewer.instances.size === 3, 20000, 'the assembly');
   await H.action('組合件', '運動研究'); await H.waitFor(panel, 5000, 'the panel');
   store.assembly.setMotionValue('from', '2'); store.assembly.setMotionValue('to', String(to)); await H.wait(60);
   button('motionRun').click(); await H.waitFor(() => draft().run && draft().run.status !== 'running', 120000, 'the run');

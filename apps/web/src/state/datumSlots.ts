@@ -1,5 +1,5 @@
 import { t } from '@3db/i18n';
-import { findFeature, isDatumPlaneName, type AxisDefinition, type Command, type Feature, type Id, type PartDoc, type PatternDefinition, type PlaneDefinition, type PointDefinition, type Ref, type SketchAttach, type SketchFeature } from '@3db/model';
+import { DATUM_PLANES, findFeature, isDatumPlaneName, type AxisDefinition, type Command, type Feature, type Id, type PartDoc, type PatternDefinition, type PlaneDefinition, type PointDefinition, type Ref, type SketchAttach, type SketchFeature } from '@3db/model';
 
 /**
  * The selection boxes of reference geometry (C3.2–C3.5): a plane, axis, point or coordinate system is defined by references, and what is clicked in
@@ -76,6 +76,8 @@ const planeSlot = (d: { plane: Ref }) => one('plane', t('slot.plane'), 'plane', 
 /** The boxes of a reference plane, in the order they are asked for. */
 function planeSlots(d: PlaneDefinition): Slot[] {
   switch (d.mode) {
+    case 'fixed':
+      return [];
     case 'offset':
       return [planeSlot(d)];
     case 'angle':
@@ -274,6 +276,8 @@ const FRONT: Ref = { kind: 'datum', name: 'plane:front' };
 export function planeDefinitionFor(mode: PlaneDefinition['mode'], old: PlaneDefinition): PlaneDefinition {
   const plane = 'plane' in old ? old.plane : FRONT;
   switch (mode) {
+    case 'fixed':
+      return old.mode === 'fixed' ? old : { mode, frame: DATUM_PLANES['plane:front'] };
     case 'offset':
       return { mode, plane, distance: '10' };
     case 'angle':

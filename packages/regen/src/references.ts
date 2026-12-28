@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import type { SolvedGeometry } from '@3db/sketch';
-import { modelRefOf, type ExternalProjected, type Id, type PlaneFrame, type Ref, type SketchEntity, type SketchFeature, type Vec3 } from '@3db/model';
+import { modelRefOf, type ExternalProjected, type ExternalSaved, type Id, type PlaneFrame, type Ref, type SketchEntity, type SketchFeature, type Vec3 } from '@3db/model';
 import { rethrowTrap, type Topology } from '@3db/kernel';
 import { edgeFingerprint, faceFingerprint, resolveRef, vertexFingerprint, type Candidate, type ElementNames } from '@3db/naming';
 
@@ -62,9 +62,11 @@ export interface ReferenceScope {
   /** External refs locked as a whole part (v103, A2). */
   lockedExternals?: ReadonlySet<Id>;
   /** Last saved projection of a locked or missing external ref, by `<xref id>|<sketch id>:<entity id>` (v103, A4). */
-  externalGeometry?: (xref: Id, key: string) => ExternalProjected | undefined;
+  externalGeometry?: (xref: Id, key: string) => ExternalSaved | undefined;
+  /** The file an external ref names, for what is said of it. */
+  externalFile?: (xref: Id) => string | undefined;
   /** Reports each resolved external projection, so the last lines can be saved (v103, ADR 0324). */
-  onExternal?: (xref: Id, key: string, projected: ExternalProjected) => void;
+  onExternal?: (xref: Id, key: string, projected: ExternalSaved) => void;
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -325,7 +327,7 @@ export function followReferences(sketch: SketchFeature, scope: ReferenceScope): 
     return e;
   };
   /** The scope of an external part, or the last saved lines when it is locked or missing (v103, ADR 0324). */
-  const externalOf = (ref: Ref, entityId: Id): ReferenceScope | ExternalProjected => {
+  const externalOf = (ref: Ref, entityId: Id): ReferenceScope | ExternalSaved => {
     const xref = ref.external!;
     if (!scope.lockedExternals?.has(xref)) {
       const ext = scope.externals?.get(xref);
@@ -333,16 +335,21 @@ export function followReferences(sketch: SketchFeature, scope: ReferenceScope): 
     }
     const saved = scope.externalGeometry?.(xref, `${sketch.id}:${entityId}`);
     if (saved) return saved;
-    throw new ReferenceProblem(t('regen.externalGeometryMissing', { name: `${xref}:${ref.name}` }), [{ ref, reason: 'missing', candidates: [] }]);
+    throw new ReferenceProblem(t('regen.externalGeometryMissing', { name: `${scope.externalFile?.(xref) ?? xref} (${ref.name})` }), [{ ref, reason: 'missing', candidates: [] }]);
+  };
+  /** A point that follows another part, put where that part (or what was last saved of it) has it. */
+  const externalPoint = (e: SketchEntity, xref: Id, at: ExternalSaved): SketchEntity => {
+    if (e.type !== 'point' || at.kind !== 'point') throw new ReferenceProblem(t('reference.changedKind', { id: e.id }));
+    scope.onExternal?.(xref, `${sketch.id}:${e.id}`, at);
+    move.set(e.id, at.at);
+    hold(e.id, 0, e.id);
+    return e;
   };
   const entities: SketchEntity[] = sketch.entities.map((e) => {
     if (e.type === 'point' && e.pierce) {
       if (e.pierce.external) {
         const target = externalOf(e.pierce, e.id);
-        if ('kind' in target) throw new ReferenceProblem(t('regen.externalGeometryMissing', { name: `${e.pierce.external}:${e.pierce.name}` }));
-        move.set(e.id, piercePoint(target, edgeIndex(target, e.pierce), [e.x, e.y]));
-        hold(e.id, 0, e.id);
-        return e;
+        return externalPoint(e, e.pierce.external, 'kind' in target ? target : { kind: 'point', at: piercePoint(target, edgeIndex(target, e.pierce), [e.x, e.y]) });
       }
       // a curve may cross the plane several times: the crossing nearest where the point was (ADR 0173); a curve of an earlier sketch the same (ADR 0175)
       const all = e.pierce.kind === 'sketch' ? sketchPierces(scope, e.pierce) : null;
@@ -355,15 +362,12 @@ export function followReferences(sketch: SketchFeature, scope: ReferenceScope): 
     if (own?.external) {
       const target = externalOf(own, e.id);
       if ('kind' in target) {
+        if (e.type === 'point' || target.kind === 'point') return externalPoint(e, own.external, target);
         scope.onExternal?.(own.external, `${sketch.id}:${e.id}`, target);
         return followProjected(e, target);
       }
       const index = edgeIndex(target, own);
-      if (e.type === 'point') {
-        move.set(e.id, vertexPoint(target.topology, index, target.frame).at);
-        hold(e.id, 0, e.id);
-        return e;
-      }
+      if (e.type === 'point') return externalPoint(e, own.external, { kind: 'point', at: vertexPoint(target.topology, index, target.frame).at });
       const projected = projectEdge(target.topology, index, target.frame);
       scope.onExternal?.(own.external, `${sketch.id}:${e.id}`, projected);
       return followProjected(e, projected);
