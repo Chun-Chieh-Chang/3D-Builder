@@ -8,7 +8,7 @@ import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLA
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
-import { featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalRefsWithLastGeometry, updateExternalParts as runExternalUpdate, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits, poseFrame, inversePose } from '@3db/regen';
+import { featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalLast, externalProblems, externalRefsWithLastGeometry, tryExternal, updateExternalParts as runExternalUpdate, type ExternalTrial, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits, poseFrame, inversePose } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
 import { exportAssemblyStep, placedParts, placeMesh, writeStl, writePartFile, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
 import type { SnapItem, SourcePart, SourceProvider } from '@3db/regen';
@@ -161,6 +161,8 @@ async function build(bytes: Uint8Array, sources?: SourceFileData[]): Promise<Bui
   const result = regen.rebuild(file.doc);
   const name = (id: string) => file.doc.features.find((f) => f.id === id)?.name ?? id;
   const failed = result.features.filter((f) => f.status === 'error' || f.status === 'incomplete').map((f) => `${name(f.id)}: ${f.message ?? t('worker.failedShort')}`);
+  // a part shown with the last lines of another part that cannot be read now is not up to date (ADR 0324, A4)
+  const stale = [...externalProblems(regen, file.doc).values()].map((why) => t('worker.externalStale', { why }));
   const planes = file.doc.features.flatMap((f) => {
     const frame = f.type === 'refPlane' ? result.frames.get(f.id) : undefined;
     return frame ? [{ id: f.id, name: f.name, frame }] : [];
@@ -169,7 +171,7 @@ async function build(bytes: Uint8Array, sources?: SourceFileData[]): Promise<Bui
     const system = f.type === 'coordSys' ? result.systems.get(f.id) : undefined;
     return system ? [{ id: f.id, name: f.name, system }] : [];
   });
-  return { regen, doc: file.doc, result, problems: [...file.warnings, ...failed], planes, systems, features: partFeatures(file.doc, result), colors: faceColors(file.doc, result), shownMeshes: result.meshes.filter((m) => isShown(file.doc, m.featureId)).map((m) => m.featureId), properties: { ...file.doc.properties }, density: file.doc.material?.density ?? null, holes: holeFeatures(file.doc, provider) };
+  return { regen, doc: file.doc, result, problems: [...file.warnings, ...failed, ...stale], planes, systems, features: partFeatures(file.doc, result), colors: faceColors(file.doc, result), shownMeshes: result.meshes.filter((m) => isShown(file.doc, m.featureId)).map((m) => m.featureId), properties: { ...file.doc.properties }, density: file.doc.material?.density ?? null, holes: holeFeatures(file.doc, provider) };
 }
 
 /**
@@ -406,6 +408,8 @@ const api: KernelApi = {
       cosmeticThreads: r.cosmeticThreads,
       meshes: r.meshes.map((m) => ({ featureId: m.featureId, positions: m.mesh.positions.slice(), indices: m.mesh.indices.slice() })),
       mass: massOf(r),
+      externalLast: externalLast(r),
+      externalProblems: externalProblems(regen, doc),
       totalMs: r.totalMs,
       heapBytes: heapOf(kernel.oc),
       trapsAbsorbed: kernel.trapsAbsorbed,
@@ -736,6 +740,20 @@ const api: KernelApi = {
       }
     }
     return { status: outcome.status, passes: outcome.passes, poses: new Map(outcome.poses), updated, partPaths: outcome.partPaths, mateNames: outcome.mateNames, ...(outcome.message ? { message: outcome.message } : {}) };
+  },
+
+  async tryExternalRelink(doc: PartDoc, id: Id, sources: SourceFileData[]): Promise<ExternalTrial> {
+    await api.init();
+    const provider = await sourcesOf(sources);
+    await solver.fresh();
+    const trial = new Regenerator(kernel, solver, blobs, provider);
+    try {
+      const out = tryExternal(trial, doc, id, lastResult?.frames ?? new Map());
+      const already = new Set(lastResult?.features.flatMap((f) => (f.status === 'error' ? [f.id] : [])));
+      return { ...out, failed: out.failed.filter((f) => !already.has(f.featureId)) };
+    } finally {
+      trial.dispose();
+    }
   },
 
   async motionDriverValue(doc: AssemblyDoc, trees: Record<Id, SourceTree>, driver: MotionStudy['driver'], poses: Map<Id, Pose>): Promise<number> {

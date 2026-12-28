@@ -1,8 +1,8 @@
 import type { Locale } from '@3db/i18n';
 import type { DrawingDoc, DrawingStandard, FeatureCallout, GeneralTolerance, InterferenceComponent, MeasureReport, MeasureTarget, PartMass, ElementFacts, SectionCut, ViewAxes, ViewEdgeSet, ViewFeature, DrawingRef, DrawingSketchCircle, ViewName } from '@3db/model';
-import type { AssemblyDoc, Axis3, CoordSystem, Feature, Fingerprint, Id, MotionStudy, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
+import type { AssemblyDoc, Axis3, CoordSystem, ExternalLast, Feature, Fingerprint, Id, MotionStudy, PartDoc, PlaneFrame, Pose, Ref, SketchFeature, SourceTree, Vec3 } from '@3db/model';
 import type { DraftReport, ThicknessReport, UndercutReport, GeometryReport, MassProps, MeshData } from '@3db/kernel';
-import type { AssemblyMotionChecked, AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, FeatureResult, FlatReport, MatePart, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
+import type { AssemblyMotionChecked, AssemblyResult, AssemblySolveOptions, ClearanceRow, Converted, ExternalTrial, FeatureResult, FlatReport, MatePart, SheetCheck, SheetCheckLimits, SnapItem, SweepResult, CosmeticThreadInfo } from '@3db/regen';
 import type { MateGeometry, MotionComponent } from '@3db/assembly';
 import type { StepAssemblyPlan, StepInstance, StepSub } from '@3db/io';
 import type { ShadeImage } from '@3db/drawing';
@@ -192,6 +192,10 @@ export interface RebuildPayload {
   /** The STL meshes imported as references (F2.3, ADR 0221), shown or not (the page draws the ones the document shows): copies, so sending them leaves the worker's own read files whole. */
   meshes: { featureId: Id; positions: Float32Array; indices: Uint32Array }[];
   mass: MassProps | null;
+  /** What each external reference last gave (ADR 0324): saved with the part, for a lock or a file that is not found later. */
+  externalLast: Map<Id, ExternalLast>;
+  /** Why the other part of a reference could not be read, by reference: its last lines are shown. */
+  externalProblems: Map<Id, string>;
   totalMs: number;
   /**
    * The kernel's Emscripten heap now, and its size when this worker booted (bytes). The heap only grows, and a boolean on a B-spline operand leaks 2.5–8.3
@@ -515,6 +519,8 @@ export interface KernelApi {
    * the page to show and to save when the user says so.
    */
   updateExternalParts(req: ExternalUpdateRequest): Promise<ExternalUpdateReply>;
+  /** What pointing the external reference `id` at another file would do (ADR 0324, slice 4): `doc` already names it. Nothing shown changes; only features that fail newly are told. */
+  tryExternalRelink(doc: PartDoc, id: Id, sources: SourceFileData[]): Promise<ExternalTrial>;
   /** A motion study's driver measured where the components are (ADR 0301 §3.2): mm, or radians (a turn: in (−π, π]). Rejects saying why it cannot be. */
   motionDriverValue(doc: AssemblyDoc, trees: Record<Id, SourceTree>, driver: MotionStudy['driver'], poses: Map<Id, Pose>): Promise<number>;
 }

@@ -66,16 +66,8 @@ function docs(plate) {
 
 const sub = (window.__sub = {});
 
-/** 「開啟舊檔」 for an assembly: the first one asks for the project folder, which the stand-in answers. */
-async function openAsm(path) {
-  document.querySelector('.status-bar .notice')?.click();
-  H.next.open = path;
-  await H.action('檔案', '開啟舊檔');
-  await H.wait(300);
-  if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
-  await H.waitFor(() => store.getState().notice?.text === `已開啟 ${path.split('/').pop()}`, 20000, `${path} to open`);
-  await H.loaded();
-}
+/** 「開啟舊檔」 for an assembly: the first one asks for the project folder, once the file has been read (a fixed 300 ms missed the question on a busy computer, 2026-12-28). */
+const openAsm = (path) => H.open(path);
 /** The plate's sides by geometry (the outermost plane facing +x, −x, +z), as the unit tests find them: opened once in a throwaway assembly. */
 async function plateSides() {
   const probe = model.applyAssemblyCommand(model.createEmptyAssembly(), {

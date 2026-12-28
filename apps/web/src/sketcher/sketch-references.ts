@@ -32,11 +32,13 @@ function semanticOf(e: SketchEntity, ref: Ref): ReferenceRow['semantic'] {
 }
 
 export function referenceRows(sketch: SketchFeature, unresolved: readonly UnresolvedRef[]): ReferenceRow[] {
-  const byRef = new Map(unresolved.map((u) => [u.ref.name, u]));
+  // the same name can be on this part and on another one (ADR 0324)
+  const key = (r: Ref) => `${r.external ?? ''}|${r.name}`;
+  const byRef = new Map(unresolved.map((u) => [key(u.ref), u]));
   return sketch.entities.flatMap((e) => {
     const ref = modelRefOf(e);
     if (!ref) return [];
-    const broken = byRef.get(ref.name);
+    const broken = byRef.get(key(ref));
     return [
       {
         entityId: e.id,
@@ -50,7 +52,7 @@ export function referenceRows(sketch: SketchFeature, unresolved: readonly Unreso
 }
 
 /** The same reference, as `replaceRef` (B4.3) stores it. */
-const sameRef = (a: Ref, b: Ref): boolean => a.kind === b.kind && a.name === b.name && a.silhouette === b.silhouette;
+const sameRef = (a: Ref, b: Ref): boolean => a.kind === b.kind && a.name === b.name && a.silhouette === b.silhouette && a.external === b.external;
 
 /**
  * The sketch with one reference replaced (G15): what a trial solve runs on before anything is committed.
@@ -58,6 +60,6 @@ const sameRef = (a: Ref, b: Ref): boolean => a.kind === b.kind && a.name === b.n
  * else — entities, relations, dimensions — is untouched.
  */
 export function withReplacedRef(sketch: SketchFeature, from: Ref, candidate: { name: string; fingerprint?: unknown }): SketchFeature {
-  const next = { kind: from.kind, name: candidate.name, ...(typeof candidate.fingerprint === 'object' && candidate.fingerprint !== null ? { fingerprint: candidate.fingerprint } : {}) } as Ref;
+  const next = { kind: from.kind, name: candidate.name, ...(from.external ? { external: from.external } : {}), ...(typeof candidate.fingerprint === 'object' && candidate.fingerprint !== null ? { fingerprint: candidate.fingerprint } : {}) } as Ref;
   return mapRefs(sketch, (ref) => (sameRef(ref, from) ? next : ref)).feature as SketchFeature;
 }

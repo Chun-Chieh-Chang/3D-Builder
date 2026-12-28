@@ -7,7 +7,7 @@ import type { PlaneFrame } from './datums';
  * DOF status, mass properties and error lists are derived data and never stored.
  */
 
-export const SCHEMA_VERSION = 103;
+export const SCHEMA_VERSION = 104;
 
 /** Value expression (B5.2, B5.3): "20", "25.4mm", "30deg", "wall_t*2", "D1@草圖1/2", "property('厚度')"; see `expr/`. */
 export type Expr = string;
@@ -53,6 +53,9 @@ export type ExternalProjected =
   | { kind: 'circle'; c: [number, number]; r: number }
   | { kind: 'arc'; c: [number, number]; r: number; start: [number, number]; end: [number, number] }
   | { kind: 'spline'; points: [number, number][]; closed?: boolean };
+
+/** What is kept of an external element: a projected line, or (v104) the place of a point that follows a vertex or a pierced edge. */
+export type ExternalSaved = ExternalProjected | { kind: 'point'; at: [number, number] };
 
 export type DatumPlaneName = 'plane:front' | 'plane:top' | 'plane:right';
 
@@ -759,7 +762,9 @@ export type PlaneDefinition =
    * Square to a curve where `point` lies on it (v71, ADR 0174): `curve` a model edge (a curve body's too, a helix), `point` a model vertex or a reference
    * point on that curve; the normal is the curve's tangent there, the way its parameter grows (`reverse`: the other way). A point off the curve is refused.
    */
-  | { mode: 'normalToCurve'; curve: Ref; point: Ref; reverse?: boolean };
+  | { mode: 'normalToCurve'; curve: Ref; point: Ref; reverse?: boolean }
+  /** Where it is, following nothing (v104): what a plane taken from another part becomes when its external reference is broken (ADR 0324 §11). */
+  | { mode: 'fixed'; frame: PlaneFrame; reverse?: boolean };
 
 export interface RefPlaneFeature extends FeatureBase {
   type: 'refPlane';
@@ -1454,10 +1459,16 @@ export interface ExternalPartRef {
   /** Lock unit is the other part (A2). */
   locked?: boolean;
   /** Last projected geometry by `<sketch id>:<entity id>`, for locked refs and missing files (A4). */
-  lastGeometry?: Record<string, ExternalProjected>;
-  /** Last plane frame in this part's coordinates, for a sketch plane aligned to a locked or missing external face. */
-  lastPlane?: PlaneFrame;
+  lastGeometry?: Record<string, ExternalSaved>;
+  /**
+   * Last planes taken from the other part's faces, in this part's coordinates, by `<feature id>:<face name>` (v104): two sketches may lie on two
+   * different faces of one part, so each keeps its own. Used while the part is locked or its file is missing.
+   */
+  lastPlanes?: Record<string, PlaneFrame>;
 }
+
+/** The last lines and planes of an external reference, as a rebuild left them. */
+export type ExternalLast = Pick<ExternalPartRef, 'lastGeometry' | 'lastPlanes'>;
 
 /** A path an external reference may name: relative to the part's folder, and a `.3dbx` part file (v103, A5). */
 export function validExternalRefPath(path: unknown): path is string {
@@ -1467,6 +1478,11 @@ export function validExternalRefPath(path: unknown): path is string {
 /** Paths of the other part files this part references, once each (v103, ADR 0324). */
 export function externalRefPaths(doc: PartDoc): string[] {
   return [...new Set((doc.externalRefs ?? []).map((x) => x.path))];
+}
+
+/** Paths of the other part files a rebuild reads: those of the locked references are left out, because a locked reference keeps its last lines (A2). */
+export function liveExternalRefPaths(doc: PartDoc): string[] {
+  return [...new Set((doc.externalRefs ?? []).filter((x) => !x.locked).map((x) => x.path))];
 }
 
 export interface PartDoc {

@@ -65,6 +65,8 @@ M.run = async () => {
   await step('2 「儲存檔案」 then: the file is chosen at once (the dialog needs the click), and written only once the scale is fitted', async () => {
     H.next.save = '定位板.3dbd';
     await H.action('檔案', '儲存檔案');
+    // the stand-in makes the file a moment after the click: a busy computer took longer than the fixed wait of `action` (2026-12-28)
+    for (let t = 0; t < 10000 && (await H.readAt('定位板.3dbd').catch(() => null)) === null; t += 40) await H.wait(40);
     const asked = H.dialogs.at(-1)?.[0] === 'save' && H.dialogs.at(-1)?.[1] === '定位板.3dbd';
     const held = drw().fileName === null && drw().features.size === 0;
     // the stand-in for the dialog makes the file, empty, as the system dialog does

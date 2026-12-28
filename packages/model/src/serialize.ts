@@ -286,6 +286,19 @@ const migrations: Record<number, (doc: Json) => Json> = {
   101: (doc) => doc,
   // v103: external references to other parts (`externalRefs`, `Ref.external`, ADR 0324). Nothing to convert; an older version refuses the file rather than draw a part as if those lines were its own.
   102: (doc) => doc,
+  // v104 (ADR 0324 slice 4): the last plane of an external reference is kept per feature and face, not one per part. A v103 file kept one for all of its
+  // sketches, so it is known whose it was only when a single sketch lies on that part; otherwise it is left out rather than given to the wrong sketch.
+  103: (doc) => ({
+    ...doc,
+    ...(Array.isArray(doc.externalRefs)
+      ? {
+          externalRefs: (doc.externalRefs as Json[]).map(({ lastPlane, ...x }) => {
+            const on = (Array.isArray(doc.features) ? (doc.features as Json[]) : []).filter((f) => (f.plane as Json | undefined)?.external === x.id);
+            return lastPlane && on.length === 1 ? { ...x, lastPlanes: { [`${String(on[0]!.id)}:${String((on[0]!.plane as Json).name)}`]: lastPlane } } : x;
+          }),
+        }
+      : {}),
+  }),
 };
 
 /**

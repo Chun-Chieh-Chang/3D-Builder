@@ -163,4 +163,8 @@ export const model = {
   'cmd.externalRefId': '外部參照編號不可空白：「{id}」',
   'cmd.externalRefPose': '外部參照需要有限的位置與不為零的旋轉',
   'cmd.externalRefConflict': '外部參照 {id} 已經指向另一個檔案',
+  'cmd.externalRefLocked': '「{path}」已鎖住，不能再從它引用新的線；請先在「外部參照」解鎖',
+  'cmd.externalRefNoLast': '不能鎖住或斷開：{names} 的最後線條還不知道（特徵被抑制、在回溯列之後，或一直找不到對方檔案）',
+  'cmd.replaceSamePart': '只能改用同一個零件裡的元素',
+  'cmd.fixedPlaneFrame': '固定基準面需要有限的位置與三個互相垂直的單位方向',
 } as const;

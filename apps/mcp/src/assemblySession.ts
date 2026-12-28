@@ -7,7 +7,7 @@ import { faceFingerprint } from '@3db/naming';
 import { faceColors, faceMateGeometry, isSubAssembly, mateGeometry, mateGeometryIn, patternLineOf, Regenerator, solveAssembly, sourceFromTree, type MatePart, type MateSource } from '@3db/regen';
 import type { Kernel, ShapeId } from '@3db/kernel';
 import { AgentError, type CadSession } from './session';
-import { buildSourceProvider, hasDerivedBody, loadDerivedSourcesTree, loadDerivedSourcesTreeFromReader } from './derivedSources';
+import { buildSourceProvider, needsSources, loadDerivedSourcesTree, loadDerivedSourcesTreeFromReader } from './derivedSources';
 import { evaluatePreloadedAssembly, type PreloadedAssembly, type PreloadedPart } from './assemblyEval';
 import { AssemblyRunner, AssemblyTimeoutError, resolveAssemblyWorkerUrl } from './assemblyRunner';
 import type { RenderOptions } from './render';
@@ -295,7 +295,7 @@ export class AssemblySession {
         const file = await readPartFile(bytes);
         let sources;
         let trail: string[] = [];
-        if (hasDerivedBody(file.doc)) {
+        if (needsSources(file.doc)) {
           if (this.live) {
             const tree = await loadDerivedSourcesTreeFromReader(file.doc, path, async (rel) => {
               try {
@@ -408,7 +408,7 @@ export class AssemblySession {
       const parsed = await readPartFile(bytes);
       let derivedSources: PreloadedPart['derivedSources'];
       let docKey: string | undefined;
-      if (hasDerivedBody(parsed.doc)) {
+      if (needsSources(parsed.doc)) {
         if (this.live) {
           derivedSources = await loadDerivedSourcesTreeFromReader(parsed.doc, file.path, async (rel) => {
             try {
