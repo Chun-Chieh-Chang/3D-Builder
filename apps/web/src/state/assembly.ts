@@ -1012,6 +1012,12 @@ export class AssemblyStore {
     return [...base, ...patternLeavesOf(this.shownDoc(), base, (axis) => this.lineOf(axis, base)).leaves];
   }
 
+  /** Every part where the mates put it, whatever a drag, a motion study or the exploded view shows: what a part edited in place is seen among (ADR 0324). */
+  settledLeaves(): Leaf[] {
+    const { solution } = this.state;
+    return this.leavesAt(new Map(this.history.doc.components.map((c) => [c.id, solution?.poses.get(c.id) ?? c.placement])), solution?.inner);
+  }
+
   /** The motion study running, to cancel (ADR 0301 §3.7). */
   private motionJob: RunningJob<AssemblyMotionChecked> | null = null;
   motionLimitMs = MOTION_LIMIT_MS;

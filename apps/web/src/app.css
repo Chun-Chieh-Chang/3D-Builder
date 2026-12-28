@@ -90,6 +90,8 @@
   --view-section: oklch(82% 0.06 250);
   --view-snap: var(--warn);
   --view-component-hover: oklch(83% 0.075 80);
+  --view-context: oklch(70% 0.09 300);
+  --view-context-edge: oklch(55% 0.09 300);
   --view-component-selected: var(--accent-line);
   --view-collided: var(--error);
   /* what is pointed out in the model (an interference's volume, ADR 0180): a red bright enough to read through the parts it is in, its edges darker */

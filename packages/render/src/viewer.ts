@@ -87,6 +87,9 @@ export const COLORS = {
   edge: 0x1d232b,
   /** an edge behind the material, where hidden lines are shown */
   ghost: 0x8b98a8,
+  /** the other parts, while a part is edited in its assembly: their surfaces and their edges */
+  context: 0xa893c9,
+  contextEdge: 0x7d689f,
   edgeHover: 0xf08c00,
   edgeSelected: 0x1864ab,
   /** what the area behind the model is cleared to */
@@ -160,6 +163,13 @@ export interface ViewInstance {
   color?: string;
 }
 
+/** Another part of the assembly, shown round the part being edited in it (ADR 0324): `matrix` maps its coordinates into the edited part's. */
+export interface ContextInstance {
+  key: string;
+  part: string;
+  matrix: ArrayLike<number>;
+}
+
 /** A part mesh instances can show, and its vertices (xyz each, in the order of its vertex names). */
 export interface ViewPart {
   mesh: ViewMesh;
@@ -195,6 +205,9 @@ export type FocusOthers = 'transparent' | 'wireframe' | 'hidden' | 'current';
 
 /** How see-through components are: the ones looked at (the overlap inside them shows), the others faded, and one the user made see-through (C15.5). */
 export const FOCUS_OPACITY = { looked: 0.45, faded: 0.12, user: 0.4 } as const;
+
+/** How much the other parts show while a part is edited in its assembly (ADR 0324). */
+export const CONTEXT_OPACITY = { body: 0.18, edges: 0.55 } as const;
 
 /** A place pointed out on the screen (an interference, ADR 0180): a ring of a constant size in pixels round `at`, with its label; lit is the chosen one. */
 export interface ViewMarker {
@@ -704,6 +717,9 @@ export interface ViewerEvents {
   /** Element of a component under the cursor changed (while elements are picked). */
   onElementHover?: (element: InstanceElement | null) => void;
   onElementClick?: (element: InstanceElement | null, additive: boolean) => void;
+  /** While the other parts are picked (setContextPicking): the element of one of them under the cursor, and one clicked. */
+  onContextHover?: (element: InstanceElement | null) => void;
+  onContextClick?: (element: InstanceElement) => void;
   /** While reference meshes are picked (setReferenceMeshPicking): one was clicked, and it is in front of any body there (ADR 0268). */
   onReferenceMeshClick?: (hit: ReferenceMeshHit, additive: boolean) => void;
   /**
@@ -920,6 +936,12 @@ export class Viewer {
   private hoveredElement: InstanceElement | null = null;
   private selectedElements: InstanceElement[] = [];
   private instances = new Map<string, Instance>();
+  /** The other parts, while a part is edited in its assembly (setContext). */
+  private context = new Map<string, Instance>();
+  private pickContext = false;
+  private hoveredContext: InstanceElement | null = null;
+  private selectedContext: InstanceElement[] = [];
+  private readonly contextEdges: LineMaterial;
   private readonly instanceEdges: LineMaterial;
   /** The edges of a component faded while others are looked at (setComponentFocus 'transparent'). */
   private readonly fadedEdges: LineMaterial;
@@ -982,6 +1004,7 @@ export class Viewer {
     this.backgroundScene.add(this.backgroundMesh);
 
     this.instanceEdges = this.makeEdgeMaterial({ color: COLORS.edge });
+    this.contextEdges = this.makeEdgeMaterial({ color: COLORS.contextEdge, transparent: true, opacity: CONTEXT_OPACITY.edges, depthWrite: false });
     this.fadedEdges = this.makeEdgeMaterial({ color: COLORS.edge, transparent: true, opacity: FOCUS_OPACITY.faded, depthWrite: false });
 
     Object.assign(this.boxFrame.style, { position:'absolute', pointerEvents:'none', zIndex:'8', display:'none', boxSizing:'border-box' });
@@ -1071,6 +1094,7 @@ export class Viewer {
     this.endSectionDrag();
     this.disposeEdgeMaterial(this.instanceEdges);
     this.disposeEdgeMaterial(this.fadedEdges);
+    this.disposeEdgeMaterial(this.contextEdges);
     this.pickEdgeMaterial.dispose();
     this.meshOutlineMaterial.dispose();
     this.backgroundScene.remove(this.backgroundMesh);
@@ -1186,6 +1210,7 @@ export class Viewer {
     for (const [key, geo] of this.partGeometry) {
       if (parts.has(key)) continue;
       for (const [k, inst] of this.instances) if (inst.part === key) this.removeInstance(k);
+      for (const [k, inst] of this.context) if (inst.part === key) this.removeContext(k);
       if (this.ghost?.part === key) this.setGhost(null);
       geo.body.dispose();
       geo.edges.dispose();
@@ -1329,6 +1354,158 @@ export class Viewer {
     this.selectedInstances.delete(key);
   }
 
+  // ---------------------------------------------------------------- the other parts, while a part is edited in its assembly (ADR 0324 slice 3)
+
+  /**
+   * The parts round the one being edited, faint and in its coordinates (their meshes come from setParts). They are something to look at and, with setContextPicking, to pick
+   * from; they are not the model: fitting the view, measuring, snapping, box selection and the section's fill leave them out.
+   */
+  setContext(list: readonly ContextInstance[]): void {
+    const keep = new Map(list.map((i) => [i.key, i.part]));
+    for (const [key, inst] of this.context) if (keep.get(key) !== inst.part) this.removeContext(key);
+    for (const i of list) {
+      let inst = this.context.get(i.key);
+      if (!inst) {
+        inst = this.makeInstance(i.part, false) ?? undefined;
+        if (!inst) continue;
+        inst.owner = i.key;
+        if (inst.edges) inst.edges.material = this.contextEdges;
+        this.context.set(i.key, inst);
+        this.scene.add(inst.group);
+      }
+      setMatrix(inst.group, i.matrix);
+      inst.group.updateMatrixWorld(true);
+      this.styleContext(inst);
+    }
+    this.paintContext();
+  }
+
+  private removeContext(key: string): void {
+    const inst = this.context.get(key);
+    if (!inst) return;
+    this.scene.remove(inst.group);
+    (inst.body.material as THREE.Material).dispose();
+    for (const r of inst.references) (r.material as THREE.Material).dispose();
+    clearMarks(inst.marks);
+    this.context.delete(key);
+    if (this.hoveredContext?.key === key) this.setHoveredContext(null);
+  }
+
+  /** Always see-through, whatever the display mode; where that draws the model without its surfaces, theirs are not drawn either. */
+  private styleContext(inst: Instance): void {
+    const lines = this.displayMode === 'wireframe' || this.displayMode === 'hiddenVisible' || this.displayMode === 'hiddenRemoved';
+    for (const mesh of [inst.body, ...inst.references]) {
+      const m = mesh.material as THREE.MeshStandardMaterial;
+      m.color.set(COLORS.context);
+      m.transparent = true;
+      m.opacity = CONTEXT_OPACITY.body;
+      m.colorWrite = !lines;
+      m.depthWrite = false;
+      m.side = THREE.DoubleSide;
+      m.clippingPlanes = this.clip;
+      // a face lying on a face of the edited part is drawn behind it: that part is the one being worked on
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = m.polygonOffsetUnits = 4;
+      m.needsUpdate = true;
+    }
+  }
+
+  /** Lets the elements of the other parts be picked. The edited part's own come first; Shift takes the other parts' first (as SolidWorks picks through a see-through part). */
+  setContextPicking(enabled: boolean): void {
+    this.pickContext = enabled;
+    if (!enabled) this.setHoveredContext(null);
+  }
+
+  /** The elements of the other parts shown as chosen. */
+  setSelectedContext(elements: readonly InstanceElement[]): void {
+    this.selectedContext = [...elements];
+    this.paintContext();
+  }
+
+  private setHoveredContext(el: InstanceElement | null): void {
+    const was = this.hoveredContext;
+    if (el === was || (el && was && el.key === was.key && el.kind === was.kind && el.index === was.index)) return;
+    this.hoveredContext = el;
+    this.paintContext();
+    this.events.onContextHover?.(el);
+  }
+
+  private paintContext(): void {
+    for (const inst of this.context.values()) clearMarks(inst.marks);
+    const draw = (el: InstanceElement, color: number) => {
+      const inst = this.context.get(el.key);
+      if (inst) this.markElement(inst, el, color);
+    };
+    for (const el of this.selectedContext) draw(el, COLORS.edgeSelected);
+    if (this.hoveredContext) draw(this.hoveredContext, COLORS.edgeHover);
+    this.requestRender();
+  }
+
+  /**
+   * The element of another part under the cursor that a click would take, or null. `own` is what of the edited part is there: its vertices, edges and reference geometry win;
+   * its faces lose to an edge or vertex of another part (the rim of a hole lies on the face it is drilled against) and win over another part's face. `first` (Shift): the
+   * other parts win over everything.
+   */
+  private contextAt(clientX: number, clientY: number, own: { vertex: number; edge: number; face: number; datum: string | null; plane: string | null }, first: boolean): InstanceElement | null {
+    if (!this.pickContext || this.context.size === 0) return null;
+    if (!first && (own.vertex >= 0 || own.edge >= 0 || own.datum)) return null;
+    const el = this.pickContextElement(clientX, clientY);
+    if (!el || first || el.kind !== 'face') return el;
+    return own.face >= 0 || own.plane ? null : el;
+  }
+
+  /** Vertex, then edge, then face of the other parts. They are see-through, so they do not hide each other; the edited part hides what is behind it unless it is see-through too. */
+  private pickContextElement(clientX: number, clientY: number): InstanceElement | null {
+    const ray = this.rayAt(clientX, clientY);
+    const caster = new THREE.Raycaster(ray.origin, ray.direction);
+    const scale = (this.camera.right - this.camera.left) / this.camera.zoom;
+    const slack = 1e-3 * scale;
+    const m = this.body?.material as THREE.MeshStandardMaterial | undefined;
+    const solid = !!m && !this.modelHidden && !m.transparent && m.colorWrite;
+    const hiddenFrom = (c: THREE.Raycaster) => (solid ? this.firstBodyHit(c) : Infinity) + slack;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+
+    if (this.filter.vertices) {
+      const near: { d: number; el: InstanceElement; p: THREE.Vector3 }[] = [];
+      for (const [key, inst] of this.context) {
+        const v = this.partGeometry.get(inst.part)?.vertices ?? [];
+        for (let i = 0; i < v.length / 3; i++) {
+          const p = new THREE.Vector3(v[3 * i], v[3 * i + 1], v[3 * i + 2]).applyMatrix4(inst.group.matrixWorld);
+          const [x, y] = this.screenPoint([p.x, p.y, p.z]);
+          const d = Math.hypot(x - clientX, y - clientY);
+          if (d <= 10 && this.kept(p)) near.push({ d, el: { key, kind: 'vertex', index: i }, p });
+        }
+      }
+      near.sort((a, b) => a.d - b.d);
+      for (const { el, p } of near) {
+        const along = p.clone().sub(ray.origin).dot(ray.direction);
+        if (along <= hiddenFrom(new THREE.Raycaster(p.clone().addScaledVector(ray.direction, -along), ray.direction))) return el;
+      }
+    }
+
+    const depth = hiddenFrom(caster);
+    const all = [...this.context];
+    if (this.filter.edges) {
+      caster.params.Line = { threshold: (6 * scale) / rect.width };
+      // all of them are seen through each other, so the edge nearest the cursor is meant (to the pixel), then the nearest to the eye
+      const pixels = (h: THREE.Intersection) => Math.round((caster.ray.distanceToPoint(h.point) * rect.width) / scale);
+      const [hit] = caster
+        .intersectObjects(all.flatMap(([, i]) => (i.edgePick ? [i.edgePick] : [])), false)
+        .filter((h) => h.distance <= depth && this.kept(h.point))
+        .sort((a, b) => pixels(a) - pixels(b) || a.distance - b.distance);
+      const found = hit && all.find(([, i]) => i.edgePick === hit.object);
+      const edge = found && hit.index !== undefined ? this.partGeometry.get(found[1].part)?.segmentEdge[Math.floor(hit.index / 2)] : undefined;
+      if (found && edge !== undefined) return { key: found[0], kind: 'edge', index: edge };
+    }
+    if (this.filter.faces) {
+      const hit = caster.intersectObjects(all.map(([, i]) => i.body), false).find((h) => h.distance <= depth && this.kept(h.point));
+      const found = hit && all.find(([, i]) => i.body === hit.object);
+      const face = found && hit.faceIndex != null ? this.partGeometry.get(found[1].part)?.triangleFace[hit.faceIndex] : undefined;
+      if (found && face !== undefined) return { key: found[0], kind: 'face', index: face };
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- elements of components (mates, 2C)
 
   /** Enables picking faces, edges and vertices of the components instead of whole components. */
@@ -1351,45 +1528,50 @@ export class Viewer {
     this.events.onElementHover?.(el);
   }
 
-  /** Marks on each instance, in its part's coordinates: the element's triangles, segments or point. */
+  /** Marks an element on an instance, in its part's coordinates: the face's triangles, the edge's segments or the vertex. */
+  private markElement(inst: Instance, el: InstanceElement, color: number): void {
+    const geo = this.partGeometry.get(inst.part);
+    if (!geo) return;
+    const g = new THREE.BufferGeometry();
+    if (el.kind === 'face') {
+      const positions: number[] = [];
+      const { mesh } = geo;
+      for (let r = 0; r < mesh.faceRanges.length; r += 3) {
+        if (mesh.faceRanges[r + 2] !== el.index) continue;
+        for (let i = mesh.faceRanges[r]!; i < mesh.faceRanges[r]! + mesh.faceRanges[r + 1]!; i++) {
+          const v = mesh.indices[i]! * 3;
+          positions.push(mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!);
+        }
+      }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      inst.marks.add(new THREE.Mesh(g, m));
+    } else if (el.kind === 'edge') {
+      const all = geo.edges.getAttribute('position') as THREE.BufferAttribute;
+      const positions: number[] = [];
+      geo.segmentEdge.forEach((edge, seg) => {
+        if (edge !== el.index) return;
+        for (const v of [2 * seg, 2 * seg + 1]) positions.push(all.getX(v), all.getY(v), all.getZ(v));
+      });
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
+      line.renderOrder = 2;
+      inst.marks.add(line);
+    } else {
+      const v = geo.vertices;
+      g.setAttribute('position', new THREE.Float32BufferAttribute([v[3 * el.index]!, v[3 * el.index + 1]!, v[3 * el.index + 2]!], 3));
+      const pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 10, sizeAttenuation: false, depthTest: false }));
+      pts.renderOrder = 3;
+      inst.marks.add(pts);
+    }
+  }
+
+  /** The hovered and chosen elements, marked on their instances. */
   private paintElements(): void {
     for (const inst of this.instances.values()) clearMarks(inst.marks);
     const draw = (el: InstanceElement, color: number) => {
       const inst = this.instances.get(el.key);
-      const geo = inst && this.partGeometry.get(inst.part);
-      if (!inst || !geo) return;
-      const g = new THREE.BufferGeometry();
-      if (el.kind === 'face') {
-        const positions: number[] = [];
-        const { mesh } = geo;
-        for (let r = 0; r < mesh.faceRanges.length; r += 3) {
-          if (mesh.faceRanges[r + 2] !== el.index) continue;
-          for (let i = mesh.faceRanges[r]!; i < mesh.faceRanges[r]! + mesh.faceRanges[r + 1]!; i++) {
-            const v = mesh.indices[i]! * 3;
-            positions.push(mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!);
-          }
-        }
-        g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-        inst.marks.add(new THREE.Mesh(g, m));
-      } else if (el.kind === 'edge') {
-        const all = geo.edges.getAttribute('position') as THREE.BufferAttribute;
-        const positions: number[] = [];
-        geo.segmentEdge.forEach((edge, seg) => {
-          if (edge !== el.index) return;
-          for (const v of [2 * seg, 2 * seg + 1]) positions.push(all.getX(v), all.getY(v), all.getZ(v));
-        });
-        g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
-        line.renderOrder = 2;
-        inst.marks.add(line);
-      } else {
-        const v = geo.vertices;
-        g.setAttribute('position', new THREE.Float32BufferAttribute([v[3 * el.index]!, v[3 * el.index + 1]!, v[3 * el.index + 2]!], 3));
-        const pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size: 10, sizeAttenuation: false, depthTest: false }));
-        pts.renderOrder = 3;
-        inst.marks.add(pts);
-      }
+      if (inst) this.markElement(inst, el, color);
     };
     for (const el of this.selectedElements) draw(el, COLORS.edgeSelected);
     if (this.hoveredElement) draw(this.hoveredElement, COLORS.edgeHover);
@@ -1735,6 +1917,8 @@ export class Viewer {
     if (this.body) box.expandByObject(this.body);
     for (const inst of this.instances.values()) box.expandByObject(inst.group);
     if (this.referenceMeshes) box.expandByObject(this.referenceMeshes);
+    // a part with nothing in it yet, edited in its assembly: what is round it is what there is to look at (ADR 0324)
+    if (box.isEmpty()) for (const inst of this.context.values()) box.expandByObject(inst.group);
     return box;
   }
 
@@ -2358,6 +2542,7 @@ export class Viewer {
     if (!this.pickDatums) this.setHoveredDatum(null);
     // an assembly's element under the cursor may be of a kind now left out; the next move finds the one that is allowed
     if (this.pickElements) this.setHoveredElement(null);
+    this.setHoveredContext(null);
   }
 
   /** The shown planes the user lets be picked. */
@@ -3249,8 +3434,11 @@ export class Viewer {
     if (this.hoverTriad(e.clientX, e.clientY)) return void this.setHoveredInstance(null);
     if (this.pickInstances) this.setHoveredInstance(this.pickInstance(e.clientX, e.clientY));
     if (this.pickElements) this.setHoveredElement(this.pickElement(e.clientX, e.clientY));
-    // One element at a time, in the order a click takes it (pickOrder).
-    const p = this.pickOrder(e.clientX, e.clientY);
+    // One element at a time, in the order a click takes it (pickOrder), another part's instead of the edited part's when it is that one a click takes.
+    const own = this.pickOrder(e.clientX, e.clientY);
+    const other = this.contextAt(e.clientX, e.clientY, own, e.shiftKey);
+    this.setHoveredContext(other);
+    const p = other ? { vertex: -1, edge: -1, face: -1, datum: null, plane: null } : own;
     this.setHoveredVertex(p.vertex);
     this.setHovered(p.edge);
     this.setHoveredFace(p.face);
@@ -3289,6 +3477,7 @@ export class Viewer {
     this.setHoveredFace(-1);
     this.setHoveredInstance(null);
     this.setHoveredElement(null);
+    this.setHoveredContext(null);
   };
 
   private onClick = (e: MouseEvent) => {
@@ -3313,6 +3502,8 @@ export class Viewer {
       return void this.events.onComponentClick?.(hit?.owner ?? null, additive, hit?.face);
     }
     const p = this.pickOrder(e.clientX, e.clientY);
+    const other = this.contextAt(e.clientX, e.clientY, p, e.shiftKey);
+    if (other) return void this.events.onContextClick?.(other);
     if (p.vertex >= 0) return void this.events.onVertexClick?.(p.vertex, additive);
     if (p.edge >= 0 || (this.edgesOn && !this.facesOn)) return void this.events.onEdgeClick?.(p.edge, additive);
     if (p.datum) return void this.events.onDatumClick?.(p.datum, additive);
@@ -3503,6 +3694,9 @@ export class Viewer {
     }
     for (const inst of this.instances.values()) this.styleInstance(inst);
     // with no edges drawn ('shaded') the components' edges are the colour of the body
+    for (const inst of this.context.values()) this.styleContext(inst);
+    if ((this.contextEdges.clippingPlanes?.length ?? 0) !== this.clip.length) this.contextEdges.needsUpdate = true;
+    this.contextEdges.clippingPlanes = this.clip;
     for (const edges of [this.instanceEdges, this.fadedEdges]) {
       edges.color.setHex(mode === 'shaded' ? COLORS.body : COLORS.edge);
       if ((edges.clippingPlanes?.length ?? 0) !== this.clip.length) edges.needsUpdate = true;

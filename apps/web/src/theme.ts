@@ -27,6 +27,8 @@ const VIEW: Record<keyof Palette, string> = {
   referenceMesh: '--view-reference-mesh',
   section: '--view-section',
   snap: '--view-snap',
+  context: '--view-context',
+  contextEdge: '--view-context-edge',
   componentHover: '--view-component-hover',
   componentSelected: '--view-component-selected',
   componentCollided: '--view-collided',
