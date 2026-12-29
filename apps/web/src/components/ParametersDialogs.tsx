@@ -910,6 +910,8 @@ export function OptionsDialog() {
           />
           <label htmlFor="option-show-grid">{t('options.showGrid')}</label>
           <input type="checkbox" id="option-show-grid" data-option="showGrid" checked={options.showGrid} onChange={e => store.setOptions({ showGrid: e.target.checked })} />
+          <label htmlFor="option-model-grid">{t('options.modelGrid')}</label>
+          <input type="checkbox" id="option-model-grid" data-option="modelGrid" checked={options.modelGrid} onChange={e => store.setOptions({ modelGrid: e.target.checked })} />
           <label>{t('options.viewArrowStep')}</label>
           <input
             type="number"

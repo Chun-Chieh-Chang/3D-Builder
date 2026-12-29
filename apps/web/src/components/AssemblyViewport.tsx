@@ -83,7 +83,7 @@ export function AssemblyViewport() {
   const asm = useStore((s) => s.asm)!;
   const bootMs = useStore((s) => s.bootMs);
   const bootError = useStore((s) => s.bootError);
-  const gridVisible = useStore(s => s.options.showGrid);
+  const gridVisible = useStore(s => s.options.modelGrid);
   const gridSpacing = useStore(s => s.options.snap.gridSpacing);
   const colorByPart = useStore((s) => s.options.colorByPart);
   const measure = useStore((s) => s.measure);
@@ -143,7 +143,7 @@ export function AssemblyViewport() {
         if (!key) {
           setMenu(null);
           const rect = host.current?.getBoundingClientRect();
-          if (rect) setSpaceMenu({ x: x - rect.left, y: y - rect.top, items: withGrid(assemblyMenu(store.getState(), null), store.getState().options.showGrid) });
+          if (rect) setSpaceMenu({ x: x - rect.left, y: y - rect.top, items: withGrid(assemblyMenu(store.getState(), null), 'modelGrid') });
           return;
         }
         // the menu is the answer to a right click: the pick is the tree's kind, so the PropertyManager is not brought forward for it
@@ -183,13 +183,13 @@ export function AssemblyViewport() {
       onTriadContextMenu: (part, x, y) => {
         setMenu(null);
         const rect = host.current?.getBoundingClientRect();
-        if (rect) setSpaceMenu({ x: x - rect.left, y: y - rect.top, items: withGrid(triadMenu(part), store.getState().options.showGrid), what: 'triad' });
+        if (rect) setSpaceMenu({ x: x - rect.left, y: y - rect.top, items: withGrid(triadMenu(part), 'modelGrid'), what: 'triad' });
       },
     });
     viewer.setComponentPicking(true);
     store.viewer = viewer;
     const gridOptions = store.getState().options;
-    viewer.setGridVisible(gridOptions.showGrid, gridOptions.snap.gridSpacing);
+    viewer.setGridVisible(gridOptions.modelGrid, gridOptions.snap.gridSpacing);
     // the assembly comes back with the view the user had, when a part of it was edited in place (ADR 0274 §4)
     if (store.getState().editingPart && keptAssemblyView) {
       viewer.applyView(keptAssemblyView);

@@ -141,6 +141,7 @@ export function Viewport() {
   const contourPick = useStore((s) => s.contourPick);
   const contourHover = useStore((s) => s.contourHover);
   const gridVisible = useStore(s => s.options.showGrid);
+  const modelGrid = useStore(s => s.options.modelGrid);
   const gridSpacing = useStore(s => s.options.snap.gridSpacing);
   const documentSerial=useStore(s=>s.documentSerial);
   useEffect(()=>{setModelDimensions(null);store.viewer?.setGridPlane(null);},[documentSerial]);
@@ -156,7 +157,7 @@ export function Viewport() {
   const sketching = editing?.kind === 'sketch';
   sketchingRef.current = sketching;
 
-  useEffect(() => { store.viewer?.setGridVisible(gridVisible && !sketching, gridSpacing); }, [gridVisible, gridSpacing, sketching, bootMs]);
+  useEffect(() => { store.viewer?.setGridVisible(modelGrid && !sketching, gridSpacing); }, [modelGrid, gridSpacing, sketching, bootMs]);
 
   useEffect(() => {
     const edgeRef = (edge: number): Ref | null => {
@@ -239,7 +240,7 @@ export function Viewport() {
           if (ref && at.kind === 'face' && s.selectedFace?.name !== ref.name) store.selectFace(ref);
           else if (ref && at.kind !== 'face' && !s.selectedElements.some((x) => x.kind === ref.kind && x.name === ref.name)) store.selectElement(ref, false);
         }
-        const items = withGrid(partMenu(store.getState(), at, selection), store.getState().options.showGrid);
+        const items = withGrid(partMenu(store.getState(), at, selection), 'modelGrid');
         if (items.length > 0) setMenu({ x: x - rect.left, y: y - rect.top, items, what: at?.kind ?? 'empty' });
         else setMenu(null);
       },
@@ -253,7 +254,7 @@ export function Viewport() {
         if (!sketcher || !sketch || !frame || !rect) return setMenu(null);
         const p = viewer.planePoint(x, y, frame);
         const hit = p && sketcher.getView().tool === 'select' ? sketcher.contextPick({ p, px: viewer.pixelSize(), ctrl: false, shift: false }) : null;
-        const items = withGrid(sketchMenu(store.getState(), sketcher, sketch, hit), store.getState().options.showGrid);
+        const items = withGrid(sketchMenu(store.getState(), sketcher, sketch, hit), 'showGrid');
         setMenu({ x: x - rect.left, y: y - rect.top, items, what: sketcher.getView().tool !== 'select' ? 'sketch-tool' : hit ? 'sketch-entity' : 'sketch-empty' });
       },
       onVertexHover: setHoverVertex,
@@ -287,7 +288,7 @@ export function Viewport() {
     });
     store.viewer = viewer;
     const gridOptions = store.getState().options;
-    viewer.setGridVisible(gridOptions.showGrid && !sketchingRef.current, gridOptions.snap.gridSpacing);
+    viewer.setGridVisible(gridOptions.modelGrid && !sketchingRef.current, gridOptions.snap.gridSpacing);
     return () => {
       viewer.dispose();
       store.viewer = null;
