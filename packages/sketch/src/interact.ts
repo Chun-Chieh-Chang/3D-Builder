@@ -478,10 +478,11 @@ export type ModelPart = 'start' | 'end' | 'center' | 'mid' | 'curve' | 'pierce' 
 /**
  * The place on the model the cursor is near, the nearest within each step, in this order: the ends, centers and middles of the edges in the sketch plane;
  * those of the edges projected onto it from outside, and where edges pass through it (C1 2026-10-14); anywhere along an edge in the plane; anywhere along
- * a projected one. What is in the plane comes first because it is what the sketch is drawn on.
+ * a projected one. What is in the plane comes first because it is what the sketch is drawn on. The corners and centers of the other parts of the assembly
+ * (ADR 0330) come after every such place of the part itself, and are left out unless `others`.
  */
-export function snapModel(items: readonly ModelItem[], p: P2, tol: number, pointsOnly = false): Extract<Snap, { kind: 'model' }> | null {
-  const inPlane = (item: ModelItem) => 'projected' in item && item.off === undefined;
+export function snapModel(items: readonly ModelItem[], p: P2, tol: number, pointsOnly = false, others = true): Extract<Snap, { kind: 'model' }> | null {
+  const inPlane = (item: ModelItem) => item.other === undefined && 'projected' in item && item.off === undefined;
   const points = (pick: (item: ModelItem) => boolean) => {
     let best: { s: Extract<Snap, { kind: 'model' }>; d: number } | null = null;
     const consider = (item: ModelItem, part: ModelPart, at: P2) => {
@@ -537,8 +538,9 @@ export function snapModel(items: readonly ModelItem[], p: P2, tol: number, point
     }
     return best && (best as { s: Extract<Snap, { kind: 'model' }> }).s;
   };
-  const outside = (item: ModelItem) => !inPlane(item);
-  return points(inPlane) ?? points(outside) ?? (pointsOnly ? null : (along(inPlane) ?? along(outside)));
+  const outside = (item: ModelItem) => item.other === undefined && !inPlane(item);
+  const other = (item: ModelItem) => item.other !== undefined;
+  return points(inPlane) ?? points(outside) ?? (others ? points(other) : null) ?? (pointsOnly ? null : (along(inPlane) ?? along(outside)));
 }
 
 /** Which of the three plain snaps `snap` may make (all, unless the settings leave some out). */

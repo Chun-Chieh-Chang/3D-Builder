@@ -1,4 +1,4 @@
-import { dirName, externalRefPaths, isFilePath, joinPath, normalizePath, relativePath, validExternalRefPath, type ExternalPartRef, type Id, type PartDoc } from '@3db/model';
+import { dirName, externalRefPaths, isFilePath, joinPath, normalizePath, relativePath, validExternalRefPath, type ExternalPartRef, type Id, type PartDoc, type Pose } from '@3db/model';
 import type { ContextPart } from './contextParts';
 
 /**
@@ -22,6 +22,21 @@ export function externalRefOf(args: {
   const found = owner && args.existing.find((x) => x.owner?.assembly === owner.assembly && x.owner?.component === owner.component && x.owner?.otherComponent === owner.otherComponent && normalizePath(x.path) === path);
   if (found) return { ref: { ...found, pose: args.part.pose }, isNew: false };
   return { ref: { id: args.takeId('xref'), path, pose: args.part.pose, ...(owner ? { owner } : {}) }, isNew: true };
+}
+
+export const samePose = (a: Pose, b: Pose): boolean => [...a.position, ...a.rotation].every((v, i) => Math.abs(v - [...b.position, ...b.rotation][i]!) <= 1e-9);
+
+/** The ids of the external references a command's entities name (ADR 0330), each once. */
+export function externalIdsIn(cmd: unknown): Id[] {
+  const found = new Set<Id>();
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) return x.forEach(walk);
+    if (!x || typeof x !== 'object') return;
+    for (const [k, v] of Object.entries(x)) if (k === 'external' && typeof v === 'string') found.add(v);
+    else walk(v);
+  };
+  walk(cmd);
+  return [...found];
 }
 
 /**

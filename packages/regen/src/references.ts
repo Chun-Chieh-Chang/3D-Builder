@@ -661,6 +661,41 @@ export function planarEdgeItems(scope: ReferenceScope, fingerprintOf: (edge: num
 export type SnapItem = { ref: Ref; projected: Projected; off?: number } | { ref: Ref; pierce: P2 } | { ref: Ref; vertex: P2; off: number };
 
 /**
+ * What a sketch can snap to on another part of the assembly (ADR 0330): its corners, and the centers of its circles and arcs lying parallel to the plane.
+ * `scope` is that part's, its frame in that part's coordinates. Of corners (or centers) that look the same on the plane, the one nearest it; of circles
+ * round one center equally near, the smallest. Where a closed edge begins is no corner (the seam of a hole), nor is a seam an edge. From the nearest on.
+ */
+export function otherPartSnapItems(scope: ReferenceScope): SnapItem[] {
+  const { topology, names, frame } = scope;
+  const key = (p: P2) => p.map((x) => (Math.round(x * 1e6) / 1e6 + 0).toFixed(6)).join(',');
+  const real = topology.edges.filter((e) => e.curve !== 'degenerated' && (e.faces.length === 0 || new Set(e.faces).size >= 2));
+  const ends = new Set(real.flatMap((e) => (e.vertices.length > 1 && e.vertices[0] !== e.vertices.at(-1) ? e.vertices : [])));
+  const looped = new Set(real.flatMap((e) => e.vertices));
+  const corners = new Map<string, Extract<SnapItem, { vertex: P2 }>>();
+  topology.vertices.forEach((_, i) => {
+    const name = names.vertices[i];
+    if (!name || (looped.has(i) && !ends.has(i))) return;
+    const { at, off } = vertexPoint(topology, i, frame);
+    const there = corners.get(key(at));
+    if (!there || there.off > off) corners.set(key(at), { ref: { kind: 'vertex', name, fingerprint: vertexFingerprint(topology, i) }, vertex: at, off });
+  });
+  const centers = new Map<string, { item: Extract<SnapItem, { projected: Projected }>; off: number; r: number }>();
+  topology.edges.forEach((e, i) => {
+    const name = names.edges[i];
+    const g = e.geometry;
+    if (!name || !real.includes(e) || e.curve !== 'circle' || g?.type !== 'circle' || Math.abs(Math.abs(dot(g.normal, frame.normal)) - 1) >= 1e-6) return;
+    const projected = projectEdge(topology, i, frame);
+    if (projected.kind !== 'circle' && projected.kind !== 'arc') return;
+    const off = Math.abs(dot(sub(g.center, frame.origin), frame.normal));
+    const k = key(projected.c);
+    const there = centers.get(k);
+    if (there && (there.off < off - 1e-9 || (there.off <= off + 1e-9 && there.r <= projected.r))) return;
+    centers.set(k, { item: { ref: { kind: 'edge', name, fingerprint: edgeFingerprint(topology, i) }, projected, off }, off, r: projected.r });
+  });
+  return [...[...corners.values()].sort((a, b) => a.off - b.off), ...[...centers.values()].sort((a, b) => a.off - b.off).map((c) => c.item)];
+}
+
+/**
  * Everything a sketch can snap to on the model (D5.3b; C1 of the decisions of 2026-10-14, as SolidWorks offers the model around the sketch): the edges in
  * its plane (planarEdgeItems), the other edges projected onto it along its normal (a straight edge not square to the plane, a circle or arc in a plane
  * parallel to it), and the points where straight edges pass through it. `off` of a projected edge is how near it comes to the plane: 0 when it passes
