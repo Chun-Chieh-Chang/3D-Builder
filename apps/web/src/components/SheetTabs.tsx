@@ -62,7 +62,7 @@ export function SheetTabs() {
   };
 
   return (
-    <nav className="drawing-sheet-tabs" data-sheet-tabs aria-label={t('drawingUi.sheetTabs.sheet')}>
+    <nav className="drawing-sheet-tabs" data-sheet-tabs aria-label={t('drawingUi.sheetTabs.sheet')} onDoubleClick={(e) => e.stopPropagation()}>
       {pages.map((p, i) => {
         const isActive = i === activeIndex;
         const displayName = p.name || t('drawingUi.sheetTabs.sheetDefault', { n: i + 1 });
@@ -75,10 +75,7 @@ export function SheetTabs() {
             data-sheet-tab-index={i}
             data-active={isActive ? 'true' : undefined}
             onClick={() => !isEditing && d.setActivePage(i)}
-            onDoubleClick={(e) => {
-              e.stopPropagation();
-              startRename(i);
-            }}
+            onDoubleClick={() => !isEditing && startRename(i)}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
