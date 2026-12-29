@@ -1,6 +1,7 @@
 // 組合件視窗點到的特徵會在 FeatureManager 標示，PropertyManager 仍可查看零組件識別資訊（標題列＋識別群組框：
 // 名稱、零組件／子組合件、固定／浮動、零件檔）、✓ 清除回樹頁、樹上點選留在樹頁只讓屬性頁可達、結合的識別與「編輯結合」。右鍵選單與左鍵拖曳
-// 維持原行為（拖曳仍可移動零組件）。Replayed in the app's page (http://127.0.0.1:5391, 1280×720; `npm run verify:ui` does it). Not a Vitest test.
+// 維持原行為（拖曳仍可移動零組件）。零組件另有「定義狀態」（固定／定義不足／完全定義／過多定義＋剩餘自由度）與「結合清單」
+// （約束它的每個結合與其狀態，點一下即開該結合）兩群（ADR 0326）。Replayed in the app's page (http://127.0.0.1:5391, 1280×720; `npm run verify:ui` does it). Not a Vitest test.
 //
 //   await import('/@fs/<checkout>/tests/e2e/manual-asm-selection.js?' + Date.now());   // in a freshly loaded page
 //   await __manualAsmSelection.run();   // -> { name, steps: [{ name, pass }], pass }
@@ -208,6 +209,73 @@ M.run = async () => {
       afterTreeClick,
       refs,
       title,
+    };
+  });
+
+  await step('8 the component\'s PropertyManager: its definition state, and the mates that hold it (ADR 0326)', async () => {
+    const r = row('定位板<1>');
+    if (!r) return { pass: false, why: 'no 定位板<1> row in the tree' };
+    r.click();
+    await H.wait(150);
+    tabEls()[1].click();
+    await H.wait(250);
+    const panel = selPanel();
+    if (!panel) return { pass: false, why: 'the selection panel is not the page shown' };
+    const m = asm().doc.mates[0];
+    const solved = asm().solution?.components.get(plate.id);
+    const definition = panel.querySelector('[data-field="definition"]')?.textContent ?? '';
+    const dof = panel.querySelector('[data-field="dof"]')?.textContent ?? '';
+    const buttons = [...panel.querySelectorAll('[data-mate-list] [data-mate]')];
+    const mateButton = buttons.find((b) => b.dataset.mate === m.id);
+    const kind = mateButton?.querySelector('.pm-mate-kind')?.textContent ?? '';
+    const state = mateButton?.querySelector('.pm-mate-state')?.textContent ?? '';
+    const name = mateButton?.querySelector('.pm-mate-name')?.textContent ?? '';
+    return {
+      pass:
+        // the plate is fixed: the solver says so, and the panel says the same
+        solved?.status === 'fixed' && solved?.dof === 0 &&
+        definition === '固定' && dof === '0' &&
+        // and the one mate of the assembly holds it, holding
+        buttons.length === 1 && !!mateButton && name === m.name && kind === '重合' && state === '正常' &&
+        asm().solution?.mates.get(m.id)?.status === 'ok',
+      definition,
+      dof,
+      solved,
+      mates: buttons.length,
+      name,
+      kind,
+      state,
+    };
+  });
+
+  await step('9 the floating component: the panel shows what the solver says about it, and clicking a mate opens that mate', async () => {
+    const r = row('V型塊<1>');
+    if (!r) return { pass: false, why: 'no V型塊<1> row in the tree' };
+    r.click();
+    await H.wait(150);
+    tabEls()[1].click();
+    await H.wait(250);
+    const panel = selPanel();
+    if (!panel) return { pass: false, why: 'the selection panel is not the page shown' };
+    const solved = asm().solution?.components.get(block.id);
+    const label = { fixed: '固定', under: '定義不足', full: '完全定義', over: '過多定義' }[solved?.status ?? ''] ?? '';
+    const definition = panel.querySelector('[data-field="definition"]')?.textContent ?? '';
+    const dof = panel.querySelector('[data-field="dof"]')?.textContent ?? '';
+    const mateButton = panel.querySelector('[data-mate-list] [data-mate]');
+    const mateId = mateButton?.dataset.mate;
+    mateButton?.click();
+    await H.waitFor(() => asm().mate?.editing === mateId, 5000, 'the mate session');
+    const opened = asm().mate?.editing === mateId;
+    document.querySelector('.sw-pane:not([hidden]) .property-manager .pm-ok')?.click();
+    await H.waitFor(() => !asm().mate, 5000, 'the mate session to end');
+    await H.wait(150);
+    return {
+      pass: !!solved && definition === label && dof === String(solved.dof) && opened,
+      solved,
+      definition,
+      label,
+      dof,
+      opened,
     };
   });
 

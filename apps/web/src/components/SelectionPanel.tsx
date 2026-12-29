@@ -9,6 +9,7 @@ import { featureLabel } from '../strings';
 import { Icon, type IconName } from './Icon';
 import { typeName, writer } from './MeasurePanel';
 import { componentInfo } from './AssemblyTree';
+import { componentDefinition, componentMates, type DefinitionState, type MateStateKind } from '../state/assemblyPm';
 import { elementLabel } from './MatePanel';
 import { PMGroup } from './PMGroup';
 import { FeatureParams } from './PropertyManager';
@@ -245,6 +246,23 @@ function AssemblySelection() {
     : mate!.suppressed
       ? t('sel.stateSuppressed')
       : t('sel.stateNormal');
+  // What the solver says about this component (ADR 0326): how well it is defined and the mates that hold it.
+  const definition = component ? componentDefinition(asm.solution?.components.get(component.id), component) : undefined;
+  const mates = component ? componentMates(asm.doc.mates, component.id, asm.solution?.mates) : [];
+  const definitionLabel = (s: DefinitionState): string =>
+    s === 'fixed' ? t('sel.stateFixed')
+    : s === 'under' ? t('sketchStatus.under')
+    : s === 'full' ? t('sketchStatus.fully')
+    : s === 'over' ? t('sketchStatus.over')
+    : s === 'suppressed' ? t('sel.definitionSuppressed')
+    : t('sel.definitionUnsolved');
+  const mateStateLabel = (s: MateStateKind): string =>
+    s === 'ok' ? t('sel.stateNormal')
+    : s === 'conflict' ? t('sel.mateConflict')
+    : s === 'unsupported' ? t('sel.mateUnsupported')
+    : s === 'missing' ? t('sel.mateMissing')
+    : s === 'suppressed' ? t('sel.stateSuppressed')
+    : t('sel.definitionUnsolved');
   return (
     <div className="property-manager" data-selection-panel data-help={currentTopicId()}>
       <div className="sw-pm-header">
@@ -294,6 +312,44 @@ function AssemblySelection() {
           </>
         )}
       </PMGroup>
+      {component && definition && (
+        <PMGroup title={t('sel.definition')} icon="dimension" open={isOpen('definition')} onToggle={() => toggle('definition')} group="definition">
+          <label className="pm-row">
+            <span>{t('sel.definitionState')}</span>
+            <span data-field="definition">{definitionLabel(definition.state)}</span>
+          </label>
+          <label className="pm-row">
+            <span>{t('sel.dof')}</span>
+            <span data-field="dof">{definition.dof === null ? t('sel.dofUnknown') : String(definition.dof)}</span>
+          </label>
+        </PMGroup>
+      )}
+      {component && (
+        <PMGroup title={t('sel.mateList')} icon="mates" open={isOpen('mates')} onToggle={() => toggle('mates')} group="mates">
+          {mates.length === 0 ? (
+            <p className="muted">{t('sel.noMates')}</p>
+          ) : (
+            <ul className="pm-mate-list" data-mate-list>
+              {mates.map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    className={`pm-mate${m.state === 'ok' ? '' : ' problem'}`}
+                    data-mate={m.id}
+                    title={m.problem ?? t('sel.editMateTip')}
+                    onClick={() => store.assembly?.editMate(m.id)}
+                  >
+                    <span className="pm-mate-name">{m.name}</span>
+                    <span className="pm-mate-kind">{MATE_LABEL[m.type]}</span>
+                    <span className="pm-mate-state" data-field={`mate-state-${m.id}`}>{mateStateLabel(m.state)}</span>
+                  </button>
+                  {m.problem && <p className="error-text" data-field={`mate-problem-${m.id}`}>{m.problem}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </PMGroup>
+      )}
     </div>
   );
 }
