@@ -43,7 +43,9 @@ function panel() {
   const inSight = ['hatchPart', 'hatchPartSpacing', 'hatchPartAngle'].every((f) => { const r = field(f).getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && at && (at === field(f) || field(f).contains(at)); });
   return { name: el.selectedOptions[0].textContent, angle: field('hatchPartAngle').value, inSight };
 }
-const expectPart = (viewId, part, name) => {
+/** The panel scrolls to the fields in an effect after its tab is shown: on a busy machine that is later than the fixed wait of a click (3-7 ms measured). */
+const expectPart = async (viewId, part, name) => {
+  await H.waitFor(() => panel()?.inSight, 5000, 'the fields of the part in sight').catch(() => {}); // what is wrong is said below
   const s = state(), p = panel();
   check(s.selected === viewId && s.hatchPart?.view === viewId && s.hatchPart.component === part, `chosen: ${s.selected} ${JSON.stringify(s.hatchPart)} instead of ${viewId} ${part}`);
   check(p?.name === name && p.inSight, `panel: ${JSON.stringify(p)} instead of ${name}`); check(lit()?.part === part && lit().n > 4, `lit: ${JSON.stringify(lit())}`);
@@ -69,15 +71,15 @@ window.__hatchPick = { run: async () => {
     });
     await step('2 a click on the right plate chooses it, from another tab of the panel too', async () => {
       document.querySelector('[data-tab="tree"]').click(); await H.wait(100);
-      await click(onHatch('cut', 135)); expectPart('cut', 'part2', 'plate<2>');
+      await click(onHatch('cut', 135)); await expectPart('cut', 'part2', 'plate<2>');
       await edit('hatchPartAngle', '20');
       check(JSON.stringify(view('cut').hatchParts) === JSON.stringify([{ component: 'part2', angle: 20 }]), `stored: ${JSON.stringify(view('cut').hatchParts)}`);
       check([...new Set(hatching('cut').map((l) => l.slope))].sort((a, b) => a - b).join() === '20,45', 'only the right plate turned');
-      expectPart('cut', 'part2', 'plate<2> *');
+      await expectPart('cut', 'part2', 'plate<2> *');
     });
     await step('3 the left plate, with the view chosen already and the tree open', async () => {
       document.querySelector('[data-tab="tree"]').click(); await H.wait(100);
-      await click(onHatch('cut', 45, -0.8)); expectPart('cut', 'part1', 'plate<1>');
+      await click(onHatch('cut', 45, -0.8)); await expectPart('cut', 'part1', 'plate<1>');
     });
     await step('4 where nothing is hatched the view alone is chosen, and Esc or empty paper lets go', async () => {
       // the view's box is a little larger than the part, and the plate's hole is not cut material: look for a place in the box away from every line
@@ -103,13 +105,13 @@ window.__hatchPick = { run: async () => {
       d().undo(); await H.wait(200);
     });
     await step('6 in the detail, for the detail alone', async () => {
-      await click(onHatch('detail', 20)); expectPart('detail', 'part2', 'plate<2> *'); check(panel().angle === '20', 'as its section has it');
+      await click(onHatch('detail', 20)); await expectPart('detail', 'part2', 'plate<2> *'); check(panel().angle === '20', 'as its section has it');
       await edit('hatchPartAngle', '70');
       check(view('detail').hatchParts[0].angle === 70 && view('cut').hatchParts[0].angle === 20, 'the detail alone');
     });
     await step('7 a locked view keeps its place, and its parts can be chosen', async () => {
       d().setView('cut', { locked: true }); await H.wait(100);
-      await click(onHatch('cut', 45)); expectPart('cut', 'part1', 'plate<1>');
+      await click(onHatch('cut', 45)); await expectPart('cut', 'part1', 'plate<1>');
       await edit('hatchPartSpacing', '1.5'); check(view('cut').hatchParts.some((h) => h.component === 'part1' && h.spacing === 1.5), 'set');
       d().setView('cut', { locked: false }); await H.wait(100);
     });
@@ -117,7 +119,7 @@ window.__hatchPick = { run: async () => {
       d().clearSelection(); d().setTool({ kind: 'dimension', picks: [] }); await H.wait(100);
       await click(onHatch('cut', 45, 0.4)); check(!state().hatchPart && !lit(), 'no part chosen');
       d().setTool(null); await H.wait(100);
-      await click(onHatch('cut', 20)); expectPart('cut', 'part2', 'plate<2> *');
+      await click(onHatch('cut', 20)); await expectPart('cut', 'part2', 'plate<2> *');
     });
     return { pass: true, steps };
   } catch (error) { return { pass: false, steps, error: String(error?.message ?? error) }; }
