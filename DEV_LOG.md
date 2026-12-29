@@ -1,5 +1,39 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-29 — 對外交接包：MCP 工具 schema、命令參考與「影片機構 → 模型與零件圖檔」手冊
+
+- **起因**：使用者帶來 Gemini 的請求——它需要本專案的 README 或 MCP server 的 Tools Schema，才能產出符合這套 MCP API 語法的建置指令／JSON Payload。用途由使用者補充：**Gemini 負責解析影片中的機構，並輸出指令給本專案，由本專案生成所需的 3D 模型與零件圖檔**。因此交付物不是單純的 API 貼圖，而是「看懂影片 → 交出指令 → 這裡建模型與圖」的分工契約。
+- **內容**：
+  1. **真值取用**：以 MCP stdio client（`@modelcontextprotocol/sdk`）啟動 `apps/mcp/dist/server.mjs`，實際呼叫 `tools/list` 與 `tools/call`，取得 **41 個工具**的完整 `inputSchema`，以及 `command_reference` 六個 topic（`commands`／`types`／`example`／`assembly`／`rebuild`／`drawing`）的原文快照（`types` 248 個型別名稱、223,972 字元；`commands` 18,675 字元）。腳本保留在 `out/gemini-mcp-docs/dump-*.mjs`，之後可重跑更新。**沒有轉述文件，也沒有手寫 schema**。
+  2. **兩份文件**（`out/gemini-mcp-docs/`）：`GEMINI_HANDOFF.md`（工具清單、單位與硬規則、零件／組立／運動研究流程）與 `GEMINI_VIDEO_TO_MODEL_PLAYBOOK.md`（主文件：影片取資規則、交接格式、關節→配合對照、零件建模兩條路線、工程圖流程與自檢門檻、常見拒絕對照、能力邊界）。
+  3. **交接格式**：`mechanism-brief.example.json`——零件（`dimensions`／`estimated`／`confirmed`／`openQuestions`）、關節（`type`／`axis`／`evidence`／`confidence`）、運動研究、每個零件要出的工程圖。`evidence` 欄位讓使用者能分辨哪個判讀有影片依據、哪個是推測。
+  4. **打包**：`out/3d-builder-mcp-for-gemini.zip`（116,245 bytes，17 個條目）＋ 專案與 MCP server 的 README 副本。
+- **量測（實測，非估計）**：
+
+  | 項目 | 值 |
+  |---|---|
+  | `tools/list` 回應的工具數 | 41 |
+  | `command_reference` topic `types` 可解譯的型別名稱 | 248（223,972 字元） |
+  | `command_reference` topic `commands` 長度 | 18,675 字元 |
+  | `mcp-tools-schema.json` 大小／可解析 | 183,140 bytes／是（41 筆） |
+  | zip 大小／條目數 | 116,245 bytes／17 |
+
+- **文件內容的出處**（避免把推測寫成規格）：
+  - 配合的方向規則與「`parallel`／`perpendicular` 只轉正不定位」：`packages/assembly/src/equations.ts`、`apps/mcp/src/assemblyTools.ts` 的工具描述。
+  - 運動研究的限制（`axis` 與 `a` 同元件、`b` 另一元件、方向夾角 ≥ 1°、`MAX_TURNS`＝100、單一 driver）：`packages/model/src/motion.ts`、`packages/assembly/src/motion.ts`、`packages/regen/src/assembly.ts`。
+  - 干涉判讀與壓配基準（Ø10 桿壓入 Ø8 孔 ≈ 405.3964 mm³）：既有已驗證案例，文件中明寫「壓配本來就干涉，`overlap` 不一定是錯」。
+  - 工程圖六項自檢門檻：`apps/mcp/src/reference.ts` 的 `TOPIC_GUIDES.drawing` 與 `drawing_inspect` 的回應。
+- **紅隊四問**：
+  1. 輸入破壞：本次**不改產品程式碼**，沒有新增任何命令或參數解析路徑。文件中的範例 JSON 依 `tools/list` 的實際 schema 寫成，schema 本身由執行中的 server 取得；對不熟此 API 的代理最容易失效的兩處（端點 `ref` 名稱必須照抄、面對面要 `antiAligned`）已在文件中單獨列出。
+  2. 拓樸／幾何相交：本次不建幾何。文件描述的幾何語意全部對照原始碼，不含推測的配合方式；無法用現有配合表達的關節（螺旋副、接觸／凸輪）在表中明寫「只能近似／不可靠，別宣稱」。
+  3. 依賴鏈完整性：`tools/list` → `command_reference` → `packages/model/src/{commands,schema}.ts`（唯一真實來源）→ `packages/assembly/src/{equations,motion}.ts`、`packages/regen/src/assembly.ts`（運動與配合語意）→ 交付文件。鏈路上每一段都經過實際呼叫或讀原始碼。
+  4. 規格真實性與零 Mock：文件裡的數值全是實測值或既有已驗證值；**沒有編造任何 JSON 回應範例**（`command-reference-example.md` 是伺服器實際輸出）；明寫本專案**沒有接觸力學與動力學**，不得宣稱砝碼「壓不壓得動」，也不得宣稱零件「已驗證可加工」。
+- **未做與限制**：
+  - 沒有實際影片的機構實作（手上沒有影片與零件需求）；文件本身不構成任何幾何或尺寸的驗證。
+  - 這批是**本機產物**（`out/`），未進版本庫；`handoff.md` 與本節因此以行內程式碼引用路徑，不寫成 Markdown 連結（AGENTS.md §2.2）。
+  - MCP 端沒有影片輸出（MP4 是 App 端功能，ADR 0313）；運動研究只有單一 driver，兩組砝碼的聯動目前無法用一個 study 表達。
+  - 透視影片在沒有已知尺寸的比例尺時，尺寸一律是估計值。
+
 ## 2026-12-28 — ADR 0326：組合件 PropertyManager 補「定義狀態」與「結合清單」兩群
 
 - **起因**：使用者回報「本專案的 PropertyManager 似乎只有顯示少量零件資訊的功能，似乎沒甚麼用」，並在組合件中附畫面（PropertyManager 分頁對選到的零組件只有名稱／種類／狀態／檔案四欄，全唯讀）。核對後確認：零件模式並非如此（樹中選到特徵會展開完整參數群、可直接改），單薄的是**組合件**模式；而組合件真正缺的資料（定義狀態、剩餘自由度、每個結合的狀態）**早就解出來了**，只是沒進面板：定義狀態只在狀態列顯示一個全域的「定義不足／過多定義」與樹上的 `(f)`／`(-)`／`(+)` 記號，結合狀態只在樹的結合列與「錯誤為何？」裡。使用者選定方案 A（補「定義狀態＋結合清單」兩群，不做位姿／干涉／質量）。
