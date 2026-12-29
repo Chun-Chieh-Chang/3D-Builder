@@ -668,7 +668,8 @@ export type SnapItem = { ref: Ref; projected: Projected; off?: number } | { ref:
 export function otherPartSnapItems(scope: ReferenceScope): SnapItem[] {
   const { topology, names, frame } = scope;
   const key = (p: P2) => p.map((x) => (Math.round(x * 1e6) / 1e6 + 0).toFixed(6)).join(',');
-  const real = topology.edges.filter((e) => e.curve !== 'degenerated' && (e.faces.length === 0 || new Set(e.faces).size >= 2));
+  const isReal = (e: Topology['edges'][number]) => e.curve !== 'degenerated' && (e.faces.length === 0 || new Set(e.faces).size >= 2);
+  const real = topology.edges.filter(isReal);
   const ends = new Set(real.flatMap((e) => (e.vertices.length > 1 && e.vertices[0] !== e.vertices.at(-1) ? e.vertices : [])));
   const looped = new Set(real.flatMap((e) => e.vertices));
   const corners = new Map<string, Extract<SnapItem, { vertex: P2 }>>();
@@ -683,7 +684,7 @@ export function otherPartSnapItems(scope: ReferenceScope): SnapItem[] {
   topology.edges.forEach((e, i) => {
     const name = names.edges[i];
     const g = e.geometry;
-    if (!name || !real.includes(e) || e.curve !== 'circle' || g?.type !== 'circle' || Math.abs(Math.abs(dot(g.normal, frame.normal)) - 1) >= 1e-6) return;
+    if (!name || !isReal(e) || e.curve !== 'circle' || g?.type !== 'circle' || Math.abs(Math.abs(dot(g.normal, frame.normal)) - 1) >= 1e-6) return;
     const projected = projectEdge(topology, i, frame);
     if (projected.kind !== 'circle' && projected.kind !== 'arc') return;
     const off = Math.abs(dot(sub(g.center, frame.origin), frame.normal));
