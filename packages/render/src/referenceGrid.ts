@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { PlaneFrame } from './overlay';
 
-const DEFAULT_FRAME: PlaneFrame = { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 1, 0], normal: [0, 0, 1] };
+/** The horizontal ground through the origin (the model's y axis is up): where the model grid lies, whatever is selected. */
+export const GROUND_FRAME: PlaneFrame = { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 0, -1], normal: [0, 1, 0] };
 
 /** The finest level's cells are never drawn closer together than this many pixels; it fades in from here. */
 export const GRID_MIN_PIXELS = 10;
@@ -12,7 +13,7 @@ export const GRID_MID_OPACITY = 0.42;
 export interface GridLevel { step: number; opacity: number; positions: number[] }
 
 /**
- * A grid anchored to a real work plane. Orbiting never changes the plane or its origin.
+ * A grid anchored to a real plane, the ground unless told otherwise. Orbiting never changes the plane or its origin.
  *
  * Levels are `spacing × 10^k` and nest, so a line keeps its world position at every zoom. Each line is drawn once, in the coarsest of
  * three levels it lies on: the finest fades from 0 to GRID_MID_OPACITY as its cells grow from GRID_MIN_PIXELS to ten times that, the middle
@@ -20,7 +21,7 @@ export interface GridLevel { step: number; opacity: number; positions: number[] 
  * same opacity, so zooming out only ever fades lines away and the cells on screen never jump coarser (the old 1-2-5 ladder replaced the
  * whole lattice at each threshold, growing the cells 2–2.5× on screen as the camera moved away).
  */
-export function referenceGrid(camera: THREE.OrthographicCamera, height: number, spacing: number, frame: PlaneFrame = DEFAULT_FRAME): GridLevel[] {
+export function referenceGrid(camera: THREE.OrthographicCamera, height: number, spacing: number, frame: PlaneFrame = GROUND_FRAME): GridLevel[] {
   if (!(height > 0) || !Number.isFinite(height) || !(spacing > 0) || !Number.isFinite(spacing)) return [];
   const tuples = [frame.origin, frame.xDir, frame.yDir, frame.normal];
   if (tuples.some(v => v.length !== 3 || !v.every(Number.isFinite))) return [];

@@ -5,15 +5,14 @@
 // may change its opacity by more than a sliver per turn (the old 1-2-5 ladder dropped every minor line at once at each threshold).
 // At the wheel's limit the picture must show every line the grid draws, all over the screen (the fixed near and far planes cut it into a band there).
 const root=new URL(import.meta.url).pathname.replace(/tests\/e2e\/[^/]*$/,'');await import(`${root}tests/e2e/phase2-assembly.js?`+Date.now());
-const H=window.__ui2,{store}=H,B=await import(`${root}tests/phase1/builders.ts`),io=await import(`${root}packages/io/src/index.ts`),{ZOOM_RANGE}=await import(`${root}packages/render/src/viewNav.ts`),{GRID_MID_OPACITY}=await import(`${root}packages/render/src/referenceGrid.ts`);
+const H=window.__ui2,{store}=H,B=await import(`${root}tests/phase1/builders.ts`),io=await import(`${root}packages/io/src/index.ts`),{ZOOM_RANGE}=await import(`${root}packages/render/src/viewNav.ts`),{GRID_MID_OPACITY,GROUND_FRAME}=await import(`${root}packages/render/src/referenceGrid.ts`);
 const M=window.__gridZoom={},state=()=>store.getState(),v=()=>store.viewer,must=(x,why)=>{if(!x)throw new Error(why);};
-// A shaft like the report's: 100 mm long, lying on the XY grid plane.
+// A shaft like the report's: 100 mm long, lying along the ground grid.
 const fixture=()=>B.build(B.sketch('s',B.front,B.circle('c',0,0,8)),B.extrude('e','s','boss',{type:'blind',depth:'100'}));
 async function setup(){H.ready();store.setOptions({modelGrid:true});if(state().recovery)store.discardRecovery();await H.project({});await H.writeAt('網格縮放.3dbx',await io.writePartFile(fixture()));await H.open('網格縮放.3dbx');await H.settle();must(Math.abs(state().result.mass.volume-Math.PI*64*100)<1e-5,'actual native shaft');}
 /** The grid as drawn: each line keyed by axis and index in the user's spacing, with its material opacity. */
 function drawn(){
- const f=v().gridFrame,spacing=v().gridSpacing,lines=new Map(),lo=[Infinity,Infinity],hi=[-Infinity,-Infinity],dot=(p,d)=>p.reduce((s,x,i)=>s+(x-f.origin[i])*d[i],0);
- must(JSON.stringify(f.normal)==='[0,0,1]','default XY work plane');
+ const f=GROUND_FRAME,spacing=v().gridSpacing,lines=new Map(),lo=[Infinity,Infinity],hi=[-Infinity,-Infinity],dot=(p,d)=>p.reduce((s,x,i)=>s+(x-f.origin[i])*d[i],0);
  for(const child of v().gridGroup.children){const p=child.geometry.getAttribute('position').array,o=child.material.opacity;must(o>=0&&o<=1,'opacity in range');for(let i=0;i<p.length;i+=6){const a=[p[i],p[i+1],p[i+2]],b=[p[i+3],p[i+4],p[i+5]],u=[dot(a,f.xDir),dot(b,f.xDir)],w=[dot(a,f.yDir),dot(b,f.yDir)],axis=Math.abs(u[0]-u[1])<Math.abs(w[0]-w[1])?0:1,at=axis?w[0]:u[0];lines.set(axis+':'+Math.round(at/spacing),o);lo[axis]=Math.min(lo[axis],at);hi[axis]=Math.max(hi[axis],at);}}
  return{lines,lo,hi,spacing};
 }
