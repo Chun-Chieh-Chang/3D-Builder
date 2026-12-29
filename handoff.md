@@ -1,5 +1,10 @@
 # 交接與接續工作
 
+## 2026-12-29 — v0.20.0 已公開
+
+- **結果**：[Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.20.0)，零件格式 v104。驗證與雜湊見[版本履歷](docs/desktop-release-history.md)。打包流程的升級基準已改為 `0.20.0`。
+- **下一步**：請使用者以真實組合件試用外部參照，並用平常的播放器看一次新影片；依回報修正。沒有回報時請使用者選下一項。
+
 ## 2026-12-28 — 運動研究影片顏色修正（ADR 0313 §2.8，分支 `claude/motion-film-colour-5f30b2`）
 
 - **結果**：「輸出影片」的顏色現在與畫面一致，`phase4-motion-film.js` 在這台電腦通過。根因是編碼器沒在影片裡寫顏色資訊，見 [ADR 0313](docs/adr/0313-motion-study-film.md) 與 [DEV_LOG](DEV_LOG.md)。
