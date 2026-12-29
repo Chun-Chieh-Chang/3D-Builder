@@ -304,7 +304,7 @@ export const output: Translation = {
   'instantDepth.anchorLost': "The face the handle rests on is not in the rebuild; the handle rests on the sketch plane and stays draggable.",
   'instantDepth.anchorLostWith': '{message} — the handle rests on the sketch plane and stays draggable.',
   'options.showGrid': 'Show the grid while editing a sketch (independent of snapping)',
-  'options.modelGrid': 'Show the grid on the work plane while viewing a model',
+  'options.modelGrid': 'Show the ground grid while viewing a model',
   'options.viewArrowStep': 'Arrow keys turn the view by (degrees; Alt+Left/Right roll by it too)',
   'options.viewCubeStep': 'The arrows of the view cube turn the view by (degrees; its roll arrows too)',
   'viewOrientation.title': 'View Orientation',

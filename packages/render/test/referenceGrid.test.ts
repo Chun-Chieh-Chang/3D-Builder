@@ -1,17 +1,19 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { PlaneFrame } from '../src/overlay';
-import { GRID_MID_OPACITY, GRID_MIN_PIXELS, referenceGrid, type GridLevel } from '../src/referenceGrid';
+import { GRID_MID_OPACITY, GRID_MIN_PIXELS, GROUND_FRAME, referenceGrid, type GridLevel } from '../src/referenceGrid';
 function camera(dir:THREE.Vector3,half=50,target=new THREE.Vector3()){
  const c=new THREE.OrthographicCamera(-half*1.5,half*1.5,half,-half,0.1,1e7);c.position.copy(target).addScaledVector(dir,10000);if(Math.abs(dir.y)>0.9)c.up.set(0,0,-1);c.lookAt(target);c.updateProjectionMatrix();c.updateMatrixWorld();return c;
 }
+const FRONT:PlaneFrame={origin:[0,0,0],xDir:[1,0,0],yDir:[0,1,0],normal:[0,0,1]};
 const all=(g:GridLevel[])=>g.flatMap(l=>l.positions);
-it('keeps the XY work plane through all camera directions, including edge-on views',()=>{
+it('keeps the horizontal ground (y = 0, up is +y) through all camera directions, including edge-on views',()=>{
  for(const axis of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1],[1,1,1]]){
  const g=referenceGrid(camera(new THREE.Vector3(...axis).normalize()),720,5);
- if(axis[2]===0){expect(g).toEqual([]);continue;}
- const p=all(g);expect(p.length).toBeGreaterThan(0);for(let i=2;i<p.length;i+=3)expect(p[i]).toBe(0);
+ if(axis[1]===0){expect(g).toEqual([]);continue;}
+ const p=all(g);expect(p.length).toBeGreaterThan(0);for(let i=1;i<p.length;i+=3)expect(p[i]).toBeCloseTo(0,9);
  }
+ expect(GROUND_FRAME).toEqual({origin:[0,0,0],xDir:[1,0,0],yDir:[0,0,-1],normal:[0,1,0]});
 });
 it('100 seeded zoom/pan/orbit configurations keep finite bounded line geometry without modifying the camera',()=>{
  let seed=8234;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -21,7 +23,7 @@ it('100 seeded zoom/pan/orbit configurations keep finite bounded line geometry w
  }
 });
 it('refuses invalid spacing or viewport height without unbounded loops or invalid GPU coordinates',()=>{
- const c=camera(new THREE.Vector3(0,0,1));for(const n of [0,-1,NaN,Infinity]){expect(referenceGrid(c,720,n)).toEqual([]);expect(referenceGrid(c,n,5)).toEqual([]);}
+ const c=camera(new THREE.Vector3(0,1,0));for(const n of [0,-1,NaN,Infinity]){expect(referenceGrid(c,720,n)).toEqual([]);expect(referenceGrid(c,n,5)).toEqual([]);}
  for(const zoom of [0,-1,NaN,Infinity]){c.zoom=zoom;c.updateProjectionMatrix();expect(all(referenceGrid(c,720,5)).every(Number.isFinite)).toBe(true);}
 });
 
@@ -46,7 +48,7 @@ it('zooming out across six decades only fades lines, continuously, with the fine
  for(const [dir,spacing,height,bounded] of [[new THREE.Vector3(1,1,1),5,720,true],[new THREE.Vector3(0,0,1),5,830,true],[new THREE.Vector3(-1,2,.6),.5,1440,false]] as const){
   const c=camera(dir.clone().normalize(),50);let previous:Map<string,number>|null=null,bounds:number[]=[],steps=0,levelChanges=0,lastStep=0;
   for(let zoom=1;zoom>1e-5;zoom*=0.99){
-   c.zoom=zoom;c.updateProjectionMatrix();const g=referenceGrid(c,height,spacing);expect(g.length).toBe(3);expect(all(g).length/6).toBeLessThanOrEqual(1202);
+   c.zoom=zoom;c.updateProjectionMatrix();const g=referenceGrid(c,height,spacing,FRONT);expect(g.length).toBe(3);expect(all(g).length/6).toBeLessThanOrEqual(1202);
    const px=(c.top-c.bottom)/(c.zoom*height),finest=g[0]!.step/px;
    // The finest drawn cells are never closer than GRID_MIN_PIXELS; once past the user's spacing they stay under ten times that (a grazing
    // view is instead held to 400 lines an axis, so its screen-height bound does not apply).

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRID_MID_OPACITY, referenceGrid } from './referenceGrid';
+import { referenceGrid } from './referenceGrid';
 import { referencePlaneCorners } from './referencePlane';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -820,12 +820,11 @@ export class Viewer {
   private readonly backgroundCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly backgroundMesh: THREE.Mesh;
   private readonly overlayScene = new THREE.Scene();
-  /** Reference geometry shares model depth, but stays outside content bounds and picking. */
+  /** The ground grid: drawn under everything, outside content bounds and picking. */
   private readonly gridScene = new THREE.Scene();
   private gridGroup: THREE.Group | null = null;
   private gridVisible = true;
   private gridSpacing = 5;
-  private gridFrame: PlaneFrame = { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 1, 0], normal: [0, 0, 1] };
   private gridKey = '';
   private readonly camera: THREE.OrthographicCamera;
   private readonly controls: ViewControls;
@@ -3022,8 +3021,6 @@ export class Viewer {
   /** Reference planes to show; finite sheets share their coordinate system's real origin. */
   setPlanes(planes: PlaneDisplay[]): void {
     this.planes = planes;
-    const chosen = planes.filter(p => p.highlighted);
-    if (chosen.length === 1) this.setGridPlane(chosen[0]!.frame);
     this.paintPlanes();
   }
 
@@ -4386,27 +4383,20 @@ export class Viewer {
     this.requestRender();
   }
 
-  /** Retain the work plane across camera changes and deselection; null resets a new document. */
-  setGridPlane(frame: PlaneFrame | null): void {
-    this.gridFrame = frame ? { origin: [...frame.origin], xDir: [...frame.xDir], yDir: [...frame.yDir], normal: [...frame.normal] } : { origin: [0, 0, 0], xDir: [1, 0, 0], yDir: [0, 1, 0], normal: [0, 0, 1] };
-    this.gridKey = '';
-    this.requestRender();
-  }
-
   private updateGrid(): void {
     this.camera.updateMatrixWorld();
     const height = this.filmSize?.h ?? this.container.clientHeight;
-    const key = [height, this.gridSpacing, ...this.gridFrame.origin, ...this.gridFrame.xDir, ...this.gridFrame.yDir, ...this.gridFrame.normal, ...this.camera.matrixWorld.elements, ...this.camera.projectionMatrix.elements].join(',');
+    const key = [height, this.gridSpacing, ...this.camera.matrixWorld.elements, ...this.camera.projectionMatrix.elements].join(',');
     if (key === this.gridKey) return;
     this.gridKey = key;
     if (this.gridGroup) { disposeGroup(this.gridGroup); this.gridScene.remove(this.gridGroup); }
     const group = new THREE.Group();
-    // The levels fade continuously with zoom (see referenceGrid), all in the major-line colour. A fading line writes no depth, so one
-    // that has almost faded away cannot cut a background-coloured line through the model drawn after it.
-    for (const { positions, opacity } of referenceGrid(this.camera, height, this.gridSpacing, this.gridFrame)) {
+    // The levels fade continuously with zoom (see referenceGrid), all in the major-line colour. No line writes depth, so
+    // the model drawn after them hides them wherever it is on screen, also those nearer the eye (ADR 0329).
+    for (const { positions, opacity } of referenceGrid(this.camera, height, this.gridSpacing)) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: COLORS.grid, transparent: opacity < 1, opacity, depthTest: true, depthWrite: opacity >= GRID_MID_OPACITY })));
+      group.add(new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: COLORS.grid, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false })));
     }
     this.gridGroup = group;
     this.gridScene.add(group);
@@ -4423,8 +4413,7 @@ export class Viewer {
     r.clearDepth();
     // The depth follows the view's size (every zoom path, the wheel's included, ends up here), before the grid's key is read.
     fitDepthRange(this.camera);
-    // Grid lines and model share depth: foreground lines remain visible, opaque material hides lines behind it.
-    // Drawing the grid first also lets transparent faces blend over the grid at their real depth.
+    // The grid goes under everything: the model hides it, it never cuts through the model; transparent faces blend over it.
     if (this.gridVisible) { this.updateGrid(); r.render(this.gridScene, this.camera); }
     r.render(this.scene, this.camera);
     if (this.overlayScene.children.length > 0) {

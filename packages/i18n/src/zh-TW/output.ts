@@ -302,7 +302,7 @@ export const output = {
   'instantDepth.anchorLost': '掛把手的端面已不在重建結果裡；把手暫貼在草圖平面上，仍可拖曳。',
   'instantDepth.anchorLostWith': '{message}——把手暫貼在草圖平面上，仍可拖回原方向。',
   'options.showGrid': '編輯草圖時顯示網格（不影響抓取）',
-  'options.modelGrid': '檢視模型時在工作平面顯示網格',
+  'options.modelGrid': '檢視模型時顯示水平地面網格',
   'options.viewArrowStep': '方向鍵旋轉視角的角度（度；Alt＋左右滾轉也用它）',
   'options.viewCubeStep': '視角方塊箭頭旋轉的角度（度；滾轉箭頭也用它）',
   'viewOrientation.title': '視角方位',
