@@ -1,5 +1,5 @@
 // Drags the radii of a fillet, the distances and the angle of a chamfer and the angle of a revolution on the model (ADR 0312, 0323).
-//   await __valueHandles.fillet(); await __valueHandles.chamfer(); await __valueHandles.revolve(); await __valueHandles.variable(); await __valueHandles.chamferAngle();
+//   await __valueHandles.fillet(); await __valueHandles.chamfer(); await __valueHandles.revolve(); await __valueHandles.variable(); await __valueHandles.chamferAngle(); await __valueHandles.appearing();
 const root = new URL(import.meta.url).pathname.replace(/tests\/e2e\/[^/]*$/, '');
 await import(`${root}tests/e2e/phase2-assembly.js?` + Date.now());
 const H = window.__ui2, { store } = H;
@@ -50,7 +50,7 @@ window.__valueHandles = {
     must(document.querySelector('[data-value-ghost] polyline').getAttribute('points').split(' ').length === 17, 'the section is drawn');
     const into = close(anchor('radius'), store.viewer.screenPoint([20, 2, 12]), 0.6) ? [20, 1, 12] : [20, 0, 11], axis = onScreen(E, into);
     await drag('radius', [axis[0] * 3, axis[1] * 3], 'hold');
-    must(Math.abs(Number(feature('f').radius) - 5) < 0.06, `live radius ${feature('f').radius}`);
+    must(Math.abs(Number(feature('f').radius) - 5) < 0.06, `live radius ${feature('f').radius}, the handle says ${handle('radius')?.textContent ?? 'nothing: it is gone'}`);
     must(handle('radius').textContent === `R${Number(feature('f').radius)} mm`, handle('radius').textContent);
     await window.__shot?.('fillet-dragging');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await H.wait(150);
@@ -69,6 +69,28 @@ window.__valueHandles = {
     await H.waitFor(() => handle('radius'), 8000, 'handle'); must(handle('radius').disabled, 'an expression keeps its handle locked');
     store.execute({ type: 'setEdges', featureId: 'f', edges: [] }); await idle(); await H.waitFor(() => !handle('radius'), 5000, 'nothing picked, nothing to drag');
     store.execute({ type: 'setEdges', featureId: 'f', edges: [], faces: [B.face('e:cap:end')] }); await H.waitFor(() => handle('radius'), 5000, 'a picked face has a handle');
+    return { pass: true, r };
+  },
+  // the handle as it comes up: only where the edge is now, and a press right then is a drag like any other
+  appearing: async () => {
+    await open(...block(), B.fillet('f', [B.edge(TOP)], '2')); await edit('f'); await H.waitFor(() => handle('radius'), 8000, 'radius handle'); await apply();
+    // the block is made 20 high: opened again, the handle must never be seen where the edge was
+    store.execute({ type: 'setExtrudeDirections', featureId: 'e', first: { type: 'blind', depth: '20' }, second: null }); await idle(); must(feature('e').dir1.depth === '20', 'the block is higher');
+    const rests = () => [[20, 2, 20], [20, 0, 18]].some((p) => close(anchor('radius'), store.viewer.screenPoint(p), 0.6));
+    // told of each change of the page as soon as it is made, before React has run the effects of what came up: a busy computer runs them this late too
+    const seen = []; let pressed = null, from = null;
+    const look = new MutationObserver(() => {
+      const h = handle('radius'); if (!h) return;
+      seen.push(rests()); if (pressed || !rests()) return;
+      pressed = h; from = middle(h); send(h, 'pointerdown', from);
+    });
+    look.observe(document.querySelector('.viewport-canvas').parentElement, { childList: true, subtree: true });
+    try { await edit('f'); await H.waitFor(() => pressed, 8000, 'radius handle again'); await H.wait(300); } finally { look.disconnect(); }
+    must(seen.every(Boolean), `the handle came up where the edge used to be (${seen})`);
+    const axis = onScreen([20, 0, 20], close(anchor('radius'), store.viewer.screenPoint([20, 2, 20]), 0.6) ? [20, 1, 20] : [20, 0, 19]), to = [from[0] + axis[0] * 3, from[1] + axis[1] * 3];
+    send(window, 'pointermove', to); send(window, 'pointerup', to);
+    const r = Number(feature('f').radius); must(Math.abs(r - 5) < 0.06, `pressed as it came up, radius ${r}`); await idle();
+    await apply(); await volume(40 * 30 * 20 - 40 * r * r * (1 - Math.PI / 4), 'the round is made');
     return { pass: true, r };
   },
   chamfer: async () => {

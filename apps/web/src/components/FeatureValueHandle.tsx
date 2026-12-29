@@ -48,7 +48,9 @@ function OneHandle({ feature, handle, host, onDrag }: { feature: string; handle:
   const [shown, setShown] = useState<number | null>(null);
   const [invalid, setInvalid] = useState(false);
   const cleanup = useRef<(() => void) | null>(null);
-  useEffect(() => () => cleanup.current?.(), []);
+  const pressed = useRef<HTMLElement | null>(null);
+  // in development StrictMode runs this once although the handle stays, on a busy computer after the press: only a handle that is really gone ends its drag
+  useEffect(() => () => { if (!pressed.current?.isConnected) cleanup.current?.(); }, []);
   const direct = PLAIN.test(handle.text);
   const { at, axis } = handle.place(shown ?? handle.value);
   const p = screen(at), n = Math.hypot(...axis) || 1, back = (shown ?? handle.value) < 0 ? -1 : 1;
@@ -103,6 +105,7 @@ function OneHandle({ feature, handle, host, onDrag }: { feature: string; handle:
     const restoreOf = (e: PointerEvent) => { if (e.pointerId === event.pointerId) restore(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); restore(); } };
     cleanup.current = stop;
+    pressed.current = event.currentTarget;
     store.cancelFeatureGesture = restore;
     setShown(value);
     window.addEventListener('pointermove', move, true);
@@ -146,6 +149,8 @@ export function FeatureValueHandle() {
   const seq = result?.seq;
   const [found, setFound] = useState<{ picks: string; id: string; corners: ValueCorners } | null>(null);
   useEffect(() => {
+    // what was found in one edit is not shown in the next: the model may have changed in between
+    if (picks === null) setFound(null);
     if (picks === null || seq === undefined || (f?.type !== 'fillet' && f?.type !== 'chamfer')) return;
     let live = true;
     // null: that model has been rebuilt since. The next result asks again; what was found stays until then, or a drag under way would lose its handle.
