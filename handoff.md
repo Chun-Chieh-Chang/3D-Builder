@@ -1,5 +1,27 @@
 # 交接與接續工作
 
+## 接手從這裡開始（2026-12-29）
+
+- **現況**：`v0.20.0` 已公開；`v0.21.0` 準備中（分支 `claude/release-0.21.0`），公開發布前要先問使用者。內容見[版本履歷](docs/desktop-release-history.md)。
+- **路線圖**：核准的項目都已完成，剩下的在等使用者試用或決定，見[路線圖](docs/post-v0.17-roadmap-plan.md) §7。**使用者回報的問題隨時優先**。
+- **開工步驟**：
+  1. `git switch main`、`git pull`、`npm ci`。本機跑全量單元測試要用 Node 26；Node 22 會讓兩個零件辨識測試失敗。
+  2. 讀 `AGENTS.md`、本節與路線圖 §7。
+  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0328。
+- **合併 PR**：自己開的 PR 在檢查通過後可以自行合併並回報，發布新版本仍要先問；條件見 `AGENTS.md` §2.3。
+- **目前格式版本**：零件 v104、組合件 v9、工程圖 v53。
+- **還沒驗證**：`v0.17.0` 之後的安裝檔實機安裝、5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
+- **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
+
+## 2026-12-28 — 模型視窗預設不畫網格（ADR 0328，PR #52 已合併）
+
+- **結果**：`showGrid` 只管草圖網格（預設開），新增 `modelGrid` 管零件與組合件檢視（預設關）。詳見 [ADR 0328](docs/adr/0328-model-grid-off-by-default.md) 與 [DEV_LOG](DEV_LOG.md)。
+
+## 2026-12-29 — 多頁工程圖缺線條與頁籤（PR #51 已合併）
+
+- **結果**：每一頁的投影與剖面視圖都有線條，匯出 PDF 不再缺；頁籤可用滑鼠操作。根因與測試見 [DEV_LOG](DEV_LOG.md)。
+- **測檢視區上面的控制項**：用 `window.__input` 的真實滑鼠輸入；`element.click()` 測不到「點不動」。
+
 ## 2026-12-29 — 自動出圖變快（分支 `claude/faster-auto-drawing`）
 
 - **結果**：12 孔管件自動出圖由 20.8 s 降到約 3.7 s，產出的圖與修改前逐位元組相同；MCP 與 App 共用同一段程式。量測與驗證見 [DEV_LOG](DEV_LOG.md) 同日。
@@ -73,7 +95,7 @@
 - **完整 `verify:ui`**：334／334，在可連外網的電腦跑，沒有字型錯誤；下文「可以連外網的電腦跑一次」因此已完成。未跑全量 vitest。
 - **記得改**：3b 完成時，`context.picked` 訊息與 `help.finishPartEdit` 內文的「目前只能點選」要一起改掉。
 
-## 接手從這裡開始（2026-12-27）
+## 2026-12-27 — 當時的接手點（已過時，僅供查閱）
 
 - **現況**：v0.19.0 已公開，六個小缺口全部完成並合併（PR #23～#28）。**ADR 0324 第 1、2 片都已完成並推送**：第 1 片分支 `claude/assembly-context-references-slice1`（`ed2c7a48`）已開 **PR #34**；第 2 片分支 `claude/assembly-context-references-slice2`（`adac7caa`）待 #34 合併後開 PR。**接著開工第 3 片**（就地編輯時顯示並點選其他零件）。
 - **下一項（進行中）：「在組合件裡參照別的零件來畫」，[ADR 0324](docs/adr/0324-assembly-context-references.md)。** 使用者 2026-12-27 選擇題裁定：從第 1 片開始、鎖住單位＝對方零件、存檔＝畫面更新＋儲存時確認、找不到檔案＝沿用最後線條並警告、第一版只支援 `.3dbx`；B1／B2／C1 維持現況，C2 主動調查 `manual-drawing-model-words.js` 偶發停住。評估見[評估](docs/assembly-context-references-plan.md)，原本的要求見[路線圖](docs/post-v0.17-roadmap-plan.md) §6。

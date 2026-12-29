@@ -91,7 +91,7 @@
 | 1 | W2-1 | 運動研究影片輸出 | 以已解算的 `result.frames` 執行**決定性離線逐格繪製與編碼**（避免即時 `captureStream`＋`MediaRecorder` 在重場景掉格或 CI 抖動），支援解析度、FPS、單程／往返；使用者選定 **MP4（H.264）**，以 `VideoEncoder` 編碼、自寫 MP4 封裝——**已完成**（[ADR 0313](adr/0313-motion-study-film.md)）。註：鏡射步長捷徑（`mirrorDrift`）僅有單一複本且無實測瓶頸，降為選配不列主線 | 不升版 | 完成 |
 | 2 | W2-2 | 工程圖與 3D 互動真缺口 | ① [ADR 0282](adr/0282-drawing-feature-callouts.md) 特徵文字標註（螺紋／孔口倒角／長錐面）連動模型重建並接線至 App 單視圖自動標註——**已完成**（[ADR 0309](adr/0309-drawing-words-follow-the-model.md)）；② 跨視圖重複尺寸：自動標註時略過並告知數量，不動既有尺寸——**已完成**（[ADR 0310](adr/0310-automatic-dimensions-not-repeated.md)）；③ 剖面逐件手動剖面線樣式，只限該剖面視圖——**已完成**（[ADR 0311](adr/0311-section-hatching-of-single-parts.md)）；④ 3D 畫布其餘特徵操控器（旋轉角／圓角半徑／導角距離）——**已完成**（[ADR 0312](adr/0312-value-handles-on-the-model.md)） | 低～中（視是否存每件樣式決定） | ①②③④ 完成 |
 | 3 | W2-3 | 進階草圖擴充（按需排程） | 承接既有技術探針落地產品功能：① 持久化自由曲線偏移——**已完成**（[ADR 0315](adr/0315-spline-offset-curve.md)，零件格式 v99）；② 交叉／分岔輪廓子區域分割——**已完成**（[ADR 0316](adr/0316-areas-between-crossing-curves.md)，零件格式 v100）；③ 樣條／Bézier 分割——**已完成**（[ADR 0314](adr/0314-splitting-splines.md)）；④ 樣條端點 G2——**已完成**（[ADR 0317](adr/0317-equal-curvature-joins.md)，零件格式 v101） | 中 | ①②③④ 完成 |
-| 4（長期） | W2-4 | 大型架構級藍圖 P2 待辦池 | ① **模型組態與設計表格**（跨零件／BOM／工程圖／MCP）；② **組合件就地編輯跨元件幾何關聯**（就地編輯時投影／參照另一元件幾何）與 **MCP 端 `FileRef.link` 外部參照管理**（[ADR 0274](adr/0274-assembly-in-place-part-edit.md) §2）；須單獨技術評審與立項 | 高（必升 Schema 與跨模組架構） | ②的跨元件參照先評估，見 §6；其餘為長期池（獨立立項） |
+| 4（長期） | W2-4 | 大型架構級藍圖 P2 待辦池 | ① **模型組態與設計表格**（跨零件／BOM／工程圖／MCP）；② **組合件就地編輯跨元件幾何關聯**（就地編輯時投影／參照另一元件幾何）與 **MCP 端 `FileRef.link` 外部參照管理**（[ADR 0274](adr/0274-assembly-in-place-part-edit.md) §2）；須單獨技術評審與立項 | 高（必升 Schema 與跨模組架構） | ②的跨元件參照已完成（[ADR 0324](adr/0324-assembly-context-references.md)，見 §6）；①模型組態與②的 MCP 端參照管理仍為長期池（獨立立項） |
 
 ### 4.2 各批驗收準則（共用）
 
@@ -155,3 +155,23 @@
 - 技術上不確定的地方用探針量過，附指令與數字；探針不進產品程式。
 - 列出需要使用者決定的事項，一次問完。
 - 使用者同意後才取 ADR 號並動工。
+
+---
+
+## 7. v0.20.0 之後（2026-12-29）
+
+§2～§6 核准的項目都已完成。`v0.20.0` 之後的改動來自使用者回報與修正，集中在 `v0.21.0`：
+
+- 組合件屬性面板的定義狀態、結合清單與位姿（[ADR 0326](adr/0326-assembly-property-manager-groups.md)、[ADR 0327](adr/0327-assembly-pose-and-feature-panels.md)）。
+- 模型視窗預設不畫網格（[ADR 0328](adr/0328-model-grid-off-by-default.md)）。
+- 自動出圖變快、多頁工程圖缺線條與頁籤點不動、數值控點出現在舊位置（見 [DEV_LOG](../DEV_LOG.md)）。
+
+還沒開工的項目：
+
+| 項目 | 等什麼 |
+|---|---|
+| 外部參照以真實組合件試用，影片在使用者的播放器看一次 | 使用者試用 |
+| MCP 組合件其餘限制（P17-D1） | 使用者試過 5 個真實組合件 |
+| 模型組態與設計表格（W2-4 ①） | 使用者同意後先寫評估 |
+| MCP 端外部參照管理（W2-4 ② 的其餘部分） | 使用者立項 |
+| 給外部代理的 MCP 操作手冊是否收進 `docs/` | 使用者決定 |
