@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Mate, MateType } from '@3db/model';
-import { componentDefinition, componentMates } from '../src/state/assemblyPm';
+import type { Mate, MateType, Pose } from '@3db/model';
+import { componentDefinition, componentMates, componentPose } from '../src/state/assemblyPm';
 
 /**
  * The assembly PropertyManager's two groups (ADR 0326): the definition state of a component and the mates
@@ -35,6 +35,29 @@ describe('a component’s definition state', () => {
   it('with no solution there is nothing to count: a fixed one is fixed, a floating one is not yet defined', () => {
     expect(componentDefinition(undefined, { fixed: true, suppressed: false })).toEqual({ state: 'fixed', dof: null });
     expect(componentDefinition(undefined, { fixed: false, suppressed: false })).toEqual({ state: 'unsolved', dof: null });
+  });
+});
+
+describe('a component’s pose', () => {
+  const placement: Pose = { position: [1, 2, 3], rotation: [0, 0, 0, 1] };
+
+  it('takes the solved pose when there is one, and the placement when there is not', () => {
+    expect(componentPose(new Map(), { id: 'c1', placement })).toEqual({ position: [1, 2, 3], rotation: [0, 0, 0, 1], solved: false });
+    const solved: Pose = { position: [10, 0, -5], rotation: [0, 0.7071, 0, 0.7071] };
+    expect(componentPose(new Map([['c1', solved]]), { id: 'c1', placement })).toEqual({
+      position: [10, 0, -5],
+      rotation: [0, 0.7071, 0, 0.7071],
+      solved: true,
+    });
+  });
+
+  it('a solved pose of another component is not this one’s', () => {
+    const other: Pose = { position: [9, 9, 9], rotation: [0, 0, 0, 1] };
+    expect(componentPose(new Map([['c2', other]]), { id: 'c1', placement })).toEqual({
+      position: [1, 2, 3],
+      rotation: [0, 0, 0, 1],
+      solved: false,
+    });
   });
 });
 

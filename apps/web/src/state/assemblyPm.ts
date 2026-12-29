@@ -1,5 +1,5 @@
 import type { BodyResult, MateState } from '@3db/assembly';
-import type { Id, Mate } from '@3db/model';
+import type { Id, Mate, Pose } from '@3db/model';
 
 /**
  * What the assembly's PropertyManager says about a picked component (ADR 0326): how well the component is
@@ -28,6 +28,24 @@ export function componentDefinition(body: BodyResult | undefined, component: { f
   if (body) return { state: body.status, dof: body.dof };
   // Not solved: a fixed component is fixed by definition (it has no freedoms to solve for), a floating one is not yet defined.
   return component.fixed ? { state: 'fixed', dof: null } : { state: 'unsolved', dof: null };
+}
+
+/**
+ * Where a component sits. The solved pose is where the mates put it; without a solve it is where the user
+ * put it, and the panel says which of the two it is showing.
+ */
+export interface ComponentPose {
+  position: [number, number, number];
+  rotation: [number, number, number, number];
+  /** True when this is where the mates put it; false when it is only where it was placed. */
+  solved: boolean;
+}
+
+/** A component's pose: the solved one when there is one, the placement otherwise. */
+export function componentPose(poses: ReadonlyMap<Id, Pose> | undefined, component: { id: Id; placement: Pose }): ComponentPose {
+  const solved = poses?.get(component.id);
+  const pose = solved ?? component.placement;
+  return { position: [...pose.position], rotation: [...pose.rotation], solved: solved !== undefined };
 }
 
 /** How a mate is holding, as the solver says it. */

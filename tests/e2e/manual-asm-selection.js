@@ -279,6 +279,31 @@ M.run = async () => {
     };
   });
 
+  await step('10 the component\'s pose: where the mates put it (ADR 0327)', async () => {
+    const r = row('V型塊<1>');
+    if (!r) return { pass: false, why: 'no V型塊<1> row in the tree' };
+    r.click();
+    await H.wait(150);
+    tabEls()[1].click();
+    await H.wait(250);
+    const panel = selPanel();
+    if (!panel) return { pass: false, why: 'the selection panel is not the page shown' };
+    const solved = asm().solution?.poses.get(block.id);
+    const position = panel.querySelector('[data-field="position"]')?.textContent ?? '';
+    const rotation = panel.querySelector('[data-field="rotation"]')?.textContent ?? '';
+    const hint = panel.querySelector('[data-group="pose"] .hint')?.textContent ?? '';
+    const expectedPosition = solved ? solved.position.map((v) => v.toFixed(3)).join(', ') : '';
+    const expectedRotation = solved ? solved.rotation.map((v) => v.toFixed(4)).join(', ') : '';
+    return {
+      pass: !!solved && position === expectedPosition && rotation === expectedRotation && hint === '這是結合解算後的位置。',
+      position,
+      rotation,
+      hint,
+      expectedPosition,
+      expectedRotation,
+    };
+  });
+
   const pass = steps.every((s) => s.pass);
   return { name: 'manual-asm-selection', steps, pass };
 };

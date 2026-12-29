@@ -9,7 +9,7 @@ import { featureLabel } from '../strings';
 import { Icon, type IconName } from './Icon';
 import { typeName, writer } from './MeasurePanel';
 import { componentInfo } from './AssemblyTree';
-import { componentDefinition, componentMates, type DefinitionState, type MateStateKind } from '../state/assemblyPm';
+import { componentDefinition, componentMates, componentPose, type DefinitionState, type MateStateKind } from '../state/assemblyPm';
 import { elementLabel } from './MatePanel';
 import { PMGroup } from './PMGroup';
 import { FeatureParams } from './PropertyManager';
@@ -249,6 +249,8 @@ function AssemblySelection() {
   // What the solver says about this component (ADR 0326): how well it is defined and the mates that hold it.
   const definition = component ? componentDefinition(asm.solution?.components.get(component.id), component) : undefined;
   const mates = component ? componentMates(asm.doc.mates, component.id, asm.solution?.mates) : [];
+  // Where it sits: the solved pose when the mates have put it, the placement when they have not (ADR 0327).
+  const pose = component ? componentPose(asm.solution?.poses, component) : undefined;
   const definitionLabel = (s: DefinitionState): string =>
     s === 'fixed' ? t('sel.stateFixed')
     : s === 'under' ? t('sketchStatus.under')
@@ -322,6 +324,19 @@ function AssemblySelection() {
             <span>{t('sel.dof')}</span>
             <span data-field="dof">{definition.dof === null ? t('sel.dofUnknown') : String(definition.dof)}</span>
           </label>
+        </PMGroup>
+      )}
+      {component && pose && (
+        <PMGroup title={t('sel.pose')} icon="body" open={isOpen('pose')} onToggle={() => toggle('pose')} group="pose">
+          <label className="pm-row">
+            <span>{t('sel.posePosition')}</span>
+            <span data-field="position">{pose.position.map((v) => v.toFixed(3)).join(', ')}</span>
+          </label>
+          <label className="pm-row">
+            <span>{t('sel.poseRotation')}</span>
+            <span data-field="rotation">{pose.rotation.map((v) => v.toFixed(4)).join(', ')}</span>
+          </label>
+          <p className="hint">{pose.solved ? t('sel.poseSolved') : t('sel.posePlaced')}</p>
         </PMGroup>
       )}
       {component && (

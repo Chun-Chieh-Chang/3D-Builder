@@ -1,5 +1,22 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-29 — ADR 0327：組合件 PropertyManager 加「位姿」群，摺回與衍生本體有自己的面板（分支 `claude/pm-pose-and-feature-panels`）
+
+- **起因**：ADR 0326 補完「定義狀態」與「結合清單」後，使用者選定下一片方案 1：一併補上**位姿**與兩個沒有面板的特徵（摺回、衍生本體）。
+- **內容**：
+  1. **位姿群**（組合件 PropertyManager，`SelectionPanel.tsx`）：位置（X／Y／Z，mm）與旋轉（四元數 x／y／z／w）。**有解顯示結合解算後的位置，沒有解顯示零組件的擺放位置，並用一行提示說明是哪一種**。旋轉不用歐拉角（萬向節死角的分支跳變會讓兩個都「對」的角度差 180°），四元數是唯一值。
+  2. **摺回面板**（`PropertyManager.tsx` 的 `SheetRefoldPanel`）：它重新折彎的是哪一個展開（名稱），以及那個展開開了哪些折彎（未指定時是「全部折彎」）。
+  3. **衍生本體面板**（`DerivedBodyPanel`）：來源檔（相對路徑）與主模型本體（主模型裡的 id），並說明形狀來自主模型、面與邊的名稱沿用主模型。
+  4. **純邏輯**：`assemblyPm.ts` 的 `componentPose`（有解取解算值、沒有取擺放值，並回報是哪一種）。
+  5. **不動** Schema、核心、求解器；三個面板都是讀文件與已解出的結果，沒有可編輯欄位（位姿是被解出來的、摺回與衍生本體是狀態與來源標記）。
+- **驗證**：`apps/web/test/assembly-pm.test.ts`（10／10，含位姿的三種情形）。瀏覽器 e2e：`manual-asm-selection.js` 新增步驟 10（面板的位姿文字與求解器解出的值逐字相符，提示是「結合解算後」）；`manual-feature-panels.js`（新增）驗衍生本體與摺回面板；`manual-sheet-manufacturing.js` 在真的鈑金流程（鈑金 → 展開加工 → 摺回）後檢查摺回面板——三支共 4 項全過。`npm run typecheck`、`npm run lint:i18n`、`npm run lint:rules` 與 `npm run prepush` 全過。完整 `npm run verify:ui` 見本條末尾的補記。
+- **紅隊四問**：
+  1. 輸入破壞：面板沒有輸入，只有讀取。位姿取自求解器或文件，數字原樣顯示（位置 3 位、四元數 4 位小數）；沒有解時走 `null` 分支，不顯示 0；摺回的展開若已被刪除，顯示 id 本身而不是空白或「0」。
+  2. 拓樸／幾何相交：不碰幾何。位姿的歸屬靠零組件 id；摺回與展開的關係靠文件記錄的 `f.unfold`（命令層已驗證展開在摺回之前且型別是 `sheetUnfold`）。
+  3. 依賴鏈完整性：`schema.ts` → `solver.ts`（解出的 `poses`）→ `regen`（`AssemblyResult.poses`）→ `state/assembly.ts`（`state.solution`）→ `assemblyPm.ts` → `SelectionPanel.tsx`／`PropertyManager.tsx` → `packages/i18n` → 說明文件 → e2e，每一段都經過。
+  4. 規格真實性與零 Mock：e2e 以求解器解出的真值逐字比對面板文字，不是寫死的數字；摺回與衍生本體用真的零件檔（真的鈑金流程、真的衍生本體特徵）驗收。
+- **補記（2026-12-29 合併 PR #44 時補上）**：本條上文所指的「完整 `npm run verify:ui` 見本條末尾的補記」，**在版本庫內原本沒有寫入**。同日可查的本機日誌為 `out/verify-ui-full-slice2-2026-12-29.log` 與 `out/verify-ui-full-slice2-clean-2026-12-29.log`（本機產物，`out/` 不進版本庫）：`manual-asm-external-refs.js` 與 `manual-c24.js` 兩支因 **dev server 熱更新讓頁面在腳本執行中被重載而作廢**（該輪結果無效，須重跑）。因此**不能宣稱完整 verify:ui 全數通過**；乾淨的一輪仍待重跑後在此補記。
+
 ## 2026-12-29 — 對外交接包：MCP 工具 schema、命令參考與「影片機構 → 模型與零件圖檔」手冊
 
 - **起因**：使用者帶來 Gemini 的請求——它需要本專案的 README 或 MCP server 的 Tools Schema，才能產出符合這套 MCP API 語法的建置指令／JSON Payload。用途由使用者補充：**Gemini 負責解析影片中的機構，並輸出指令給本專案，由本專案生成所需的 3D 模型與零件圖檔**。因此交付物不是單純的 API 貼圖，而是「看懂影片 → 交出指令 → 這裡建模型與圖」的分工契約。
