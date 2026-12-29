@@ -16,6 +16,7 @@
   3. 依賴鏈完整性：`schema.ts` → `solver.ts`（解出的 `poses`）→ `regen`（`AssemblyResult.poses`）→ `state/assembly.ts`（`state.solution`）→ `assemblyPm.ts` → `SelectionPanel.tsx`／`PropertyManager.tsx` → `packages/i18n` → 說明文件 → e2e，每一段都經過。
   4. 規格真實性與零 Mock：e2e 以求解器解出的真值逐字比對面板文字，不是寫死的數字；摺回與衍生本體用真的零件檔（真的鈑金流程、真的衍生本體特徵）驗收。
 - **補記（2026-12-29 合併 PR #44 時補上）**：本條上文所指的「完整 `npm run verify:ui` 見本條末尾的補記」，**在版本庫內原本沒有寫入**。同日可查的本機日誌為 `out/verify-ui-full-slice2-2026-12-29.log` 與 `out/verify-ui-full-slice2-clean-2026-12-29.log`（本機產物，`out/` 不進版本庫）：`manual-asm-external-refs.js` 與 `manual-c24.js` 兩支因 **dev server 熱更新讓頁面在腳本執行中被重載而作廢**（該輪結果無效，須重跑）。因此**不能宣稱完整 verify:ui 全數通過**；乾淨的一輪仍待重跑後在此補記。
+- **補記二（2026-12-29，重跑中的乾淨一輪）**：本機乾淨的一輪（`out/verify-ui-full-slice2-clean-2026-12-29.log`，全程不改原始碼）跑到 288／338 時有 **3 支作廢**：`manual-c24.js`、`phase3-sketch-checks.js`、`phase3-worker-crash.js`，三支的失敗訊息都是「頁面在腳本執行中被重載」，**不是斷言失敗**。時序顯示三支都落在**崩潰／復原／換瀏覽器的邊界**：c24 前一輪次是 `RECYCLE fresh browser after 40 job(s)`；sketch-checks 前一輪次是 `phase3-recovery.js`（Worker 崩潰復原）；worker-crash 本身就會故意讓 Worker 崩潰，而 App 的復原會重載頁面。另一支作廢的 `manual-asm-external-refs.js`（前一輪）單獨重跑已通過（22.6 s）。Vite 的監看範圍經原始碼確認只有 `apps/web`（root ＋ config 依賴 ＋ env ＋ publicDir），`out/` 不在其中，因此**儀表板或本機日誌的寫檔不可能造成重載**。處置：整輪結束後以 `--only` 逐支單獨重跑這 3 支，確認皆通過才宣稱完整 verify:ui 全數通過；在此之前不宣稱。
 
 ## 2026-12-29 — 對外交接包：MCP 工具 schema、命令參考與「影片機構 → 模型與零件圖檔」手冊
 
