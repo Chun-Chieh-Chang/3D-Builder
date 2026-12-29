@@ -56,6 +56,31 @@ window.__secondPage = { run: async () => {
       must(JSON.stringify(on(0)) === first, 'nothing was done to the first page');
       H.next.save = 'plate.3dbd'; await H.action('檔案', '儲存檔案'); await H.waitFor(() => !s().dirty, 10000, 'the save');
     });
+    await step('6 with views projected and cut on both pages, both have their lines whichever page is shown, and the PDF has them on both', async () => {
+      d().setActivePage(0); const m = d().placeModelView(on(1).views[0].source, 'top', [120, 150]); must(m, notice()); d().setTool(null);
+      must(d().placeProjected(m, 'right', 0), notice());
+      const missing = () => s().doc.pages.map((p) => p.views.filter((v) => !s().lines.get(v.id)).map((v) => v.id));
+      const counts = async () => {
+        const made = [], create = URL.createObjectURL;
+        URL.createObjectURL = (blob) => (made.push(blob), create.call(URL, blob));
+        try { await d().exportPdf(); } finally { URL.createObjectURL = create; }
+        const text = new TextDecoder('latin1').decode(await made[0].arrayBuffer());
+        return [...text.matchAll(/<< \/Length \d+ >>\nstream\n([\s\S]*?)\nendstream/g)].slice(0, 2).map((x) => (x[1].match(/ [lc]\b/g) ?? []).length);
+      };
+      const got = [];
+      for (const shown of [0, 1]) {
+        d().setActivePage(shown); d().setTitle('drawingNo', 'P-' + shown);
+        await H.waitFor(() => missing().every((x) => x.length === 0), 30000, `the lines of every view with page ${shown + 1} shown`); await ready();
+        // the same number of characters in the title both times, so only the views can make the counts differ
+        got.push(await counts());
+      }
+      must(got[0].length === 2 && JSON.stringify(got[0]) === JSON.stringify(got[1]), `the PDF depends on the page shown: ${JSON.stringify(got)}`);
+      // each page without its derived view has fewer strokes
+      for (const i of [0, 1]) {
+        d().setActivePage(i); const v = on(i).views.find((x) => x.parent); d().execute({ type: 'deleteViews', viewIds: [v.id] }); await H.wait(200);
+        const less = await counts(); must(less[i] < got[0][i], `page ${i + 1}: ${less[i]} without the view, ${got[0][i]} with it`); d().undo(); await ready();
+      }
+    });
     return { pass: true, steps };
   } catch (e) {
     await window.__shot?.('failed'); steps.push({ name: `failed: ${e?.message ?? e}`, pass: false });

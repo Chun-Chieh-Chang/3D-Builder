@@ -1,5 +1,24 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-29 — 多頁工程圖：其他頁的投影與剖面視圖缺線條、頁籤用滑鼠點不動（分支 `claude/angry-curie-3c03f7`）
+
+- **現象**：
+  1. 兩頁的工程圖停在第 1 頁時，第 2 頁的投影、剖面視圖沒有線條；在第 2 頁變更文件，就換第 1 頁的沒有。切頁不會補算。「匯出 PDF」輸出所有頁，因此少掉這些視圖（已重現）。
+  2. 用滑鼠點下方頁籤不會切頁，按右鍵出現的是圖紙選單。
+- **根因**：
+  1. `drawing.ts` 的 `pathOf` 預設只在使用中的頁找母視圖；`keyOf`、`assemblyData`、`viewSourcePath`、`partToOpen` 都沒有另外傳入視圖清單，而 `computeLines` 走訪所有頁。
+  2. 頁籤列放在檢視區裡，檢視區的 `down` 只排除 `.heads-up`，按下頁籤就抓走指標，後續的 click 送到檢視區。
+- **修正**：
+  1. `pathOf` 一律在整份文件裡找母視圖，並拿掉那個參數，呼叫端不可能再漏傳。各頁的線條在切頁前就已算好，所以 `setActivePage` 不必補算。
+  2. `down` 也略過頁籤列。頁籤選單照舊由 window 的 pointerdown 關閉；視圖拖到頁籤移頁不受影響。另外，改名時在輸入框裡按兩下，不再把打到一半的名稱改回原名；在「+」上按兩下，不再選到後面的尺寸。
+- **測試**：
+  - `tests/phase5/drawing-pages-derived-lines.test.ts`（6 項：兩頁的線條與特徵、切頁前後、母視圖在另一頁、組合件、開啟零件、PDF）修正前 6 項都失敗。
+  - `manual-drawing-second-page.js` 第 6 步以真實核心驗證兩頁的線條與 PDF，修正前失敗。
+  - `manual-drawing-sheet-tabs.js` 以真實滑鼠輸入驗證切頁、改名、右鍵選單、新增與刪除頁、拖曳移頁，修正前在切頁就失敗。為此 `verify:ui` 新增 `window.__input`（CDP Input 事件）。
+- **驗證**：`typecheck` 與各項 lint 通過；`tests/phase5` 117 個檔案、1200 項通過、1 項略過；完整 `verify:ui` 共 340 項：第一輪 338 項通過，`manual-drawing-open-part.js` 與 `manual-drawing-repeated-dimensions.js` 因字型 CDN 的網域名稱解析失敗（`ERR_NAME_NOT_RESOLVED`）各記一筆 Console 錯誤，腳本步驟都通過；程式碼不變，連線恢復後重跑這兩項，通過。
+- **紅隊四問**：①輸入：不改數值的檢查與寫入。②幾何：不碰核心。③依賴鏈：檢查過 `pathOf` 的所有呼叫端；文件格式、命令與 Worker 不變。④真值：PDF 只數衍生視圖才有的斜率的線，並以沒有衍生視圖的圖面作對照（0 條）。
+- **教訓**：`element.click()` 會跳過指標擷取，測不到「點不動」。檢視區上面的控制項，要用真實滑鼠輸入測。
+
 ## 2026-12-29 — 數值控點的拖曳中斷：`manual-value-handles.js` 滿載時失敗的原因（分支 `claude/value-handles-e2e-wait`）
 
 - **現象**：三片並行跑 e2e 時，圓角半徑停在拖曳第一步的 2.9（應為 5）；重現時導角距離也停在第一步的 4.2（應為 7）。

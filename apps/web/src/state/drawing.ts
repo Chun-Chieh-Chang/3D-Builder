@@ -690,9 +690,9 @@ export class DrawingStore {
 
   // ------------------------------------------------------------ the parts the views show
 
-  /** The project path of a view's source. */
-  private pathOf(view: DrawingView, views: readonly DrawingView[] = page(this.history.doc, this.state.activePageIndex).views): string | null {
-    const source = sourceOf(views, view);
+  /** The project path of a view's source: a derived view's parents are looked for in the whole drawing, as the views of every page are drawn, not only the page shown. */
+  private pathOf(view: DrawingView): string | null {
+    const source = sourceOf(allViews(this.history.doc), view);
     return source === null ? null : joinPath(this.folder, source);
   }
 
@@ -704,7 +704,7 @@ export class DrawingStore {
     if (!sourceHolds(dim)) return null;
     const views = allViews(this.history.doc);
     const view = views.find((v) => v.id === dim.view);
-    const path = view ? this.pathOf(view, views) : null;
+    const path = view ? this.pathOf(view) : null;
     const status = path === null ? undefined : this.state.sources.get(path);
     const values = status?.status === 'ok' ? status.info?.values : undefined;
     if (!values) return null;
@@ -715,7 +715,7 @@ export class DrawingStore {
   calloutsOf(viewId: Id): readonly FeatureCallout[] | null {
     const views = allViews(this.history.doc);
     const view = views.find((v) => v.id === viewId);
-    const path = view ? this.pathOf(view, views) : null;
+    const path = view ? this.pathOf(view) : null;
     const status = path === null ? undefined : this.state.sources.get(path);
     return status?.status === 'ok' ? (status.info?.callouts ?? null) : null;
   }
@@ -736,7 +736,7 @@ export class DrawingStore {
   private loadSources(): void {
     const project = this.project;
     const docViewsAll = allViews(this.history.doc);
-    const wanted = new Set(docViewsAll.flatMap((v) => this.pathOf(v, docViewsAll) ?? []));
+    const wanted = new Set(docViewsAll.flatMap((v) => this.pathOf(v) ?? []));
     // the part of an empty drawing, for its palette
     if (this.initialSource && this.history.doc.pages.every((p) => p.views.length === 0)) wanted.add(joinPath(this.folder, this.initialSource));
     // Nothing to read (an imported 2D CAD drawing, an empty sheet): no project folder is needed, so none is asked for.
@@ -1181,7 +1181,7 @@ export class DrawingStore {
           for (const v of p.views) {
             const r = this.requestOf(v);
             const found = r ? this.cache.get(r.id) : undefined;
-            const path = this.pathOf(v, views);
+            const path = this.pathOf(v);
             const source = path === null ? undefined : this.state.sources.get(path);
             if (isDerived(v) && !axesOf(views, p.sheet.projection, v)) problems.set(v.id, t('drawing.noParent', { id: v.parent }));
             else if (found && 'error' in found) problems.set(v.id, found.error);
