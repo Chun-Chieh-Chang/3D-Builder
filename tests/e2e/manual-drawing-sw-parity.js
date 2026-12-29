@@ -61,6 +61,16 @@ const rightClick = async (at) => {
   await H.wait(200);
   return document.querySelector('[data-drawing-menu]');
 };
+/**
+ * The preview of a projected view drawn at a point of the sheet: a click before it puts nothing there. A direction no palette view looks along (the
+ * lower left corner) is projected by the worker first, so a fixed wait is a race.
+ */
+const ghostAt = ([x, y], what) =>
+  H.waitFor(() => {
+    const r = document.querySelector('[data-ghost] rect')?.getBoundingClientRect();
+    const c = toClient([x, y]);
+    return !!r && Math.abs((r.left + r.right) / 2 - c[0]) <= 2 && Math.abs((r.top + r.bottom) / 2 - c[1]) <= 2;
+  }, 30000, what);
 const closeMenu = async () => {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await H.wait(100);
@@ -169,7 +179,7 @@ M.run = async () => {
     d().setTool({ kind: 'project', parent: front.id });
     await H.wait(100);
     send('pointermove', toClient(at));
-    await H.wait(150);
+    await ghostAt(at, 'the preview of the corner view');
     send('pointerdown', toClient(at));
     send('pointerup', toClient(at));
     await H.wait(300);
@@ -183,7 +193,7 @@ M.run = async () => {
     const p = placedOf(front.id);
     const at = [Math.max(25, p.at[0] - p.w / 2 - 45), Math.max(70, p.at[1] - p.h / 2 - 40)];
     send('pointermove', toClient(at));
-    await H.wait(150);
+    await ghostAt(at, 'the preview of the corner view');
     send('pointerdown', toClient(at));
     send('pointerup', toClient(at));
     await H.wait(300);

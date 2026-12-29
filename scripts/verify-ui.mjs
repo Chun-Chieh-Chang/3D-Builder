@@ -301,8 +301,15 @@ async function main() {
       };
     };
     /** The folder the screenshots of the script that runs go to (`--shots`), and what a script asked for with `await window.__shot('label')`. */
-    const takeShot = async ({ n, label, dpr }, socket = ws) => {
-      if (dpr) {
+    const takeShot = async ({ n, label, dpr, input }, socket = ws) => {
+      if (input) {
+        // real input (`window.__input`): the browser finds the target, captures the pointer and makes the click, as for a person's hand
+        for (const [method, params] of input) {
+          if (!/^(dispatchMouseEvent|dispatchKeyEvent|insertText)$/.test(method)) throw new Error(`no such input: ${method}`);
+          const r = await send(`Input.${method}`, params, CALL_TIMEOUT_MS, socket);
+          if (r.error) throw new Error(`Input.${method}: ${r.error.message}`);
+        }
+      } else if (dpr) {
         await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: dpr, mobile: false }, CALL_TIMEOUT_MS, socket);
       } else if (jobShots) {
         const shot = await send('Page.captureScreenshot', { format: 'png' }, CALL_TIMEOUT_MS, socket);
@@ -359,7 +366,8 @@ async function main() {
 window.__samplesOrigin = 'http://127.0.0.1:${SAMPLES_PORT}/';
 window.__samplesFiles = ${JSON.stringify(readdirSync(join(ROOT, 'tests', 'fixtures', 'step')))};
 window.__shot = async (label) => { const n = ++window.__shotN; window.__capture(JSON.stringify({ n, label })); for (let i = 0; i < 600 && window.__shotDone < n; i++) await new Promise((r) => setTimeout(r, 25)); };
-window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(JSON.stringify({ n, dpr })); for (let i = 0; i < 600 && window.__shotDone < n; i++) await new Promise((r) => setTimeout(r, 25)); };`,
+window.__setDpr = async (dpr) => { const n = ++window.__shotN; window.__capture(JSON.stringify({ n, dpr })); for (let i = 0; i < 600 && window.__shotDone < n; i++) await new Promise((r) => setTimeout(r, 25)); };
+window.__input = async (input) => { const n = ++window.__shotN; window.__capture(JSON.stringify({ n, input })); for (let i = 0; i < 600 && window.__shotDone < n; i++) await new Promise((r) => setTimeout(r, 25)); if (window.__shotDone < n) throw new Error('the input was not sent'); };`,
       });
       await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
       await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // a headless page is not the focused window: without this a field never gets or loses focus (blur, autofocus)

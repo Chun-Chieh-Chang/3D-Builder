@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 104／9／53 |
-| ADR 文件 | 325 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 269／264／337 |
+| ADR 文件 | 327 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 271／266／340 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -699,7 +699,9 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0323：在模型上拖曳變化半徑圓角的半徑與導角角度](<adr/0323-variable-radius-and-chamfer-angle-handles.md>)
 - [ADR 0324：在組合件裡參照別的零件來畫（第 1 片：資料格式、單獨重算、三處讀檔、環檢查）](<adr/0324-assembly-context-references.md>)
 - [ADR 0325：結合衝突時說明和哪個結合矛盾、差多少](<adr/0325-explain-mate-conflicts.md>)
-- [ADR 0326：模型視窗預設不畫網格，草圖與模型的網格各有開關](<adr/0326-model-grid-off-by-default.md>)
+- [ADR 0326：組合件 PropertyManager 補「定義狀態」與「結合清單」兩群](<adr/0326-assembly-property-manager-groups.md>)
+- [ADR 0327：組合件 PropertyManager 加「位姿」群，摺回與衍生本體有自己的面板](<adr/0327-assembly-pose-and-feature-panels.md>)
+- [ADR 0328：模型視窗預設不畫網格，草圖與模型的網格各有開關](<adr/0328-model-grid-off-by-default.md>)
 
 ### 歷史驗證
 

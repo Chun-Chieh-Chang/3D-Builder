@@ -46,7 +46,7 @@ export function tidy(items: MenuEntry[]): MenuEntry[] {
   return out;
 }
 
-/** The grid switch of the graphics menus: the sketch's own grid in a sketch, the model's elsewhere (ADR 0326). The state is read at activation, not when the menu opened. */
+/** The grid switch of the graphics menus: the sketch's own grid in a sketch, the model's elsewhere (ADR 0328). The state is read at activation, not when the menu opened. */
 export function withGrid(items: MenuEntry[], option: 'showGrid' | 'modelGrid'): MenuEntry[] {
   return tidy([...items, SEPARATOR, { kind: 'command', id: 'toggle-grid', label: t('ctx.showGrid'), disabled: false, checked: store.getState().options[option], run: () => store.setOptions({ [option]: !store.getState().options[option] }) }]);
 }

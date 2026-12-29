@@ -794,7 +794,8 @@ function ModelDrawingViewport() {
   };
 
   const down = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.heads-up')) return;
+    // the buttons and the sheet tabs over the sheet have their own presses: capturing the pointer here would send their clicks to the sheet
+    if ((e.target as HTMLElement).closest('.heads-up, [data-sheet-tabs]')) return;
     const p = onSheet(e);
     // the turn button is on: a press anywhere in its view turns it (ADR 0296); elsewhere the sheet works as it does
     if (e.button === 0 && orbit) {

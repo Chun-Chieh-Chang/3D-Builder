@@ -22,6 +22,7 @@
 
 - `typecheck` 0 錯誤；`lint:rules`／`lint:deps`／`lint:i18n` 全過；全量 vitest **2743 過、24 略過、0 失敗**。
 - `tests/phase3/real-part1-fillet.test.ts`（`REAL_PART1_DIR`）：四次重建＋穿插其他草圖求解後，問題清單、面名稱、體積、所有草圖解**逐位元一致**；存檔狀態＝確定性「圓角失敗」（凸耳邊參考都找得到、`unresolved` 空；sketch6 有 11 條 `pointOnCurve` 成對角落）。
+  - 2026-12-29 補記：零件1 的檔案已不存在，此測試檔依使用者要求移除；上面是當時的結果，現在無法重跑。改由自製零件的 `tests/phase3/whole-part-determinism.test.ts` 驗證整份零件連續重建逐位元相同；拿掉 `fresh()` 時只有它會失敗。
 - 新測試：`packages/sketch/test/solve-determinism.test.ts`、`packages/kernel/test/same-surface.test.ts`（6 項正反例）、`relations.test.ts` 線接弧角落的合併新例。
 - 反向對照：拿掉 `canon` 或 `fresh()`，對應的決定性測試即失敗。
 - 全量 `npm run verify:ui`：**131/131 通過**（131 列、0 已知缺陷、0 失敗；含修好受 C1 影響的 `manual-c8` 腳本後的全量重跑）。

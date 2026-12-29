@@ -6,7 +6,7 @@
 const root=new URL(import.meta.url).pathname.replace(/tests\/e2e\/[^/]*$/,'');await import(`${root}tests/e2e/phase2-assembly.js?`+Date.now());
 const H=window.__ui2,{store}=H,B=await import(`${root}tests/phase1/builders.ts`),io=await import(`${root}packages/io/src/index.ts`),M=window.__gridMenuDatum={},state=()=>store.getState(),v=()=>store.viewer;
 const must=(x,why)=>{if(!x)throw Error(why);};
-/** The switch the graphics menu offers: the sketch's own grid in a sketch, the model's elsewhere (ADR 0326). */
+/** The switch the graphics menu offers: the sketch's own grid in a sketch, the model's elsewhere (ADR 0328). */
 const opt=()=>state().editing?.kind==='sketch'?'showGrid':'modelGrid',other=()=>opt()==='showGrid'?'modelGrid':'showGrid';
 async function setup(){H.ready();store.setOptions({modelGrid:true});if(state().recovery)store.discardRecovery();await H.project({});const doc=B.build(B.sketch('s',B.front,B.rectangle('r',30,20,30,20)),B.extrude('e','s','boss',{type:'blind',depth:'10'}),{id:'p',type:'refPlane',name:'偏移7',suppressed:false,def:{mode:'offset',plane:B.front,distance:'7'}});await H.writeAt('網格開關.3dbx',await io.writePartFile(doc));await H.open('網格開關.3dbx');await H.settle();}
 async function right(point){const r=H.rect(),p=point??{x:r.right-25,y:r.bottom-50};H.canvas().dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:p.x,clientY:p.y}));await H.wait(80);const el=await H.waitFor(()=>document.querySelector('[data-action="toggle-grid"]'),5000,'grid menu checkbox');must(el.getAttribute('role')==='menuitemcheckbox'&&el.getAttribute('aria-checked')===String(state().options[opt()]),'checkbox reflects real global option');return el;}

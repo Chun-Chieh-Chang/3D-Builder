@@ -32,7 +32,7 @@ export interface SystemOptions {
   automaticRelations: boolean;
   /** The grid on the plane of the sketch being edited; independent of grid snapping. */
   showGrid: boolean;
-  /** The grid on the work plane while a model is looked at (ADR 0326): off until asked for, as it cuts through a part built about the origin. */
+  /** The grid on the work plane while a model is looked at (ADR 0328): off until asked for, as it cuts through a part built about the origin. */
   modelGrid: boolean;
   /** Where a feature's parameters are edited (ADR 0300): docked on the right of the graphics area, or in a card floating over it. The left panel no longer holds them. */
   parameterPanel: ParameterPanel;

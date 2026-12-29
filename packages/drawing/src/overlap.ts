@@ -14,26 +14,38 @@ function boxOf(t: SceneText): [number, number, number, number] {
   return [Math.min(...pts.map((p) => p[0]!)), Math.min(...pts.map((p) => p[1]!)), Math.max(...pts.map((p) => p[0]!)), Math.max(...pts.map((p) => p[1]!))];
 }
 
+interface NumberBox {
+  id: string;
+  box: [number, number, number, number];
+}
+
+/** The box of every text the dimensions `ids` draw. */
+const numberBoxes = (items: readonly SceneItem[], ids: ReadonlySet<string>): NumberBox[] =>
+  items.filter((i): i is SceneText => i.kind === 'text' && i.group !== undefined && ids.has(i.group)).map((t) => ({ id: t.group!, box: boxOf(t) }));
+
+/** Whether two texts of different dimensions lie over each other; boxes that merely touch do not. */
+function numbersOverlap(a: NumberBox, b: NumberBox): boolean {
+  const eps = 1e-6;
+  return a.id !== b.id && a.box[0] < b.box[2] - eps && b.box[0] < a.box[2] - eps && a.box[1] < b.box[3] - eps && b.box[1] < a.box[3] - eps;
+}
+
+function overlappingIds(texts: readonly NumberBox[]): Set<string> {
+  const over = new Set<string>();
+  for (let i = 0; i < texts.length; i++)
+    for (let j = i + 1; j < texts.length; j++)
+      if (numbersOverlap(texts[i]!, texts[j]!)) {
+        over.add(texts[i]!.id);
+        over.add(texts[j]!.id);
+      }
+  return over;
+}
+
 /**
  * How many of the dimensions (by id, the `group` of the items drawn for them) have a text that lies over the text of another dimension. Boxes that merely touch
  * do not count; a dimension is counted once however many it overlaps. This is the check behind 「標註互相重疊，建議改用孔表」.
  */
 export function overlappingDimensions(items: readonly SceneItem[], ids: ReadonlySet<string>): number {
-  const texts = items.filter((i): i is SceneText => i.kind === 'text' && i.group !== undefined && ids.has(i.group)).map((t) => ({ id: t.group!, box: boxOf(t) }));
-  const over = new Set<string>();
-  for (let i = 0; i < texts.length; i++) {
-    for (let j = i + 1; j < texts.length; j++) {
-      const a = texts[i]!;
-      const b = texts[j]!;
-      if (a.id === b.id) continue;
-      const eps = 1e-6;
-      if (a.box[0] < b.box[2] - eps && b.box[0] < a.box[2] - eps && a.box[1] < b.box[3] - eps && b.box[1] < a.box[3] - eps) {
-        over.add(a.id);
-        over.add(b.id);
-      }
-    }
-  }
-  return over.size;
+  return overlappingIds(numberBoxes(items, ids)).size;
 }
 
 /** Whether the segment from (ax, ay) to (bx, by) passes through the inside of the box (bx0, by0, bx1, by1): Liang–Barsky clipping. */
@@ -108,22 +120,37 @@ export interface Clutter {
 /** The `slack` that keeps 0.6 mm clear round every text: what automatic dimensions and notes are placed with. */
 export const TEXT_CLEARANCE = -0.6;
 
-/**
- * How cluttered a sheet's texts are (ADR 0256), beyond `overlappingDimensions`: any text over any other (a note over a dimension, a hole callout over a
- * caption), a dimension's text crossed by another dimension's line or by the part's lines, and an annotation's or a caption's text crossed by a dimension's
- * line. A text and its own lines (its leader, its frame, its symbol) are never counted against each other; the part's lines are counted only against
- * dimension texts, since a note or a symbol is often meant to sit on the part. Each text's box is shrunk by `slack` mm so that touching is not crossing.
- * `items` are what the views draw (without the sheet's frame and title block); `viewOfGroup` says which view each dimension is on, so that a dimension line
- * through another view's lines is counted (a leader into its own view to the hole it marks is not).
- */
-export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup: ReadonlyMap<string, string> = new Map()): Clutter {
-  /** Who drew an item: a dimension (its group), a view's own lines, a caption, an annotation; nothing for what no one owns. */
-  const whose = (i: SceneItem) => i.group ?? i.owner;
-  const texts = items.filter((i): i is SceneText => i.kind === 'text' && i.text.trim() !== '').map((t) => {
+type Box = [number, number, number, number];
+
+interface TextInfo {
+  t: SceneText;
+  who: string | undefined;
+  /** A dimension's number and a view's caption must stay off every line; an annotation (a note, a symbol) may sit on the part it marks. */
+  strict: boolean;
+  /** What it covers, shrunk by the slack. */
+  box: Box;
+}
+
+/** What `clutterOf` compares with each other: the texts, the lines with their boxes, and what each view draws. */
+interface ClutterParts {
+  texts: TextInfo[];
+  /** Every line that is not filled, and those of them that belong to a dimension. */
+  lines: LineInfo[];
+  dimLines: LineInfo[];
+  viewBoxes: Map<string, Box>;
+  viewLinesByOwner: Map<string, LineInfo[]>;
+}
+
+/** Who drew an item: a dimension (its group), a view's own lines, a caption, an annotation; nothing for what no one owns. */
+const whose = (i: SceneItem) => i.group ?? i.owner;
+
+function clutterParts(items: readonly SceneItem[], slack: number): ClutterParts {
+  const texts = items.filter((i): i is SceneText => i.kind === 'text' && i.text.trim() !== '').map((t): TextInfo => {
     const b = boxOf(t);
     // a view's caption is a title: it keeps 2 mm more clear of everything than a number does
     const k = whose(t)?.startsWith('caption:') ? slack - 2 : slack;
-    return { t, who: whose(t), box: [b[0] + k, b[1] + k, b[2] - k, b[3] - k] as [number, number, number, number] };
+    const who = whose(t);
+    return { t, who, strict: t.group !== undefined || who?.startsWith('caption:') === true, box: [b[0] + k, b[1] + k, b[2] - k, b[3] - k] };
   });
   const lines = items.filter((i): i is Extract<SceneItem, { kind: 'polyline' }> => i.kind === 'polyline' && !i.filled);
   // a dimension line and a leader are the lines that end at an arrowhead of their own dimension; the others of a dimension are its extension lines
@@ -153,7 +180,7 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
     return false;
   };
   // precompute polyline AABBs, view boxes, dimLines and viewLinesByOwner in one pass
-  const viewBoxes = new Map<string, [number, number, number, number]>();
+  const viewBoxes = new Map<string, Box>();
   const viewLinesByOwner = new Map<string, LineInfo[]>();
   const dimLines: LineInfo[] = [];
   const dimLinesByGroup = new Map<string, LineInfo[]>();
@@ -222,51 +249,90 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
       }
     }
   }
+  return { texts, lines: checkLines, dimLines, viewBoxes, viewLinesByOwner };
+}
+
+// The rules of what is hard to read, each once: `clutterOf` asks them of every pair, `clutterAround` only of the pairs one dimension is in.
+
+const boxesOverlap = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/** Two texts over each other, unless one thing wrote both. */
+const textsClash = (a: TextInfo, b: TextInfo) => !(a.who !== undefined && a.who === b.who) && boxesOverlap(a.box, b.box);
+
+/** The view a caption is the name of, as an owner, or null for any other text. */
+const captionView = (a: TextInfo) => (a.who?.startsWith('caption:') ? `view:${a.who.slice('caption:'.length)}` : null);
+
+/** A text crossed by a line that must not cross it. */
+function lineThroughText(a: TextInfo, li: LineInfo): boolean {
+  const [bx0, by0, bx1, by1] = a.box;
+  if (li.x1 < bx0 || li.x0 > bx1 || li.y1 < by0 || li.y0 > by1) return false;
+  const who = li.who;
+  // its own dimension line carries the number; its own extension lines must not cross it (a number slid past them)
+  if (who !== undefined && who === a.who && (a.t.group === undefined || li.arrow)) return false;
+  // an annotation, section/detail letter, or caption may sit near the part or unowned view-layer markers (cutting lines, detail circles);
+  // a dimension's number or caption may not be crossed by any line (including unowned section lines and detail rings)
+  if (!a.strict && (who === undefined || who.startsWith('view:'))) return false;
+  const p = li.l.points;
+  for (let k = 0; k + 3 < p.length; k += 2) if (crossesBox(p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, bx0, by0, bx1, by1)) return true;
+  return li.l.closed === true && p.length >= 4 && crossesBox(p[p.length - 2]!, p[p.length - 1]!, p[0]!, p[1]!, bx0, by0, bx1, by1);
+}
+
+/**
+ * A dimension line or a leader crossed by another dimension's line (ISO 129-1: extension lines may cross each other where it cannot be helped — the
+ * places of a pattern of holes — but nothing should cross a dimension line or a leader). A dimension line and a leader are the lines that end at an
+ * arrowhead of their own dimension; lines that only meet or run along each other (a shared datum's extension line) do not count.
+ */
+const dimLinesClash = (a: LineInfo, b: LineInfo) => (a.arrow || b.arrow) && polylinesCross(a, b);
+
+/**
+ * A dimension line or leader through the lines of a view: a row pushed into a neighbouring view. A leader runs into its own view to the hole it points
+ * at, so only the views other than the dimension's own are counted, and a line counts once.
+ */
+function throughOtherView(d: LineInfo, views: Pick<ClutterParts, 'viewBoxes' | 'viewLinesByOwner'>, viewOfGroup: ReadonlyMap<string, string>): boolean {
+  if (!d.arrow) return false;
+  const ownView = `view:${viewOfGroup.get(d.l.group!) ?? ''}`;
+  for (const [owner, vLines] of views.viewLinesByOwner) {
+    if (owner === ownView) continue;
+    const vb = views.viewBoxes.get(owner);
+    if (vb && (d.x1 < vb[0] || vb[2] < d.x0 || d.y1 < vb[1] || vb[3] < d.y0)) continue;
+    if (vLines.some((v) => polylinesCross(d, v))) return true;
+  }
+  return false;
+}
+
+/**
+ * How cluttered a sheet's texts are (ADR 0256), beyond `overlappingDimensions`: any text over any other (a note over a dimension, a hole callout over a
+ * caption), a dimension's text crossed by another dimension's line or by the part's lines, and an annotation's or a caption's text crossed by a dimension's
+ * line. A text and its own lines (its leader, its frame, its symbol) are never counted against each other; the part's lines are counted only against
+ * dimension texts, since a note or a symbol is often meant to sit on the part. Each text's box is shrunk by `slack` mm so that touching is not crossing.
+ * `items` are what the views draw (without the sheet's frame and title block); `viewOfGroup` says which view each dimension is on, so that a dimension line
+ * through another view's lines is counted (a leader into its own view to the hole it marks is not).
+ */
+export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup: ReadonlyMap<string, string> = new Map()): Clutter {
+  const { texts, lines, dimLines, viewBoxes, viewLinesByOwner } = clutterParts(items, slack);
   const bad = new Set<number>();
   let count = 0;
   for (let i = 0; i < texts.length; i++) {
     const a = texts[i]!;
-    const [bx0, by0, bx1, by1] = a.box;
-    for (let j = i + 1; j < texts.length; j++) {
-      const b = texts[j]!;
-      if (a.who !== undefined && a.who === b.who) continue;
-      if (bx0 < b.box[2] && b.box[0] < bx1 && by0 < b.box[3] && b.box[1] < by1) {
+    for (let j = i + 1; j < texts.length; j++)
+      if (textsClash(a, texts[j]!)) {
         count++;
         bad.add(i);
         bad.add(j);
       }
-    }
-    // a dimension's number and a view's caption must stay off every line; an annotation (a note, a symbol) may sit on the part it marks
-    const strict = a.t.group !== undefined || a.who?.startsWith('caption:') === true;
-    if (a.who?.startsWith('caption:')) {
-      const own = `view:${a.who.slice('caption:'.length)}`;
+    const own = captionView(a);
+    if (own !== null)
       for (const [owner, vb] of viewBoxes)
-        if (owner !== own && bx0 < vb[2] && vb[0] < bx1 && by0 < vb[3] && vb[1] < by1) {
+        if (owner !== own && boxesOverlap(a.box, vb)) {
           count++;
           bad.add(i);
         }
-    }
-    for (const li of checkLines) {
-      if (li.x1 < bx0 || li.x0 > bx1 || li.y1 < by0 || li.y0 > by1) continue;
-      const who = li.who;
-      // its own dimension line carries the number; its own extension lines must not cross it (a number slid past them)
-      if (who !== undefined && who === a.who && (a.t.group === undefined || li.arrow)) continue;
-      // an annotation, section/detail letter, or caption may sit near the part or unowned view-layer markers (cutting lines, detail circles);
-      // a dimension's number or caption may not be crossed by any line (including unowned section lines and detail rings)
-      if (!strict && (who === undefined || who.startsWith('view:'))) continue;
-      const p = li.l.points;
-      let hit = false;
-      for (let k = 0; k + 3 < p.length && !hit; k += 2) hit = crossesBox(p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, bx0, by0, bx1, by1);
-      if (!hit && li.l.closed && p.length >= 4) hit = crossesBox(p[p.length - 2]!, p[p.length - 1]!, p[0]!, p[1]!, bx0, by0, bx1, by1);
-      if (hit) {
+    for (const li of lines)
+      if (lineThroughText(a, li)) {
         count++;
         bad.add(i);
       }
-    }
   }
-  // a dimension line or a leader crossed by another dimension's line (ISO 129-1: extension lines may cross each other where it cannot be helped — the
-  // places of a pattern of holes — but nothing should cross a dimension line or a leader). A dimension line and a leader are the lines that end at an
-  // arrowhead of their own dimension; lines that only meet or run along each other (a shared datum's extension line) do not count.
   const pairs = new Set<string>();
   for (let i = 0; i < dimLines.length; i++)
     for (let j = i + 1; j < dimLines.length; j++) {
@@ -277,11 +343,9 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
       const bg = b.l.group!;
       const key = ag < bg ? `${ag}|${bg}` : `${bg}|${ag}`;
       if (pairs.has(key)) continue;
-      if (polylinesCross(a, b)) pairs.add(key);
+      if (dimLinesClash(a, b)) pairs.add(key);
     }
   count += pairs.size;
-  // a dimension line or leader through the lines of a view: a row pushed into a neighbouring view. A leader runs into its own view to the hole it points
-  // at, so only the views other than the dimension's own are counted, and a line counts once.
   const badGroups = new Set<string>();
   for (const i of bad) {
     const g = texts[i]!.t.group;
@@ -292,28 +356,83 @@ export function clutterOf(items: readonly SceneItem[], slack = 0.3, viewOfGroup:
     if (g1) badGroups.add(g1);
     if (g2) badGroups.add(g2);
   }
-  for (const d of dimLines) {
-    if (!d.arrow) continue;
-    const ownView = `view:${viewOfGroup.get(d.l.group!) ?? ''}`;
-    let hit = false;
-    for (const [owner, vLines] of viewLinesByOwner) {
-      if (owner === ownView) continue;
-      const vb = viewBoxes.get(owner);
-      if (vb && (d.x1 < vb[0] || vb[2] < d.x0 || d.y1 < vb[1] || vb[3] < d.y0)) continue;
-      for (const v of vLines) {
-        if (polylinesCross(d, v)) {
-          hit = true;
-          break;
-        }
-      }
-      if (hit) break;
-    }
-    if (hit) {
+  for (const d of dimLines)
+    if (throughOtherView(d, { viewBoxes, viewLinesByOwner }, viewOfGroup)) {
       count++;
       if (d.l.group !== undefined) badGroups.add(d.l.group);
     }
-  }
   return { count, texts: [...bad].map((i) => texts[i]!.t.text), ...(pairs.size ? { crossings: [...pairs] } : {}), ...(badGroups.size ? { groups: [...badGroups] } : {}) };
+}
+
+/** What `clutterAround` says of a sheet with one dimension drawn a certain way: what `clutterOf` and `overlappingDimensions` say of the whole of it. */
+export interface ClutterWith {
+  count: number;
+  groups: Set<string>;
+  overlapping: number;
+}
+
+/**
+ * For trying many ways to draw one dimension on a sheet where nothing else changes: `rest` is everything but that dimension's items. What is returned takes the
+ * dimension's items and says what `clutterOf` (count, groups) and `overlappingDimensions` would say of the two together, asking only of the pairs the
+ * dimension is in; the others were counted once, here. `ids` are the sheet's dimensions and `viewOfGroup` the view of each, the tried one's too. The
+ * dimension's items carry its `group` and no `owner`, as `buildScene` makes them.
+ */
+export function clutterAround(rest: readonly SceneItem[], slack: number, viewOfGroup: ReadonlyMap<string, string>, ids: ReadonlySet<string>): (own: readonly SceneItem[]) => ClutterWith {
+  const base = clutterParts(rest, slack);
+  const settled = clutterOf(rest, slack, viewOfGroup);
+  const restNumbers = numberBoxes(rest, ids);
+  const restOver = overlappingIds(restNumbers);
+  return (own) => {
+    const mine = clutterParts(own, slack);
+    let count = settled.count;
+    const groups = new Set(settled.groups ?? []);
+    const mark = (g: string | undefined) => {
+      if (g !== undefined) groups.add(g);
+    };
+    for (const a of mine.texts) {
+      for (const b of base.texts)
+        if (textsClash(a, b)) {
+          count++;
+          mark(a.t.group);
+          mark(b.t.group);
+        }
+      for (const lines of [base.lines, mine.lines])
+        for (const li of lines)
+          if (lineThroughText(a, li)) {
+            count++;
+            mark(a.t.group);
+          }
+    }
+    for (const li of mine.lines)
+      for (const a of base.texts)
+        if (lineThroughText(a, li)) {
+          count++;
+          mark(a.t.group);
+        }
+    // a pair of dimensions counts once, however many of their lines cross
+    const crossed = new Set<string>();
+    for (const a of mine.dimLines)
+      for (const b of base.dimLines) {
+        if (crossed.has(b.l.group!) || !dimLinesClash(a, b)) continue;
+        crossed.add(b.l.group!);
+        count++;
+        mark(a.l.group);
+        mark(b.l.group);
+      }
+    for (const d of mine.dimLines)
+      if (throughOtherView(d, base, viewOfGroup)) {
+        count++;
+        mark(d.l.group);
+      }
+    const over = new Set(restOver);
+    for (const a of numberBoxes(own, ids))
+      for (const b of restNumbers)
+        if (numbersOverlap(a, b)) {
+          over.add(a.id);
+          over.add(b.id);
+        }
+    return { count, groups, overlapping: over.size };
+  };
 }
 
 /** Whether two segments cross each other at a point inside both (not at an end, not along each other). */

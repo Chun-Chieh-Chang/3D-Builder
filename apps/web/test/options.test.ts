@@ -92,7 +92,7 @@ it('the sketch grid defaults on independently of snapping, and an explicit off p
  let kept='';saveOptions({...DEFAULT_OPTIONS,showGrid:false},{setItem:(_key,value)=>{kept=value;}});expect(loadOptions({getItem:()=>kept}).showGrid).toBe(false);
 });
 
-it('the model grid is off until asked for, and what was stored before it existed does not turn it on (ADR 0326)',()=>{
+it('the model grid is off until asked for, and what was stored before it existed does not turn it on (ADR 0328)',()=>{
  expect(DEFAULT_OPTIONS.modelGrid).toBe(false);
  expect(parseOptions({showGrid:true}).modelGrid).toBe(false);expect(parseOptions({modelGrid:'true'}).modelGrid).toBe(false);
  const asked=parseOptions({modelGrid:true,showGrid:false});expect(asked.modelGrid).toBe(true);expect(asked.showGrid).toBe(false);

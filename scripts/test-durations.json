@@ -212,7 +212,6 @@
   "tests/phase3/projected-curve.test.ts": 1.9,
   "tests/phase3/public-cad-samples.test.ts": 6.9,
   "tests/phase3/rack-fuzz.test.ts": 3.5,
-  "tests/phase3/real-part1-fillet.test.ts": 0,
   "tests/phase3/real-sample-edit.test.ts": 0,
   "tests/phase3/rebuild-speed.test.ts": 2.4,
   "tests/phase3/references.test.ts": 1.3,

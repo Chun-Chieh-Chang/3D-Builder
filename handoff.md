@@ -1,5 +1,43 @@
 # 交接與接續工作
 
+## 2026-12-29 — 自動出圖變快（分支 `claude/faster-auto-drawing`）
+
+- **結果**：12 孔管件自動出圖由 20.8 s 降到約 3.7 s，產出的圖與修改前逐位元組相同；MCP 與 App 共用同一段程式。量測與驗證見 [DEV_LOG](DEV_LOG.md) 同日。
+- **改到尺寸畫法或重疊規則時**：新規則若讓一個尺寸影響別的尺寸、視圖或表格，`redrawn` 的捷徑就不成立，`drawing-steering.test.ts` 會轉紅。
+
+## 2026-12-29 — 組合件 PropertyManager：定義狀態、結合清單、位姿，與摺回／衍生本體面板（ADR 0326／0327）
+
+- **這次做了什麼**：使用者回報「PropertyManager 似乎只有顯示少量零件資訊的功能，似乎沒甚麼用」。核對後確認零件模式並非如此（樹中選到特徵會展開完整參數群、可直接改），單薄的是**組合件**模式；而組合件真正缺的資料（定義狀態、剩餘自由度、每個結合的狀態、零件在哪裡）**早就解出來了**，只是沒進面板。
+- **ADR 0326（PR #42，已合併）**：組合件 PropertyManager 補「定義狀態」＋「結合清單」兩群。**只讀已解出的結果、不猜**：沒有解時自由度顯示「—」（不填 0 也不填 6）、被抑制的零組件顯示「不適用（已抑制）」、求解器給的原因（不支援／缺件）一併顯示、矛盾由面板自己用一句話說明。純邏輯在 `apps/web/src/state/assemblyPm.ts`，主執行緒不碰 WASM。
+- **ADR 0327（PR #44，已合併）**：再加「位姿」群（位置 mm ＋旋轉四元數；**有解是結合解算後的位置、沒有解是擺放位置，並用一行提示說明是哪一種**；旋轉不用歐拉角，避免萬向節死角的分支跳變），以及**摺回**（它收起哪一個展開、那個展開開了哪些折彎）與**衍生本體**（來源檔 ＋ 主模型本體）兩個原本沒有面板的特徵。
+- **驗證**：`apps/web/test/assembly-pm.test.ts` 10／10；e2e `manual-asm-selection.js` 新增步驟 10（面板位姿文字與求解器解出的值逐字相符）、新增 `manual-feature-panels.js`、`manual-sheet-manufacturing.js` 在真的鈑金流程後檢查摺回面板——4／4 過；`npm run typecheck`／`lint:i18n`／`lint:rules`／`prepush` 全過。
+- **PR #42 的合併**：merge commit **`052da6d84b7d912865a7e0e2d89e3aa0d00ecda8`**（2026-12-29 10:05 台北）。合併前 `main` 兩度前進（PR #40／#41／#43），分支已 rebase；ADR 因 `main` 上已有別人的 `0325-explain-mate-conflicts.md` 而改號 **0326**，`docs/repository-inventory.md` 已同步。
+- **完整 verify:ui**：2026-12-29 在隔離的 worktree 重跑（`main` 的 `03ccbf3e` 加上自動出圖的改動，期間不改原始碼，分三片並行）：338 項中 337 項一次通過；`manual-value-handles.js` 的 `fillet` 在滿載時失敗一次，單獨重跑三次都通過。先前作廢的三支與 `manual-feature-panels.js` 都通過。`main` 本身沒有另外單獨跑過一輪。詳見 [DEV_LOG](DEV_LOG.md) 同日 ADR 0327 條目的補記三。
+- **`manual-value-handles.js` 的失敗已查明並修正**（同日）：不是等待太短，是開發模式的 StrictMode 在控點剛出現時取消了拖曳，見 [DEV_LOG](DEV_LOG.md) 同日。`ExtrudePreviewHandle.tsx` 與 `InstantDepthHandle.tsx` 的寫法相似，但實測沒有這個問題，不需要修改。
+- **PR #44 的合併**：merge commit **`03ccbf3ecbf8140a0b5a3b572f6c3b8a886bd461`**（2026-12-29 11:01 台北），合併時 CI 全綠，但完整 verify:ui 當時還沒有有效結果。
+- **本機任務儀表板**：`out/dashboard/`（`index.html` ＋ `server.mjs` ＋ `store.mjs` ＋ `state.json` ＋ `checkpoints.jsonl`），以本機 HTTP 伺服器供應於 **http://127.0.0.1:5397/**（`no-store` 避開快取，已在瀏覽器開啟確認）；SVG 進度條、每 3 分鐘自動更新、verify:ui 即時計數與 ETA、成果原子落盤（寫暫存→rename ＋ append-only checkpoint），中斷後可由 `replayCheckpoints()` 重建狀態，不必重工。前一輪的狀態已封存為 `state-adr0324-slice3b.json`／`checkpoints-adr0324-slice3b.jsonl`。
+- **自動出圖的改動**已由原工作階段完成並測過，見上一節；它的程式碼在提交 `f61d1b55`（訊息寫「中途狀態」，內容其實就是測過的版本）。
+
+## 2026-12-29 — MCP 交接包：給 Gemini（影片解析機構 → 指令 → 模型與零件圖檔）
+
+- **結果**：產出一套可直接交給外部代理（本次是 Gemini）的資料包，放在本機產物資料夾 `out/gemini-mcp-docs/`，並打包成 `out/3d-builder-mcp-for-gemini.zip`（116,245 bytes，17 個條目）。內容：
+  - `GEMINI_VIDEO_TO_MODEL_PLAYBOOK.md`（主文件）：從影片看懂機構 → 交出零件／組立／工程圖指令的完整流程與交接格式。
+  - `mechanism-brief.example.json`：Gemini 要填的「機構說明書」格式（零件、數量、關節、影片證據、尺寸與估計值、待確認問題）。
+  - `mcp-tools-schema.json`：**實際執行中的 MCP server 的 `tools/list` 完整輸出**（41 個工具的名稱、描述、`inputSchema`）。
+  - `command-reference-commands.md`／`-types.md`（248 個型別）／`-example.md`／`-assembly.md`／`-rebuild.md`／`-drawing.md`：`command_reference` 六個 topic 的離線快照。
+  - `README.md`、`apps-mcp-README.md`：專案與 MCP server 的 README 副本；`dump-*.mjs`：產生上面快照的腳本。
+- **為什麼這樣交**：Gemini 的角色是「從影片解析機構，輸出符合本專案 MCP API 語法的指令，讓本專案生成 3D 模型與零件圖檔」。所以文件寫的是**分工與交接格式**，schema 與命令定義則是從**跑著的 server** 取的真值，不是轉述文件。
+- **文件裡已收斂的關鍵點**（接手者先看這幾條）：比例尺是尺寸的前提，沒有已知尺寸就全部是估計值（標 `estimate: true`，名稱不准寫「估」）；關節到配合的對照（旋轉副＝`concentric`＋`coincident`、滑動副＝`parallel`＋`distance`）；面對面要配「法線朝向對方」那面並用 `align:"antiAligned"`，否則配合全 ok 但零件沉進去或翻面；`insertComponent` 必須同時給頂層 `file` 與 `component`；工程圖六項自檢門檻（`coverage.complete`／`clutter.count`／`glyphs.missing`／`text.outOfRange`／`failed`／`outside`）全過才算完；使用者沒給公差不准自己發明。
+- **能力邊界（已在文件中寫明，避免外部代理亂承諾）**：MCP 端**沒有影片輸出**（MP4 是 App 端功能，ADR 0313），運動研究只有**單一 driver**，兩組砝碼的聯動目前做不到；本專案沒有接觸力學與動力學，「砝碼多重、壓不壓得動」不在能力範圍；透視影片推不出的尺寸就是推不出來。
+- **可延伸的做法**：影片擷取的影格可以直接拿來驗形狀——`part_outline_reference`（extract → calibrate → confirm）＋ `part_verify_outline`，`calibrate` 的對應點就是比例尺；另有 `part_verify_against_2d` 逐項核對影片上量到的數字。
+- **未做**：沒有實際影片的機構實作（手上沒有影片與零件需求），也沒有改任何產品程式碼；這批文件屬本機產物，**未進版本庫**。要不要把這份手冊正式收進 `docs/`（需一併處理 `docs:sync` 與連結檢查）待使用者決定。
+- **驗證**：`tools/list` 實際回 41 個工具；`command_reference` 六個 topic 全部實際回應成功（`types` 248 個名稱、223,972 字元；`commands` 18,675 字元）；`mcp-tools-schema.json` 可解析；zip 條目已逐項核對。證據見 [DEV_LOG](DEV_LOG.md) 同日。
+
+## 2026-12-29 — v0.20.0 已公開
+
+- **結果**：[Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.20.0)，零件格式 v104。驗證與雜湊見[版本履歷](docs/desktop-release-history.md)。打包流程的升級基準已改為 `0.20.0`。
+- **下一步**：請使用者以真實組合件試用外部參照，並用平常的播放器看一次新影片；依回報修正。沒有回報時請使用者選下一項。
+
 ## 2026-12-28 — 運動研究影片顏色修正（ADR 0313 §2.8，分支 `claude/motion-film-colour-5f30b2`）
 
 - **結果**：「輸出影片」的顏色現在與畫面一致，`phase4-motion-film.js` 在這台電腦通過。根因是編碼器沒在影片裡寫顏色資訊，見 [ADR 0313](docs/adr/0313-motion-study-film.md) 與 [DEV_LOG](DEV_LOG.md)。

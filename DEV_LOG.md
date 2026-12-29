@@ -1,14 +1,163 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
-## 2026-12-28 — 模型視窗預設不畫網格，草圖與模型各有開關（ADR 0326）
+## 2026-12-28 — 模型視窗預設不畫網格，草圖與模型各有開關（ADR 0328）
 
 - **起因**：使用者回報網格從模型中間穿過，看著彆扭。網格在過原點的工作平面上並與模型共用深度，從原點對稱建的零件必然被切過；這是 10-25 依使用者要求做的，本次由使用者選定改為只在編輯草圖時顯示。
 - **內容**：`showGrid` 只管草圖網格（預設開）；新增 `modelGrid` 管零件與組合件檢視（預設關）。右鍵「顯示網格」切換當下畫面的那一個，系統選項分兩項。
 - **驗證**：型別與四項 lint 通過；`apps/web/test`、`packages/i18n`、`packages/render` 44 檔 427 項通過；以 main `8b4da18b` 為基準的完整 `verify:ui` **337／337**（兩組同時跑，沒有重試）。未跑全量 vitest。
+- **併入 main `11e3c7f0` 之後**：ADR 編號由 0326 改為 0328（0326、0327 已被組合件屬性面板使用）；型別、四項 lint、相關單元測試 45 檔 437 項、網格與鄰近的瀏覽器腳本 22 項通過；沒有在併入後重跑完整 `verify:ui`。
 - **`manual-e6` 偶發失敗，根因是測試讀得太早**：拖曳後固定等 300 ms 就讀面板，碰撞計算還沒從 Worker 回來就讀到「沒碰到」；零件仍停在正確位置。把碰撞回覆每次延後 100 ms，改動前後兩個版本都出現同樣的失敗；改成等面板寫出碰到誰之後，放慢時也通過。檢查條件不變。
 - **舊基準 `f6222683` 上另有 `phase4-motion-film` 失敗**：不含本次改動時同樣失敗，是下一節已修的影片顏色問題；換到 main `8b4da18b` 後通過。
 - **主資料夾的 `overlay-fit` 失敗是安裝環境問題**：同一份測試在重新 `npm ci` 的 worktree 通過，在主資料夾失敗（測試與 `@3db/render` 各載入一份 three）。主資料夾的 `node_modules` 尚未重裝。
-- **紅隊四問**：見 [ADR 0326](docs/adr/0326-model-grid-off-by-default.md)。
+- **紅隊四問**：見 [ADR 0328](docs/adr/0328-model-grid-off-by-default.md)。
+
+## 2026-12-29 — 多頁工程圖：其他頁的投影與剖面視圖缺線條、頁籤用滑鼠點不動（分支 `claude/angry-curie-3c03f7`）
+
+- **現象**：
+  1. 兩頁的工程圖停在第 1 頁時，第 2 頁的投影、剖面視圖沒有線條；在第 2 頁變更文件，就換第 1 頁的沒有。切頁不會補算。「匯出 PDF」輸出所有頁，因此少掉這些視圖（已重現）。
+  2. 用滑鼠點下方頁籤不會切頁，按右鍵出現的是圖紙選單。
+- **根因**：
+  1. `drawing.ts` 的 `pathOf` 預設只在使用中的頁找母視圖；`keyOf`、`assemblyData`、`viewSourcePath`、`partToOpen` 都沒有另外傳入視圖清單，而 `computeLines` 走訪所有頁。
+  2. 頁籤列放在檢視區裡，檢視區的 `down` 只排除 `.heads-up`，按下頁籤就抓走指標，後續的 click 送到檢視區。
+- **修正**：
+  1. `pathOf` 一律在整份文件裡找母視圖，並拿掉那個參數，呼叫端不可能再漏傳。各頁的線條在切頁前就已算好，所以 `setActivePage` 不必補算。
+  2. `down` 也略過頁籤列。頁籤選單照舊由 window 的 pointerdown 關閉；視圖拖到頁籤移頁不受影響。另外，改名時在輸入框裡按兩下，不再把打到一半的名稱改回原名；在「+」上按兩下，不再選到後面的尺寸。
+- **測試**：
+  - `tests/phase5/drawing-pages-derived-lines.test.ts`（6 項：兩頁的線條與特徵、切頁前後、母視圖在另一頁、組合件、開啟零件、PDF）修正前 6 項都失敗。
+  - `manual-drawing-second-page.js` 第 6 步以真實核心驗證兩頁的線條與 PDF，修正前失敗。
+  - `manual-drawing-sheet-tabs.js` 以真實滑鼠輸入驗證切頁、改名、右鍵選單、新增與刪除頁、拖曳移頁，修正前在切頁就失敗。為此 `verify:ui` 新增 `window.__input`（CDP Input 事件）。
+- **驗證**：`typecheck` 與各項 lint 通過；`tests/phase5` 117 個檔案、1200 項通過、1 項略過；完整 `verify:ui` 共 340 項：第一輪 338 項通過，`manual-drawing-open-part.js` 與 `manual-drawing-repeated-dimensions.js` 因字型 CDN 的網域名稱解析失敗（`ERR_NAME_NOT_RESOLVED`）各記一筆 Console 錯誤，腳本步驟都通過；程式碼不變，連線恢復後重跑這兩項，通過。
+- **紅隊四問**：①輸入：不改數值的檢查與寫入。②幾何：不碰核心。③依賴鏈：檢查過 `pathOf` 的所有呼叫端；文件格式、命令與 Worker 不變。④真值：PDF 只數衍生視圖才有的斜率的線，並以沒有衍生視圖的圖面作對照（0 條）。
+- **教訓**：`element.click()` 會跳過指標擷取，測不到「點不動」。檢視區上面的控制項，要用真實滑鼠輸入測。
+
+## 2026-12-29 — 補上整份零件重算的合成測試（分支 `claude/whole-part-determinism`）
+
+- **目的**：移除零件1 的測試後，沒有自動測試檢查「同一份零件連續重算，結果逐位元相同」（B3.1，ADR 0137）。產品程式不改。
+- **測試**：`tests/phase3/whole-part-determinism.test.ts`，零件為自製，保留當初出問題的形狀：除料的內圓弧落在旋轉體的圓柱面上，凸耳根部的圓角以旋轉體的面名稱指到那道牆。比對特徵狀態、所有名稱、體積與草圖解；情境含第一次重算、連續重算、中間求解與重建別的零件，以及全新的核心與求解器。圓角前的體積另以積分公式核對（差小於 1e-6 mm³）。
+- **突變**：拿掉 `PlaneGcsSolver.fresh` 的重新載入，只有這個測試失敗（既有的兩個測試都通過）。拿掉 `canon` 或 `inheritBodySurface` 時它不會失敗，由 `solve-determinism.test.ts` 與 `same-surface.test.ts` 抓到；這個零件的牆由 OCCT 自己合併，沒有走到命名繼承。
+- **紅隊四問**：①輸入：不改數值檢查。②幾何：不改核心。③依賴鏈：只加測試。④真值：真實求解器與核心，體積以獨立公式核對。
+
+## 2026-12-29 — 移除零件1 的 3 項測試（分支 `claude/remove-part1-tests`）
+
+- **原因**：`tests/phase3/real-part1-fillet.test.ts` 需要客戶零件檔，使用者確認該檔已不存在，測試只會永遠略過；依使用者要求移除。產品程式不改。
+- **涵蓋範圍**：確定性重新計算（B3.1）仍由 `packages/sketch/test/solve-determinism.test.ts`（求解器）與 `packages/kernel/test/same-surface.test.ts`（面命名）自動驗證。「整份零件連續重建逐位元相同」目前沒有自動測試；這 3 項沒有檔案時從未執行，所以實際涵蓋並未減少。
+- **文件**：更新 `docs/verification-coverage.md` 與 ADR 0137；歷史紀錄保留原文。
+
+## 2026-12-29 — 數值控點的拖曳中斷：`manual-value-handles.js` 滿載時失敗的原因（分支 `claude/value-handles-e2e-wait`）
+
+- **現象**：三片並行跑 e2e 時，圓角半徑停在拖曳第一步的 2.9（應為 5）；重現時導角距離也停在第一步的 4.2（應為 7）。
+- **先前的推測不對**：原以為腳本等 120 ms 太短。實測更新延遲到 300–500 ms 也沒有丟過，因為 App 的更新計時器比腳本的等待早到期。加長等待不會修好它。
+- **根因**：控點卸載時的清理會結束拖曳。開發模式的 React StrictMode 在元件剛掛上後會多跑一次清理；機器忙碌時這一次延後到按下之後，拖曳就在第一步被取消，控點卻還在畫面上。正式版沒有這個額外的清理，使用者不受影響。
+- **修正**（`FeatureValueHandle.tsx`）：
+  1. 清理時，按下的控點若還在頁面上，就不結束拖曳；真的移除時照舊結束。
+  2. 追查時另外發現、正式版也有的缺陷：再次編輯同一個圓角或導角時，控點會先出現在上次編輯時的位置。現在離開編輯就清掉記住的位置，等查到新位置才顯示。
+- **測試**：新增 `__valueHandles.appearing`，在控點出現的當下（React 執行 effect 之前）就按下，不靠機器忙碌也能重現；並把方塊由 12 改成 20 高後重新編輯，檢查控點不會出現在舊位置。兩項修正各拿掉一項，這個步驟都會失敗。
+- **量測**：CPU 滿載（14 個佔用程序、4 個瀏覽器），每次都重新載入頁面後做第一次拖曳：修正前 56 次有 3 次中斷，修正後 77 次都正確。另有 3 次在拖曳之前就逾時：四個瀏覽器同時冷啟動，幾何核心在 20 秒內沒有載完，與本次無關。
+- **紅隊四問**：①輸入：不改數值的檢查與寫入。②幾何：不碰核心。③依賴鏈：只改頁面上的控點，Worker、文件格式與命令不變。④真值：以真的指標事件拖曳，體積與手算值比對。
+- **伸長的兩個控點不受影響（同日查證，程式不改）**：`ExtrudePreviewHandle.tsx` 與 `InstantDepthHandle.tsx` 也在清理時結束拖曳，但控點一出現就按下的五種進入方式（編輯、新建、由草圖切過來、先選再開 Instant3D、先開再選）都正確。記錄先後順序：編輯用的控點，清理都在按下之前跑完；Instant3D 控點出現時沒有清理。原因是這兩個控點隨 store 的同步更新出現，React 在同一次更新內就跑完清理；圓角與導角的控點要等 Worker 回覆位置才出現，清理因此延後。滿載（12 個佔用程序、3 個瀏覽器）下，這五種方式加上兩支既有腳本共 39 項全部通過。
+- **教訓**：第一次修正後的滿載重跑又失敗一次，才發現還有另一個原因；只在閒置的機器上通過，不能證明這類問題已修好。
+
+## 2026-12-29 — 自動出圖變快：引線調整每次只重畫一個尺寸（分支 `claude/faster-auto-drawing`）
+
+- **根因**：`steerLeaders` 每試一個引線角度或尺寸位置，就重建整張圖並重算全部重疊；每次其實只有一個尺寸在變。2026-12-10 對 12 孔管件量到 16268 次嘗試（含當時的重複排版），並記為「未處理」，就是這一項。
+- **修正**：試位置時只重畫那一個尺寸，與「其餘部分」比較，其餘部分只算一次（`packages/autodraw/src/autoDrawer.ts` 的 `redrawn`、`packages/drawing/src/scene.ts` 的 `dimensionRedrawer`、`packages/drawing/src/overlap.ts` 的 `clutterAround`）。試的順序、次數與取捨規則都沒改。重疊的判定規則各只寫一份，`clutterOf` 與 `clutterAround` 共用；`buildScene` 畫尺寸也走同一段程式。檔案格式不變。
+- **量測**（本機 Windows、Node 26，前後都開著 CPU 取樣；`drawing_create`，前視＋上視、A3、1:1）：
+
+  | 每個法蘭的孔數 | 修改前 | 修改後（兩次） |
+  |---|---|---|
+  | 3 | 6.4 s | 3.3 s、1.8 s |
+  | 6 | 13.3 s | 3.3 s、3.7 s |
+  | 8 | 16.7 s | 2.5 s、4.4 s |
+  | 12 | 20.8 s | 3.6 s、3.7 s |
+- **等價性**：3、6、8、12 孔管件的工程圖文件逐位元組相同。現有 35 個 MCP 工程圖相關測試檔前後各錄一次，含管件共 826 次呼叫（`steerLeaders` 330 次）的輸入與輸出雜湊全部相同。
+- **新測試**：`apps/mcp/test/drawing-steering.test.ts` 逐次比對「只重畫一個尺寸」與「整張重建」的分數、牽涉的尺寸與箭頭是否落在圖上（883 次，含線性、直徑、角度、導角），另試超出圖框與畫不出來的情況；`tests/phase5/clutter-around-fuzz.test.ts` 以 200 張隨機圖面比對重疊計數。7 個突變全部轉紅；其中「超出圖框」與「畫不出來」起初沒被抓到，補了測試才轉紅。
+- **紅隊四問**：①輸入：不新增參數；修改仍經原本的命令檢查，被拒絕的修改照舊略過。②幾何：不碰核心與布林。③依賴鏈：App 的核心 Worker 與 MCP 共用 `AutoDrawer`，兩邊都會變快；其他尺寸、視圖與表格都不隨單一尺寸的畫法改變，這是捷徑成立的前提，由逐次比對的測試守住。④真值：比對對象是整張重建的結果，不是寫死的數字。
+- **驗證**：`apps/mcp/test` 57 檔 295 項通過（`--maxWorkers 1`，分兩片）；phase5 工程圖等 99 檔 1039 項通過、1 項略過；`npm run prepush` 通過。四路並行錄製時，`e2e.test.ts` 有一項因子行程起停的時限逾時，正式指令與單獨重跑都通過。完整 `verify:ui` 見 ADR 0327 條目的補記三。未跑全量 `npm test`。
+- **過程踩到的坑**：`steerLeaders` 會把試算中的例外當成「這個尺寸不接受此修改」而略過，所以測試的斷言不能寫在試算裡面，要先收集、最後再斷言。
+- **剩下的時間**：12 孔管件修改後，引線調整約 1.7 s，核心投影約 1.2 s。
+
+## 2026-12-29 — ADR 0327：組合件 PropertyManager 加「位姿」群，摺回與衍生本體有自己的面板（分支 `claude/pm-pose-and-feature-panels`）
+
+- **起因**：ADR 0326 補完「定義狀態」與「結合清單」後，使用者選定下一片方案 1：一併補上**位姿**與兩個沒有面板的特徵（摺回、衍生本體）。
+- **內容**：
+  1. **位姿群**（組合件 PropertyManager，`SelectionPanel.tsx`）：位置（X／Y／Z，mm）與旋轉（四元數 x／y／z／w）。**有解顯示結合解算後的位置，沒有解顯示零組件的擺放位置，並用一行提示說明是哪一種**。旋轉不用歐拉角（萬向節死角的分支跳變會讓兩個都「對」的角度差 180°），四元數是唯一值。
+  2. **摺回面板**（`PropertyManager.tsx` 的 `SheetRefoldPanel`）：它重新折彎的是哪一個展開（名稱），以及那個展開開了哪些折彎（未指定時是「全部折彎」）。
+  3. **衍生本體面板**（`DerivedBodyPanel`）：來源檔（相對路徑）與主模型本體（主模型裡的 id），並說明形狀來自主模型、面與邊的名稱沿用主模型。
+  4. **純邏輯**：`assemblyPm.ts` 的 `componentPose`（有解取解算值、沒有取擺放值，並回報是哪一種）。
+  5. **不動** Schema、核心、求解器；三個面板都是讀文件與已解出的結果，沒有可編輯欄位（位姿是被解出來的、摺回與衍生本體是狀態與來源標記）。
+- **驗證**：`apps/web/test/assembly-pm.test.ts`（10／10，含位姿的三種情形）。瀏覽器 e2e：`manual-asm-selection.js` 新增步驟 10（面板的位姿文字與求解器解出的值逐字相符，提示是「結合解算後」）；`manual-feature-panels.js`（新增）驗衍生本體與摺回面板；`manual-sheet-manufacturing.js` 在真的鈑金流程（鈑金 → 展開加工 → 摺回）後檢查摺回面板——三支共 4 項全過。`npm run typecheck`、`npm run lint:i18n`、`npm run lint:rules` 與 `npm run prepush` 全過。完整 `npm run verify:ui` 見本條末尾的補記。
+- **紅隊四問**：
+  1. 輸入破壞：面板沒有輸入，只有讀取。位姿取自求解器或文件，數字原樣顯示（位置 3 位、四元數 4 位小數）；沒有解時走 `null` 分支，不顯示 0；摺回的展開若已被刪除，顯示 id 本身而不是空白或「0」。
+  2. 拓樸／幾何相交：不碰幾何。位姿的歸屬靠零組件 id；摺回與展開的關係靠文件記錄的 `f.unfold`（命令層已驗證展開在摺回之前且型別是 `sheetUnfold`）。
+  3. 依賴鏈完整性：`schema.ts` → `solver.ts`（解出的 `poses`）→ `regen`（`AssemblyResult.poses`）→ `state/assembly.ts`（`state.solution`）→ `assemblyPm.ts` → `SelectionPanel.tsx`／`PropertyManager.tsx` → `packages/i18n` → 說明文件 → e2e，每一段都經過。
+  4. 規格真實性與零 Mock：e2e 以求解器解出的真值逐字比對面板文字，不是寫死的數字；摺回與衍生本體用真的零件檔（真的鈑金流程、真的衍生本體特徵）驗收。
+- **補記（2026-12-29 合併 PR #44 時補上）**：本條上文所指的「完整 `npm run verify:ui` 見本條末尾的補記」，**在版本庫內原本沒有寫入**。同日可查的本機日誌為 `out/verify-ui-full-slice2-2026-12-29.log` 與 `out/verify-ui-full-slice2-clean-2026-12-29.log`（本機產物，`out/` 不進版本庫）：`manual-asm-external-refs.js` 與 `manual-c24.js` 兩支因 **dev server 熱更新讓頁面在腳本執行中被重載而作廢**（該輪結果無效，須重跑）。因此**不能宣稱完整 verify:ui 全數通過**；乾淨的一輪仍待重跑後在此補記。
+- **補記二（2026-12-29，重跑中的乾淨一輪）**：本機乾淨的一輪（`out/verify-ui-full-slice2-clean-2026-12-29.log`，全程不改原始碼）跑到 288／338 時有 **3 支作廢**：`manual-c24.js`、`phase3-sketch-checks.js`、`phase3-worker-crash.js`，三支的失敗訊息都是「頁面在腳本執行中被重載」，**不是斷言失敗**。時序顯示三支都落在**崩潰／復原／換瀏覽器的邊界**：c24 前一輪次是 `RECYCLE fresh browser after 40 job(s)`；sketch-checks 前一輪次是 `phase3-recovery.js`（Worker 崩潰復原）；worker-crash 本身就會故意讓 Worker 崩潰，而 App 的復原會重載頁面。另一支作廢的 `manual-asm-external-refs.js`（前一輪）單獨重跑已通過（22.6 s）。Vite 的監看範圍經原始碼確認只有 `apps/web`（root ＋ config 依賴 ＋ env ＋ publicDir），`out/` 不在其中，因此**儀表板或本機日誌的寫檔不可能造成重載**。處置：整輪結束後以 `--only` 逐支單獨重跑這 3 支，確認皆通過才宣稱完整 verify:ui 全數通過；在此之前不宣稱。
+- **補記三（2026-12-29，更正補記二）**：補記二說那一輪「全程不改原始碼」，也把作廢歸因於崩潰復原與換瀏覽器的邊界；兩點都不對。
+  - **原始碼有變**：那一輪 10:21 開始。10:36:47 切換分支改寫了 `apps/web` 與 `packages/i18n` 的檔案；11:32–11:36 另一個工作階段在同一個資料夾改了 `packages/drawing` 與 `packages/autodraw`。日誌沒有時間戳，由各腳本耗時推估，三支作廢的時間與這兩段改檔吻合，所以最可能的原因是 dev server 熱更新。Vite 也會監看頁面匯入的 `packages/*`，不是只有 `apps/web`。
+  - **那一輪不能當證據**：前段跑的是還沒有 ADR 0327 的程式，後段混入自動出圖的改動；新增的 `manual-feature-panels.js` 完全沒跑到（腳本清單在開跑時就定了）。它停在 `phase7-relief-ui.js`，也沒有總結行。
+  - **重跑**：同日 11:51–12:30 在 `.claude/worktrees/` 的隔離 worktree 跑完整一輪，內容是 `main` 的 `03ccbf3e` 加上自動出圖的改動；三片並行、共用一個 dev server，期間沒有改原始碼，也沒有頁面重載。338 項中 337 項一次通過，包括先前作廢的三支與 `manual-feature-panels.js`。
+  - **唯一的失敗**：`manual-value-handles.js` 的 `fillet` 回報 `live radius 2.9`（應為 5）。2.9 正好是拖曳第一步（30%）的值，腳本拖曳後只固定等 120 ms；當時三片並行、CPU 滿載，推測是後面的更新還沒套用就被檢查。單獨重跑三次，每次 5／5 通過。推測沒有另外驗證，腳本這次也沒有改。**更正：這個推測是錯的，見同日「數值控點的拖曳中斷」。**
+
+## 2026-12-29 — 對外交接包：MCP 工具 schema、命令參考與「影片機構 → 模型與零件圖檔」手冊
+
+- **起因**：使用者帶來 Gemini 的請求——它需要本專案的 README 或 MCP server 的 Tools Schema，才能產出符合這套 MCP API 語法的建置指令／JSON Payload。用途由使用者補充：**Gemini 負責解析影片中的機構，並輸出指令給本專案，由本專案生成所需的 3D 模型與零件圖檔**。因此交付物不是單純的 API 貼圖，而是「看懂影片 → 交出指令 → 這裡建模型與圖」的分工契約。
+- **內容**：
+  1. **真值取用**：以 MCP stdio client（`@modelcontextprotocol/sdk`）啟動 `apps/mcp/dist/server.mjs`，實際呼叫 `tools/list` 與 `tools/call`，取得 **41 個工具**的完整 `inputSchema`，以及 `command_reference` 六個 topic（`commands`／`types`／`example`／`assembly`／`rebuild`／`drawing`）的原文快照（`types` 248 個型別名稱、223,972 字元；`commands` 18,675 字元）。腳本保留在 `out/gemini-mcp-docs/dump-*.mjs`，之後可重跑更新。**沒有轉述文件，也沒有手寫 schema**。
+  2. **兩份文件**（`out/gemini-mcp-docs/`）：`GEMINI_HANDOFF.md`（工具清單、單位與硬規則、零件／組立／運動研究流程）與 `GEMINI_VIDEO_TO_MODEL_PLAYBOOK.md`（主文件：影片取資規則、交接格式、關節→配合對照、零件建模兩條路線、工程圖流程與自檢門檻、常見拒絕對照、能力邊界）。
+  3. **交接格式**：`mechanism-brief.example.json`——零件（`dimensions`／`estimated`／`confirmed`／`openQuestions`）、關節（`type`／`axis`／`evidence`／`confidence`）、運動研究、每個零件要出的工程圖。`evidence` 欄位讓使用者能分辨哪個判讀有影片依據、哪個是推測。
+  4. **打包**：`out/3d-builder-mcp-for-gemini.zip`（116,245 bytes，17 個條目）＋ 專案與 MCP server 的 README 副本。
+- **量測（實測，非估計）**：
+
+  | 項目 | 值 |
+  |---|---|
+  | `tools/list` 回應的工具數 | 41 |
+  | `command_reference` topic `types` 可解譯的型別名稱 | 248（223,972 字元） |
+  | `command_reference` topic `commands` 長度 | 18,675 字元 |
+  | `mcp-tools-schema.json` 大小／可解析 | 183,140 bytes／是（41 筆） |
+  | zip 大小／條目數 | 116,245 bytes／17 |
+
+- **文件內容的出處**（避免把推測寫成規格）：
+  - 配合的方向規則與「`parallel`／`perpendicular` 只轉正不定位」：`packages/assembly/src/equations.ts`、`apps/mcp/src/assemblyTools.ts` 的工具描述。
+  - 運動研究的限制（`axis` 與 `a` 同元件、`b` 另一元件、方向夾角 ≥ 1°、`MAX_TURNS`＝100、單一 driver）：`packages/model/src/motion.ts`、`packages/assembly/src/motion.ts`、`packages/regen/src/assembly.ts`。
+  - 干涉判讀與壓配基準（Ø10 桿壓入 Ø8 孔 ≈ 405.3964 mm³）：既有已驗證案例，文件中明寫「壓配本來就干涉，`overlap` 不一定是錯」。
+  - 工程圖六項自檢門檻：`apps/mcp/src/reference.ts` 的 `TOPIC_GUIDES.drawing` 與 `drawing_inspect` 的回應。
+- **紅隊四問**：
+  1. 輸入破壞：本次**不改產品程式碼**，沒有新增任何命令或參數解析路徑。文件中的範例 JSON 依 `tools/list` 的實際 schema 寫成，schema 本身由執行中的 server 取得；對不熟此 API 的代理最容易失效的兩處（端點 `ref` 名稱必須照抄、面對面要 `antiAligned`）已在文件中單獨列出。
+  2. 拓樸／幾何相交：本次不建幾何。文件描述的幾何語意全部對照原始碼，不含推測的配合方式；無法用現有配合表達的關節（螺旋副、接觸／凸輪）在表中明寫「只能近似／不可靠，別宣稱」。
+  3. 依賴鏈完整性：`tools/list` → `command_reference` → `packages/model/src/{commands,schema}.ts`（唯一真實來源）→ `packages/assembly/src/{equations,motion}.ts`、`packages/regen/src/assembly.ts`（運動與配合語意）→ 交付文件。鏈路上每一段都經過實際呼叫或讀原始碼。
+  4. 規格真實性與零 Mock：文件裡的數值全是實測值或既有已驗證值；**沒有編造任何 JSON 回應範例**（`command-reference-example.md` 是伺服器實際輸出）；明寫本專案**沒有接觸力學與動力學**，不得宣稱砝碼「壓不壓得動」，也不得宣稱零件「已驗證可加工」。
+- **未做與限制**：
+  - 沒有實際影片的機構實作（手上沒有影片與零件需求）；文件本身不構成任何幾何或尺寸的驗證。
+  - 這批是**本機產物**（`out/`），未進版本庫；`handoff.md` 與本節因此以行內程式碼引用路徑，不寫成 Markdown 連結（AGENTS.md §2.2）。
+  - MCP 端沒有影片輸出（MP4 是 App 端功能，ADR 0313）；運動研究只有單一 driver，兩組砝碼的聯動目前無法用一個 study 表達。
+  - 透視影片在沒有已知尺寸的比例尺時，尺寸一律是估計值。
+
+## 2026-12-28 — ADR 0326：組合件 PropertyManager 補「定義狀態」與「結合清單」兩群
+
+- **起因**：使用者回報「本專案的 PropertyManager 似乎只有顯示少量零件資訊的功能，似乎沒甚麼用」，並在組合件中附畫面（PropertyManager 分頁對選到的零組件只有名稱／種類／狀態／檔案四欄，全唯讀）。核對後確認：零件模式並非如此（樹中選到特徵會展開完整參數群、可直接改），單薄的是**組合件**模式；而組合件真正缺的資料（定義狀態、剩餘自由度、每個結合的狀態）**早就解出來了**，只是沒進面板：定義狀態只在狀態列顯示一個全域的「定義不足／過多定義」與樹上的 `(f)`／`(-)`／`(+)` 記號，結合狀態只在樹的結合列與「錯誤為何？」裡。使用者選定方案 A（補「定義狀態＋結合清單」兩群，不做位姿／干涉／質量）。
+- **內容**：
+  1. **純邏輯**（`apps/web/src/state/assemblyPm.ts`）：`componentDefinition`（六種狀態：固定／定義不足／完全定義／過多定義／不適用（已抑制）／尚未求解）與 `componentMates`（結合的歸屬與六種狀態）。**只讀 `asm.solution`，不猜**：沒有解時自由度是 `null`（面板顯示「—」），不填 0 也不填 6；被抑制的零組件不在解裡，顯示「不適用（已抑制）」。型別取自 `@3db/model` 與 `@3db/assembly`（`BodyResult`／`MateState`），主執行緒不碰 WASM。
+  2. **面板**（`apps/web/src/components/SelectionPanel.tsx` 的 `AssemblySelection`）：補兩個 `PMGroup`——「定義狀態」（定義＋剩餘自由度）與「結合清單」（約束這個零組件的每個結合：名稱、結合種類、狀態；**點一下直接開那個結合的工作階段**）。定義狀態沿用狀態列既有的 `sketchStatus.fully`／`under`／`over`，面板與狀態列用同一個詞。
+  3. **結合的歸屬**：結合的任一端點到這個零組件就是。次組合件內部元素的結合，端點寫的是**次組合件**（加它內部的路徑），所以算次組合件的結合，不是它內部零件的（次組合件在本組合件裡是一個整體，它自己的結合在它自己的檔案裡解）。
+  4. **文字與樣式**：繁中／英文 `sel.*` 鍵（`packages/i18n/src/{zh-TW,en}/ui.ts`）；說明內文 `help.conceptPropertyManager.body`（中英）寫進這個能力；`app.css` 的 `.pm-mate-list`／`.pm-mate`（只用設計 token，無字級／圓角／色碼的字面值）。
+  5. **不動**：Schema、求解器、核心、面板位置、左側分頁、結合面板。位姿／體積／質量／干涉要 worker 往返，不在本次範圍。
+- **驗證**：`apps/web/test/assembly-pm.test.ts`（8／8 通過）——六種定義狀態、抑制優先於求解結果、沒有解時不猜、結合的歸屬（含次組合件路徑：內部零件的 id 不是本組合件的零組件）、六種結合狀態、抑制的結合優先於求解結果。`tests/e2e/manual-asm-selection.js` 新增步驟 8、9（真實瀏覽器、真的定位板＋V 型塊＋一個重合結合）：固定的板在面板裡是「固定／0」，結合清單有那一個結合（種類「重合」、狀態「正常」），浮動的 V 型塊顯示求解器算出的定義狀態與自由度，點結合列直接開那個結合的工作階段。`npm run typecheck`、`npm run lint:i18n`、`npm run lint:rules` 全過；完整 `npm run verify:ui` **335／335**（0 失敗、0 已知缺陷、0 do-not）。第一輪完整 verify:ui 因執行工具的 1 小時上限被中止（不是腳本失敗），改以日誌檔重跑得到上述結果；全程未在執行期間修改原始碼。
+- **紅隊四問**：
+  1. 輸入破壞：面板沒有輸入，只有讀取。邊界：抑制優先於求解結果；無解時自由度是 `null` 而非 0／6；`dof` 原樣顯示求解器的值（0–6），不自行推算；結合狀態只用求解器的五種狀態，沒有的顯示「尚未求解」。
+  2. 拓樸／幾何相交：本變更不碰幾何、不碰布林。結合的歸屬靠**端點的零組件 id**，不靠幾何位置，所以零件移動不改變歸屬；子組合件以 `path` 判別，單元測試用真實結構驗過。
+  3. 依賴鏈完整性：`schema.ts`（`Mate`／`Component`）→ `packages/assembly/src/solver.ts`（`BodyResult`／`MateState`）→ `packages/regen/src/assembly.ts`（`AssemblyResult`）→ `apps/web/src/state/assembly.ts`（`state.solution`）→ 新純邏輯 `assemblyPm.ts` → `SelectionPanel.tsx` → `packages/i18n` → 說明文件 → e2e，每一段都經過且有測試或實測。
+  4. 規格真實性與零 Mock：面板顯示的每個數字都來自求解器，沒有 hardcode 的假資料；驗收在真實瀏覽器裡用真的組合件（真的零件檔、真的結合、真的求解結果）比對。
+
+## 2026-12-29 — v0.20.0 公開發布
+
+- **經過**：第一輪驗證期間查證到外部參照的三個缺口（存檔沒寫入最後的線條、重新指定參考會接到本零件、MCP 不讀對方檔案），使用者決定等 ADR 0324 第 4 片補齊再發布。第 4 片與影片顏色合併後，全部重新驗證才打標籤。數字與連結見[版本履歷](docs/desktop-release-history.md)。
+- **兩支偶發失敗的瀏覽器腳本，都是固定等待時間不足**：
+  - `manual-drawing-sw-parity.js`：左下角的投影視圖由背景先算預覽，固定等 150 ms 就點，預覽還沒到就不會放置（3 次失敗 2 次）。改為等預覽到達游標位置，之後連過 4 次。
+  - `manual-drawing-hatch-pick.js`：面板捲動在分頁顯示之後才做，忙碌時比檢查晚 3～7 ms。在同一頁反覆點選 168 次遇到 7 次；詳細查看的 2 次，稍後都有捲到。改為等欄位看得到，連過 4 次；拿掉捲動時腳本仍會失敗。
+- **程式的現況（未改）**：投影視圖的預覽出現前就點，只顯示操作提示，不會放置視圖。
+- **教訓**：做反向對照要改產品程式碼時，先確認同一個 worktree 沒有 `verify:ui` 在跑。本次在另一組執行中改了約 1 分鐘，受影響時段的腳本全部重跑（18／18 通過）。
+- **未驗**：實機安裝與真實檔案、影片在各播放器的顏色、舊版 WebView2、NAS。
 
 ## 2026-12-28 — 運動研究影片的顏色偏掉（ADR 0313 §2.8，分支 `claude/motion-film-colour-5f30b2`）
 

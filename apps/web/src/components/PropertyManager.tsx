@@ -64,6 +64,8 @@ import {
   type SplitLineFeature,
   type KnitFeature,
   type SheetUnfoldFeature,
+  type SheetRefoldFeature,
+  type DerivedBodyFeature,
   type MidBendFeature,
   type JogFeature,
   type MutualTrimFeature,
@@ -3656,6 +3658,45 @@ function SheetUnfoldPanel({f}:{f:SheetUnfoldFeature}) {
   </div>;
 }
 
+/** The refold (sheet metal): the unfold it takes back, and the bends that unfold had opened. */
+function SheetRefoldPanel({ f }: { f: SheetRefoldFeature }) {
+  const doc = useStore((s) => s.doc);
+  const unfold = doc.features.find((x) => x.id === f.unfold);
+  const bends = unfold && unfold.type === 'sheetUnfold' ? unfold.bends : undefined;
+  return (
+    <div data-sheet-refold-panel>
+      <p className="hint">{t('pm.sheetRefold.hint')}</p>
+      <label className="pm-row">
+        <span>{t('pm.sheetRefold.unfold')}</span>
+        <span data-field="unfold">{unfold ? unfold.name : f.unfold}</span>
+      </label>
+      <label className="pm-row">
+        <span>{t('pm.sheetRefold.bends')}</span>
+        <span data-field="bends">
+          {!bends ? t('pm.sheetUnfold.all') : bends.map((id) => doc.features.find((x) => x.id === id)?.name ?? id).join(t('cmd.listSeparator'))}
+        </span>
+      </label>
+    </div>
+  );
+}
+
+/** The derived body (C7.5): the master's file, and the body in it that this part is. */
+function DerivedBodyPanel({ f }: { f: DerivedBodyFeature }) {
+  return (
+    <div data-derived-body-panel>
+      <p className="hint">{t('pm.derivedBody.hint')}</p>
+      <label className="pm-row">
+        <span>{t('pm.derivedBody.source')}</span>
+        <span data-field="source">{f.source}</span>
+      </label>
+      <label className="pm-row">
+        <span>{t('pm.derivedBody.body')}</span>
+        <span data-field="body">{f.body}</span>
+      </label>
+    </div>
+  );
+}
+
 /** Mid bend (S-3): the angle, the radius, which side of the line stays and which way the other folds, and what came of it. */
 function MidBendPanel({ f }: { f: MidBendFeature }) {
   const status = useStore((s) => s.result?.features.find((r) => r.id === f.id));
@@ -5127,6 +5168,8 @@ export function FeatureParams({ f }: { f: Feature }) {
       {f.type === 'lipGroove' && <LipGroovePanel f={f} />}
       {f.type === 'screwBoss' && <ScrewBossPanel f={f} />}
       {f.type === 'sheetUnfold' && <SheetUnfoldPanel f={f} />}
+      {f.type === 'sheetRefold' && <SheetRefoldPanel f={f} />}
+      {f.type === 'derivedBody' && <DerivedBodyPanel f={f} />}
       {f.type === 'baseFlange' && <BaseFlangePanel f={f} />}
       {f.type === 'midBend' && <MidBendPanel f={f} />}
       {f.type === 'jog' && <JogPanel f={f} />}
