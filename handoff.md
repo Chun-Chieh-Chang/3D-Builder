@@ -1,5 +1,20 @@
 # 交接與接續工作
 
+## 2026-12-29 — MCP 交接包：給 Gemini（影片解析機構 → 指令 → 模型與零件圖檔）
+
+- **結果**：產出一套可直接交給外部代理（本次是 Gemini）的資料包，放在本機產物資料夾 `out/gemini-mcp-docs/`，並打包成 `out/3d-builder-mcp-for-gemini.zip`（116,245 bytes，17 個條目）。內容：
+  - `GEMINI_VIDEO_TO_MODEL_PLAYBOOK.md`（主文件）：從影片看懂機構 → 交出零件／組立／工程圖指令的完整流程與交接格式。
+  - `mechanism-brief.example.json`：Gemini 要填的「機構說明書」格式（零件、數量、關節、影片證據、尺寸與估計值、待確認問題）。
+  - `mcp-tools-schema.json`：**實際執行中的 MCP server 的 `tools/list` 完整輸出**（41 個工具的名稱、描述、`inputSchema`）。
+  - `command-reference-commands.md`／`-types.md`（248 個型別）／`-example.md`／`-assembly.md`／`-rebuild.md`／`-drawing.md`：`command_reference` 六個 topic 的離線快照。
+  - `README.md`、`apps-mcp-README.md`：專案與 MCP server 的 README 副本；`dump-*.mjs`：產生上面快照的腳本。
+- **為什麼這樣交**：Gemini 的角色是「從影片解析機構，輸出符合本專案 MCP API 語法的指令，讓本專案生成 3D 模型與零件圖檔」。所以文件寫的是**分工與交接格式**，schema 與命令定義則是從**跑著的 server** 取的真值，不是轉述文件。
+- **文件裡已收斂的關鍵點**（接手者先看這幾條）：比例尺是尺寸的前提，沒有已知尺寸就全部是估計值（標 `estimate: true`，名稱不准寫「估」）；關節到配合的對照（旋轉副＝`concentric`＋`coincident`、滑動副＝`parallel`＋`distance`）；面對面要配「法線朝向對方」那面並用 `align:"antiAligned"`，否則配合全 ok 但零件沉進去或翻面；`insertComponent` 必須同時給頂層 `file` 與 `component`；工程圖六項自檢門檻（`coverage.complete`／`clutter.count`／`glyphs.missing`／`text.outOfRange`／`failed`／`outside`）全過才算完；使用者沒給公差不准自己發明。
+- **能力邊界（已在文件中寫明，避免外部代理亂承諾）**：MCP 端**沒有影片輸出**（MP4 是 App 端功能，ADR 0313），運動研究只有**單一 driver**，兩組砝碼的聯動目前做不到；本專案沒有接觸力學與動力學，「砝碼多重、壓不壓得動」不在能力範圍；透視影片推不出的尺寸就是推不出來。
+- **可延伸的做法**：影片擷取的影格可以直接拿來驗形狀——`part_outline_reference`（extract → calibrate → confirm）＋ `part_verify_outline`，`calibrate` 的對應點就是比例尺；另有 `part_verify_against_2d` 逐項核對影片上量到的數字。
+- **未做**：沒有實際影片的機構實作（手上沒有影片與零件需求），也沒有改任何產品程式碼；這批文件屬本機產物，**未進版本庫**。要不要把這份手冊正式收進 `docs/`（需一併處理 `docs:sync` 與連結檢查）待使用者決定。
+- **驗證**：`tools/list` 實際回 41 個工具；`command_reference` 六個 topic 全部實際回應成功（`types` 248 個名稱、223,972 字元；`commands` 18,675 字元）；`mcp-tools-schema.json` 可解析；zip 條目已逐項核對。證據見 [DEV_LOG](DEV_LOG.md) 同日。
+
 ## 2026-12-29 — v0.20.0 已公開
 
 - **結果**：[Release](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.20.0)，零件格式 v104。驗證與雜湊見[版本履歷](docs/desktop-release-history.md)。打包流程的升級基準已改為 `0.20.0`。
