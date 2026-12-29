@@ -60,7 +60,9 @@ import {
   arrangeDimensions,
   buildScene,
   chooseProjections,
+  clutterAround,
   clutterOf,
+  dimensionRedrawer,
   dimensionCoverage,
   drawingSheetMetrics,
   effectiveTolerances,
@@ -1090,15 +1092,54 @@ export class AutoDrawer {
     const pg = page(doc, pageIndex);
     const single = drawingPageForOutput(doc, pageIndex);
     const items = b.scene.items.slice(sheetItems(single).length);
-    const frame = sheetMetrics(pg.sheet).frame;
-    const drawn = itemsBounds(items);
-    const outside = drawn ? Math.max(0, frame.x - drawn.x0, drawn.x1 - (frame.x + frame.w), frame.y - drawn.y0, drawn.y1 - (frame.y + frame.h)) : 0;
     const c = clutterOf(items, CLEARANCE, viewsOfDimensions(single));
-    const dimIds = new Set(pg.dimensions.map((d) => d.id));
-    const overlaps = overlappingDimensions(items, dimIds);
-    const area = sheetMetrics(pg.sheet).area;
+    const overlaps = overlappingDimensions(items, new Set(pg.dimensions.map((d) => d.id)));
+    return { score: this.sheetScore(pg, itemsBounds(items), c.count, overlaps, fill), groups: new Set(c.groups ?? []), failed };
+  }
+
+  /** The score of `clutterInfo`: `drawn` is the box of what the views draw, `count` and `overlaps` what `clutterOf` and `overlappingDimensions` say of it. */
+  protected sheetScore(pg: DrawingPage, drawn: ReturnType<typeof itemsBounds>, count: number, overlaps: number, fill: boolean): number {
+    const { frame, area } = sheetMetrics(pg.sheet);
+    const outside = drawn ? Math.max(0, frame.x - drawn.x0, drawn.x1 - (frame.x + frame.w), frame.y - drawn.y0, drawn.y1 - (frame.y + frame.h)) : 0;
     const overfull = fill && drawn ? Math.max((drawn.x1 - drawn.x0) / area.w, (drawn.y1 - drawn.y0) / area.h) > FILL_RANGE[1] + 1e-9 : false;
-    return { score: c.count + overlaps * 10 + (outside > 0.05 ? 100 : 0) + (overfull ? 5 : 0), groups: new Set(c.groups ?? []), failed };
+    return count + overlaps * 10 + (outside > 0.05 ? 100 : 0) + (overfull ? 5 : 0);
+  }
+
+  /**
+   * For trying many ways to draw dimension `id` of `doc` (whose build is `built`): takes `doc` with that dimension patched — its angle, its leader, where its row or
+   * its number is; not what it measures, and nothing else changed — and says what `arrowHitsView` and `clutterInfo` would say of it built whole. Only that dimension
+   * is drawn and compared with the rest of the sheet, which is reckoned once: a sheet took 16000 whole builds to steer (DEV_LOG 2026-12-29).
+   */
+  protected redrawn(doc: DrawingDoc, pageIndex: number, built: Built, id: Id): (trial: DrawingDoc) => { hits: () => boolean; info: () => { score: number; groups: Set<string>; failed: number } } {
+    const pg = page(doc, pageIndex);
+    const single = drawingPageForOutput(doc, pageIndex);
+    const draw = dimensionRedrawer(drawingPageForOutput(this.worded(doc), pageIndex), built.lines, built.placed, built.elements, built.features);
+    const viewId = pg.dimensions.find((d) => d.id === id)!.view;
+    const outline = viewOutline(built.scene.items, viewId);
+    const reckon = () => {
+      const rest = built.scene.items.slice(sheetItems(single).length).filter((i) => i.group !== id);
+      return {
+        around: clutterAround(rest, CLEARANCE, viewsOfDimensions(single), new Set(pg.dimensions.map((d) => d.id))),
+        bounds: itemsBounds(rest),
+        failed: [...built.outcomes].filter(([other, o]) => other !== id && 'error' in o).length,
+      };
+    };
+    let others: ReturnType<typeof reckon> | undefined; // only when a score is asked for
+    return (trial) => {
+      const drawn = draw(page(this.worded(trial), pageIndex).dimensions.find((d) => d.id === id)!);
+      return {
+        hits: () => this.arrowsLand(pg, viewId, built.placed.get(viewId), drawn?.outcome, arrowTips(drawn?.items ?? [], id), outline),
+        info: () => {
+          others ??= reckon();
+          const items = drawn?.items ?? [];
+          const c = others.around(items);
+          const own = itemsBounds(items);
+          const r = others.bounds;
+          const bounds = own && r ? { x0: Math.min(r.x0, own.x0), y0: Math.min(r.y0, own.y0), x1: Math.max(r.x1, own.x1), y1: Math.max(r.y1, own.y1) } : own ?? r;
+          return { score: this.sheetScore(pg, bounds, c.count, c.overlapping, true), groups: c.groups, failed: others.failed + (drawn && 'error' in drawn.outcome ? 1 : 0) };
+        },
+      };
+    };
   }
 
   protected clutter(doc: DrawingDoc, pageIndex = 0): number {
@@ -1217,19 +1258,15 @@ export class AutoDrawer {
   protected arrowHitsView(built: Built, pg: DrawingPage, dimId: Id, tol?: number, allowHidden = false): boolean {
     const dim = pg.dimensions.find((x) => x.id === dimId);
     if (!dim) return false;
-    const outcome = built.outcomes.get(dimId);
+    return this.arrowsLand(pg, dim.view, built.placed.get(dim.view), built.outcomes.get(dimId), arrowTips(built.scene.items, dimId), viewOutline(built.scene.items, dim.view, allowHidden), tol);
+  }
+
+  /** `arrowHitsView` of what is given: a dimension's outcome and arrow tips, and the lines (`viewOutline`) of the view it is on. */
+  protected arrowsLand(pg: DrawingPage, viewId: Id, placed: PlacedView | undefined, outcome: DimensionOutcome | undefined, tips: readonly [number, number][], polys: readonly number[][], tol?: number): boolean {
     if (!outcome || 'error' in outcome) return false;
-    const v = pg.views.find((x) => x.id === dim.view);
-    const placed = built.placed.get(dim.view);
+    const v = pg.views.find((x) => x.id === viewId);
     if (!v || !placed) return false;
     const effTol = tol ?? Math.max(0.2, Math.min(0.6, 0.03 * ratio(v.scale ?? pg.sheet.scale)));
-    const tips: [number, number][] = [];
-    const polys: number[][] = [];
-    for (const item of built.scene.items) {
-      if (item.kind !== 'polyline') continue;
-      if (item.filled && item.group === dimId && item.points.length >= 2) tips.push([item.points[0]!, item.points[1]!]);
-      else if (!item.filled && item.owner === `view:${dim.view}` && (item.style === 'visible' || item.style === 'thin' || (allowHidden && item.style === 'hidden'))) polys.push(item.points);
-    }
     if (tips.length === 0) return false;
     if (polys.length === 0) return true;
     const rSheet = placed.w / 2;
@@ -1328,13 +1365,13 @@ export class AutoDrawer {
         const dist = Math.hypot(out0.handle.centre[0] - placed0.at[0], out0.handle.centre[1] - placed0.at[1]);
         if (Math.abs(dist - out0.handle.radius) > placed0.w / 2 + 0.5) continue;
       }
+      const redraw = this.redrawn(doc, pageIndex, b0, d.id);
       for (const angle of [d.angle, ...candidateAngles, ...fineAngles]) {
         try {
           const trial = onPage(doc, pageIndex, (s) => applyDrawingCommand(s, { type: 'setDimension', dimensionId: d.id, patch: { angle } }));
-          const bt = this.build(trial, pageIndex);
-          if (this.arrowHitsView(bt, page(trial, pageIndex), d.id)) {
+          if (redraw(trial).hits()) {
             doc = trial;
-            b0 = bt;
+            b0 = this.build(doc, pageIndex);
             pg0 = page(doc, pageIndex);
             break;
           }
@@ -1345,18 +1382,25 @@ export class AutoDrawer {
       }
     }
 
-    let info = this.clutterInfo(doc, pageIndex, this.build(doc, pageIndex), true);
+    let now = { doc, built: this.build(doc, pageIndex) };
+    /** The build of the drawing as it stands, made again only when a trial was taken. */
+    const builtNow = () => {
+      if (now.doc !== doc) now = { doc, built: this.build(doc, pageIndex) };
+      return now.built;
+    };
+    let info = this.clutterInfo(doc, pageIndex, now.built, true);
     if (info.score === 0) return doc;
     const baseFailed = info.failed;
+    let redraw: ReturnType<typeof this.redrawn>; // of the dimension that is being steered
     const try_ = (patch: Extract<DrawingCommand, { type: 'setDimension' }>['patch'], id: Id, requireHit: boolean, onMiss?: () => void): boolean => {
       try {
         const trial = onPage(doc, pageIndex, (s) => applyDrawingCommand(s, { type: 'setDimension', dimensionId: id, patch }));
-        const bt = this.build(trial, pageIndex);
-        if (requireHit && !this.arrowHitsView(bt, page(trial, pageIndex), id)) {
+        const drawn = redraw(trial);
+        if (requireHit && !drawn.hits()) {
           onMiss?.();
           return false;
         }
-        const next = this.clutterInfo(trial, pageIndex, bt, true);
+        const next = drawn.info();
         if (next.failed > baseFailed) return false;
         if (next.score < info.score) {
           doc = trial;
@@ -1376,17 +1420,18 @@ export class AutoDrawer {
       for (const d of page(doc, pageIndex).dimensions) {
         if (info.score === 0) break;
         if (!targets.has(d.id)) continue;
+        redraw = this.redrawn(doc, pageIndex, builtNow(), d.id);
         // an angle written with a leader (ADR 0266) is steered as a chamfer is: its leader's direction and length
         if (d.kind === 'diameter' || d.kind === 'radius' || d.kind === 'chamfer' || (d.kind === 'angle' && d.angle !== undefined)) {
           const dAngle = d.angle!;
-          const hitsNow = this.arrowHitsView(this.build(doc, pageIndex), page(doc, pageIndex), d.id);
+          const hitsNow = this.arrowHitsView(builtNow(), page(doc, pageIndex), d.id);
           // longer leaders last: at a large scale (or with large text) the part is wider on the sheet than the first four reach across (ADR 0261)
           // Always allow rotating to candidateAngles even when !hitsNow (requireHit=hitsNow prevents degrading a hitting arrow while letting chamfers/rounds uncross).
           let angles = [dAngle, ...candidateAngles.filter((a) => Math.abs(a - dAngle) > 1e-3)];
           if (d.kind === 'angle') {
             // an angle's leader stays on the side of its slant away from the view's middle, where settleAngles put it: turned the other way to clear
             // a neighbour, its number lands on the part (ADR 0266 §4: a 3° block's turned to 135° past the "30" beside it; R1-10226's 3.74° and 1°)
-            const built = this.build(doc, pageIndex);
+            const built = builtNow();
             const view = built.placed.get(d.view);
             const out = built.outcomes.get(d.id);
             if (view && out && !('error' in out) && out.handle?.kind === 'round') {
@@ -1404,7 +1449,7 @@ export class AutoDrawer {
         } else if (d.kind === 'angle') {
           const baseArc = d.arc || 12;
           const baseSupp = Boolean(d.supplementary);
-          const curOut = this.build(doc, pageIndex).outcomes.get(d.id);
+          const curOut = builtNow().outcomes.get(d.id);
           const canFlip = curOut && !('error' in curOut) && curOut.value > 90 + 1e-6;
           const suppCandidates = canFlip ? [baseSupp, !baseSupp] : [baseSupp];
           outerAngle: for (const supplementary of suppCandidates) {
@@ -2521,6 +2566,14 @@ export function emptyRectangles(items: readonly SceneItem[], area: { x: number; 
 }
 
 /** Which view each dimension is drawn on, by its id. */
+/** The points of the arrowheads a dimension draws. */
+const arrowTips = (items: readonly SceneItem[], dimId: Id): [number, number][] =>
+  items.flatMap((i): [number, number][] => (i.kind === 'polyline' && i.filled && i.group === dimId && i.points.length >= 2 ? [[i.points[0]!, i.points[1]!]] : []));
+
+/** The lines of a view an arrow may point at: its visible and thin ones, and the hidden ones when asked. */
+const viewOutline = (items: readonly SceneItem[], viewId: Id, allowHidden = false): number[][] =>
+  items.flatMap((i) => (i.kind === 'polyline' && !i.filled && i.owner === `view:${viewId}` && (i.style === 'visible' || i.style === 'thin' || (allowHidden && i.style === 'hidden')) ? [i.points] : []));
+
 const viewsOfDimensions = (doc: DrawingDoc) => new Map(page(doc).dimensions.map((d) => [d.id, d.view]));
 
 /** Text heights that read well on a drawing (mm, ISO 3098): 2.5 to 5 for numbers, notes and symbols, 3.5 to 7 for captions, 1.8 to 5 for stacked tolerances. */

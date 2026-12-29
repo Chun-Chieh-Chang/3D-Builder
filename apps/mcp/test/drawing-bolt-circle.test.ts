@@ -111,8 +111,8 @@ async function built(name: string, holes = 12, start = 0): Promise<void> {
 type Coverage = { complete: boolean; ways: { way: string; missing: { at: number; refs: string[] }[] }[]; rounds: { missing: { name: string }[] }; paths?: { total: number; determined: number; missing: string[] } };
 
 /**
- * A drawing of the front and top views with no dimension on it. The sheet is made once for each part: making it runs the whole automatic dimensioning (about
- * 15 s for this part), and a test only needs its views, so later calls take the dimensions off the same sheet.
+ * A drawing of the front and top views with no dimension on it. The sheet is made once for each part: making it runs the whole automatic dimensioning (a few
+ * seconds for this part), and a test only needs its views, so later calls take the dimensions off the same sheet.
  */
 async function bare(): Promise<void> {
   if (!sheet) {

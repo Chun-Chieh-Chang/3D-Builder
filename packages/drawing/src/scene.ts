@@ -3,7 +3,7 @@ import { cadScene } from './cadScene';
 import type { CadDrawing, CadLayer } from '@3db/model';
 import { bendTableItems } from './bendTable';
 import { getLocale, t, withLocale } from '@3db/i18n';
-import { axesOf, baseDimStyle, DIM_STYLE_DEFAULT, docViews, hatchPartsOf, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, lineGroupOf, page, profileOf, DRAWING_PROFILES, type DrawingProfile, type LineGroup, resolveDimStyle, resolveTitleStyle, sectionEndDirections, sheetTemplateOf, standardOf, type HatchStyle, type CropDrawingView, type DetailDrawingView, type DimStyle, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type TitleField, type ViewFeature, normalizedViewAxes, rightOf, sheetUp, type ViewAxes } from '@3db/model';
+import { axesOf, baseDimStyle, DIM_STYLE_DEFAULT, docViews, hatchPartsOf, hatchStyleOf, displayOf, isCorner, isDerived, isShaded, lineGroupOf, page, profileOf, DRAWING_PROFILES, type DrawingProfile, type LineGroup, resolveDimStyle, resolveTitleStyle, sectionEndDirections, sheetTemplateOf, standardOf, type HatchStyle, type CropDrawingView, type DetailDrawingView, type Dimension, type DimStyle, type DrawingDoc, type DrawingSheet, type DrawingView, type Id, type Scale, type LocalSectionDrawingView, type SectionDrawingView, type TitleField, type ViewFeature, normalizedViewAxes, rightOf, sheetUp, type ViewAxes } from '@3db/model';
 import type { ShadeImage } from './shade';
 import { boltCircleOf } from './boltCircle';
 import { centreItems, holeRows, holeTableBox, holeTableItems, threadItems, type HoleRow } from './annotation';
@@ -686,6 +686,53 @@ function pitchElements(name: string, features: readonly ViewFeature[] | undefine
   return { elements: [{ kind: 'edge', type: 'circle', point, dir: [...axes.dir] as [number, number, number], radius: b.radius }] };
 }
 
+/** A dimension as the scene has it: what it came to, and its items marked as its own (none when it cannot be drawn). */
+export interface DrawnDimension {
+  outcome: DimensionOutcome;
+  items: SceneItem[];
+}
+
+/** Draws dimensions one by one on views that are laid out: `resolved` and `placed` are the views' lines and places. Null where the view has nothing to draw on. */
+function dimensionDrawer(
+  doc: DrawingDoc,
+  resolved: ReadonlyMap<Id, ViewLines | null>,
+  placed: ReadonlyMap<Id, PlacedView>,
+  elements: ReadonlyMap<Id, ElementsResult>,
+  features: ReadonlyMap<Id, readonly ViewFeature[]>,
+): (d: Dimension) => DrawnDimension | null {
+  const allDocViews = docViews(doc);
+  const pg = page(doc);
+  return (d) => {
+    const view = pg.views.find((v) => v.id === d.view);
+    const own = view && resolved.get(view.id) ? placed.get(view.id) : undefined;
+    const axes = view ? axesOf(allDocViews, pg.sheet.projection, view) : null;
+    if (!view || !own || !axes) return null;
+    const effective = d.kind === 'diameter' ? { ...d, calloutStyle: d.calloutStyle ?? pg.sheet.calloutStyle ?? 'text' } : d;
+    const outcome = evaluateDimension(effective, d.kind === 'diameter' && d.pitch ? pitchElements(d.ref.name, features.get(d.view), axes) : elements.get(d.id), axes, own, pg.sheet.unit ?? 'mm', resolveDimStyle(baseDimStyle(pg.sheet), d.style), projectionReferenceLines(resolved.get(d.view), own));
+    if ('error' in outcome) return { outcome, items: [] };
+    const dimColor = d.style?.color ?? pg.sheet.dimStyle?.color;
+    const ink = dimColor && dimColor.toLowerCase() !== '#000000' ? dimColor : undefined;
+    return { outcome, items: outcome.items.map((i) => ({ ...i, group: d.id, ...(ink ? { color: ink } : {}) })) };
+  };
+}
+
+/**
+ * For trying many ways to draw one dimension of a drawing whose scene is built: draws a dimension as `buildScene` would, in the sheet's language, without the rest
+ * of the sheet. Nothing else of the scene depends on how a dimension is drawn, so its items in place of the old ones make the scene of the changed drawing.
+ * `placed` is what `buildScene` gave; the elements must be those of the dimension that is drawn.
+ */
+export function dimensionRedrawer(
+  doc: DrawingDoc,
+  lines: ReadonlyMap<Id, ViewLines | null>,
+  placed: ReadonlyMap<Id, PlacedView>,
+  elements: ReadonlyMap<Id, ElementsResult>,
+  features: ReadonlyMap<Id, readonly ViewFeature[]>,
+): (d: Dimension) => DrawnDimension | null {
+  const draw = dimensionDrawer(doc, resolveLines(doc, lines), placed, elements, features);
+  const language = page(doc).sheet.language ?? getLocale();
+  return (d) => withLocale(language, () => draw(d));
+}
+
 export function buildScene(
   doc: DrawingDoc,
   lines: ReadonlyMap<Id, ViewLines | null>,
@@ -777,18 +824,14 @@ function buildSceneIn(
   }
   const dimensions = new Map<Id, DimensionOutcome>();
   const sceneDimensions: SceneDimension[] = [];
+  const draw = dimensionDrawer(doc, resolved, placed, elements, features);
   for (const d of pg.dimensions ?? []) {
-    const view = pg.views.find((v) => v.id === d.view);
-    const own = view && resolved.get(view.id) ? placed.get(view.id) : undefined;
-    const axes = view ? axesOf(allDocViews, pg.sheet.projection, view) : null;
-    if (!view || !own || !axes) continue; // nothing to draw it on yet
-    const effective = d.kind === 'diameter' ? { ...d, calloutStyle: d.calloutStyle ?? pg.sheet.calloutStyle ?? 'text' } : d;
-    const outcome = evaluateDimension(effective, d.kind === 'diameter' && d.pitch ? pitchElements(d.ref.name, features.get(d.view), axes) : elements.get(d.id), axes, own, pg.sheet.unit ?? 'mm', resolveDimStyle(baseDimStyle(pg.sheet), d.style), projectionReferenceLines(resolved.get(d.view), own));
+    const drawn = draw(d);
+    if (!drawn) continue; // nothing to draw it on yet
+    const { outcome } = drawn;
     dimensions.set(d.id, outcome);
     if (!('error' in outcome)) {
-      const dimColor = d.style?.color ?? pg.sheet.dimStyle?.color;
-      const ink = dimColor && dimColor.toLowerCase() !== '#000000' ? dimColor : undefined;
-      items.push(...outcome.items.map((i) => ({ ...i, group: d.id, ...(ink ? { color: ink } : {}) })));
+      items.push(...drawn.items);
       if (outcome.dxf) sceneDimensions.push({ id: d.id, text: outcome.text, ...(outcome.parts ? { parts: outcome.parts } : {}), textAt: outcome.dxf.textAt, geometry: outcome.dxf.geometry });
     }
   }

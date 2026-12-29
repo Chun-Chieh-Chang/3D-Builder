@@ -1,5 +1,24 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-29 — 自動出圖變快：引線調整每次只重畫一個尺寸（分支 `claude/faster-auto-drawing`）
+
+- **根因**：`steerLeaders` 每試一個引線角度或尺寸位置，就重建整張圖並重算全部重疊；每次其實只有一個尺寸在變。2026-12-10 對 12 孔管件量到 16268 次嘗試（含當時的重複排版），並記為「未處理」，就是這一項。
+- **修正**：試位置時只重畫那一個尺寸，與「其餘部分」比較，其餘部分只算一次（`packages/autodraw/src/autoDrawer.ts` 的 `redrawn`、`packages/drawing/src/scene.ts` 的 `dimensionRedrawer`、`packages/drawing/src/overlap.ts` 的 `clutterAround`）。試的順序、次數與取捨規則都沒改。重疊的判定規則各只寫一份，`clutterOf` 與 `clutterAround` 共用；`buildScene` 畫尺寸也走同一段程式。檔案格式不變。
+- **量測**（本機 Windows、Node 26，前後都開著 CPU 取樣；`drawing_create`，前視＋上視、A3、1:1）：
+
+  | 每個法蘭的孔數 | 修改前 | 修改後（兩次） |
+  |---|---|---|
+  | 3 | 6.4 s | 3.3 s、1.8 s |
+  | 6 | 13.3 s | 3.3 s、3.7 s |
+  | 8 | 16.7 s | 2.5 s、4.4 s |
+  | 12 | 20.8 s | 3.6 s、3.7 s |
+- **等價性**：3、6、8、12 孔管件的工程圖文件逐位元組相同。現有 35 個 MCP 工程圖相關測試檔前後各錄一次，含管件共 826 次呼叫（`steerLeaders` 330 次）的輸入與輸出雜湊全部相同。
+- **新測試**：`apps/mcp/test/drawing-steering.test.ts` 逐次比對「只重畫一個尺寸」與「整張重建」的分數、牽涉的尺寸與箭頭是否落在圖上（883 次，含線性、直徑、角度、導角），另試超出圖框與畫不出來的情況；`tests/phase5/clutter-around-fuzz.test.ts` 以 200 張隨機圖面比對重疊計數。7 個突變全部轉紅；其中「超出圖框」與「畫不出來」起初沒被抓到，補了測試才轉紅。
+- **紅隊四問**：①輸入：不新增參數；修改仍經原本的命令檢查，被拒絕的修改照舊略過。②幾何：不碰核心與布林。③依賴鏈：App 的核心 Worker 與 MCP 共用 `AutoDrawer`，兩邊都會變快；其他尺寸、視圖與表格都不隨單一尺寸的畫法改變，這是捷徑成立的前提，由逐次比對的測試守住。④真值：比對對象是整張重建的結果，不是寫死的數字。
+- **驗證**：`apps/mcp/test` 57 檔 295 項通過（`--maxWorkers 1`，分兩片）；phase5 工程圖等 99 檔 1039 項通過、1 項略過；`npm run prepush` 通過。四路並行錄製時，`e2e.test.ts` 有一項因子行程起停的時限逾時，正式指令與單獨重跑都通過。完整 `verify:ui` 見 ADR 0327 條目的補記三。未跑全量 `npm test`。
+- **過程踩到的坑**：`steerLeaders` 會把試算中的例外當成「這個尺寸不接受此修改」而略過，所以測試的斷言不能寫在試算裡面，要先收集、最後再斷言。
+- **剩下的時間**：12 孔管件修改後，引線調整約 1.7 s，核心投影約 1.2 s。
+
 ## 2026-12-29 — ADR 0327：組合件 PropertyManager 加「位姿」群，摺回與衍生本體有自己的面板（分支 `claude/pm-pose-and-feature-panels`）
 
 - **起因**：ADR 0326 補完「定義狀態」與「結合清單」後，使用者選定下一片方案 1：一併補上**位姿**與兩個沒有面板的特徵（摺回、衍生本體）。
@@ -16,6 +35,12 @@
   3. 依賴鏈完整性：`schema.ts` → `solver.ts`（解出的 `poses`）→ `regen`（`AssemblyResult.poses`）→ `state/assembly.ts`（`state.solution`）→ `assemblyPm.ts` → `SelectionPanel.tsx`／`PropertyManager.tsx` → `packages/i18n` → 說明文件 → e2e，每一段都經過。
   4. 規格真實性與零 Mock：e2e 以求解器解出的真值逐字比對面板文字，不是寫死的數字；摺回與衍生本體用真的零件檔（真的鈑金流程、真的衍生本體特徵）驗收。
 - **補記（2026-12-29 合併 PR #44 時補上）**：本條上文所指的「完整 `npm run verify:ui` 見本條末尾的補記」，**在版本庫內原本沒有寫入**。同日可查的本機日誌為 `out/verify-ui-full-slice2-2026-12-29.log` 與 `out/verify-ui-full-slice2-clean-2026-12-29.log`（本機產物，`out/` 不進版本庫）：`manual-asm-external-refs.js` 與 `manual-c24.js` 兩支因 **dev server 熱更新讓頁面在腳本執行中被重載而作廢**（該輪結果無效，須重跑）。因此**不能宣稱完整 verify:ui 全數通過**；乾淨的一輪仍待重跑後在此補記。
+- **補記二（2026-12-29，重跑中的乾淨一輪）**：本機乾淨的一輪（`out/verify-ui-full-slice2-clean-2026-12-29.log`，全程不改原始碼）跑到 288／338 時有 **3 支作廢**：`manual-c24.js`、`phase3-sketch-checks.js`、`phase3-worker-crash.js`，三支的失敗訊息都是「頁面在腳本執行中被重載」，**不是斷言失敗**。時序顯示三支都落在**崩潰／復原／換瀏覽器的邊界**：c24 前一輪次是 `RECYCLE fresh browser after 40 job(s)`；sketch-checks 前一輪次是 `phase3-recovery.js`（Worker 崩潰復原）；worker-crash 本身就會故意讓 Worker 崩潰，而 App 的復原會重載頁面。另一支作廢的 `manual-asm-external-refs.js`（前一輪）單獨重跑已通過（22.6 s）。Vite 的監看範圍經原始碼確認只有 `apps/web`（root ＋ config 依賴 ＋ env ＋ publicDir），`out/` 不在其中，因此**儀表板或本機日誌的寫檔不可能造成重載**。處置：整輪結束後以 `--only` 逐支單獨重跑這 3 支，確認皆通過才宣稱完整 verify:ui 全數通過；在此之前不宣稱。
+- **補記三（2026-12-29，更正補記二）**：補記二說那一輪「全程不改原始碼」，也把作廢歸因於崩潰復原與換瀏覽器的邊界；兩點都不對。
+  - **原始碼有變**：那一輪 10:21 開始。10:36:47 切換分支改寫了 `apps/web` 與 `packages/i18n` 的檔案；11:32–11:36 另一個工作階段在同一個資料夾改了 `packages/drawing` 與 `packages/autodraw`。日誌沒有時間戳，由各腳本耗時推估，三支作廢的時間與這兩段改檔吻合，所以最可能的原因是 dev server 熱更新。Vite 也會監看頁面匯入的 `packages/*`，不是只有 `apps/web`。
+  - **那一輪不能當證據**：前段跑的是還沒有 ADR 0327 的程式，後段混入自動出圖的改動；新增的 `manual-feature-panels.js` 完全沒跑到（腳本清單在開跑時就定了）。它停在 `phase7-relief-ui.js`，也沒有總結行。
+  - **重跑**：同日 11:51–12:30 在 `.claude/worktrees/` 的隔離 worktree 跑完整一輪，內容是 `main` 的 `03ccbf3e` 加上自動出圖的改動；三片並行、共用一個 dev server，期間沒有改原始碼，也沒有頁面重載。338 項中 337 項一次通過，包括先前作廢的三支與 `manual-feature-panels.js`。
+  - **唯一的失敗**：`manual-value-handles.js` 的 `fillet` 回報 `live radius 2.9`（應為 5）。2.9 正好是拖曳第一步（30%）的值，腳本拖曳後只固定等 120 ms；當時三片並行、CPU 滿載，推測是後面的更新還沒套用就被檢查。單獨重跑三次，每次 5／5 通過。推測沒有另外驗證，腳本這次也沒有改。
 
 ## 2026-12-29 — 對外交接包：MCP 工具 schema、命令參考與「影片機構 → 模型與零件圖檔」手冊
 

@@ -1,5 +1,23 @@
 # 交接與接續工作
 
+## 2026-12-29 — 自動出圖變快（分支 `claude/faster-auto-drawing`）
+
+- **結果**：12 孔管件自動出圖由 20.8 s 降到約 3.7 s，產出的圖與修改前逐位元組相同；MCP 與 App 共用同一段程式。量測與驗證見 [DEV_LOG](DEV_LOG.md) 同日。
+- **改到尺寸畫法或重疊規則時**：新規則若讓一個尺寸影響別的尺寸、視圖或表格，`redrawn` 的捷徑就不成立，`drawing-steering.test.ts` 會轉紅。
+
+## 2026-12-29 — 組合件 PropertyManager：定義狀態、結合清單、位姿，與摺回／衍生本體面板（ADR 0326／0327）
+
+- **這次做了什麼**：使用者回報「PropertyManager 似乎只有顯示少量零件資訊的功能，似乎沒甚麼用」。核對後確認零件模式並非如此（樹中選到特徵會展開完整參數群、可直接改），單薄的是**組合件**模式；而組合件真正缺的資料（定義狀態、剩餘自由度、每個結合的狀態、零件在哪裡）**早就解出來了**，只是沒進面板。
+- **ADR 0326（PR #42，已合併）**：組合件 PropertyManager 補「定義狀態」＋「結合清單」兩群。**只讀已解出的結果、不猜**：沒有解時自由度顯示「—」（不填 0 也不填 6）、被抑制的零組件顯示「不適用（已抑制）」、求解器給的原因（不支援／缺件）一併顯示、矛盾由面板自己用一句話說明。純邏輯在 `apps/web/src/state/assemblyPm.ts`，主執行緒不碰 WASM。
+- **ADR 0327（PR #44，已合併）**：再加「位姿」群（位置 mm ＋旋轉四元數；**有解是結合解算後的位置、沒有解是擺放位置，並用一行提示說明是哪一種**；旋轉不用歐拉角，避免萬向節死角的分支跳變），以及**摺回**（它收起哪一個展開、那個展開開了哪些折彎）與**衍生本體**（來源檔 ＋ 主模型本體）兩個原本沒有面板的特徵。
+- **驗證**：`apps/web/test/assembly-pm.test.ts` 10／10；e2e `manual-asm-selection.js` 新增步驟 10（面板位姿文字與求解器解出的值逐字相符）、新增 `manual-feature-panels.js`、`manual-sheet-manufacturing.js` 在真的鈑金流程後檢查摺回面板——4／4 過；`npm run typecheck`／`lint:i18n`／`lint:rules`／`prepush` 全過。
+- **PR #42 的合併**：merge commit **`052da6d84b7d912865a7e0e2d89e3aa0d00ecda8`**（2026-12-29 10:05 台北）。合併前 `main` 兩度前進（PR #40／#41／#43），分支已 rebase；ADR 因 `main` 上已有別人的 `0325-explain-mate-conflicts.md` 而改號 **0326**，`docs/repository-inventory.md` 已同步。
+- **完整 verify:ui**：2026-12-29 在隔離的 worktree 重跑（`main` 的 `03ccbf3e` 加上自動出圖的改動，期間不改原始碼，分三片並行）：338 項中 337 項一次通過；`manual-value-handles.js` 的 `fillet` 在滿載時失敗一次，單獨重跑三次都通過。先前作廢的三支與 `manual-feature-panels.js` 都通過。`main` 本身沒有另外單獨跑過一輪。詳見 [DEV_LOG](DEV_LOG.md) 同日 ADR 0327 條目的補記三。
+- **可改善**：`manual-value-handles.js` 拖曳後固定等 120 ms 就檢查數值，機器忙碌時可能誤報；要並行跑 e2e 時，宜改成等到數值出現。
+- **PR #44 的合併**：merge commit **`03ccbf3ecbf8140a0b5a3b572f6c3b8a886bd461`**（2026-12-29 11:01 台北），合併時 CI 全綠，但完整 verify:ui 當時還沒有有效結果。
+- **本機任務儀表板**：`out/dashboard/`（`index.html` ＋ `server.mjs` ＋ `store.mjs` ＋ `state.json` ＋ `checkpoints.jsonl`），以本機 HTTP 伺服器供應於 **http://127.0.0.1:5397/**（`no-store` 避開快取，已在瀏覽器開啟確認）；SVG 進度條、每 3 分鐘自動更新、verify:ui 即時計數與 ETA、成果原子落盤（寫暫存→rename ＋ append-only checkpoint），中斷後可由 `replayCheckpoints()` 重建狀態，不必重工。前一輪的狀態已封存為 `state-adr0324-slice3b.json`／`checkpoints-adr0324-slice3b.jsonl`。
+- **自動出圖的改動**已由原工作階段完成並測過，見上一節；它的程式碼在提交 `f61d1b55`（訊息寫「中途狀態」，內容其實就是測過的版本）。
+
 ## 2026-12-29 — MCP 交接包：給 Gemini（影片解析機構 → 指令 → 模型與零件圖檔）
 
 - **結果**：產出一套可直接交給外部代理（本次是 Gemini）的資料包，放在本機產物資料夾 `out/gemini-mcp-docs/`，並打包成 `out/3d-builder-mcp-for-gemini.zip`（116,245 bytes，17 個條目）。內容：
