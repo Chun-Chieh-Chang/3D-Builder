@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-29 — 移除零件1 的 3 項測試（分支 `claude/remove-part1-tests`）
+
+- **原因**：`tests/phase3/real-part1-fillet.test.ts` 需要客戶零件檔，使用者確認該檔已不存在，測試只會永遠略過；依使用者要求移除。產品程式不改。
+- **涵蓋範圍**：確定性重新計算（B3.1）仍由 `packages/sketch/test/solve-determinism.test.ts`（求解器）與 `packages/kernel/test/same-surface.test.ts`（面命名）自動驗證。「整份零件連續重建逐位元相同」目前沒有自動測試；這 3 項沒有檔案時從未執行，所以實際涵蓋並未減少。
+- **文件**：更新 `docs/verification-coverage.md` 與 ADR 0137；歷史紀錄保留原文。
+
 ## 2026-12-29 — 數值控點的拖曳中斷：`manual-value-handles.js` 滿載時失敗的原因（分支 `claude/value-handles-e2e-wait`）
 
 - **現象**：三片並行跑 e2e 時，圓角半徑停在拖曳第一步的 2.9（應為 5）；重現時導角距離也停在第一步的 4.2（應為 7）。

@@ -12,7 +12,7 @@
 
 | 項目 | 狀態 | 重播腳本 | 說明 |
 |---|---|---|---|
-| B3.1（確定性重新計算） | 自動 | 無（非 UI 項） | 「同輸入 → 同輸出」：planegcs 參數順序依記憶體位址、跨次求解漂移（≤ 1e-10），OCCT 合併共面時面來源不穩 → 同一檔案第二次重建改名、圓角失去參考（B1 的根因，非手冊項目）。修法：十進位網格正規化（`packages/sketch/src/planegcs.ts` `canon`）、每次重建換全新求解器（`fresh()`，`kernel.worker.ts` 四個入口）、布林結果的面依同曲面繼承來源（`packages/kernel/src/sameSurface.ts`）。驗證：`packages/sketch/test/solve-determinism.test.ts`（3 項）、`tests/phase3/real-part1-fillet.test.ts`（零件1 連續 4 次重建逐位元相同、圓角失敗訊息與 11 個穿透點決定性；需 `REAL_PART1_DIR` 指到零件資料夾才跑）。ADR 0137 |
+| B3.1（確定性重新計算） | 自動 | 無（非 UI 項） | 「同輸入 → 同輸出」：planegcs 參數順序依記憶體位址、跨次求解漂移（≤ 1e-10），OCCT 合併共面時面來源不穩 → 同一檔案第二次重建改名、圓角失去參考（B1 的根因，非手冊項目）。修法：十進位網格正規化（`packages/sketch/src/planegcs.ts` `canon`）、每次重建換全新求解器（`fresh()`，`kernel.worker.ts` 四個入口）、布林結果的面依同曲面繼承來源（`packages/kernel/src/sameSurface.ts`）。驗證：`packages/sketch/test/solve-determinism.test.ts`（3 項）（求解器）、`packages/kernel/test/same-surface.test.ts`（面命名）。整份零件連續重建的比對原以零件1 驗證；該檔已不存在，測試於 2026-12-29 移除，目前沒有自動測試涵蓋這一段。ADR 0137 |
 | C6 | 自動 | `manual-c6.js` | 步驟 1–10 全部重做；步驟 6–8 照手冊用「直線」四下加缺 4 mm 的縫、容差改 1 再改 5、按「修復草圖」、伸長 8000 mm³。這一步原本會失敗（修復後草圖過多定義），修在 `packages/sketch/src/ops.ts` `mergeGroups`，回歸測試在 `apps/web/test/sketcher.test.ts` |
 | C8 | 自動 | `manual-c8.js` | 底板、天花板（偏移基準面 40）、圓柱的終止型態全部：成形到下一面（18848.23）、成形至頂點、成形至本體（面板有本體名、沒有「遺失參考」）、從曲面偏移 10 與「超出該面」、完全貫穿、給定深度、方向 2、薄件 1、拔模 3° 往內；旋轉薄件（體積 = 2π·15·104）。每個體積都是手算 |
 | C9 | 自動 | `manual-c9.js` | 薄殼 4512 → 向外 5952 → 壁厚 20 報錯（特徵變紅、「壁厚大於…」）→ 改回；拔模：中立面點頂面、四個側面用前／右／後／左四個視角各點一個、1846.44、反轉。**觀察**：拔模角度欄顯示「3deg」而右邊又有「°」（異型孔的錐孔角度同樣是「90deg °」），只是外觀 |
