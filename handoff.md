@@ -13,7 +13,7 @@
 - **驗證**：`apps/web/test/assembly-pm.test.ts` 10／10；e2e `manual-asm-selection.js` 新增步驟 10（面板位姿文字與求解器解出的值逐字相符）、新增 `manual-feature-panels.js`、`manual-sheet-manufacturing.js` 在真的鈑金流程後檢查摺回面板——4／4 過；`npm run typecheck`／`lint:i18n`／`lint:rules`／`prepush` 全過。
 - **PR #42 的合併**：merge commit **`052da6d84b7d912865a7e0e2d89e3aa0d00ecda8`**（2026-12-29 10:05 台北）。合併前 `main` 兩度前進（PR #40／#41／#43），分支已 rebase；ADR 因 `main` 上已有別人的 `0325-explain-mate-conflicts.md` 而改號 **0326**，`docs/repository-inventory.md` 已同步。
 - **完整 verify:ui**：2026-12-29 在隔離的 worktree 重跑（`main` 的 `03ccbf3e` 加上自動出圖的改動，期間不改原始碼，分三片並行）：338 項中 337 項一次通過；`manual-value-handles.js` 的 `fillet` 在滿載時失敗一次，單獨重跑三次都通過。先前作廢的三支與 `manual-feature-panels.js` 都通過。`main` 本身沒有另外單獨跑過一輪。詳見 [DEV_LOG](DEV_LOG.md) 同日 ADR 0327 條目的補記三。
-- **`manual-value-handles.js` 的失敗已查明並修正**（同日）：不是等待太短，是開發模式的 StrictMode 在控點剛出現時取消了拖曳，見 [DEV_LOG](DEV_LOG.md) 同日。`ExtrudePreviewHandle.tsx` 與 `InstantDepthHandle.tsx` 有同樣的寫法，尚未修改；它們的腳本若在滿載時停在拖曳第一步，先查這裡。
+- **`manual-value-handles.js` 的失敗已查明並修正**（同日）：不是等待太短，是開發模式的 StrictMode 在控點剛出現時取消了拖曳，見 [DEV_LOG](DEV_LOG.md) 同日。`ExtrudePreviewHandle.tsx` 與 `InstantDepthHandle.tsx` 的寫法相似，但實測沒有這個問題，不需要修改。
 - **PR #44 的合併**：merge commit **`03ccbf3ecbf8140a0b5a3b572f6c3b8a886bd461`**（2026-12-29 11:01 台北），合併時 CI 全綠，但完整 verify:ui 當時還沒有有效結果。
 - **本機任務儀表板**：`out/dashboard/`（`index.html` ＋ `server.mjs` ＋ `store.mjs` ＋ `state.json` ＋ `checkpoints.jsonl`），以本機 HTTP 伺服器供應於 **http://127.0.0.1:5397/**（`no-store` 避開快取，已在瀏覽器開啟確認）；SVG 進度條、每 3 分鐘自動更新、verify:ui 即時計數與 ETA、成果原子落盤（寫暫存→rename ＋ append-only checkpoint），中斷後可由 `replayCheckpoints()` 重建狀態，不必重工。前一輪的狀態已封存為 `state-adr0324-slice3b.json`／`checkpoints-adr0324-slice3b.jsonl`。
 - **自動出圖的改動**已由原工作階段完成並測過，見上一節；它的程式碼在提交 `f61d1b55`（訊息寫「中途狀態」，內容其實就是測過的版本）。
