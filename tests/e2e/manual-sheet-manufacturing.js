@@ -25,6 +25,15 @@ async function manufacture(){
  await ready();await H.action('鈑金','摺回');await ready();
  must(state().doc.features.at(-1).type==='sheetRefold','refold feature');
  must(near(state().result.mass.volume,(120*50-Math.PI*4)*1.5),'folded cut material');
+ // the refold's own panel says which unfold it takes back (ADR 0327)
+ const refold=state().doc.features.at(-1);
+ const rrow=[...document.querySelectorAll('.feature-tree .tree-row')].find(r=>H.rowName(r)===refold.name);
+ must(rrow,'the refold row in the tree');
+ rrow.click();await H.wait(200);
+ [...document.querySelectorAll('.left-panel .sw-tabs [role="tab"]')][1].click();await H.wait(250);
+ const rp=document.querySelector('.sw-pane:not([hidden]) [data-selection-panel]');
+ must(rp&&rp.querySelector('[data-sheet-refold-panel]'),'the refold panel');
+ must(rp.querySelector('[data-field="unfold"]').textContent===state().doc.features.find(f=>f.id===refold.unfold).name,'the unfold the refold takes back');
 }
 M.workflow=async()=>{
  await setup();await manufacture();
