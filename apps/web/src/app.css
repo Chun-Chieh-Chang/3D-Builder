@@ -459,6 +459,15 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .selection-box li { padding: 2px 4px; display: flex; flex-direction: column; }
 .selection-box li code { color: var(--muted); word-break: break-all; }
 .selection-box li.missing { color: var(--error); }
+/* the mates of a component in the assembly's PropertyManager: each one a row that opens its own session (ADR 0325) */
+.pm-mate-list { list-style: none; margin: 0; padding: 0; }
+.pm-mate-list li { border-bottom: 1px solid var(--line); }
+.pm-mate-list li:last-child { border-bottom: 0; }
+.pm-mate { display: flex; align-items: baseline; gap: 6px; width: 100%; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pm-mate:hover { background: var(--accent-soft); }
+.pm-mate .pm-mate-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-mate .pm-mate-kind, .pm-mate .pm-mate-state { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.pm-mate.problem .pm-mate-state { color: var(--error); }
 .pm-group h4.sub { margin: 10px 0 4px; color: var(--muted); }
 .relation-list { list-style: none; margin: 0; padding: 0; }
 .relation-list li { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; border-radius: var(--r-sm); cursor: pointer; }
