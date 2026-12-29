@@ -84,6 +84,8 @@ M.run = async () => {
       ev('pointermove', p, { buttons: 1 });
       await H.wait(60);
     }
+    // the answer of the collision check comes from the worker: wait for it, not for a fixed time (on a busy computer 300 ms was too short)
+    await H.waitFor(() => H.asm().drag?.blocked, 15000, 'the panel to name what was hit');
     await H.wait(300);
     const during = pm()?.textContent ?? '';
     const hit = during.match(/碰到：[^。]*/)?.[0] ?? null;

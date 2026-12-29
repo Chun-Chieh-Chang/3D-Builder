@@ -63,7 +63,7 @@ export function ComponentMenu({ x, y, component, feature, onClose }: { x: number
   if (!store.assembly) return null;
   return (
     <ContextMenu x={x} y={y} className={feature ? 'assembly-feature-menu' : undefined} onPointerDown={(e) => e.stopPropagation()} data-component-menu={component.id}>
-      <MenuEntries items={withGrid(assemblyMenu(store.getState(), component.id, feature), store.getState().options.showGrid)} onClose={onClose} />
+      <MenuEntries items={withGrid(assemblyMenu(store.getState(), component.id, feature), 'modelGrid')} onClose={onClose} />
     </ContextMenu>
   );
 }

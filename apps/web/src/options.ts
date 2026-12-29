@@ -30,8 +30,10 @@ export interface SystemOptions {
   /** The sketch snaps (D5.3c): 「啟用抓取」 and the choices under it. */
   snap: SnapSettings;
   automaticRelations: boolean;
-  /** Reference grid in model and sketch viewports; independent of grid snapping. */
+  /** The grid on the plane of the sketch being edited; independent of grid snapping. */
   showGrid: boolean;
+  /** The grid on the work plane while a model is looked at (ADR 0326): off until asked for, as it cuts through a part built about the origin. */
+  modelGrid: boolean;
   /** Where a feature's parameters are edited (ADR 0300): docked on the right of the graphics area, or in a card floating over it. The left panel no longer holds them. */
   parameterPanel: ParameterPanel;
   /** 「依零件配色」: an assembly shows each part in its own color, over any color of the part file. Display only. */
@@ -65,6 +67,7 @@ export const DEFAULT_OPTIONS: SystemOptions = {
   snap: DEFAULT_SNAPS,
   automaticRelations: true,
   showGrid: true,
+  modelGrid: false,
   parameterPanel: 'right',
   colorByPart: false,
   showOtherParts: true,
@@ -96,6 +99,7 @@ export function parseOptions(raw: unknown): SystemOptions {
     datumOffset: typeof o.datumOffset === 'string' && Number.isFinite(Number(o.datumOffset)) && o.datumOffset.trim() !== '' ? o.datumOffset.trim() : DEFAULT_OPTIONS.datumOffset,
     snap: parseSnapSettings(o.snap),
     showGrid: typeof o.showGrid === 'boolean' ? o.showGrid : DEFAULT_OPTIONS.showGrid,
+    modelGrid: typeof o.modelGrid === 'boolean' ? o.modelGrid : DEFAULT_OPTIONS.modelGrid,
     // the old boolean `floatingParameters` is not read: its `false` was the left panel, which is gone (ADR 0300)
     parameterPanel: PARAMETER_PANELS.includes(o.parameterPanel as ParameterPanel) ? (o.parameterPanel as ParameterPanel) : DEFAULT_OPTIONS.parameterPanel,
     colorByPart: typeof o.colorByPart === 'boolean' ? o.colorByPart : DEFAULT_OPTIONS.colorByPart,

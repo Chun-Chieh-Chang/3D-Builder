@@ -46,9 +46,9 @@ export function tidy(items: MenuEntry[]): MenuEntry[] {
   return out;
 }
 
-/** View preference shared by graphics menus; read current state at activation to avoid a stale toggle. */
-export function withGrid(items: MenuEntry[], shown: boolean): MenuEntry[] {
-  return tidy([...items, SEPARATOR, { kind: 'command', id: 'toggle-grid', label: t('ctx.showGrid'), disabled: false, checked: shown, run: () => store.setOptions({ showGrid: !store.getState().options.showGrid }) }]);
+/** The grid switch of the graphics menus: the sketch's own grid in a sketch, the model's elsewhere (ADR 0326). The state is read at activation, not when the menu opened. */
+export function withGrid(items: MenuEntry[], option: 'showGrid' | 'modelGrid'): MenuEntry[] {
+  return tidy([...items, SEPARATOR, { kind: 'command', id: 'toggle-grid', label: t('ctx.showGrid'), disabled: false, checked: store.getState().options[option], run: () => store.setOptions({ [option]: !store.getState().options[option] }) }]);
 }
 
 /** The ids of a menu's lines, submenus' lines after their own (what the e2e scripts and the tests compare). */

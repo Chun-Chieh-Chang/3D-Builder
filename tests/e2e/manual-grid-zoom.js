@@ -9,7 +9,7 @@ const H=window.__ui2,{store}=H,B=await import(`${root}tests/phase1/builders.ts`)
 const M=window.__gridZoom={},state=()=>store.getState(),v=()=>store.viewer,must=(x,why)=>{if(!x)throw new Error(why);};
 // A shaft like the report's: 100 mm long, lying on the XY grid plane.
 const fixture=()=>B.build(B.sketch('s',B.front,B.circle('c',0,0,8)),B.extrude('e','s','boss',{type:'blind',depth:'100'}));
-async function setup(){H.ready();if(state().recovery)store.discardRecovery();await H.project({});await H.writeAt('網格縮放.3dbx',await io.writePartFile(fixture()));await H.open('網格縮放.3dbx');await H.settle();must(Math.abs(state().result.mass.volume-Math.PI*64*100)<1e-5,'actual native shaft');}
+async function setup(){H.ready();store.setOptions({modelGrid:true});if(state().recovery)store.discardRecovery();await H.project({});await H.writeAt('網格縮放.3dbx',await io.writePartFile(fixture()));await H.open('網格縮放.3dbx');await H.settle();must(Math.abs(state().result.mass.volume-Math.PI*64*100)<1e-5,'actual native shaft');}
 /** The grid as drawn: each line keyed by axis and index in the user's spacing, with its material opacity. */
 function drawn(){
  const f=v().gridFrame,spacing=v().gridSpacing,lines=new Map(),lo=[Infinity,Infinity],hi=[-Infinity,-Infinity],dot=(p,d)=>p.reduce((s,x,i)=>s+(x-f.origin[i])*d[i],0);
