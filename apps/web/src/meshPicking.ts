@@ -4,6 +4,7 @@
  * takes seconds); until the answer comes the mesh offers nothing to pick. The kernel's worker finds the same regions again from the same triangles.
  */
 import type { MeshElementRef, MeshPicks } from '@3db/model';
+import { watchLoad } from './lazyLoad';
 
 /** The picks of a mesh, and the flat region of each of its triangles (−1: none). */
 export interface MeshPickData extends MeshPicks {
@@ -18,7 +19,7 @@ let seq = 0;
 
 function ask(positions: Float32Array, indices: Uint32Array): void {
   if (!worker) {
-    worker = new Worker(new URL('./worker/meshPicks.worker.ts', import.meta.url), { type: 'module' });
+    worker = watchLoad(new Worker(new URL('./worker/meshPicks.worker.ts', import.meta.url), { type: 'module' }));
     worker.onmessage = (e: MessageEvent<{ id: number; data?: MeshPickData; error?: string }>) => {
       const positions = waiting.get(e.data.id);
       waiting.delete(e.data.id);
