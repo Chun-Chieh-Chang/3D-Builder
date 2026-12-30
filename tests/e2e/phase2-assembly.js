@@ -265,7 +265,22 @@ H.insert = async (path, where = null) => {
 };
 H.save = async (path) => {
   H.next.save = path;
-  await H.action('檔案', '儲存檔案');
+  // The app's own answer is waited for: a document with no changes is not dirty before the write has begun, and what came next then opened the file
+  // while the browser was swapping it in (manual-e2e-save-waits.js).
+  let answer;
+  let call;
+  store.save = () => (call = Object.getPrototypeOf(store).save.call(store).then((saved) => ((answer = { saved }), saved)));
+  try {
+    await H.action('檔案', '儲存檔案');
+  } finally {
+    delete store.save;
+  }
+  H.check(call, 'the save command was given');
+  // a drawing or an assembly with no project folder yet asks for it first, as when one is opened
+  await H.waitFor(() => answer || store.getState().folderRequest, 10000, 'the file to be written');
+  if (!answer) await H.modalButton('選擇資料夾…');
+  await H.waitFor(() => answer, 10000, 'the file to be written');
+  H.check(answer.saved, `${path} was saved ${H.where()}`);
   // a part edited in place (ADR 0274) is what is saved then: the assembly stays open and was never dirty
   await H.waitFor(() => H.asm() && !store.getState().editingPart ? !H.asm().dirty : !store.getState().dirty, 10000, 'the save');
 };
