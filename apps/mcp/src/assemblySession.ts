@@ -1,6 +1,6 @@
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
-import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type MateType, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
+import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, fixWhereShown, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type MateType, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
 import { bomCsv, exportAssemblyStep, portableShape, readDocumentFile, readPartFile, stepStructure, writeAssemblyFile } from '@3db/io';
 import { t } from '@3db/i18n';
 import { faceFingerprint } from '@3db/naming';
@@ -697,18 +697,31 @@ export class AssemblySession {
 
   async apply(commands: AssemblyCommand[], dryRun: boolean, options: Options) {
     let next = this.doc;
-    for (const command of commands) {
-      for (const id of namedBy(command)) refuseCopy(next, id);
+    const fetched = new Map<string, string>();
+    /** The batch as it is applied: a component is fixed where the mates have put it at that point, not at its placement from before (as in the app). */
+    const applied: AssemblyCommand[] = [];
+    for (const [i, asked] of commands.entries()) {
+      for (const id of namedBy(asked)) refuseCopy(next, id);
+      let command = asked;
+      if (asked.type === 'setFixed' && asked.value && next.mates.length > 0 && next.components.some((c) => asked.componentIds.includes(c.id) && !c.fixed)) {
+        const { report } = await this.evaluate(next, options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}, fetched);
+        if (!report.valid) {
+          const why = `commands[${i}] (setFixed) fixes a component where the mates put it, and the mates before it do not hold`;
+          return { report: { error: why, ...report, committed: false }, image: undefined };
+        }
+        const poses = new Map((report.components as { id: Id; pose?: Pose }[]).map((c) => [c.id, c.pose]));
+        command = fixWhereShown(next, asked.componentIds, (id) => poses.get(id));
+      }
       next = applyAssemblyCommand(next, command);
       this.checkSize(next);
+      applied.push(command);
     }
-    const fetched = new Map<string, string>();
     const result = await this.evaluate(next, options, fetched);
     const committed = result.report.valid && !dryRun;
     if (committed && this.live) {
       const live = this.live;
       // kept only when the app has applied it too: a refusal comes back as the tool's error, and the assembly here stays the app's
-      await live.link.apply(commands);
+      await live.link.apply(applied);
       for (const file of next.files) if (!live.sources.has(file.id) && fetched.has(file.path)) live.sources.set(file.id, fetched.get(file.path)!);
       live.before = this.doc;
       this.doc = next;
