@@ -66,7 +66,6 @@ M.run = async () => {
   });
   await step('native dimensions and edited colors survive .3dbd save/reopen and DXF export', async () => {
     await H.save('edited-cad.3dbd');
-    if (store.getState().folderRequest) await H.modalButton('選擇資料夾…');
     await H.waitFor(() => store.getState().drw?.fileName === 'edited-cad.3dbd' && !store.getState().drw.dirty, 10000, 'drawing save');
     await H.action('檔案', '新零件');
     await H.waitFor(() => store.getState().active === 'part', 10000, 'leaving saved drawing');
