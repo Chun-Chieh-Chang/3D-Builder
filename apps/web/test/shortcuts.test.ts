@@ -14,9 +14,10 @@ describe('shortcuts (D3.3)', () => {
     expect(formatEvent(key('Control', { ctrlKey: true }))).toBeNull();
   });
 
-  it('Ctrl and Alt must be as written, Shift only when written', () => {
+  it('Ctrl and Alt must be as written, and Shift too on a letter; on another key Shift counts only when written', () => {
     expect(matchesShortcut(key('z', { ctrlKey: true }), 'Ctrl+Z')).toBe(true);
-    expect(matchesShortcut(key('Z', { ctrlKey: true, shiftKey: true }), 'Ctrl+Z')).toBe(true); // written before Shift was a choice
+    expect(matchesShortcut(key('Z', { ctrlKey: true, shiftKey: true }), 'Ctrl+Z')).toBe(false); // as Ctrl+Shift+S must not save over the file
+    expect(matchesShortcut(key('1', { ctrlKey: true, shiftKey: true }), 'Ctrl+1')).toBe(true); // some keyboards need Shift for a digit
     expect(matchesShortcut(key('z'), 'Ctrl+Z')).toBe(false);
     expect(matchesShortcut(key('z', { ctrlKey: true, altKey: true }), 'Ctrl+Z')).toBe(false);
     expect(matchesShortcut(key('e', { ctrlKey: true }), 'Ctrl+Shift+E')).toBe(false);
