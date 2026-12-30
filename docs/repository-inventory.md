@@ -363,6 +363,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 
 - [3D-Builder 桌面版（Tauri 2）](<../apps/desktop/README.md>)
 - [@3db/mcp — 讓 AI 代理操作 3D-Builder（ADR 0237）](<../apps/mcp/README.md>)
+- [給 AI 代理的操作手冊](<mcp-agent-guide.md>)
 - [從 Agent 發起照片建模](<photo-to-cad.md>)
 
 ### 授權

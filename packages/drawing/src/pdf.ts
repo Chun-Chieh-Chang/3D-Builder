@@ -59,6 +59,14 @@ interface Run {
   replaced: string[];
 }
 
+/**
+ * Whether a PDF of these sheets has a character Helvetica cannot write (Chinese), so that a font is worth asking the user for. The depth, counterbore and
+ * countersink symbols do not count: without a font they are written as words.
+ */
+export function needsPdfFont(scenes: readonly Scene[]): boolean {
+  return scenes.some((s) => s.items.some((i) => i.kind === 'text' && [...i.text].some((ch) => !(ch in CALLOUT_SYMBOL_FALLBACKS) && helveticaCode(ch.codePointAt(0)!) === null)));
+}
+
 function plan(text: string, font: TrueTypeFont | null | undefined, used: Map<number, number>): Run {
   text = text.replace(/[↧⌴⌵]/g, (ch) => font?.glyphOf(ch.codePointAt(0)!) ? ch : CALLOUT_SYMBOL_FALLBACKS[ch]!);
   const chars = [...text].map((c) => c.codePointAt(0)!);

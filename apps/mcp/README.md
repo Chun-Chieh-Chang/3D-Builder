@@ -1,5 +1,7 @@
 # @3db/mcp — 讓 AI 代理操作 3D-Builder（ADR 0237）
 
+要把工作交給 AI 代理時，先給它[操作手冊](../../docs/mcp-agent-guide.md)：流程、完整範例、交接格式與做不到的事。
+
 ## 標準 CAD 工具（ADR 0252）
 
 `cad_execute_feature` 接受 `{ feature, repair? }`。尺寸為有限正數 mm（上限 100000），不接受未知欄位，也不自動四捨五入。操作如下：
