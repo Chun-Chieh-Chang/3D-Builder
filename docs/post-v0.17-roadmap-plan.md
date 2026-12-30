@@ -166,6 +166,13 @@
 - 模型視窗預設不畫網格（[ADR 0328](adr/0328-model-grid-off-by-default.md)）。
 - 自動出圖變快、多頁工程圖缺線條與頁籤點不動、數值控點出現在舊位置（見 [DEV_LOG](../DEV_LOG.md)）。
 
+`v0.21.0` 之後的改動集中在 `v0.22.0`（準備中，尚未公開）：
+
+- 草圖吸附其他零件的端點與圓心（[ADR 0330](adr/0330-sketch-snaps-to-other-parts.md)）。
+- 組合件剖面圖裡，離剖面線原點遠的零件補上剖面線（[ADR 0332](adr/0332-section-cuts-parts-far-from-the-plane-origin.md)）。
+- 模型網格固定在水平地面（[ADR 0329](adr/0329-model-grid-on-the-ground.md)）。
+- 網站更新後，舊分頁載入不到程式檔時會提示（[ADR 0331](adr/0331-files-gone-after-a-deployment.md)）。
+
 還沒開工的項目：
 
 | 項目 | 等什麼 |
