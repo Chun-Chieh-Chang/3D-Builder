@@ -42,7 +42,16 @@ const pixels = (source, w, h) => { const c = new OffscreenCanvas(w, h).getContex
 /** The mean difference of two pictures (0..255), and how many of their pixels differ by more than 40. */
 const compare = (a, b) => { let sum = 0, far = 0; for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); sum += d; if (d > 40) far++; } return { mean: sum / (a.length / 4), far }; };
 async function player(blob) { const v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(blob); await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error(`the player refuses it: ${v.error?.message}`)); }); return v; }
-const seek = (v, t) => new Promise((ok) => { v.onseeked = () => ok(); v.currentTime = t; });
+/**
+ * Goes to `t` and waits until the picture that belongs there is the one a canvas gets. `seeked` does not say so: it only ends the seek, and the picture may be
+ * handed over hundreds of milliseconds later in a busy page; until then the element draws as nothing at all, or as the picture before.
+ */
+const seek = (v, t) => new Promise((ok, no) => {
+  let shown = NaN;
+  const late = setTimeout(() => no(new Error(`the player shows no picture for ${t} s (the last one is of ${shown} s)`)), 10000);
+  const look = (_, { mediaTime }) => { shown = mediaTime; if (mediaTime <= t + 1e-3 && t - mediaTime < 1 / 30 + 1e-3) { clearTimeout(late); ok(); } else v.requestVideoFrameCallback(look); };
+  v.requestVideoFrameCallback(look); v.currentTime = t;
+});
 const nearest = (values, x) => values.reduce((b, v, i) => (Math.abs(v - x) < Math.abs(values[b] - x) ? i : b), 0);
 
 window.__motionFilm = {
