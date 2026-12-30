@@ -260,3 +260,22 @@ it('says why an assembly of the app cannot be solved here, and follows the app f
   expect(data(await linked.call('assembly_inspect')).components).toEqual([]);
   expect((await linked.call('assembly_new')).isError).toBeFalsy();
 });
+
+it('setFixed reaches the app with the place the mates give the pin, as one undo step', async () => {
+  const { asm, call } = await link(plateOnly());
+  const face = (component: string, name: string) => ({ component, ref: { kind: 'face', name } });
+  const seated = await call('assembly_apply_commands', { commands: [
+    { type: 'insertComponent', file: { id: 'pin-part', path: '../parts/diamond-pin.3dbx' }, component: { id: 'pin', file: 'pin-part', instance: 1, fixed: false, placement: pose([-30, 40, 12]) } },
+    { type: 'insertMate', mate: { id: 'axis', name: 'Axis', type: 'concentric', align: 'aligned', suppressed: false, a: face('plate', 'cut1:side:sketch2.ci6'), b: face('pin', 'revolve1:side:sketch1.l3#1') } },
+    { type: 'insertMate', mate: { id: 'seat', name: 'Seat', type: 'coincident', align: 'antiAligned', suppressed: false, a: face('plate', 'extrude1:cap:end'), b: face('pin', 'revolve1:side:sketch1.l4') } },
+  ] });
+  expect(seated.isError, text(seated)).toBeFalsy();
+  const before = asm.history.doc;
+  const fixed = await call('assembly_apply_commands', { commands: [{ type: 'setFixed', componentIds: ['pin'], value: true }] });
+  expect(fixed.isError, text(fixed)).toBeFalsy();
+  const pin = asm.history.doc.components[1]!;
+  expect(pin.fixed).toBe(true);
+  expect(pin.placement).toEqual(data(seated).components[1].pose);
+  asm.history.undo();
+  expect(asm.history.doc).toEqual(before);
+});

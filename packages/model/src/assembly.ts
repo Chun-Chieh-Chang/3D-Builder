@@ -498,3 +498,17 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
 export function applyAssemblyCommand(doc: AssemblyDoc, cmd: AssemblyCommand): AssemblyDoc {
   return produce(doc, (d) => mutateAssembly(d, cmd));
 }
+
+/**
+ * The command that fixes components where they are shown. `poseOf` is where the mates have put a component. The others that can move keep that place too,
+ * or one with some freedom left would be solved again from its old placement and move; `onlyThese` leaves them out, for poses that may be out of date.
+ */
+export function fixWhereShown(doc: AssemblyDoc, componentIds: Id[], poseOf: (id: Id) => Pose | null | undefined, onlyThese = false): AssemblyCommand {
+  const placements = doc.components.flatMap((c) => {
+    const pose = poseOf(c.id);
+    if (!pose || c.fixed || c.suppressed || (onlyThese && !componentIds.includes(c.id))) return [];
+    const same = pose.position.every((v, i) => Math.abs(v - c.placement.position[i]!) <= 1e-12) && pose.rotation.every((v, i) => Math.abs(v - c.placement.rotation[i]!) <= 1e-12);
+    return same ? [] : [{ componentId: c.id, placement: pose }];
+  });
+  return { type: 'setFixed', componentIds, value: true, ...(placements.length ? { placements } : {}) };
+}
