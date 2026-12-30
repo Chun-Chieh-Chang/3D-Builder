@@ -184,7 +184,7 @@ export const ACTIONS: UiAction[] = [
   { id: 'new-demo', get label() { return t('act.newDemo'); }, group: 'file', enabled: idle, run: () => store.newDemo() },
   { id: 'open', get label() { return t('act.open'); }, shortcut: 'Ctrl+O', group: 'file', enabled: idle, run: () => store.open() },
   { id: 'save', get label() { return t('act.save'); }, shortcut: 'Ctrl+S', group: 'file', enabled: (s) => (s.editingPart !== null ? s.editing === null && !s.measure : idle(s)), run: () => void store.save() },
-  { id: 'save-as', get label() { return t('act.saveAs'); }, group: 'file', enabled: (s) => s.editingPart === null && idle(s), run: () => void store.saveAs() },
+  { id: 'save-as', get label() { return t('act.saveAs'); }, shortcut: 'Ctrl+Shift+S', group: 'file', enabled: (s) => s.editingPart === null && idle(s), run: () => void store.saveAs() },
   // ADR 0233: projects kept in the browser, for Firefox and Safari, which give a page no folder of the computer
   // ADR 0234: the open document with every file it uses, in one .3dbp (SolidWorks' Pack and Go); 「開啟舊檔」 unpacks one
   { id: 'pack-and-go', get label() { return t('pack.act'); }, group: 'file', enabled: (s) => s.editingPart === null && s.bootMs !== null && (s.drw ? !!s.drw.fileName : s.asm ? !!s.asm.fileName : s.fileName !== null), run: () => void store.packAndGo() },
@@ -668,8 +668,8 @@ export function installShortcuts(): () => void {
       return;
     }
     if (e.key === 'Enter' && !e.repeat && s.editing?.kind === 'sketch') {if(repeatLastCommand()) e.preventDefault(); return;}
-    // The view from the keyboard (SolidWorks: arrows, Shift/Alt/Ctrl+arrows, Z, Shift+Z, Ctrl+Shift+Z, space): fixed keys, before the shortcuts, so
-    // Ctrl+Shift+Z is not taken for undo (a shortcut without Shift also matches with it). Not on a drawing sheet: it has no model to turn.
+    // The view from the keyboard (SolidWorks: arrows, Shift/Alt/Ctrl+arrows, Z, Shift+Z, Ctrl+Shift+Z, space): fixed keys, before the shortcuts.
+    // Not on a drawing sheet: it has no model to turn.
     // Nor while a dialog is open: its buttons take the space bar and the arrows.
     const view = !s.drw && !s.dialog && store.viewer ? viewKeyCommand(e, s.options.viewArrowStep) : null;
     // The space bar on a focused button (or a face of the view cube) presses it; taking it here would also stop the browser from doing so.

@@ -185,7 +185,7 @@ export const help: Translation = {
   'help.saveAs.summary': 'Saves under a new name or place; saving an assembly elsewhere rewrites the relative paths of its parts.',
 
   'help.saveAs.body':
-    'Saves under a new file name or in a new place.\n\n- When an assembly is saved in another folder, the relative paths of the parts are rewritten, and the undo history with them.\n- A drawing has to be saved inside the project folder; outside it, it says "A drawing must be saved inside the project folder …".\n- A part that has not been saved yet (a new part, a recovered part) uses this for its first save too.',
+    'Saves under a new file name or in a new place. The shortcut is Ctrl+Shift+S; Ctrl+S saves to the same file.\n\n- When an assembly is saved in another folder, the relative paths of the parts are rewritten, and the undo history with them.\n- A drawing has to be saved inside the project folder; outside it, it says "A drawing must be saved inside the project folder …".\n- A part that has not been saved yet (a new part, a recovered part) uses this for its first save too.',
 
   'help.saveAs.keywords': 'save as rename folder relative paths',
 

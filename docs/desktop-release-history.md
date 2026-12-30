@@ -75,7 +75,9 @@
 - **發佈**：[GitHub Release v0.22.0](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.22.0)（`Latest`，`2026-12-30T08:38:00Z`）；`3D-Builder_0.22.0_x64-setup.exe` 53,782,391 B（51.29 MiB，未簽章），SHA-256 `1bdc2429a336c629aecfe243c32a57ed4c9dc1ce89291b7ccd419dcdbba0dc22`（發佈流程核對，另由公開網址重新下載核對，一致）。
 - **CI**：[`windows-release-package` run 52712295344](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52712295344)（含 `0.21.0 → 0.22.0` 升級、MCP 驗收、檔案比對、解除安裝）；[全量單元測試 run 52692364532](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52692364532)（7656 項通過、26 項略過、0 失敗；在 `e8e6b63e` 上跑，產品程式與測試和標籤相同）；[`main` 的 `Repository integrity` run 52708295227](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52708295227)（Windows、Ubuntu）；[`Tag release` run 52712192265](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52712192265)；[`Publish GitHub Release` run 52713393888](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52713393888)。
 - **瀏覽器**：在 `e8e6b63e` 上跑完整 `verify:ui`，343／343 通過，沒有重試。
-- **未驗**：實機安裝（使用者決定不試裝，直接公開），以真實組合件試用吸附其他零件，舊版 WebView2，真正的 NAS 共用資料夾。
+- **實機**：公開後同日，在使用者的電腦全新安裝公開的安裝檔；零件的開檔、存檔、中文檔名另存與重新開啟正常。
+- **已知問題**：Ctrl+Shift+S 會直接寫回原檔，不開另存新檔；`main` 已修正，下一版才會包含。用「檔案」選單另存不受影響。
+- **未驗**：實機的組合件與工程圖開檔存檔，以真實組合件試用吸附其他零件，舊版 WebView2，真正的 NAS 共用資料夾。
 
 ## 0.21.0（2026-12-29）
 
