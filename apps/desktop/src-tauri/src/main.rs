@@ -3,6 +3,7 @@
 
 #[cfg(windows)]
 mod folder;
+mod focus;
 mod roots;
 
 use serde::Serialize;
@@ -99,6 +100,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             mcp_launcher_info,
             dwg_convert,
+            focus::focus_page,
             roots::folder_list,
             roots::folder_kind,
             roots::folder_read,

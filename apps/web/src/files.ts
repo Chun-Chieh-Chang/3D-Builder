@@ -4,6 +4,7 @@ import { isStlData } from '@3db/model';
 import type { Recovery } from './autosave';
 import { browserProject, browserProjectName, writeBrowserFile } from './browserProjects';
 import { desktopFolders, openWithFolder, usesFolder } from './desktopFiles';
+import { keepKeyboard } from './desktopFocus';
 import { isShellHandle } from './shellFolder';
 import { askProjectFile } from './projectFileDialog';
 
@@ -200,7 +201,7 @@ async function pick(types: PickerType[], startIn: FileSystemDirectoryHandle | nu
   if (window.showOpenFilePicker) {
     const location = recent ?? startIn;
     const openPicker = async (withStartIn: boolean): Promise<FileSystemFileHandle | null> => {
-      const [handle] = await window.showOpenFilePicker!({ id, types, ...(withStartIn && location ? { startIn: location } : {}) });
+      const [handle] = await keepKeyboard(window.showOpenFilePicker!({ id, types, ...(withStartIn && location ? { startIn: location } : {}) }));
       return handle ?? null;
     };
     try {
@@ -241,14 +242,14 @@ async function pick(types: PickerType[], startIn: FileSystemDirectoryHandle | nu
 }
 
 export function chooseFile(accept: string): Promise<File | null> {
-  return new Promise((resolve) => {
+  return keepKeyboard(new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
     input.onchange = () => resolve(input.files?.[0] ?? null);
     input.oncancel = () => resolve(null);
     input.click();
-  });
+  }));
 }
 
 /** Where to save in a project kept in the browser (ADR 0233), or undefined when `folder` is not one. */
@@ -265,7 +266,7 @@ export async function pickSaveTarget(suggestedName: string, project: FileSystemD
   if (inProject !== undefined) return inProject;
   if (!window.showSaveFilePicker) return 'download';
   try {
-    return await window.showSaveFilePicker({ id: PICKER_ID, suggestedName, types: [PART_TYPE] });
+    return await keepKeyboard(window.showSaveFilePicker({ id: PICKER_ID, suggestedName, types: [PART_TYPE] }));
   } catch (e) {
     if (cancelled(e)) return null;
     throw e;
@@ -278,7 +279,7 @@ export async function pickAssemblySaveTarget(folder: FileSystemDirectoryHandle, 
   if (inProject !== undefined) return inProject;
   if (!window.showSaveFilePicker) throw new Error(foldersUnsupported());
   try {
-    return await window.showSaveFilePicker({ id: PICKER_ID, suggestedName, types: [ASSEMBLY_TYPE], startIn: folder });
+    return await keepKeyboard(window.showSaveFilePicker({ id: PICKER_ID, suggestedName, types: [ASSEMBLY_TYPE], startIn: folder }));
   } catch (e) {
     if (cancelled(e)) return null;
     throw e;
@@ -291,7 +292,7 @@ export async function pickDrawingSaveTarget(folder: FileSystemDirectoryHandle, s
   if (inProject !== undefined) return inProject;
   if (!window.showSaveFilePicker) throw new Error(foldersUnsupported());
   try {
-    return await window.showSaveFilePicker({ id: PICKER_ID, suggestedName, types: [DRAWING_TYPE], startIn: folder });
+    return await keepKeyboard(window.showSaveFilePicker({ id: PICKER_ID, suggestedName, types: [DRAWING_TYPE], startIn: folder }));
   } catch (e) {
     if (cancelled(e)) return null;
     throw e;
@@ -302,7 +303,7 @@ export async function pickDrawingSaveTarget(folder: FileSystemDirectoryHandle, s
 export async function pickDwgExportTarget(suggestedName: string): Promise<FileSystemFileHandle | 'download' | null> {
   if (!window.showSaveFilePicker) return 'download';
   try {
-    return await window.showSaveFilePicker({ id: 'dwg-export', suggestedName, types: [{ description: 'DWG', accept: { 'image/vnd.dwg': ['.dwg'] } }] });
+    return await keepKeyboard(window.showSaveFilePicker({ id: 'dwg-export', suggestedName, types: [{ description: 'DWG', accept: { 'image/vnd.dwg': ['.dwg'] } }] }));
   } catch (e) {
     if (cancelled(e)) return null;
     throw e;
@@ -314,7 +315,7 @@ export const foldersUnsupported = () => t('files.foldersUnsupported');
 /** The project folder (B9.4): the folder picker; null when the user cancels. */
 export async function pickProjectFolder(mode: 'read' | 'readwrite' = 'read', startIn: FileSystemHandle | null = null): Promise<FileSystemDirectoryHandle | null> {
   if (!window.showDirectoryPicker) throw new Error(foldersUnsupported());
-  const open = (withStartIn: boolean) => window.showDirectoryPicker!({ id: 'project-folder', mode, ...(withStartIn && startIn ? { startIn } : {}) });
+  const open = (withStartIn: boolean) => keepKeyboard(window.showDirectoryPicker!({ id: 'project-folder', mode, ...(withStartIn && startIn ? { startIn } : {}) }));
   try {
     try {
       return await open(true);

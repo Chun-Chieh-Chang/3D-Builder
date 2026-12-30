@@ -177,7 +177,7 @@ export const help: Translation = {
   'help.save.summary': 'Saves the file; asks where when it has no name yet.',
 
   'help.save.body':
-    'Saves the present file; when it has no name yet it asks where to save.\n\n- A "*" after the tab title and the file name means there are unsaved changes.\n- After saving, the bottom of the window says "Saved …".\n- There is also autosave: some seconds after the last change (changeable in System options, 5 seconds at first) a temporary copy is kept; after a crash, or after closing the tab, "Found an unsaved part" appears and you can "Recover" or "Discard"; a recovered part has not been saved yet and needs "Save as".',
+    'Saves the present file; when it has no name yet it asks where to save.\n\n- A "*" after the tab title and the file name means there are unsaved changes.\n- After saving, the bottom of the window says "Saved …".\n- Ctrl+S also works while you type in a field of a panel: the value in the field is taken first, then the file is saved; when the value cannot be used nothing is saved, and a message says so.\n- There is also autosave: some seconds after the last change (changeable in System options, 5 seconds at first) a temporary copy is kept; after a crash, or after closing the tab, "Found an unsaved part" appears and you can "Recover" or "Discard"; a recovered part has not been saved yet and needs "Save as".',
 
   'help.save.keywords': 'save autosave recover unsaved',
 
