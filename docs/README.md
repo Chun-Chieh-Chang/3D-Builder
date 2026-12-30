@@ -13,6 +13,7 @@
 | 交付與失敗分析 | [DEV_LOG](../DEV_LOG.md) | 按日期新增，不維護第二份現況表 |
 | 手工清單／說明連結 | [驗證手冊](manual-verification.html)、[help-links.json](help-links.json) | 使用既有同步測試，不複製help內文 |
 | 外部應用程式驗收方式 | [自動驗收](automated-acceptance.md) | 證據與未驗目標分開 |
+| 給 AI 代理的流程、交接格式與能力邊界 | [AI 代理操作手冊](mcp-agent-guide.md) | 工具或限制改變時；範例由測試執行，指令定義以伺服器為準 |
 | 安裝後的 MCP 端到端驗收方式與未證部分 | [MCP 安裝後驗收](mcp-clean-acceptance.md) | 重跑或換環境時更新證據與限制 |
 | 版本號的意義、升版指令、畫面上的版本標示 | [版本規則](versioning.md) | 規則改變時 |
 | 下一版的驗收清單、發布步驟與說明草稿 | [v0.18.0 驗收](archive/v0.18.0-acceptance.md) | 準備發行時；發行後改以版本履歷為準 |

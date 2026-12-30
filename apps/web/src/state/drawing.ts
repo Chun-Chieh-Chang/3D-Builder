@@ -68,7 +68,7 @@ import {
   page,
   type ViewCorner } from '@3db/model';
 import { drawingFileName, writeDrawingFile } from '@3db/io';
-import { alignCollinear, arrangeDimensions, attachedAnnotations, FontError, SHADE_SHEET_PX, type PreviewMesh, readTrueType, resolveLines, revisionTableOverlaps, sectionMissed, toDxf, toPdf, turnLines, visibleElements, type DxfMode, type TrueTypeFont, type VisibleElements } from '@3db/drawing';
+import { alignCollinear, arrangeDimensions, attachedAnnotations, FontError, needsPdfFont, SHADE_SHEET_PX, type PreviewMesh, readTrueType, resolveLines, revisionTableOverlaps, sectionMissed, toDxf, toPdf, turnLines, visibleElements, type DxfMode, type TrueTypeFont, type VisibleElements } from '@3db/drawing';
 import { clutterOf, drawingSheetMetrics, factsOf, itemsBounds, noteAway, NOTE_REACHES, noteSpots, sheetItems, TEXT_CLEARANCE, textsOnPart, toView } from '@3db/drawing';
 import { autoDimensions, withoutRepeats, repeatedDimensions, type RepeatMember, type ViewOfModel, buildScene, type DimensionDraft, type DimensionMode, type Pickable, FIRST_OFFSET, OFFSET_STEP, ratio, scaleOf, STANDARD_SCALES, centreViews, fitViews, toSvg, type AutoDimensionOptions, type DimensionOutcome, type ElementsResult, type HoleRow, type PlacedView, type ViewBom, type Scene, type ViewLines } from '@3db/drawing';
 import type { Remote } from 'comlink';
@@ -352,11 +352,6 @@ export class DrawingStore {
       computing: false,
       fitRequest: 1,
     };
-    if (this.state.pdfFont) {
-      void fontManager.resolveFont(this.state.pdfFont).then((f) => {
-        if (f && !this.font) this.font = f;
-      });
-    }
     this.history.subscribe(() => this.onDocChanged());
     this.loadSources();
   }
@@ -2059,10 +2054,11 @@ export class DrawingStore {
     const name = this.name();
     try {
       const currentFontId = this.state.pdfFont ?? page(this.history.doc).sheet.pdfFont ?? 'sans';
-      if (!this.font && currentFontId) {
+      const scenes = this.history.doc.pages.map((_, i) => this.scene(i).scene);
+      // reading a system font makes the browser ask the user: only here, and only for text that needs one
+      if (!this.font && currentFontId && needsPdfFont(scenes)) {
         this.font = await fontManager.resolveFont(currentFontId);
       }
-      const scenes = this.history.doc.pages.map((_, i) => this.scene(i).scene);
       const { bytes, warnings } = toPdf(scenes, { title: name, font: this.font });
       download(`${name}.pdf`, bytes as BlobPart, 'application/pdf');
       this.host.notify(t('drawing.exported', { name: `${name}.pdf` }));
@@ -2073,9 +2069,9 @@ export class DrawingStore {
     }
   }
 
-  /** Selects a preset or registered PDF font and saves it into the active sheet. */
+  /** Selects a preset or registered PDF font and saves it into the active sheet; it is read when a PDF needs it (`exportPdf`). */
   async selectPdfFont(fontId: string | null): Promise<void> {
-    this.font = fontId ? (await fontManager.resolveFont(fontId)) : null;
+    this.font = null;
     this.setSheet({ pdfFont: fontId });
     this.set({ pdfFont: fontId });
     if (fontId) {
