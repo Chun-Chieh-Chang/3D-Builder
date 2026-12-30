@@ -1802,9 +1802,20 @@ export class AssemblyStore {
     this.set({ opened });
   }
 
-  /** 「固定」/「浮動」 (C15.2). */
+  /**
+   * 「固定」/「浮動」 (C15.2). A component is fixed where it is shown, which is where the mates have put it, not at the placement it had before. The
+   * others keep the places shown too, or one with some freedom left would be solved again from its old placement and move. While a solve is
+   * waiting, the solution may be of an earlier assembly: then only the components being fixed are placed.
+   */
   setFixed(componentIds: Id[], value: boolean): void {
-    if (componentIds.length > 0) this.execute({ type: 'setFixed', componentIds, value });
+    if (componentIds.length === 0) return;
+    const shown = value ? this.state.solution?.poses : undefined;
+    const placements = this.history.doc.components.flatMap((c) => {
+      const pose = shown?.get(c.id);
+      if (!pose || c.fixed || c.suppressed || samePose(c.placement, pose, 1e-12)) return [];
+      return this.solvePending && !componentIds.includes(c.id) ? [] : [{ componentId: c.id, placement: pose }];
+    });
+    this.execute({ type: 'setFixed', componentIds, value, ...(placements.length ? { placements } : {}) });
   }
 
   /** 「隱藏」, 「抑制」, 「透明」 and their opposites (C15.5): one undo step. */

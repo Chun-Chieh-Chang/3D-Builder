@@ -578,6 +578,34 @@ function runViewKey(c: ViewKeyCommand): void {
 /** The characters a typed value can start with: a digit, a sign, a decimal point, a parenthesis. */
 const ENTRY_START = /^[0-9.+\-(]$/;
 
+/** A dialog that takes every key while it is open. */
+const dialogOwnsKeys = (s: UiState) => !!(s.confirmDelete || s.whatsWrong || s.unsaved || s.folderRequest || s.asm?.confirmDelete || s.asm?.relink);
+
+/**
+ * Save and Save As from inside a field of a panel: most fields keep their keys to themselves, so without this nothing was saved and nothing said so.
+ * What is typed counts first: leaving the field commits it, as clicking elsewhere does. A value the field refuses is not saved over silently.
+ */
+function saveFromField(e: KeyboardEvent): void {
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+  const field = e.target as HTMLElement | null;
+  if (!field || (field.tagName !== 'INPUT' && field.tagName !== 'SELECT' && field.tagName !== 'TEXTAREA')) return;
+  const save = ACTIONS.find((a) => (a.id === 'save' || a.id === 'save-as') && matchesShortcut(e, shortcutOf(a) ?? ''));
+  if (!save || dialogOwnsKeys(store.getState()) || !save.enabled(store.getState())) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.repeat) return;
+  const before = store.getState().notice;
+  field.blur();
+  // the panel shows whether it took the value only after it is drawn again
+  setTimeout(() => {
+    if (field.isConnected) field.focus({ preventScroll: true });
+    const notice = store.getState().notice;
+    if (notice !== before && notice?.kind === 'error') return; // the value was refused, and why is shown: 「已儲存」 would take its place
+    if (field.isConnected && (field.getAttribute('aria-invalid') === 'true' || field.classList.contains('invalid'))) return void store.notify(t('file.fieldNotSaved'), 'error');
+    if (save.enabled(store.getState())) save.run();
+  }, 0);
+}
+
 export function installShortcuts(): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return; // A viewport gesture, IME composition, or local editor already owns this key.
@@ -586,7 +614,7 @@ export function installShortcuts(): () => void {
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
     const s = store.getState();
     // An open dialog owns the keyboard (Esc closes it; its focused button takes Enter).
-    if (s.confirmDelete || s.whatsWrong || s.unsaved || s.folderRequest || s.asm?.confirmDelete || s.asm?.relink) {
+    if (dialogOwnsKeys(s)) {
       if (e.key === 'Escape') {
         store.requestDelete(null);
         store.showWhatsWrong(false);
@@ -687,6 +715,10 @@ export function installShortcuts(): () => void {
       }
     }
   };
+  window.addEventListener('keydown', saveFromField, true);
   window.addEventListener('keydown', onKey);
-  return () => window.removeEventListener('keydown', onKey);
+  return () => {
+    window.removeEventListener('keydown', saveFromField, true);
+    window.removeEventListener('keydown', onKey);
+  };
 }

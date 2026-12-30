@@ -16,6 +16,7 @@ export const storemsg: Translation = {
   'feature.meshName': 'Mesh',
   'sketch.planeNotFound': 'The plane of the sketch was not found (fix the features before the sketch first)',
   'rebuild.failed': 'The rebuild failed: {why}',
+  'file.fieldNotSaved': 'Not saved yet: the value in this field cannot be used, so correct it first',
   'file.oldFormat': 'Old format; saving writes a .3dbx',
   'file.opened': 'Opened {name}',
   'file.openedNotes': 'Opened {name} ({notes})',

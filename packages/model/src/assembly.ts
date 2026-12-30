@@ -19,7 +19,11 @@ import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type Compone
 export type AssemblyCommand =
   /** Inserts a component (C15.1), together with its file when the assembly does not use that file yet. */
   | { type: 'insertComponent'; component: Component; file?: FileRef }
-  | { type: 'setFixed'; componentIds: Id[]; value: boolean }
+  /**
+   * Fixes components, or lets them move. A fixed component is held at its placement, which a mate does not change: what fixes one where the
+   * mates have put it gives the places shown as `placements`, in the same step, or it goes back to where it was before it was mated.
+   */
+  | { type: 'setFixed'; componentIds: Id[]; value: boolean; placements?: { componentId: Id; placement: Pose }[] }
   /**
    * Hides, suppresses or makes see-through some components (C15.5). Hidden: not shown, still solved. Suppressed: left out of
    * the assembly (not solved, not exported, their mates suppressed). Transparent: display only. `false` clears the flag,
@@ -225,7 +229,12 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
     }
     case 'setFixed': {
       const targets = cmd.componentIds.map((id) => componentOf(draft, id)); // all exist, or nothing changes
+      const places = (cmd.placements ?? []).map((p) => {
+        placement(p.placement);
+        return [componentOf(draft, p.componentId), p.placement] as const;
+      });
       for (const c of targets) c.fixed = cmd.value;
+      for (const [c, pose] of places) c.placement = pose as Draft<Pose>;
       return;
     }
     case 'setComponentState': {

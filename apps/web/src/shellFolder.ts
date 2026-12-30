@@ -5,6 +5,8 @@
  * (apps/desktop/src-tauri/src/roots.rs) by the folder's token and a path inside it.
  */
 
+import { keepKeyboard } from './desktopFocus';
+
 type Invoke = (cmd: string, args?: unknown, options?: { headers: Record<string, string> }) => Promise<unknown>;
 
 function invoke(cmd: string, args?: unknown, options?: { headers: Record<string, string> }): Promise<unknown> {
@@ -54,7 +56,7 @@ abstract class ShellHandle {
   /** Writing asks the user once per folder, in the shell's own dialog. */
   async requestPermission(p?: Permission): Promise<PermissionState> {
     if (p?.mode !== 'readwrite') return 'granted';
-    return (await invoke('folder_allow_write', { root: this.root })) === true ? 'granted' : 'denied';
+    return (await keepKeyboard(invoke('folder_allow_write', { root: this.root }))) === true ? 'granted' : 'denied';
   }
 }
 

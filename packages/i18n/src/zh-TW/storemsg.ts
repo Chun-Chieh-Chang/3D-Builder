@@ -14,6 +14,7 @@ export const storemsg = {
   'feature.meshName': '網格',
   'sketch.planeNotFound': '找不到草圖所在的平面（先修正草圖前面的特徵）',
   'rebuild.failed': '重新計算失敗：{why}',
+  'file.fieldNotSaved': '還沒有儲存：這一欄的值不能用，請先改正',
   'file.oldFormat': '舊版格式，儲存時會另存為 .3dbx',
   'file.opened': '已開啟 {name}',
   'file.openedNotes': '已開啟 {name}（{notes}）',
