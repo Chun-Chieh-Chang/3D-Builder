@@ -1292,6 +1292,10 @@ html[lang="en"] .view-cube .cube-label { font-size: var(--fs-md); }
 .project-file-backdrop { z-index: 31; }
 .unpack-list li label { display: flex; align-items: center; gap: 6px; padding: 4px 8px; overflow-wrap: anywhere; }
 
-.notice-toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); max-width: min(720px, 86vw); padding: 10px 18px; border-radius: var(--r-lg); border: 1px solid; font-size: var(--fs-lg); line-height: 1.5; cursor: pointer; z-index: 2000; box-shadow: var(--shadow-2); }
+.notice-toasts { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: min(720px, 86vw); z-index: 2000; }
+.notice-toast { padding: 10px 18px; border-radius: var(--r-lg); border: 1px solid; font-size: var(--fs-lg); line-height: 1.5; cursor: pointer; box-shadow: var(--shadow-2); }
+.notice-toast.load-trouble { display: flex; align-items: center; gap: 8px; background: var(--card); border-color: var(--accent-line); cursor: default; }
+.notice-toast.load-trouble .pm-button { min-height: 44px; padding: 0 16px; }
+.notice-toast.load-trouble .primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .notice-toast.error { background: var(--error-soft); border-color: var(--error-line); color: var(--error); }
 .notice-toast.info { background: oklch(96% 0.03 152); border-color: oklch(80% 0.09 152); color: var(--ok); }

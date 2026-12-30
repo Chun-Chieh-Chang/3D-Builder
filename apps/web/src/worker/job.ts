@@ -3,6 +3,8 @@
  * lives in another worker and is not touched by any of this: not by a cancel, a time limit, a crash, or the heap the job grew, which goes with its worker.
  */
 
+import { t } from '@3db/i18n';
+
 /** Why a job stopped without an answer. A refusal by the job itself is an ordinary rejection with its own message. */
 export class JobStopped extends Error {
   constructor(
@@ -35,7 +37,7 @@ export function startJob<W extends JobWorker, T>(create: () => W, boot: (worker:
   // nothing may be left unhandled when the answer has already come
   stopped.catch(() => undefined);
   const worker = create();
-  worker.onerror = (e) => stop(new JobStopped('crashed', e.message));
+  worker.onerror = (e) => stop(new JobStopped('crashed', e.message || t('load.failed')));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const run = async () => {
     await boot(worker);

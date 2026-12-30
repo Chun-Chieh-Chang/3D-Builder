@@ -1,5 +1,6 @@
 import jpeg from 'jpeg-js';
 import { getDocument, GlobalWorkerOptions, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { lazy } from './lazyLoad';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { extractOutlineFromImage, extractOutlineFromPaths, pdfVectorContours, validatePdfPage, type OutlineExtractionOptions, type OutlineReference, type RgbaImage } from '@3db/regen/outline';
 
@@ -66,7 +67,8 @@ function decodeJpegInBrowser(bytes: Uint8Array): RgbaImage {
 
 async function loadPdfContours(bytes: Uint8Array, page?: number, minLineWidth?: number): Promise<{ contours: ReturnType<typeof pdfVectorContours>; width: number; height: number }> {
   const task = getDocument({ data: bytes.slice(), useSystemFonts: true, disableFontFace: true, stopAtErrors: true });
-  const doc = await task.promise;
+  // pdf.js loads its worker's file itself, and says it this way when that file is not there
+  const doc = await task.promise.catch((e: unknown) => (e instanceof Error && e.message.includes('fake worker failed') ? lazy(Promise.reject(e)) : Promise.reject(e)));
   try {
     const pageNumber = validatePdfPage(page, doc.numPages);
     const pdfPage = await doc.getPage(pageNumber);
