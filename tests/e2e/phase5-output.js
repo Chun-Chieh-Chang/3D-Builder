@@ -41,7 +41,8 @@ async function exported(action) {
   };
   try {
     panel(`[data-action="${action}"]`).click();
-    await H.wait(500);
+    // a PDF with Chinese first gets its font, which without the browser's leave is a download: later than any fixed wait
+    await H.waitFor(() => blob && name, 30000, `the file of ${action}`);
   } finally {
     URL.createObjectURL = create;
     document.createElement = make;
