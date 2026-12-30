@@ -44,7 +44,11 @@ it('the example runs as written', async () => {
     const answer = await run(tool, args);
     if (tool === 'apply_commands') expect(answer.after.mass.volume).toBeCloseTo(23214.6, 1);
     if (tool === 'drawing_create') {
-      expect(answer.drawing.checks).toMatchObject({ coverage: { complete: true }, clutter: { count: 0 }, glyphs: { missing: [] }, text: { outOfRange: [] }, failed: [], outside: 0 });
+      expect(answer.drawing.checks).toMatchObject({ coverage: { complete: true }, clutter: { count: 0 }, text: { outOfRange: [] }, failed: [], outside: 0 });
+      // a machine without a Chinese font (the Ubuntu runner) says so, as the guide tells
+      const { glyphs } = answer.drawing.checks;
+      if (glyphs.cjk) expect(glyphs.missing, glyphs.font ?? '').toEqual([]);
+      else expect(glyphs.missing).not.toEqual([]);
     }
     if (tool === 'assembly_apply_commands') {
       const { dry_run: _trial, ...kept } = args;

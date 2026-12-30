@@ -174,7 +174,7 @@
 |---|---|
 | `coverage.complete` | 真：每個尺寸都定義了 |
 | `clutter.count` | 0：沒有文字或線互相壓到 |
-| `glyphs.missing` | 空：沒有寫不出來的字 |
+| `glyphs.missing` | 空：沒有寫不出來的字。`glyphs.cjk` 為假表示這台電腦沒有中文字型（常見於 Linux）：安裝一套，或以環境變數 `DRAWING_FONT` 指定字型檔後重啟伺服器 |
 | `text.outOfRange` | 空：字高在範圍內 |
 | `failed` | 空：沒有畫不出來的尺寸 |
 | `outside` | 0：沒有超出圖框 |
