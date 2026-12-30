@@ -1,6 +1,6 @@
 # 產品現況與能力邊界
 
-更新日期：2026-12-29（`v0.21.0`）。現況以本檔維護；版本與可重算數量見[自動盤點](repository-inventory.md)，每次交付的證據見[DEV_LOG](../DEV_LOG.md)，後續規劃見[v0.17.0 後續路線圖](post-v0.17-roadmap-plan.md)。此處不將舊階段文件的測試數冒充本版全量結果。
+更新日期：2026-12-30（最新公開版 `v0.21.0`，`v0.22.0` 準備中）。現況以本檔維護；版本與可重算數量見[自動盤點](repository-inventory.md)，每次交付的證據見[DEV_LOG](../DEV_LOG.md)，後續規劃見[v0.17.0 後續路線圖](post-v0.17-roadmap-plan.md)。此處不將舊階段文件的測試數冒充本版全量結果。
 
 ## 交付與驗收分開
 
@@ -52,4 +52,5 @@ Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍�
 - **完整單元測試**：`f26ec93` 手動觸發 [`repository-integrity.yml`](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/51746840981)（`workflow_dispatch` run `51746840981`）全綠：`integrity`（Ubuntu／Windows）、`full-suite` shard 1–8 與 `section-offset-cost` 全數通過。
 - **後續版本**：`v0.18.0` 已於 2026-12-26 公開，未做實機驗收；證據見[版本履歷](desktop-release-history.md)與 [v0.18.0 驗收](archive/v0.18.0-acceptance.md)。`v0.19.0`（六個小缺口）已於 2026-12-27 公開，`v0.20.0`（外部參照、結合衝突說明、影片顏色）已於 2026-12-29 公開，都沒有實機驗收。
 - **`v0.21.0`**：組合件屬性面板、模型網格預設關、多頁工程圖修正與自動出圖加速，已於 2026-12-29 公開；使用者試裝後回報正常。內容與驗證見[版本履歷](desktop-release-history.md)。
+- **`v0.22.0`（準備中，尚未公開）**：草圖吸附其他零件的端點與圓心、組合件剖面線修正、模型網格改在水平地面、網站更新後的載入提示。內容見[版本履歷](desktop-release-history.md)。
 - **實機未驗**：5 個真實組合件實機重開、舊版 WebView2、真實 NAS 共用資料夾。
