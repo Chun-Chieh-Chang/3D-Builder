@@ -1,5 +1,11 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2026-12-30 — v0.22.1 發版前的完整單元測試抓到一項過時的測試
+
+- **現象**：`apps/web/test/shortcuts.test.ts` 失敗 1 項，要求 Ctrl+Shift+Z 也觸發 `Ctrl+Z`。
+- **原因**：`dae5f52b`（Ctrl+Shift+S 改為另存新檔）刻意改掉這條規則，但只在 `tests/phase8/` 加了新測試，沒有找到 `apps/web/test/` 的舊測試；PR 的 CI 只跑選定的測試，所以沒抓到。程式行為正確，測試改為鎖住新規則。
+- **教訓**：改共用函式時，用函式名稱搜尋所有測試（`tests`、`apps/*/test`、`packages/*/test`）一起跑，不只跑新加的。
+
 ## 2026-12-30 — AI 代理操作手冊收進文件；字型權限改為需要時才問
 
 **操作手冊**（[docs/mcp-agent-guide.md](docs/mcp-agent-guide.md)）：
