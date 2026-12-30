@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.22.0 | 2026-12-30 | `2100fdaf` | 53,782,391 B | GitHub Release `v0.22.0`（Latest，正式公開 2026-12-30T08:38:00Z） |
+| 0.22.1 | 2026-12-30 | `2b96993d` | 53,744,836 B | GitHub Release `v0.22.1`（Latest，正式公開 2026-12-30T13:41:49Z） |
+| 0.22.0 | 2026-12-30 | `2100fdaf` | 53,782,391 B | GitHub Release `v0.22.0`（正式公開 2026-12-30T08:38:00Z） |
 | 0.21.0 | 2026-12-29 | `6dd1db35` | 53,679,081 B | GitHub Release `v0.21.0`（正式公開 2026-12-29T12:32:13Z） |
 | 0.20.0 | 2026-12-29 | `f7d3e6d3` | 53,759,784 B | GitHub Release `v0.20.0`（正式公開 2026-12-29T01:24:45Z） |
 | 0.19.0 | 2026-12-27 | `dbb659b1` | 53,616,722 B | GitHub Release `v0.19.0`（正式公開 2026-12-27T04:15:06Z） |
@@ -63,9 +64,9 @@
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
 
-## 0.22.1（準備中，尚未公開）
+## 0.22.1（2026-12-30）
 
-- **版號**：由 `0.22.0` 升第三碼，只有修正；檔案格式不變。
+- **升版提交**：`4e4edd77`；標籤 `v0.22.1` 指向 `2b96993d`（PR #70 的合併）。由 `0.22.0` 升第三碼，只有修正；檔案格式不變。
 - **重點變更**：
   - Ctrl+Shift+S 會開啟「另存新檔」，不再直接覆蓋原檔。
   - 固定已結合的零組件時，它留在目前看到的位置，不再跳回加結合之前的位置；AI 控制（MCP）的「固定」也一樣，不再拒絕。
@@ -74,6 +75,11 @@
   - 開啟工程圖不再詢問字型權限；匯出 PDF 且圖上有中文這類字時才詢問。
   - 新增給 AI 代理的[操作手冊](mcp-agent-guide.md)（文件）。
 - **格式相容性**：零件 `104`、組合件 `9`、工程圖 `53`，皆不變；與 `v0.22.0` 可互開檔案。
+- **發佈**：[GitHub Release v0.22.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.22.1)（`Latest`，`2026-12-30T13:41:49Z`）；`3D-Builder_0.22.1_x64-setup.exe` 53,744,836 B（51.25 MiB，未簽章），SHA-256 `46132a6a4dcfc830fa61baaa1777cb311782c1b07cd3529dbd2e30164207fcc1`（發佈流程核對，另由公開網址重新下載核對，一致）。
+- **CI**：[`windows-release-package` run 52760259149](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52760259149)（含 `0.22.0 → 0.22.1` 升級、MCP 驗收、1,990 檔比對、解除安裝）；[全量單元測試 run 52751686213](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52751686213)（7688 項通過、26 項略過、0 失敗；在 `111f0f5d` 上跑，之後只改了一支瀏覽器測試腳本與開發紀錄）；[`main` 的 `Repository integrity` run 52760109408](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52760109408)（Windows、Ubuntu）；[`Tag release` run 52760112939](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52760112939)；[`Publish GitHub Release` run 52761993400](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52761993400)。
+- **瀏覽器**：在 `eba5eed3` 的產品程式上跑完整 `verify:ui`，345 項中 344 項一次通過；`phase5-output.js` 固定等待太短，改為等到檔案出現後連跑三次通過。
+- **未驗**：安裝檔沒有實機試用；字型權限的提示沒有在安裝版上看過。
+- **已知情況**：拒絕字型權限時，每次開啟程式後第一次匯出含中文的 PDF 要先下載約 12 MB 的字型。
 
 ## 0.22.0（2026-12-30）
 
@@ -88,7 +94,7 @@
 - **CI**：[`windows-release-package` run 52712295344](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52712295344)（含 `0.21.0 → 0.22.0` 升級、MCP 驗收、檔案比對、解除安裝）；[全量單元測試 run 52692364532](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52692364532)（7656 項通過、26 項略過、0 失敗；在 `e8e6b63e` 上跑，產品程式與測試和標籤相同）；[`main` 的 `Repository integrity` run 52708295227](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52708295227)（Windows、Ubuntu）；[`Tag release` run 52712192265](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52712192265)；[`Publish GitHub Release` run 52713393888](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/52713393888)。
 - **瀏覽器**：在 `e8e6b63e` 上跑完整 `verify:ui`，343／343 通過，沒有重試。
 - **實機**：公開後同日，在使用者的電腦全新安裝公開的安裝檔；零件，以及一個小範例的組合件與工程圖，開檔、存檔、中文檔名另存與重新開啟都正常。
-- **已知問題**：`main` 已修正，下一版才會包含：
+- **已知問題**：`v0.22.1` 已修正：
   - Ctrl+Shift+S 會直接寫回原檔，不開另存新檔；用「檔案」選單另存不受影響。
   - 固定已結合的零組件，它會跳回加結合之前的位置；可以復原。AI 控制（MCP）的「固定」指令則會被拒絕。
   - 焦點在面板的欄位裡時 Ctrl+S 不存檔；先點一下空白處再按。
