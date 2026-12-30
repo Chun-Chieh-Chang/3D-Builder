@@ -1,12 +1,12 @@
 # 產品現況與能力邊界
 
-更新日期：2026-12-30（最新公開版 `v0.22.0`，`v0.22.1` 準備中）。現況以本檔維護；版本與可重算數量見[自動盤點](repository-inventory.md)，每次交付的證據見[DEV_LOG](../DEV_LOG.md)，後續規劃見[v0.17.0 後續路線圖](post-v0.17-roadmap-plan.md)。此處不將舊階段文件的測試數冒充本版全量結果。
+更新日期：2026-12-30（`v0.22.1`）。現況以本檔維護；版本與可重算數量見[自動盤點](repository-inventory.md)，每次交付的證據見[DEV_LOG](../DEV_LOG.md)，後續規劃見[v0.17.0 後續路線圖](post-v0.17-roadmap-plan.md)。此處不將舊階段文件的測試數冒充本版全量結果。
 
 ## 交付與驗收分開
 
 Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍通過，3a–7仍是有條件通過。2026-10-23已有公開STEP樣本、FreeCAD匯入與DXF／PDF外部應用程式探針，不能再說完全沒有真實檔案驗證；也不能因此宣稱SolidWorks特徵歷史相容或製造認證。FreeCAD同樣使用OCCT，並非獨立幾何核心基準。
 
-目前Web版與Windows Tauri桌面版（最新正式發行 [`v0.22.0`](desktop-release-history.md)）共用同一前端建置及文件模型。Web版推送到main且[CI 檢查](../.github/workflows/repository-integrity.yml)（Linux、Windows；macOS 依 2026-12-24 使用者決定不再檢查）全部通過後，自動發布到GitHub Pages（https://chun-chieh-chang.github.io/3D-Builder/）；Firefox、Safari不能存取電腦上的資料夾，組合件與工程圖改用「瀏覽器內專案」（存在瀏覽器的儲存空間，可匯出／匯入.zip備份），Chrome、Edge兩種都能用；這兩種瀏覽器本身尚未實機驗證，僅以Chrome移除對應API模擬（[ADR0233](adr/0233-browser-projects-and-pages.md)）。組合件、工程圖或零件可連同用到的所有檔案打包成單一`.3dbp`帶走；解開到已有同名檔的資料夾時，內容相同的略過、不同的逐一勾選是否取代（[ADR0234](adr/0234-pack-and-go.md)）。Windows 桌面安裝檔由 [`windows-release-package.yml`](../.github/workflows/windows-release-package.yml) 在雲端建置並完成 Rust 測試、原地升級、MCP 端對端與 payload 比對，但實機安裝重測、舊版 WebView2、真正的 NAS 共用資料夾尚未驗證；未宣稱 macOS／Linux 桌面版認證。`.sldprt`／原生SolidWorks特徵樹不在目前讀取範圍。
+目前Web版與Windows Tauri桌面版（最新正式發行 [`v0.22.1`](desktop-release-history.md)）共用同一前端建置及文件模型。Web版推送到main且[CI 檢查](../.github/workflows/repository-integrity.yml)（Linux、Windows；macOS 依 2026-12-24 使用者決定不再檢查）全部通過後，自動發布到GitHub Pages（https://chun-chieh-chang.github.io/3D-Builder/）；Firefox、Safari不能存取電腦上的資料夾，組合件與工程圖改用「瀏覽器內專案」（存在瀏覽器的儲存空間，可匯出／匯入.zip備份），Chrome、Edge兩種都能用；這兩種瀏覽器本身尚未實機驗證，僅以Chrome移除對應API模擬（[ADR0233](adr/0233-browser-projects-and-pages.md)）。組合件、工程圖或零件可連同用到的所有檔案打包成單一`.3dbp`帶走；解開到已有同名檔的資料夾時，內容相同的略過、不同的逐一勾選是否取代（[ADR0234](adr/0234-pack-and-go.md)）。Windows 桌面安裝檔由 [`windows-release-package.yml`](../.github/workflows/windows-release-package.yml) 在雲端建置並完成 Rust 測試、原地升級、MCP 端對端與 payload 比對，但實機安裝重測、舊版 WebView2、真正的 NAS 共用資料夾尚未驗證；未宣稱 macOS／Linux 桌面版認證。`.sldprt`／原生SolidWorks特徵樹不在目前讀取範圍。
 
 ## 已交付功能與仍有的邊界
 
@@ -53,5 +53,5 @@ Phase 0–7範圍已有開發成果；原Phase 0–2閘門按當時較低範圍�
 - **後續版本**：`v0.18.0` 已於 2026-12-26 公開，未做實機驗收；證據見[版本履歷](desktop-release-history.md)與 [v0.18.0 驗收](archive/v0.18.0-acceptance.md)。`v0.19.0`（六個小缺口）已於 2026-12-27 公開，`v0.20.0`（外部參照、結合衝突說明、影片顏色）已於 2026-12-29 公開，都沒有實機驗收。
 - **`v0.21.0`**：組合件屬性面板、模型網格預設關、多頁工程圖修正與自動出圖加速，已於 2026-12-29 公開；使用者試裝後回報正常。內容與驗證見[版本履歷](desktop-release-history.md)。
 - **`v0.22.0`**：草圖吸附其他零件的端點與圓心、組合件剖面線修正、模型網格改在水平地面、網站更新後的載入提示，已於 2026-12-30 公開；同日在使用者電腦全新安裝，零件、組合件與工程圖的開檔與存檔正常（小範例）。內容與驗證見[版本履歷](desktop-release-history.md)。
-- **`v0.22.1`（準備中，尚未公開）**：只有修正：另存快速鍵、固定零組件的位置、欄位內存檔、檔案對話框後的快速鍵、字型權限詢問的時機。內容見[版本履歷](desktop-release-history.md)。
-- **實機未驗**：5 個真實組合件實機重開、舊版 WebView2、真實 NAS 共用資料夾。
+- **`v0.22.1`**：只有修正：另存快速鍵、固定零組件的位置、欄位內存檔、檔案對話框後的快速鍵、字型權限詢問的時機，已於 2026-12-30 公開，未做實機安裝。內容與驗證見[版本履歷](desktop-release-history.md)。
+- **實機未驗**：`v0.22.1` 安裝檔實機安裝、5 個真實組合件實機重開、舊版 WebView2、真實 NAS 共用資料夾。
