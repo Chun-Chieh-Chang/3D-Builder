@@ -28,6 +28,7 @@ class Host implements SketchHost {
   edited: string | null = null;
   modelItems?: () => readonly ModelItem[];
   snapSettings?: () => SnapSettings;
+  automaticRelations?: () => boolean;
 
   constructor(doc: PartDoc = applyCommand(createEmptyPart(), EMPTY_SKETCH)) {
     this.history = new DocHistory(doc);
@@ -976,6 +977,72 @@ describe('snapping to the model while drawing (D5.3b)', () => {
     expect(types(h)).not.toContain('midpoint'); // a start alone makes no point yet
     click(c, 20.1, 12);
     expect(types(h)).toContain('midpoint');
+  });
+
+  describe('and to the other parts of the assembly (ADR 0330)', () => {
+    const others: ModelItem[] = [
+      { ref: { kind: 'vertex', name: 'v1', external: 'xref1' }, vertex: [60, 10], off: 4, other: '銷<1>' },
+      { ref: { kind: 'edge', name: 'hole', external: 'xref1' }, projected: { kind: 'circle', c: [70, 20], r: 4 }, off: 4, other: '銷<1>' },
+    ];
+    const start = () => {
+      const h = new Host();
+      h.modelItems = () => [...plate, ...others];
+      return { h, c: new SketchController(h) };
+    };
+    const outside = (h: Host) => h.sketch().entities.filter((e) => 'ref' in e && e.ref?.external);
+
+    it('names the corner or the center, and the part it is on', () => {
+      const { c } = start();
+      c.setTool('line');
+      c.pointerMove(at(60.1, 10.1), false);
+      expect(c.getView()).toMatchObject({ snap: { kind: 'model', part: 'vertex', p: [60, 10] }, inference: '其他零件的端點' });
+      expect(c.getView().hint).toContain('銷<1>');
+      c.pointerMove(at(70.1, 20.1), false);
+      expect(c.getView()).toMatchObject({ snap: { kind: 'model', part: 'center', p: [70, 20] }, inference: '其他零件的圓心' });
+      c.pointerMove(at(74, 20), false); // on the rim of the hole
+      expect(c.getView().snap?.kind).not.toBe('model');
+    });
+
+    it('a line from one to the other follows both, in one step', () => {
+      const { h, c } = start();
+      c.setTool('line');
+      click(c, 60.1, 10.1);
+      click(c, 70.1, 20.1);
+      expect(outside(h)).toHaveLength(2);
+      const line = lines(h)[0]!;
+      const hole = h.sketch().entities.find((e) => e.type === 'circle')!;
+      expect(outside(h).map((e) => e.id)).toContain(line.p1);
+      expect(hole).toMatchObject({ center: line.p2, construction: true, ref: { external: 'xref1' } });
+      h.history.undo();
+      expect(h.sketch().entities).toEqual([]);
+    });
+
+    it('with Ctrl the click stays where the cursor is, with no reference', () => {
+      const { h, c } = start();
+      c.setTool('point');
+      click(c, 60.1, 10.1, { ctrl: true });
+      expect(h.sketch().entities).toMatchObject([{ type: 'point', x: 60.1, y: 10.1 }]);
+      expect(outside(h)).toEqual([]);
+    });
+
+    it('with automatic relations off only the place is taken', () => {
+      const { h, c } = start();
+      h.automaticRelations = () => false;
+      c.setTool('point');
+      click(c, 60.1, 10.1);
+      expect(h.sketch().entities).toMatchObject([{ type: 'point', x: 60, y: 10 }]);
+      expect(outside(h)).toEqual([]);
+    });
+
+    it('the select tool neither lights them up nor makes a reference', () => {
+      const { h, c } = start();
+      for (const [x, y] of [[60.1, 10.1], [70.1, 20.1]] as const) {
+        c.pointerMove(at(x, y), false);
+        expect(c.getView().snap).toBeNull();
+        click(c, x, y);
+      }
+      expect(h.sketch().entities).toEqual([]);
+    });
   });
 
   it('starts a line where a model edge passes through the plane and ends it on the corner of an edge projected from above (C1 2026-10-14)', () => {

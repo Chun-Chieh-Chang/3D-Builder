@@ -8,7 +8,7 @@ import { createEmptyDrawing, type MeasureTarget, bodyKey, combineMass, DATUM_PLA
 import { findProfiles, PlaneGcsSolver } from '@3db/sketch';
 import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type UndercutReport, type DraftReport, type GeometryReport, type MassProps, type MeshData, type MeshOptions, type ShapeId } from '@3db/kernel';
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
-import { featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalLast, externalProblems, externalRefsWithLastGeometry, tryExternal, updateExternalParts as runExternalUpdate, type ExternalTrial, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits, poseFrame, inversePose } from '@3db/regen';
+import { otherPartSnapItems, featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalLast, externalProblems, externalRefsWithLastGeometry, tryExternal, updateExternalParts as runExternalUpdate, type ExternalTrial, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits, poseFrame, inversePose } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
 import { exportAssemblyStep, placedParts, placeMesh, writeStl, writePartFile, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
 import type { SnapItem, SourcePart, SourceProvider } from '@3db/regen';
@@ -47,13 +47,16 @@ let lastModel: { names: NonNullable<RebuildResult['body']>['names']; topology: N
  */
 let snapCache: { key: string; items: SnapItem[] } | null = null;
 
+/** The other parts the edited sketch is offered to snap to (ADR 0330), by the id a reference to each has or would have: what one just made is followed in until the rebuild has it. */
+let offeredBodies = new Map<Id, ExternalBody>();
+
 /** Where an edited sketch looks its references up (C1.18, ADR 0172). */
 function scopeOf(model: NonNullable<typeof lastModel>, frame: PlaneFrame): ReferenceScope {
   const origin = { 'axis:x': [1, 0, 0], 'axis:y': [0, 1, 0], 'axis:z': [0, 0, 1] } as const;
   // one projector, so a face's outlines are worked out once for what the sketch follows and what it snaps to (ADR 0217)
   const projector = model.shape !== undefined ? silhouetteProjector(kernel, model.shape, model.names, model.topology, frame) : null;
   const externals = new Map<Id, ReferenceScope>();
-  for (const [id, body] of model.externalBodies) {
+  for (const [id, body] of [...offeredBodies, ...model.externalBodies]) {
     if (model.externalRefs.some((x) => x.id === id && x.locked)) continue;
     externals.set(id, externalScopeOf(body, frame));
   }
@@ -489,6 +492,17 @@ const api: KernelApi = {
     const items = modelSnapItems(scope, (i) => edgeFingerprint(scope.topology, i), sketches);
     snapCache = key === null ? null : { key, items };
     return items;
+  },
+
+  async otherPartSnapItems(sketchId, others) {
+    const bodies = new Map<Id, ExternalBody>();
+    for (const o of others) {
+      const body = (await parts.get(o.key)?.catch(() => null))?.result.body;
+      if (body) bodies.set(o.id, { ref: { id: o.id, path: '', pose: o.pose }, names: body.names, topology: body.topology, shape: body.shape });
+    }
+    offeredBodies = bodies;
+    const frame = lastModel?.frames.get(sketchId);
+    return frame ? [...bodies].map(([id, body]) => ({ id, items: otherPartSnapItems(externalScopeOf(body, frame)) })) : [];
   },
 
   async exportStep(doc: PartDoc, name: string, options: PartExportOptions = {}): Promise<StepOutput> {

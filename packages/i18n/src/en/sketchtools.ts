@@ -46,6 +46,8 @@ export const sketchtools: Translation = {
   'infer.modelCenter': 'Model center',
   'infer.modelEdge': 'On model edge',
   'infer.modelVertex': 'Model vertex',
+  'infer.otherCenter': 'Center on another part',
+  'infer.otherVertex': 'Corner of another part',
   'infer.modelPierce': 'Pierce point',
   'infer.onExtension': 'On extension',
   'infer.intersection': 'Intersection',

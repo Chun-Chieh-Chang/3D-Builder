@@ -79,7 +79,7 @@ import { readAnyDocumentFile, collectPackage, compareWithFolder, isPackageData, 
 import { gatherSources } from './sources';
 import type { ExternalTrial } from '@3db/regen';
 import { externalRefsWithLast, joinPath, mergeLast, relativePath, validExternalRefPath, type ExternalLast } from '@3db/model';
-import { externalRefCycle, externalRefOf } from './contextRefs';
+import { externalIdsIn, externalRefCycle, externalRefOf, samePose } from './contextRefs';
 import { sharedPartUsageInProject } from './sharedPartUsage';
 import { DrawingStore, type DrawingSource, type DrawingState } from './drawing';
 import { buildSource } from './partSource';
@@ -712,6 +712,12 @@ class AppStore {
   private sketchSeq = 0;
   /** What the cursor can snap to on the model while a sketch is edited (D5.3b, C1 2026-10-14): edges in its plane, the others projected onto it, pierce points; empty outside a sketch. */
   private modelSnap: ModelItem[] = [];
+  /** The corners and centers of the other parts of the assembly (ADR 0330), and the external reference each part has or would get, by its place (`ContextPart.id`). */
+  private otherSnap: ModelItem[] = [];
+  private allSnap: { own: ModelItem[]; other: ModelItem[]; items: ModelItem[] } | null = null;
+  private plannedRefs = new Map<string, ExternalPartRef>();
+  /** Whether referring to a file would come back to the edited part, by its path: asked once while an edit lasts. */
+  private cycles = new Map<string, Promise<boolean>>();
   private sketchRunner: LatestRunner<SketchSolveRequest, SketchSolvePayload>;
   private state: UiState;
   /** Where 「儲存檔案」 writes (F7.1); null until the part is saved or opened from a writable file. */
@@ -3230,6 +3236,7 @@ class AppStore {
   private leaveSession(): void {
     this.sketcher = null;
     this.modelSnap = [];
+    this.forgetOthers();
     this.set({ editing: null, sketchSolve: null, dimensionEdit: null, contourPick: null, contourHover: null, dofMotion: null, fixPreview: null, sectionPlanePick: false, referenceProblems: {}, canUndo: this.history.canUndo, canRedo: this.history.canRedo });
     this.requestRebuild(true);
   }
@@ -3621,7 +3628,7 @@ class AppStore {
       featureId,
       doc: () => this.history.doc,
       solved: () => this.state.sketchSolve,
-      execute: (cmd) => this.execute(cmd),
+      execute: (cmd) => this.executeSketch(cmd),
       dragPreview: (o) => {
         if (o) this.requestSketchSolve({ drag: o.drag, initial: o.initial, analyze: false });
         else this.requestSketchSolve(); // Cancel restores the committed sketch, not the last drag preview.
@@ -3629,7 +3636,7 @@ class AppStore {
       trial: (sketch, doc, options) => this.api.solveSketch({ seq: -1, sketch: resolveSketch(sketch, doc ?? this.history.doc), ...(options ? { drag: options.drag, initial: options.initial } : {}) }),
       notify: (text, kind) => this.notify(text, kind),
       editDimension: (id) => this.set({ dimensionEdit: id }),
-      modelItems: () => this.modelSnap,
+      modelItems: () => this.snapItems(),
       snapSettings: () => this.state.options.snap,
       automaticRelations: () => this.state.options.automaticRelations,
     };
@@ -3668,8 +3675,10 @@ class AppStore {
     const e = this.state.editing;
     if (e?.kind !== 'sketch') {
       this.modelSnap = [];
+      this.forgetOthers();
       return;
     }
+    void this.refreshOtherSnap(e.featureId);
     try {
       // and the sketches before it that are on show (ADR 0175): a sketch a feature has used is hidden by default, as in SolidWorks
       const doc = this.history.doc;
@@ -3680,6 +3689,70 @@ class AppStore {
     } catch {
       this.modelSnap = []; // snapping to the model is a convenience: a failure only takes it away
     }
+  }
+
+  private forgetOthers(): void {
+    this.otherSnap = [];
+    this.plannedRefs.clear();
+    this.cycles.clear();
+  }
+
+  /** What the sketch snaps to: its own model, and the other parts while they are shown. The same array until either changes: every move of the cursor asks. */
+  private snapItems(): ModelItem[] {
+    if (!this.state.options.showOtherParts || this.otherSnap.length === 0) return this.modelSnap;
+    const c = this.allSnap;
+    if (c && c.own === this.modelSnap && c.other === this.otherSnap) return c.items;
+    this.allSnap = { own: this.modelSnap, other: this.otherSnap, items: [...this.modelSnap, ...this.otherSnap] };
+    return this.allSnap.items;
+  }
+
+  /**
+   * The corners and centers of the other parts round the one being edited in its assembly (ADR 0330). A part no reference can be made to is left out: one
+   * `contextPartsOf` says why of, one whose reference is locked, one that refers back to this part. 「轉換實體引用」 on it says the reason.
+   */
+  private async refreshOtherSnap(featureId: Id): Promise<void> {
+    const edit = this.state.editingPart;
+    const usable: { part: ContextPart; ref: ExternalPartRef }[] = [];
+    try {
+      for (const part of edit ? this.contextParts() : []) {
+        const made = this.plannedRef(part);
+        if (!made || 'error' in made || made.ref.locked || (await this.wouldCycle(part.file!))) continue;
+        usable.push({ part, ref: made.ref });
+      }
+      const got = usable.length > 0 ? await this.api.otherPartSnapItems(featureId, usable.map(({ part, ref }) => ({ id: ref.id, key: part.key, pose: part.pose }))) : [];
+      // an answer from an edit that has ended: its ids are no longer planned
+      if (this.state.editing?.featureId !== featureId || this.state.editingPart !== edit || usable.some((u) => this.plannedRefs.get(u.part.id)?.id !== u.ref.id)) return;
+      this.otherSnap = got.flatMap(({ id, items }) => {
+        const part = usable.find((u) => u.ref.id === id)!.part;
+        const other = this.assembly!.ownerLabel(part.component, part.path);
+        return items.map((i) => ({ ...i, ref: { ...i.ref, external: id }, other }));
+      });
+    } catch {
+      this.otherSnap = []; // as for the model: a failure only takes the snapping away
+    }
+  }
+
+  /** A command of the sketch, with the external references its new entities follow (ADR 0330) recorded in the same undo step. */
+  private executeSketch(cmd: Command): boolean {
+    const used = externalIdsIn(cmd);
+    const have = this.history.doc.externalRefs ?? [];
+    const refs = used.flatMap((id) => {
+      const ref = [...this.plannedRefs.values()].find((x) => x.id === id);
+      const there = have.find((x) => x.id === id);
+      return ref && (!there || (!there.locked && !samePose(there.pose, ref.pose))) ? [{ ref, isNew: !there }] : [];
+    });
+    try {
+      for (const { ref } of refs) applyCommand(this.history.doc, { type: 'addExternalRef', ref });
+    } catch (e) {
+      this.notify(e instanceof Error ? e.message : String(e), 'error');
+      return false;
+    }
+    if (!this.execute(cmd)) return false;
+    for (const { ref } of refs) this.history.amend({ type: 'addExternalRef', ref });
+    const made = refs.find((r) => r.isNew);
+    const part = made && this.contextParts().find((p) => this.plannedRefs.get(p.id) === made.ref);
+    if (part) this.notify(t('context.picked', { part: this.assembly!.ownerLabel(part.component, part.path) }), 'info');
+    return true;
   }
 
   /** The areas of its sketch a boss or cut can use as they are now, for 「所選輪廓」 (C1.34, ADR 0316); null when the sketch has none. */
@@ -4935,34 +5008,64 @@ class AppStore {
     this.notify(t('context.markOnly', { part: pick.label }), 'info');
   }
 
+  /**
+   * The external-reference entry another part has, or would get: the id stays the same while the edit lasts, so what is offered to snap to can carry it.
+   * Null when the part cannot be referenced or the assembly has no file yet.
+   */
+  private plannedRef(part: ContextPart): ReturnType<typeof externalRefOf> | null {
+    const edit = this.state.editingPart;
+    const owner = this.assembly?.ownProjectPath();
+    if (!edit || part.problem || !part.file || !owner || !this.project) return null;
+    const existing = this.history.doc.externalRefs ?? [];
+    const taken = new Set([...existing, ...this.plannedRefs.values()].map((x) => x.id));
+    const planned = this.plannedRefs.get(part.id);
+    const made = externalRefOf({
+      part,
+      ownPath: edit.path,
+      owner: { assembly: owner, component: edit.componentId, otherComponent: part.component },
+      existing,
+      takeId: (prefix) => {
+        if (planned && !existing.some((x) => x.id === planned.id)) return planned.id;
+        const ids = this.allocator();
+        let id = ids.take(prefix);
+        while (taken.has(id)) id = ids.take(prefix);
+        return id;
+      },
+    });
+    if ('ref' in made) this.plannedRefs.set(part.id, made.ref);
+    return made;
+  }
+
+  /** Whether a reference to the part file at `target` would make the edited part (directly or through others) refer back to itself. */
+  private wouldCycle(target: string): Promise<boolean> {
+    const own = this.state.editingPart!.path;
+    const known = this.cycles.get(target);
+    if (known) return known;
+    const asked = externalRefCycle(own, target, async (path) => {
+      const file = await (await fileIn(this.project!, path)).getFile();
+      return (await readPartFile(new Uint8Array(await file.arrayBuffer()))).doc;
+    });
+    this.cycles.set(target, asked);
+    return asked;
+  }
+
   /** The external-reference entry for an element of another part, or null when it cannot be made (ADR 0324 slice 3b). */
   private async contextExternalRef(pick: ContextPick): Promise<ExternalPartRef | null> {
     const edit = this.state.editingPart;
     const part = this.contextParts().find((p) => p.id === pick.id);
     if (!edit || !part || part.problem || !part.file || !this.assembly || !this.project) return null;
-    const owner = this.assembly.ownProjectPath();
-    if (!owner) {
+    if (!this.assembly.ownProjectPath()) {
       this.notify(t('context.noAssemblyFile'), 'error');
       return null;
     }
-    const made = externalRefOf({
-      part,
-      ownPath: edit.path,
-      owner: { assembly: owner, component: edit.componentId, otherComponent: part.component },
-      existing: this.history.doc.externalRefs ?? [],
-      takeId: (prefix) => this.allocator().take(prefix),
-    });
+    const made = this.plannedRef(part);
+    if (!made) return null;
     if ('error' in made) {
       this.notify(t('context.notNative', { part: pick.label }), 'error');
       return null;
     }
     // refuse a reference that would make this part (directly or through others) refer back to itself
-    const read = async (path: string): Promise<PartDoc | null> => {
-      const file = await (await fileIn(this.project!, path)).getFile();
-      const opened = await readPartFile(new Uint8Array(await file.arrayBuffer()));
-      return opened.doc;
-    };
-    if (await externalRefCycle(edit.path, part.file, read)) {
+    if (await this.wouldCycle(part.file)) {
       this.notify(t('context.cycle', { part: pick.label }), 'error');
       return null;
     }
@@ -4995,7 +5098,6 @@ class AppStore {
     if (r.errors.length > 0 && r.items.length === 0) return this.notify(r.errors[0]!, 'error');
     if (r.items.length === 0) return;
     sketcher.addReferences(r.items, () => {
-      this.history.amend({ type: 'addExternalRef', ref: xref });
       this.set({ contextPick: pick });
       this.notify(t('context.picked', { part: pick.label }), 'info');
     });

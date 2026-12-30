@@ -433,6 +433,11 @@ export interface KernelApi {
   convertReferences(req: ConvertRequest): Promise<ConvertPayload>;
   /** What the sketch can snap to on the model (modelSnapItems): its edges in the plane, the others projected onto it, where edges pass through it; the model before the sketch, as the last rebuild left it. */
   sketchSnapItems(sketchId: Id, shown?: Id[]): Promise<SnapItem[]>;
+  /**
+   * What the sketch can snap to on the other parts of the assembly round the one being edited (ADR 0330), each part by the id its external reference has
+   * or would have. Until the document has the reference, the sketch is solved with the part given here under that id.
+   */
+  otherPartSnapItems(sketchId: Id, others: { id: Id; key: string; pose: Pose }[]): Promise<{ id: Id; items: SnapItem[] }[]>;
   /** STEP of the rebuilt part, its product named `name`. */
   exportStep(doc: PartDoc, name: string, options?: PartExportOptions): Promise<StepOutput>;
   /** IGES of the rebuilt part (F1.4), its product named `name`; the text and what was said about writing it. */

@@ -7,13 +7,18 @@
 - **開工步驟**：
   1. `git switch main`、`git pull`、`npm ci`。本機跑全量單元測試要用 Node 26；Node 22 會讓兩個零件辨識測試失敗。
   2. 讀 `AGENTS.md`、本節與路線圖 §7。
-  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0329。
+  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0330。
 - **合併 PR**：自己開的 PR 在檢查通過後可以自行合併並回報，發布新版本仍要先問；條件見 `AGENTS.md` §2.3。
 - **目前格式版本**：零件 v104、組合件 v9、工程圖 v53。
 - **還沒驗證**：5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
 - **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
 
-## 2026-12-29 — 模型網格改在水平地面（ADR 0329，分支 `claude/ground-grid`）
+## 2026-12-30 — 草圖吸附其他零件的端點與圓心（ADR 0330，分支 `claude/sketch-snap-other-parts`）
+
+- **結果**：就地編輯零件的草圖時，畫圖工具會吸附到其他零件的邊端點與孔、圓弧的圓心，點下去就建立外部參照並跟著對方變化。檔案格式不變，還沒發版。詳見 [ADR 0330](docs/adr/0330-sketch-snaps-to-other-parts.md) 與 [DEV_LOG](DEV_LOG.md)。
+- **接手注意**：草圖編輯中不重建模型，Worker 靠 `offeredBodies` 找到剛引用的零件；改這段時要跑 `manual-asm-sketch-snap.js`。
+
+## 2026-12-29 — 模型網格改在水平地面（ADR 0329，PR #55 已合併）
 
 - **結果**：打開模型網格時，它固定在通過原點的水平地面，不再跟著選取的基準面，並一律被模型遮住（比照 SolidCraft）；預設仍是關。詳見 [ADR 0329](docs/adr/0329-model-grid-on-the-ground.md) 與 [DEV_LOG](DEV_LOG.md)。
 

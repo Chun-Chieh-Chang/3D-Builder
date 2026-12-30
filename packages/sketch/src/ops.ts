@@ -385,10 +385,14 @@ export type ModelItem =
         | { kind: 'arc'; c: P2; r: number; start: P2; end: P2 }
         | { kind: 'spline'; points: P2[]; closed?: boolean };
       off?: number;
+      other?: string;
     }
-  | { ref: Ref; pierce: P2 }
-  /** A model vertex projected onto the plane (ADR 0171); `off` is how far it is from it. */
-  | { ref: Ref; vertex: P2; off?: number };
+  | { ref: Ref; pierce: P2; other?: string }
+  /**
+   * A model vertex projected onto the plane (ADR 0171); `off` is how far it is from it. `other` (ADR 0330): it belongs to another part of the assembly,
+   * called this; only its corners and centers are snapped to, never a place along an edge.
+   */
+  | { ref: Ref; vertex: P2; off?: number; other?: string };
 
 /** A model edge as it lies in the sketch plane (or projected onto it). */
 export type ModelEdge = Extract<ModelItem, { projected: unknown }>;
@@ -432,12 +436,13 @@ export function anchorModel(sketch: Pick<SketchFeature, 'entities'>, geometry: G
   if ('pierce' in item) return piercePoint(sketch, made, item);
   if ('vertex' in item) return vertexPoint(sketch, made, item);
   const all = [...sketch.entities, ...made.entities];
-  let entity = all.find((e): e is Exclude<SketchEntity, { type: 'point' | 'text' }> => 'ref' in e && e.ref?.name === item.ref.name);
+  let entity = all.find((e): e is Exclude<SketchEntity, { type: 'point' | 'text' }> => 'ref' in e && sameRef(e.ref, item.ref));
   if (!entity) {
     // corners already there: the ends and centers of the entities that follow the model
     const known: { id: Id; at: P2 }[] = [];
     for (const e of all) {
-      if (e.type === 'point' || !('ref' in e) || !e.ref) continue;
+      // a corner of another part is shared only with that part: two parts that touch now need not after one of them moves (ADR 0330)
+      if (e.type === 'point' || !('ref' in e) || !e.ref || e.ref.external !== item.ref.external) continue;
       for (const id of refsOf(e)) {
         const g = geometry.get(id);
         const made_ = all.find((x) => x.id === id && x.type === 'point') as Extract<SketchEntity, { type: 'point' }> | undefined;
@@ -492,11 +497,12 @@ export function anchorModelForSelection(
   if ('pierce' in item) return piercePoint(sketch, made, item);
   if ('vertex' in item) return vertexPoint(sketch, made, item);
   const all = [...sketch.entities, ...made.entities];
-  let entity = all.find((e): e is Exclude<SketchEntity, { type: 'point' | 'text' }> => 'ref' in e && e.ref?.name === item.ref.name);
+  let entity = all.find((e): e is Exclude<SketchEntity, { type: 'point' | 'text' }> => 'ref' in e && sameRef(e.ref, item.ref));
   if (!entity) {
     const known: { id: Id; at: P2 }[] = [];
     for (const e of all) {
-      if (e.type === 'point' || !('ref' in e) || !e.ref) continue;
+      // a corner of another part is shared only with that part: two parts that touch now need not after one of them moves (ADR 0330)
+      if (e.type === 'point' || !('ref' in e) || !e.ref || e.ref.external !== item.ref.external) continue;
       for (const id of refsOf(e)) {
         const g = geometry.get(id);
         const made_ = all.find((x) => x.id === id && x.type === 'point') as Extract<SketchEntity, { type: 'point' }> | undefined;

@@ -349,8 +349,8 @@ const PICK_PX = 7;
 /** The picking tools that may take one of the sketch's axes (ADR 0170): a dimension to it, a mirror about it; never trim, extend, fillet or offset. */
 const AXIS_TOOLS: ReadonlySet<ToolId> = new Set(['dimension', 'mirror']);
 /** What the cursor says it found on the model, by the place of the edge (D5.3b; a pierce point, C1 2026-10-14). */
-const modelInference = (part: Extract<Snap, { kind: 'model' }>['part']) =>
-  part === 'curve' ? 'modelEdge' : part === 'mid' ? 'modelMid' : part === 'center' ? 'modelCenter' : part === 'pierce' ? 'modelPierce' : part === 'vertex' ? 'modelVertex' : 'modelPoint';
+const modelInference = ({ part, item }: Extract<Snap, { kind: 'model' }>) =>
+  item.other !== undefined ? (part === 'center' ? 'otherCenter' : 'otherVertex') : part === 'curve' ? 'modelEdge' : part === 'mid' ? 'modelMid' : part === 'center' ? 'modelCenter' : part === 'pierce' ? 'modelPierce' : part === 'vertex' ? 'modelVertex' : 'modelPoint';
 /** How close (screen pixels) the cursor must be to a sketch point in x or y to line up with it (D5.3a). */
 const ALIGN_PX = 5;
 /** A line leaving within this angle of another line's direction (or a quarter turn from it) is made collinear, parallel or perpendicular to it. */
@@ -401,7 +401,7 @@ export class SketchController {
   private candidateDoc: PartDoc | null = null;
   private snapTarget: Snap | null = null;
   /** Inferred relation shown next to the cursor while drawing. */
-  private inference: 'coincident' | 'midpoint' | 'onCurve' | 'tangent' | 'horizontal' | 'vertical' | 'horizontalPoint' | 'verticalPoint' | 'alignedPoints' | 'collinear' | 'parallel' | 'perpendicular' | 'modelPoint' | 'modelMid' | 'modelCenter' | 'modelEdge' | 'modelPierce' | 'modelVertex' | 'intersection' | 'quadrant' | 'onExtension' | null = null;
+  private inference: 'coincident' | 'otherCenter' | 'otherVertex' | 'midpoint' | 'onCurve' | 'tangent' | 'horizontal' | 'vertical' | 'horizontalPoint' | 'verticalPoint' | 'alignedPoints' | 'collinear' | 'parallel' | 'perpendicular' | 'modelPoint' | 'modelMid' | 'modelCenter' | 'modelEdge' | 'modelPierce' | 'modelVertex' | 'intersection' | 'quadrant' | 'onExtension' | null = null;
   /** Arc the line being drawn is inferred to be tangent to. */
   private tangentTo: Id | null = null;
   /** Line the one being drawn is inferred collinear / parallel / perpendicular to (D5.3a). */
@@ -543,7 +543,7 @@ export class SketchController {
           push(s.curve, s.center);
           break;
         case 'model':
-          push(s.item.ref.name);
+          push(s.item.other ?? s.item.ref.name);
           break;
         case 'free':
           if (s.align) push(s.align.h?.id, s.align.v?.id);
@@ -1361,7 +1361,7 @@ export class SketchController {
       }
     }
     let hit = this.tool === 'select' ? this.selectionHit(e) : hitTest(this.geometry(), e.p, PICK_PX * e.px);
-    const modelSnap = !hit && this.tool === 'select' && this.host.modelItems ? snapModel(this.host.modelItems(), e.p, PICK_PX * e.px) : null;
+    const modelSnap = !hit && this.tool === 'select' && this.host.modelItems ? snapModel(this.host.modelItems(), e.p, PICK_PX * e.px, false, false) : null;
     // the sketch's axes last of all (ADR 0170): what was drawn and the model's edges come first
     if (!hit && !modelSnap && this.tool === 'select') hit = this.axisAt(e);
     this.press = { p: e.p, hit, modelSnap, moved: false };
@@ -1489,9 +1489,9 @@ export class SketchController {
     if (!pressed || !press) {
       this.hover = this.selectionHit(e);
       if (!this.hover && this.host.modelItems) {
-        const snap = snapModel(this.host.modelItems(), e.p, PICK_PX * e.px);
+        const snap = snapModel(this.host.modelItems(), e.p, PICK_PX * e.px, false, false);
         this.snapTarget = snap;
-        this.inference = snap ? modelInference(snap.part) : null;
+        this.inference = snap ? modelInference(snap) : null;
         if (!snap) this.hover = this.axisAt(e);
       } else if (!this.hover) {
         this.hover = this.axisAt(e);
@@ -1732,7 +1732,7 @@ export class SketchController {
       const model = snapModel(this.host.modelItems?.() ?? [], e.p, tol, true);
       if (model) {
         s = model;
-        this.inference = modelInference(model.part);
+        this.inference = modelInference(model);
       }
     }
     if (open() && makes && cfg.intersection) {
@@ -1778,7 +1778,7 @@ export class SketchController {
       const model = snapModel(this.host.modelItems?.() ?? [], e.p, tol, false);
       if (model) {
         s = model;
-        this.inference = modelInference(model.part);
+        this.inference = modelInference(model);
       }
     }
     // What a line leaving its start says: tangent to the arc it leaves, horizontal or vertical, collinear or parallel or square to another line
