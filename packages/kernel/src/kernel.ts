@@ -6450,9 +6450,12 @@ export class Kernel {
       const a = this.xyz(arena.own(box.CornerMin()));
       const b = this.xyz(arena.own(box.CornerMax()));
       const size = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      // the tool: a block on the viewer's side of the plane, far bigger than the shape, put where the plane is
-      const R = 2 * size + 10;
-      const tool = this.halfSpace({ origin: plane.origin, normal: n }, R, made, arena);
+      // the tool: a block on the viewer's side of the plane, far bigger than the shape. Its middle is the point of the plane nearest the shape, not the plane's
+      // origin: a small part of an assembly can be further from that origin than its own size, and the block would then not reach it (ADR 0332)
+      const mid: Vec3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      const off = (mid[0] - plane.origin[0]) * n[0] + (mid[1] - plane.origin[1]) * n[1] + (mid[2] - plane.origin[2]) * n[2];
+      const R = 2 * size + 10 + Math.abs(off);
+      const tool = this.halfSpace({ origin: [mid[0] - n[0] * off, mid[1] - n[1] * off, mid[2] - n[2] * off], normal: n }, R, made, arena);
       const cut = this.boolean('cut', id, tool, { mergeFaces: false });
       made.push(cut.shape);
       // the whole shape is on the viewer's side, so the cut takes all of it (a line put off the part, D-I5): nothing to see and nothing cut, said by the
