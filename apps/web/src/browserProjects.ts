@@ -1,4 +1,5 @@
 import { t } from '@3db/i18n';
+import OpfsWriter from './worker/opfsWrite.worker?worker&inline';
 import { readZip, writeZip, type ZipEntry } from '@3db/io';
 import type { OpfsWrite, OpfsWritten } from './worker/opfsWrite.worker';
 
@@ -178,7 +179,8 @@ export async function writeBrowserFile(handle: FileSystemFileHandle, bytes: Uint
   }
   const path = await (await navigator.storage.getDirectory()).resolve(handle);
   if (!path) throw new Error(t('files.noWrite'));
-  writer ??= Object.assign(new Worker(new URL('./worker/opfsWrite.worker.ts', import.meta.url), { type: 'module' }), {
+  // carried inside the page, not a file of the site: saving must still work after the site was updated under an open page (ADR 0331)
+  writer ??= Object.assign(new OpfsWriter(), {
     onmessage: (e: MessageEvent<OpfsWritten>) => {
       waiting.get(e.data.id)?.(e.data);
       waiting.delete(e.data.id);

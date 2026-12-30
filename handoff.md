@@ -7,11 +7,16 @@
 - **開工步驟**：
   1. `git switch main`、`git pull`、`npm ci`。本機跑全量單元測試要用 Node 26；Node 22 會讓兩個零件辨識測試失敗。
   2. 讀 `AGENTS.md`、本節與路線圖 §7。
-  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0330。
+  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0331。
 - **合併 PR**：自己開的 PR 在檢查通過後可以自行合併並回報，發布新版本仍要先問；條件見 `AGENTS.md` §2.3。
 - **目前格式版本**：零件 v104、組合件 v9、工程圖 v53。
 - **還沒驗證**：5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
 - **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
+
+## 2026-12-30 — 網站更新後的載入失敗提示（ADR 0331，分支 `claude/stale-chunk-notice`）
+
+- **結果**：頁面開著時網站更新，之後需要的程式檔載入不到，會提示先儲存再重新整理，不再只有英文錯誤或一直等待。詳見 [ADR 0331](docs/adr/0331-files-gone-after-a-deployment.md) 與 [DEV_LOG](DEV_LOG.md)。
+- **接手注意**：新的 Worker 要寫成 `watchLoad(new Worker(...))`，新的動態載入要寫成 `await lazy(import(...))`，否則 `lazy-load.test.ts` 會失敗。
 
 ## 2026-12-30 — 草圖吸附其他零件的端點與圓心（ADR 0330，分支 `claude/sketch-snap-other-parts`）
 

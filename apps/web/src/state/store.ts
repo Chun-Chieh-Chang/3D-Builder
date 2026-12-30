@@ -151,6 +151,7 @@ import {
 } from '../files';
 import { folderOfOpened, ownFolder } from '../desktopFiles';
 import type { DraftReport, GeometryReport, MassProps, MeshData, ThicknessReport, UndercutReport } from '@3db/kernel';
+import { lazy, onLoadTrouble, watchLoad, type LoadTrouble } from '../lazyLoad';
 import { AssemblyStore, type AssemblySource, type AssemblyState } from './assembly';
 import { AiBridge, type AiBridgeStatus } from './aiBridge';
 import { groupOverlaps, pairKey, shownPairs, stepPair, type InterferenceOthers, type InterferencePair } from './interferenceView';
@@ -485,6 +486,8 @@ export interface UiState {
   rebuilding: boolean;
   bootMs: { occtMs: number; gcsMs: number } | null;
   bootError: string | null;
+  /** A part of the program did not load when it was needed (ADR 0331): shown until dismissed. */
+  loadTrouble: LoadTrouble | null;
   notice: Notice | null;
   /** The imported body whose features are being recognized (F2.4), or null. */
   recognizing: Id | null;
@@ -813,6 +816,7 @@ class AppStore {
       rebuilding: false,
       bootMs: null,
       bootError: null,
+      loadTrouble: null,
       notice: null,
       recognizing: null,
       shuttingDown: false,
@@ -859,6 +863,7 @@ class AppStore {
     this.applyOptions(this.state.options);
     const locale = storedLocale();
     setLocale(locale);
+    onLoadTrouble((loadTrouble) => this.set({ loadTrouble }));
     this.boot(locale);
     this.requestRebuild();
     // Closing the tab with unsaved changes asks first, like closing a modified document (risk 11: lost work).
@@ -1815,6 +1820,10 @@ class AppStore {
     this.ai.disconnect();
   }
 
+  dismissLoadTrouble(): void {
+    this.set({ loadTrouble: null });
+  }
+
   notify(text: string, kind: Notice['kind'] = 'info'): void {
     this.set({ notice: { kind, text } });
   }
@@ -2238,7 +2247,7 @@ class AppStore {
     // one wrap, kept to the end: Comlink tells the worker to stop listening when a wrapped proxy is collected, and a second wrap of the same worker would then never be answered
     let jobApi: Comlink.Remote<JobApi>;
     const job = startJob(
-      () => new Worker(new URL('../worker/job.worker.ts', import.meta.url), { type: 'module' }),
+      () => watchLoad(new Worker(new URL('../worker/job.worker.ts', import.meta.url), { type: 'module' })),
       (worker) => (jobApi = Comlink.wrap<JobApi>(worker)).init(getLocale()),
       () => jobApi.recognizeFeatures(doc, featureId, blobs, options),
       this.recognizeLimitMs,
@@ -3840,7 +3849,8 @@ class AppStore {
   // ------------------------------------------------------------ the worker
 
   private startWorker(): void {
-    this.worker = new Worker(new URL('../worker/kernel.worker.ts', import.meta.url), { type: 'module' });
+    // a worker whose script did not load answers nothing: without this the page would say 「loading」 for ever
+    this.worker = watchLoad(new Worker(new URL('../worker/kernel.worker.ts', import.meta.url), { type: 'module' }), () => this.set({ bootError: t('load.failed') }));
     this.remote = Comlink.wrap<KernelApi>(this.worker);
   }
 
@@ -3867,7 +3877,7 @@ class AppStore {
     this.startWorker();
     this.assembly?.workerReplaced();
     this.sketchRunner.abandon();
-    this.set({ bootMs: null, rebuilding: false });
+    this.set({ bootMs: null, bootError: null, rebuilding: false });
     this.boot(getLocale());
   }
 
@@ -4269,7 +4279,7 @@ class AppStore {
     const assembly = this.assembly;
     if (!assembly) return;
     try {
-      const { disassemblyHtml } = await import('../disassembly/export');
+      const { disassemblyHtml } = await lazy(import('../disassembly/export'));
       if (this.assembly !== assembly) return;
       const snapshot = assembly.disassemblySnapshot();
       const file = `${safeFileName(snapshot.name)}-disassembly.html`;
@@ -4627,11 +4637,13 @@ class AppStore {
    */
   private async probeIges(fileName: string, data: Uint8Array): Promise<boolean> {
     this.notify(t('import.igesChecking', { name: fileName }));
-    const worker = new Worker(new URL('../worker/probe.worker.ts', import.meta.url), { type: 'module' });
+    let notLoaded!: (e: Error) => void;
+    const unloaded = new Promise<never>((_, reject) => (notLoaded = reject));
+    const worker = watchLoad(new Worker(new URL('../worker/probe.worker.ts', import.meta.url), { type: 'module' }), () => notLoaded(new Error(t('load.failed'))));
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const stalled = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new StalledError()), this.rebuildLimitMs)));
-      await Promise.race([Comlink.wrap<ProbeApi>(worker).probeIges(data, getLocale()), stalled]);
+      await Promise.race([Comlink.wrap<ProbeApi>(worker).probeIges(data, getLocale()), stalled, unloaded]);
       return true;
     } catch (e) {
       const why = e instanceof StalledError ? t('import.igesStalled', { seconds: Math.round(this.rebuildLimitMs / 1000) }) : e instanceof Error ? e.message : String(e);

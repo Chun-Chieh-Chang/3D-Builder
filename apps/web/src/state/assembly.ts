@@ -106,6 +106,7 @@ import type { AssemblyStepRequest, JobApi, KernelApi, PartBuildPayload, PartStag
 import { JobStopped, startJob, type RunningJob } from '../worker/job';
 import { fileIn, listFiles, pathIn, pickAssemblySaveTarget, pickPartFile, writeFile, writeFilesInto } from '../files';
 import { standardName, standardPartDoc, standardProblem, type StandardSpec } from '@3db/library';
+import { watchLoad } from '../lazyLoad';
 import { immovable } from './movability';
 import type { AiAssemblyHost } from './aiBridge';
 
@@ -1046,7 +1047,7 @@ export class AssemblyStore {
     // one wrap, kept to the end: a second wrap of the same worker would never be answered (AGENTS 2026-11-07)
     let jobApi: Remote<JobApi>;
     const job = startJob(
-      () => new Worker(new URL('../worker/job.worker.ts', import.meta.url), { type: 'module' }),
+      () => watchLoad(new Worker(new URL('../worker/job.worker.ts', import.meta.url), { type: 'module' })),
       (worker) => (jobApi = wrap<JobApi>(worker)).init(getLocale()),
       () => jobApi.motionSweep({ doc, trees, studyId, parts, components, names }, progress ? proxy(progress) : undefined),
       this.motionLimitMs,
