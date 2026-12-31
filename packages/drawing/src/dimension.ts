@@ -244,7 +244,7 @@ const textWidth = (text: string, height: number) => text.length * height * 0.62;
  * How wide a text is set (mm) in Helvetica's widths, which the PDF writes with and the screen's sans-serif (Arial) shares; a character Helvetica cannot write
  * (Chinese) as wide as the font is tall (1.4 times the height, svg.ts).
  */
-const setWidth = (text: string, height: number) =>
+export const setWidth = (text: string, height: number) =>
   [...text].reduce((w, c) => {
     const k = helveticaWidth(c.codePointAt(0)!);
     return w + (k > 0 ? k / HELVETICA_CAP_HEIGHT : 1.4) * height;

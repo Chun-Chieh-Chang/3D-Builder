@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import type { BomRow, BomTable } from '@3db/model';
-import { DIM_TEXT } from './dimension';
+import { DIM_TEXT, setWidth } from './dimension';
 import { toSheet, type PlacedView } from './layout';
 import { circlePolyline } from './geometry';
 import type { SceneItem } from './scene';
@@ -19,8 +19,6 @@ export interface ViewBom {
 
 const ROW = 7;
 const TEXT = DIM_TEXT;
-/** A text is drawn with a font 1.4 times its height (svg.ts): a Chinese character is as wide as that font is tall, any other about 0.62 of the height. */
-const charWidth = (text: string) => [...text].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e80 ? 1.4 : 0.62) * TEXT, 0);
 
 /** The columns of the table: the item and the quantity always, the part number and the vendor when any part has one. */
 export function bomColumns(rows: readonly BomRow[]): { header: string; cell: (r: BomRow) => string }[] {
@@ -37,7 +35,7 @@ export function bomColumns(rows: readonly BomRow[]): { header: string; cell: (r:
 /** The size the table takes (mm), from what is written in it. */
 export function bomTableSize(rows: readonly BomRow[]): { widths: number[]; width: number; height: number } {
   const columns = bomColumns(rows);
-  const widths = columns.map((c, i) => Math.max(i === 0 ? 12 : 14, ...[c.header, ...rows.map(c.cell)].map((s) => charWidth(s) + 4)));
+  const widths = columns.map((c, i) => Math.max(i === 0 ? 12 : 14, ...[c.header, ...rows.map(c.cell)].map((s) => setWidth(s, TEXT) + 4)));
   return { widths, width: widths.reduce((a, b) => a + b, 0), height: ROW * (rows.length + 1) };
 }
 

@@ -3,7 +3,7 @@ import { displayOf, isShaded, normalizedViewAxes, rightOf, sheetUp, type Drawing
 import { datumPlanes } from './autoDimension';
 import { boltCircles } from './boltCircle';
 import type { LengthUnit, CalloutStyle } from '@3db/model';
-import { DIM_TEXT, cosmeticThreadText, formatNumber, holeNote, holeSignature, lengthNumber, threadedHoleText, threadSignature, toleranceText } from './dimension';
+import { DIM_TEXT, cosmeticThreadText, formatNumber, holeNote, holeSignature, lengthNumber, threadedHoleText, threadSignature, toleranceText, setWidth } from './dimension';
 import { clipToBand, clipToCircle, clipToOutline } from './geometry';
 import { toSheet, type PlacedView, type ViewLines } from './layout';
 import type { SceneItem } from './scene';
@@ -343,8 +343,6 @@ export function holeRows(features: readonly ViewFeature[], fits: Record<string, 
 
 const ROW = 6;
 const TEXT = DIM_TEXT;
-/** A text is drawn with a font 1.4 times its height (svg.ts): a Chinese character is as wide as that font is tall, any other about 0.62 of the height. */
-const charWidth = (text: string) => [...text].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e80 ? 1.4 : 0.62) * TEXT, 0);
 
 /** Where a table's upper left corner goes when it has no place of its own: the upper right corner of the drawing area. */
 export function defaultTableAt(area: Rect, width: number): [number, number] {
@@ -355,7 +353,7 @@ export function defaultTableAt(area: Rect, width: number): [number, number] {
 function holeTableLayout(rows: readonly HoleRow[], unit: LengthUnit) {
   const headers = [t('drawing.table.tag'), 'X', 'Y', t('drawing.table.size')];
   const body = rows.map((r) => [r.tag, lengthNumber(r.x, 2, unit), lengthNumber(r.y, 2, unit), r.size]);
-  const widths = headers.map((h, c) => Math.max(c === 0 ? 12 : 18, ...[h, ...body.map((row) => row[c]!)].map((s) => charWidth(s) + 4)));
+  const widths = headers.map((h, c) => Math.max(c === 0 ? 12 : 18, ...[h, ...body.map((row) => row[c]!)].map((s) => setWidth(s, TEXT) + 4)));
   return { headers, body, widths, width: widths.reduce((a, b) => a + b, 0), height: ROW * (body.length + 1) };
 }
 
