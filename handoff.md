@@ -7,11 +7,17 @@
 - **開工步驟**：
   1. `git switch main`、`git pull`、`npm ci`。本機跑全量單元測試要用 Node 26；Node 22 會讓兩個零件辨識測試失敗。
   2. 讀 `AGENTS.md`、本節與路線圖 §7。
-  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0332。
+  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0333。
 - **合併 PR**：自己開的 PR 在檢查通過後自行合併、更新主資料夾、刪除已合併的分支，再回報；發布新版本仍要先問。條件見 `AGENTS.md` §2.3。
 - **目前格式版本**：零件 v104、組合件 v9、工程圖 v53。
 - **還沒驗證**：`v0.22.1` 的安裝檔實機安裝、5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
 - **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
+
+## 2026-12-31 — 干涉檢查的答案要核對（ADR 0333，分支 `claude/verified-interference`）
+
+- **結果**：過盈與錐面配合不再漏報；核對不過的組列為無法判定。詳見 [ADR 0333](docs/adr/0333-interference-answers-are-checked.md) 與 [DEV_LOG](DEV_LOG.md)。
+- **接手注意**：要判斷兩個零件是否干涉，用 `verifiedCommon`，不要直接用 `kernel.common`。MCP 的組合件計算跑的是 `apps/mcp/dist` 的打包檔，改了 `packages/regen` 要先 `npm run mcp:build` 才會生效。
+- **還沒做**：拖曳時的碰撞偵測與「可移動距離」沒有核對；建模用的切除與聯集沒有量。
 
 ## 2026-12-31 — Enersol S15A 治具 v3 版次 D（專案外的設計，沒有改產品程式碼）
 
