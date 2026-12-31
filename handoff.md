@@ -66,7 +66,7 @@
 - **文件裡已收斂的關鍵點**（接手者先看這幾條）：比例尺是尺寸的前提，沒有已知尺寸就全部是估計值（標 `estimate: true`，名稱不准寫「估」）；關節到配合的對照（旋轉副＝`concentric`＋`coincident`、滑動副＝`parallel`＋`distance`）；面對面要配「法線朝向對方」那面並用 `align:"antiAligned"`，否則配合全 ok 但零件沉進去或翻面；`insertComponent` 必須同時給頂層 `file` 與 `component`；工程圖六項自檢門檻（`coverage.complete`／`clutter.count`／`glyphs.missing`／`text.outOfRange`／`failed`／`outside`）全過才算完；使用者沒給公差不准自己發明。
 - **能力邊界（已在文件中寫明，避免外部代理亂承諾）**：MCP 端**沒有影片輸出**（MP4 是 App 端功能，ADR 0313），運動研究只有**單一 driver**，兩組砝碼的聯動目前做不到；本專案沒有接觸力學與動力學，「砝碼多重、壓不壓得動」不在能力範圍；透視影片推不出的尺寸就是推不出來。
 - **可延伸的做法**：影片擷取的影格可以直接拿來驗形狀——`part_outline_reference`（extract → calibrate → confirm）＋ `part_verify_outline`，`calibrate` 的對應點就是比例尺；另有 `part_verify_against_2d` 逐項核對影片上量到的數字。
-- **未做**：沒有實際影片的機構實作（手上沒有影片與零件需求），也沒有改任何產品程式碼；這批文件屬本機產物，**未進版本庫**。已於 2026-12-30 重寫成[操作手冊](docs/mcp-agent-guide.md)；原稿已不在。
+- **未做**：沒有實際影片的機構實作（手上沒有影片與零件需求），也沒有改任何產品程式碼；這批文件屬本機產物，**未進版本庫**。已於 2026-12-30 重寫成[操作手冊](docs/mcp-agent-guide.md)，以手冊為準；原稿仍在本機 `out/`（2026-12-31 更正，先前誤記為已不在）。
 - **驗證**：`tools/list` 實際回 41 個工具；`command_reference` 六個 topic 全部實際回應成功（`types` 248 個名稱、223,972 字元；`commands` 18,675 字元）；`mcp-tools-schema.json` 可解析；zip 條目已逐項核對。證據見 [DEV_LOG](DEV_LOG.md) 同日。
 
 ## 2026-12-29 — v0.20.0 已公開
