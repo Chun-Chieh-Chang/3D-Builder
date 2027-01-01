@@ -740,7 +740,7 @@ export interface ViewerEvents {
    * A drag began on a component (left button: move it, right button: turn it); `point` is where it was
    * grabbed, in scene coordinates. Returning false refuses the drag (e.g. the component is fixed).
    */
-  onComponentDragStart?: (key: string, point: [number, number, number], button: 'left' | 'right') => boolean;
+  onComponentDragStart?: (key: string, point: [number, number, number], button: 'left' | 'right', part: string) => boolean;
   onComponentDrag?: (e: ComponentDragEvent) => void;
   /** The drag is over: the button was released, or it was cancelled (Esc). */
   onComponentDragEnd?: (cancelled: boolean) => void;
@@ -976,7 +976,7 @@ export class Viewer {
   private ghost: Instance | null = null;
   private dragInstances = false;
   /** A button pressed on a component: a drag once the pointer moves a few pixels, else a click. */
-  private press: { key: string; point: THREE.Vector3; button: 'left' | 'right'; x: number; y: number; pointerId: number; dragging: boolean } | null = null;
+  private press: { key: string; part: string; point: THREE.Vector3; button: 'left' | 'right'; x: number; y: number; pointerId: number; dragging: boolean } | null = null;
   /** The click the browser sends after a left-button drag is not a click. */
   private swallowClick = false;
   /** A right drag that turned a component ends with a contextmenu event too: it is not a request for the menu. */
@@ -1682,12 +1682,12 @@ export class Viewer {
   }
 
   /** The component under a screen position and the point of it there (scene coordinates). */
-  private hitInstance(clientX: number, clientY: number): { key: string; point: THREE.Vector3 } | null {
+  private hitInstance(clientX: number, clientY: number): { key: string; part: string; point: THREE.Vector3 } | null {
     if (this.instances.size === 0) return null;
     const r = this.rayAt(clientX, clientY);
     const hit = new THREE.Raycaster(r.origin, r.direction).intersectObjects(this.shownBodies()).find((h) => this.kept(h.point));
     if (!hit) return null;
-    for (const inst of this.instances.values()) if (inst.body === hit.object) return { key: inst.owner, point: hit.point.clone() };
+    for (const [part, inst] of this.instances) if (inst.body === hit.object) return { key: inst.owner, part, point: hit.point.clone() };
     return null;
   }
 
@@ -1697,7 +1697,7 @@ export class Viewer {
     const dy = e.clientY - p.y;
     if (!p.dragging) {
       if (Math.hypot(dx, dy) < 4) return;
-      if (!(this.events.onComponentDragStart?.(p.key, [p.point.x, p.point.y, p.point.z], p.button) ?? false)) {
+      if (!(this.events.onComponentDragStart?.(p.key, [p.point.x, p.point.y, p.point.z], p.button, p.part) ?? false)) {
         this.press = null;
         return;
       }

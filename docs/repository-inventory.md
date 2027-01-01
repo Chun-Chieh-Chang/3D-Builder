@@ -6,9 +6,9 @@
 
 | 項目 | 程式來源值 |
 |---|---|
-| 零件／組合件／工程圖 Schema | 104／11／53 |
-| ADR 文件 | 339 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 282／277／351 |
+| 零件／組合件／工程圖 Schema | 104／12／53 |
+| ADR 文件 | 341 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 283／278／352 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -715,6 +715,8 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0338：在上層組合件單獨隱藏或抑制次組合件內的零件（組合件 Schema v11）](<adr/0338-hide-or-suppress-inside-a-sub-assembly.md>)
 - [ADR 0339：組合件的選取與隔離（比照 SolidWorks 第一批）](<adr/0339-gather-and-isolate-components.md>)
 - [ADR 0340：改變組合件的結構（比照 SolidWorks 第二批）](<adr/0340-change-the-structure-of-an-assembly.md>)
+- [ADR 0341：機械結合（齒輪、齒條及小齒輪、螺釘、鉸鏈、狹槽、萬向接頭）](<adr/0341-mechanical-mates.md>)
+- [ADR 0342：彈性次組合件](<adr/0342-flexible-sub-assemblies.md>)
 
 ### 歷史驗證
 

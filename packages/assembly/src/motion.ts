@@ -837,12 +837,15 @@ export function motionComponentsOf(
     const line = copies!.lineOf(axis);
     if (!line) return null;
     if (axis.kind === 'axis') return { body: null, line };
-    const { component } = axis.ref;
+    const { component, path } = axis.ref;
     if (component === null) return { body: null, line };
-    const pose = topPose(component);
-    if (!pose) return null;
+    // inside a flexible sub-assembly (ADR 0342) the line goes with what moves on its own there
+    const ids = [component, ...(path ?? []).map((_, i) => [component, ...path!.slice(0, i + 1)].join('/'))];
+    const body = ids.reverse().find((id) => topPose(id));
+    if (body === undefined) return null;
+    const pose = topPose(body)!;
     const origin = toPartPoint(pose, line.origin);
-    return { body: component, line: { origin, dir: sub(toPartPoint(pose, add(line.origin, line.dir)), origin) } };
+    return { body, line: { origin, dir: sub(toPartPoint(pose, add(line.origin, line.dir)), origin) } };
   };
   const patternOf = (id: string): MotionPattern | null => {
     if (patterns.has(id)) return patterns.get(id)!;
@@ -859,7 +862,14 @@ export function motionComponentsOf(
   };
   const components: MotionComponent[] = [];
   const unchecked: string[] = [];
-  for (const g of interferenceGroups(leaves, { parts: within })) {
+  // what moves on its own inside a flexible sub-assembly is a unit of its own, named after where it is in it
+  const groups = interferenceGroups(leaves, { parts: within }).flatMap((g) => {
+    const bodyOf = (l: Leaf) => l.body ?? l.top;
+    const bodies = [...new Set(g.leaves.map(bodyOf))];
+    const tail = g.id.includes('@') ? g.id.slice(g.id.indexOf('@')) : '';
+    return bodies.map((body) => ({ ...g, top: body, id: within ? g.id : `${body}${tail}`, leaves: g.leaves.filter((l) => bodyOf(l) === body) }));
+  });
+  for (const g of groups) {
     const top = topPose(g.top);
     const pattern = g.instance ? patternOf(g.instance.pattern) : null;
     // each part of a copy, as the seed's part it was made from

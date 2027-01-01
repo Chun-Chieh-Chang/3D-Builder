@@ -13,6 +13,7 @@ import {
   dirName,
   evalAngle,
   evalLength,
+  evalNumber,
   findReferenceCycle,
   IDENTITY_ROTATION,
   IdAllocator,
@@ -87,6 +88,7 @@ import {
   currentValue,
   defaultType,
   hasAlignment,
+  fromRelative,
   MATE_LABEL,
   placed,
   supportedTypes,
@@ -148,8 +150,12 @@ export interface MateDraft {
   b: MateRef | null;
   type: MateType | null;
   align?: 'aligned' | 'antiAligned';
-  /** Distance (mm) or angle (degrees), as typed. */
+  /** Distance (mm) or angle (degrees), or the travel for a turn of a rack or a screw (mm), as typed. */
   value?: string;
+  /** Gear: the teeth or diameters of the two, as typed. */
+  ratio?: [string, string];
+  /** Slot: in the middle of it. */
+  centered?: boolean;
   flip?: boolean;
   /** Width: [the other width face, the other tab face]; symmetric: [the plane] (C15.9). Empty places are not picked yet. */
   more?: (MateRef | null)[];
@@ -158,19 +164,46 @@ export interface MateDraft {
   max?: string;
 }
 
-/** The mates that take more than two elements (C15.9). */
-export const ADVANCED_MATES: readonly MateType[] = ['width', 'symmetric'];
-export const isAdvancedMate = (type: MateType | null): type is 'width' | 'symmetric' => type !== null && ADVANCED_MATES.includes(type);
+/** A mate whose elements are picked in order into named places: each place's label (`matePanel.slot.*`), where it is in the mate, and which of its two components it is on (none: any). */
+interface MatePlaces {
+  labels: readonly MateSlotLabel[];
+  at: readonly ('a' | 'b' | 0 | 1)[];
+  side?: readonly (0 | 1)[];
+}
+export type MateSlotLabel = 'width1' | 'width2' | 'tab1' | 'tab2' | 'entity1' | 'entity2' | 'plane' | 'axis1' | 'axis2' | 'face1' | 'face2' | 'slotEnd1' | 'slotEnd2' | 'slider' | 'rack' | 'pinion';
+const PAIR: MatePlaces = { labels: ['entity1', 'entity2'], at: ['a', 'b'], side: [0, 1] };
+const MATE_PLACES = {
+  width: { labels: ['width1', 'width2', 'tab1', 'tab2'], at: ['a', 0, 'b', 1], side: [0, 0, 1, 1] },
+  symmetric: { labels: ['entity1', 'entity2', 'plane'], at: ['a', 'b', 0] },
+  gear: PAIR,
+  rack: { labels: ['rack', 'pinion'], at: ['a', 'b'], side: [0, 1] },
+  screw: PAIR,
+  hinge: { labels: ['axis1', 'axis2', 'face1', 'face2'], at: ['a', 'b', 0, 1], side: [0, 1, 0, 1] },
+  slot: { labels: ['slotEnd1', 'slotEnd2', 'slider'], at: ['a', 0, 'b'], side: [0, 0, 1] },
+  universal: PAIR,
+} as const satisfies Partial<Record<MateType, MatePlaces>>;
+export type PlacedMateType = keyof typeof MATE_PLACES;
 
-/** The elements of an advanced mate in the order they are picked: width — width face, its partner, tab face, its partner; symmetric — the two, then the plane. */
+/** The mates whose elements are picked in order (C15.9, C15.10): the advanced and the mechanical ones. */
+export const isPlacedMate = (type: MateType | null): type is PlacedMateType => type !== null && type in MATE_PLACES;
+const placesOf = (type: PlacedMateType): MatePlaces => MATE_PLACES[type];
+export const mateSlotLabels = (type: PlacedMateType): readonly MateSlotLabel[] => placesOf(type).labels;
+
+/** The elements of such a mate in the order they are picked. */
 export function mateSlots(d: MateDraft): (MateRef | null)[] {
-  const more = d.more ?? [];
-  return d.type === 'width' ? [d.a, more[0] ?? null, d.b, more[1] ?? null] : [d.a, d.b, more[0] ?? null];
+  if (!isPlacedMate(d.type)) return [d.a, d.b];
+  return placesOf(d.type).at.map((p) => (p === 'a' ? d.a : p === 'b' ? d.b : (d.more?.[p] ?? null)));
 }
 
 /** The draft with its elements put into the places `mateSlots` lists. */
-function withMateSlots(d: MateDraft, slots: (MateRef | null)[]): MateDraft {
-  return d.type === 'width' ? { ...d, a: slots[0]!, b: slots[2]!, more: [slots[1]!, slots[3]!] } : { ...d, a: slots[0]!, b: slots[1]!, more: [slots[2]!] };
+function withMateSlots(d: MateDraft & { type: PlacedMateType }, slots: (MateRef | null)[]): MateDraft {
+  const { more: _more, ...out }: MateDraft = { ...d };
+  const more: (MateRef | null)[] = [];
+  placesOf(d.type).at.forEach((p, i) => {
+    if (p === 'a' || p === 'b') out[p] = slots[i]!;
+    else more[p] = slots[i]!;
+  });
+  return more.length > 0 ? { ...out, more } : out;
 }
 
 /** The mate a draft shows before it is added: solved with the others, not yet in the document. */
@@ -483,6 +516,8 @@ export class AssemblyStore {
   /** The drag in progress: where it was grabbed, and the solves it asked for. */
   private dragging: {
     component: Id;
+    /** What is moved: the component, or what moves on its own inside it when it is a flexible sub-assembly (ADR 0342). */
+    body: string;
     mode: 'move' | 'rotate';
     /** The grabbed point and the part's middle, in the part's coordinates; the middle and the orientation as the drag began. */
     grab: Vec3;
@@ -1166,7 +1201,7 @@ export class AssemblyStore {
   /** Every part where the mates put it, whatever a drag, a motion study or the exploded view shows: what a part edited in place is seen among (ADR 0324). */
   settledLeaves(): Leaf[] {
     const { solution } = this.state;
-    return this.leavesAt(new Map(this.history.doc.components.map((c) => [c.id, solution?.poses.get(c.id) ?? c.placement])), solution?.inner);
+    return this.leavesAt(new Map([...(solution?.poses ?? []), ...this.history.doc.components.map((c) => [c.id, solution?.poses.get(c.id) ?? c.placement] as const)]), solution?.inner);
   }
 
   /** The motion study running, to cancel (ADR 0301 §3.7). */
@@ -1187,6 +1222,8 @@ export class AssemblyStore {
     const base = leaves.filter((l) => !l.instanceOf);
     const { components, unchecked } = motionComponentsOf(leaves, (id) => this.poseOf(id), unmirror, false, { patterns: this.shownDoc().patterns ?? [], lineOf: (axis) => this.lineOf(axis, base) });
     const names = Object.fromEntries(this.interferenceInput().names);
+    // what moves on its own inside a flexible sub-assembly is checked on its own (ADR 0342)
+    for (const l of leaves) if (l.body) names[unitOf(l)] = this.ownerLabel(l.top, l.body.split('/').slice(1));
     const keys = [...new Set(components.flatMap((c) => c.parts.map((p) => p.part)))];
     const parts = await this.host.api.motionParts(keys);
     // one wrap, kept to the end: a second wrap of the same worker would never be answered (AGENTS 2026-11-07)
@@ -1209,7 +1246,7 @@ export class AssemblyStore {
 
   /** The parts in the view (by leaf id) of the units a motion study names in a contact: a component's own, or one copy's (not its seed's). */
   leavesOfUnits(units: readonly string[]): string[] {
-    return interferenceGroups(this.leaves()).filter((g) => units.includes(g.id)).flatMap((g) => g.leaves.map((l) => l.id));
+    return this.leaves().filter((l) => units.includes(unitOf(l))).map((l) => l.id);
   }
 
   /** Stops the motion study running: its worker is terminated; nothing else is. */
@@ -1683,6 +1720,8 @@ export class AssemblyStore {
         ...value,
         ...(m.flip ? { flip: true } : {}),
         ...(m.more ? { more: m.more } : {}),
+        ...(m.ratio ? { ratio: m.ratio } : {}),
+        ...(m.centered ? { centered: true } : {}),
         ...(m.min !== undefined ? { min: m.min } : {}),
         ...(m.max !== undefined ? { max: m.max } : {}),
       },
@@ -1720,7 +1759,7 @@ export class AssemblyStore {
     }
     const d = this.state.mate;
     if (!d) return;
-    if (isAdvancedMate(d.type)) return this.pickAdvanced(d, ref);
+    if (isPlacedMate(d.type)) return this.pickPlaced({ ...d, type: d.type }, ref);
     let { a, b } = d;
     if (sameRef(a, ref)) [a, b] = [b, null];
     else if (sameRef(b, ref)) b = null;
@@ -1734,26 +1773,46 @@ export class AssemblyStore {
   }
 
   /**
-   * A width or symmetric mate (C15.9) takes its elements in order: a picked one fills the first empty place, a chosen one picked again leaves it. For a
-   * width mate the second width face is on the first one's component and the second tab face on the first tab face's, and the two pairs are on different ones.
+   * An advanced or mechanical mate (C15.9, C15.10) takes its elements in order: a picked one fills the first empty place, a chosen one picked again leaves it.
+   * Its places are on one or the other of its two components (`side`): both width faces on one, both tab faces on the other.
    */
-  private pickAdvanced(d: MateDraft, ref: MateRef): void {
+  private pickPlaced(d: MateDraft & { type: PlacedMateType }, ref: MateRef): void {
     const slots = mateSlots(d);
     const at = slots.findIndex((s) => sameRef(s, ref));
     if (at >= 0) slots[at] = null;
     else {
       const free = slots.findIndex((s) => s === null);
       if (free < 0) return;
-      if (d.type === 'width') {
-        const need: (number | null)[] = [null, 0, null, 2];
-        const partner = need[free] === null ? null : slots[need[free]!];
-        const other = free === 2 ? slots[0] : free === 0 ? slots[2] : null;
-        if (partner && partner.component !== ref.component) return this.host.notify(t('mate.widthPickSame'), 'error');
-        if (other && other.component === ref.component) return this.host.notify(t('mate.widthPickOther'), 'error');
+      const { side, labels } = placesOf(d.type);
+      for (const [i, s] of slots.entries()) {
+        if (!s || !side) continue;
+        const together = side[i] === side[free];
+        if (together === (s.component === ref.component)) continue;
+        const first = t(`matePanel.slot.${labels[i]!}`);
+        if (d.type === 'width') return this.host.notify(t(together ? 'mate.widthPickSame' : 'mate.widthPickOther'), 'error');
+        return this.host.notify(t(together ? 'mate.pickSameAs' : 'mate.pickOtherThan', { first }), 'error');
       }
       slots[free] = ref;
     }
-    this.setDraft(withMateSlots(d, slots));
+    this.setDraft(this.withPlacedOptions(withMateSlots(d, slots)));
+  }
+
+  /** What a mechanical mate starts from, once its elements are there: the sizes of the gears, a turn of the pinion, a lead of 1 mm. A rack picked second is put first. */
+  private withPlacedOptions(d: MateDraft): MateDraft {
+    let out = d;
+    let [ga, gb] = [d.a && this.elementGeometry(d.a), d.b && this.elementGeometry(d.b)];
+    if (!ga || !gb) return out;
+    if (d.type === 'rack' && ga.kind !== 'line' && gb.kind === 'line') {
+      out = { ...out, a: d.b, b: d.a };
+      [ga, gb] = [gb, ga];
+    }
+    const across = (g: MateGeometry) => ('radius' in g ? Math.round(g.radius * 2e6) / 1e6 : null);
+    const [da, db] = [across(ga), across(gb)];
+    if (d.type === 'gear' && !d.ratio) out = { ...out, ratio: da && db ? [String(da), String(db)] : ['1', '1'] };
+    if (d.type === 'rack' && d.value === undefined) out = { ...out, value: db ? `pi*${db}` : '10' };
+    if (d.type === 'screw' && d.value === undefined) out = { ...out, value: '1' };
+    if ((d.type === 'screw' || d.type === 'hinge') && !d.align) out = { ...out, align: closerAlignment(ga, gb) };
+    return out;
   }
 
   /** Type, alignment and value for a pair: kept when they still fit, else what SolidWorks would take. */
@@ -1790,18 +1849,18 @@ export class AssemblyStore {
   setMateType(type: MateType): void {
     const d = this.state.mate;
     if (!d) return;
-    if (isAdvancedMate(type)) {
-      // width and symmetric keep what is picked and wait for the rest (C15.9)
-      const { more: _more, align: _align, value: _value, flip: _flip, min: _min, max: _max, ...rest } = d;
-      return this.setDraft({ ...rest, type, more: type === 'width' ? [null, null] : [null] });
+    if (isPlacedMate(type)) {
+      // an advanced or mechanical mate keeps the two that are picked and waits for the rest (C15.9)
+      const next: MateDraft & { type: PlacedMateType } = { editing: d.editing, a: d.a, b: d.b, type };
+      return this.setDraft(this.withPlacedOptions(withMateSlots(next, mateSlots(next))));
     }
     const ga = d.a && this.elementGeometry(d.a);
     const gb = d.b && this.elementGeometry(d.b);
-    const { more: _more, ...plain } = d;
+    const { more: _more, ratio: _ratio, centered: _centered, ...plain } = d;
     if (ga && gb) this.setDraft(this.withOptions({ ...plain, type }, ga, gb, false));
   }
 
-  setMateOptions(options: Pick<MateDraft, 'align' | 'value' | 'flip' | 'min' | 'max'>): void {
+  setMateOptions(options: Pick<MateDraft, 'align' | 'value' | 'flip' | 'min' | 'max' | 'ratio' | 'centered'>): void {
     const d = this.state.mate;
     if (d) this.setDraft({ ...d, ...options });
   }
@@ -1817,7 +1876,7 @@ export class AssemblyStore {
    */
   private draftMate(d: MateDraft, final: boolean): Mate | null {
     if (!d.a || !d.b || !d.type) return null;
-    if (isAdvancedMate(d.type) && mateSlots(d).some((s) => s === null)) return null;
+    if (isPlacedMate(d.type) && mateSlots(d).some((s) => s === null)) return null;
     const doc = this.history.doc;
     const before = d.editing ? doc.mates.find((m) => m.id === d.editing) : undefined;
     let value: string | undefined;
@@ -1827,6 +1886,23 @@ export class AssemblyStore {
         if (!value) return null;
         const v = d.type === 'distance' ? evalLength(value) : evalAngle(value);
         if (!Number.isFinite(v) || v < 0) return null;
+      } catch {
+        return null;
+      }
+    }
+    if (d.type === 'rack' || d.type === 'screw') {
+      value = d.value?.trim();
+      try {
+        if (!value || !(evalLength(value) > 0)) return null;
+      } catch {
+        return null;
+      }
+    }
+    let ratio: [string, string] | undefined;
+    if (d.type === 'gear') {
+      ratio = [d.ratio?.[0].trim() ?? '', d.ratio?.[1].trim() ?? ''];
+      try {
+        if (!ratio.every((e) => e && evalNumber(e) > 0)) return null;
       } catch {
         return null;
       }
@@ -1851,9 +1927,15 @@ export class AssemblyStore {
     let relative: Pose | undefined;
     if (d.type === 'lock') {
       const same = before?.type === 'lock' && before.relative && before.a.component === d.a.component && before.b.component === d.b.component;
-      const pa = d.a.component ? this.poseOf(d.a.component) : null;
-      const pb = d.b.component ? this.poseOf(d.b.component) : null;
+      const pa = d.a.component ? this.mateFrame(d.a) : null;
+      const pb = d.b.component ? this.mateFrame(d.b) : null;
       relative = same ? before.relative : pa && pb ? relativePose(pa, pb) : undefined;
+      if (!relative) return null;
+    } else if (fromRelative(d.type)) {
+      // how the two stand now is where their turning is counted from; kept while nothing of the mate is changed, so that looking at it does not move the count
+      const unchanged = before?.type === d.type && before.relative && sameRef(before.a, d.a) && sameRef(before.b, d.b) && before.value === value && !!before.flip === !!d.flip && before.align === d.align && before.ratio?.join() === ratio?.join();
+      const [pa, pb] = [d.a, d.b].map((r) => (r.component === null ? { position: [0, 0, 0], rotation: [0, 0, 0, 1] } as Pose : this.mateFrame(r)));
+      relative = unchanged ? before.relative : pa && pb ? relativePose(pa, pb) : undefined;
       if (!relative) return null;
     }
     const label = MATE_LABEL[d.type];
@@ -1870,11 +1952,30 @@ export class AssemblyStore {
       ...(value !== undefined ? { value } : {}),
       ...(d.flip ? { flip: true } : {}),
       ...(relative ? { relative } : {}),
-      ...(isAdvancedMate(d.type) ? { more: d.more!.map((r) => r!) } : {}),
+      ...(isPlacedMate(d.type) && d.more ? { more: d.more.map((r) => r!) } : {}),
+      ...(ratio ? { ratio } : {}),
+      ...(d.type === 'slot' && d.centered ? { centered: true } : {}),
       ...(min !== undefined ? { min } : {}),
       ...(max !== undefined ? { max } : {}),
       suppressed: before?.suppressed ?? false,
     };
+  }
+
+  /** Where the component of a mate's element is, as the mate keeps it (`Mate.relative`). */
+  private mateFrame(ref: MateRef): Pose | null {
+    const own = this.poseOf(ref.component!);
+    let rest = this.state.solution?.rest?.get(ref.component!);
+    const leaf = rest && ref.path?.length ? leafAt(this.leaves(), ref.component!, ref.path) : null;
+    if (!leaf) return own;
+    // in a flexible sub-assembly (ADR 0342): where the sub-assembly would be for the part to be where it is, with everything in it as its file has it
+    let inside: Pose = { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
+    for (const id of ref.path!) {
+      const next = rest?.poses.get(id);
+      if (!next) return own;
+      inside = composePose(inside, next);
+      rest = rest!.inner.get(id);
+    }
+    return composePose(leaf.pose, relativePose(inside, { position: [0, 0, 0], rotation: [0, 0, 0, 1] }));
   }
 
   /**
@@ -1886,7 +1987,7 @@ export class AssemblyStore {
     if (!d) return;
     if (!d.a && !d.b && !d.editing) return this.cancelMate();
     const m = this.draftMate(d, true);
-    if (!m) return this.host.notify(isAdvancedMate(d.type) ? t('mate.incomplete') : !d.a || !d.b ? '請選擇兩個要結合的元素' : '請檢查結合類型與數值', 'error');
+    if (!m) return this.host.notify(isPlacedMate(d.type) && mateSlots(d).some((s) => s === null) ? t('mate.incomplete') : !d.a || !d.b ? '請選擇兩個要結合的元素' : '請檢查結合類型與數值', 'error');
     if (!this.execute(d.editing ? { type: 'setMate', mate: m } : { type: 'insertMate', mate: m })) return;
     if (d.editing) this.set({ mate: null, selected: m.id });
     else this.set({ mate: { editing: null, a: null, b: null, type: null } });
@@ -2601,7 +2702,9 @@ export class AssemblyStore {
       return null;
     }
     const solved = this.state.solution?.inner?.get(component)?.poses;
-    return { path, now: { sub, folder: this.folder, subFolder: dirName(path), pose, inner: sub.components.map((c) => ({ componentId: c.id, placement: solved?.get(c.id) ?? c.placement })) } };
+    const filed = this.state.solution?.rest?.get(component)?.poses;
+    const rest = filed && { rest: sub.components.map((c) => ({ componentId: c.id, placement: filed.get(c.id) ?? c.placement })) };
+    return { path, now: { ...rest, sub, folder: this.folder, subFolder: dirName(path), pose, inner: sub.components.map((c) => ({ componentId: c.id, placement: solved?.get(c.id) ?? c.placement })) } };
   }
 
   /** Runs one of them: one undo step. What was dropped is named. */
@@ -3130,7 +3233,10 @@ export class AssemblyStore {
   /** The middle of a component's part (its bounding box), in the part's coordinates: what it turns about. */
   private centerOf(componentId: Id): Vec3 {
     if (this.isSubAssembly(componentId)) return this.subCenter(componentId);
-    const build = this.buildOf(componentId);
+    return this.centerOfBuild(this.buildOf(componentId));
+  }
+
+  private centerOfBuild(build: PartBuildPayload | null): Vec3 {
     if (!build?.mesh) return [0, 0, 0];
     let c = this.centers.get(build.key);
     if (!c) {
@@ -3170,6 +3276,33 @@ export class AssemblyStore {
     return lo[0]! <= hi[0]! ? [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2] : [0, 0, 0];
   }
 
+  /** The middle of what moves on its own inside a flexible sub-assembly, in its own coordinates. */
+  private innerCenter(body: string, pose: Pose): Vec3 {
+    const centers = this.leaves().flatMap((l) => {
+      const build = l.body === body && !l.instanceOf ? this.buildOfLeaf(l) : null;
+      return build?.mesh ? [toPartPoint(pose, transformPoint(l.pose, this.centerOfBuild(build)))] : [];
+    });
+    return centers.reduce<Vec3>((s, c) => [s[0] + c[0] / centers.length, s[1] + c[1] / centers.length, s[2] + c[2] / centers.length], [0, 0, 0]);
+  }
+
+  /** 「設為彈性」／「設為剛性」 (ADR 0342), for the sub-assemblies named. */
+  setFlexible(componentIds: readonly Id[], value: boolean): void {
+    if (this.refuseLocked() || this.refuseStudying()) return;
+    if (!this.execute({ type: 'setFlexible', componentIds: [...componentIds], value })) return;
+    this.host.notify(t(value ? 'flexible.on' : 'flexible.off', { name: this.componentLabel(componentIds[0]!) }), 'info');
+  }
+
+  /** A mate by its name: one of this assembly, or one inside a flexible sub-assembly ("comp2/mate1"), named with the sub-assembly it is in. */
+  mateName(id: Id): string {
+    const own = this.history.doc.mates.find((m) => m.id === id)?.name;
+    const path = id.split('/');
+    if (own || path.length < 2) return own ?? id;
+    let tree: SourceTree | undefined = this.trees()[path[0]!];
+    for (const step of path.slice(1, -1)) tree = tree?.kind === 'assembly' ? tree.children[step] : undefined;
+    const name = tree?.kind === 'assembly' ? tree.doc.mates.find((m) => m.id === path.at(-1))?.name : undefined;
+    return name ? t('flexible.mateIn', { mate: name, name: this.ownerLabel(path[0]!, path.slice(1, -1)) }) : id;
+  }
+
   /** Why a component cannot be moved: fixed, or fully defined by its mates; null when it can. */
   private cannotMove(componentId: Id): string | null {
     const c = this.history.doc.components.find((x) => x.id === componentId);
@@ -3186,9 +3319,10 @@ export class AssemblyStore {
    * A drag begins on a component (A3.5): the left button moves it (or turns it, when 「旋轉零組件」 is
    * open), the right button turns it. False when it cannot move: it is fixed or fully defined.
    */
-  startDrag(componentId: Id, point: Vec3, button: 'left' | 'right'): boolean {
+  startDrag(componentId: Id, point: Vec3, button: 'left' | 'right', part?: string): boolean {
     if (this.host.locked?.()) return false;
-    const pose = this.poseOf(componentId);
+    const body = this.leaves().find((l) => l.id === part)?.body ?? componentId;
+    const pose = this.poseOf(body);
     const solution = this.state.solution;
     if (!pose || !solution || this.state.mate || this.state.insert || this.dragging) return false;
     if (this.state.exploded) {
@@ -3198,7 +3332,7 @@ export class AssemblyStore {
     const study = this.state.motion;
     if (study?.run?.status === 'running') return false;
     // in a motion study a drag only shows where the components could be, its driving mate let go (ADR 0301 §3.2): fully defined or not, it may move
-    const why = study ? this.cannotMoveInStudy(componentId) : this.cannotMove(componentId);
+    const why = body !== componentId ? (!study && solution.components.get(body)?.dof === 0 ? t('flexible.defined', { name: this.ownerLabel(componentId, body.split('/').slice(1)) }) : null) : study ? this.cannotMoveInStudy(componentId) : this.cannotMove(componentId);
     if (why) {
       this.host.notify(why);
       return false;
@@ -3211,9 +3345,10 @@ export class AssemblyStore {
       this.set({ motion: { ...study, run: null, preview: latest } });
     }
     const mode = button === 'right' || this.state.move?.tool === 'rotate' ? 'rotate' : 'move';
-    const center = this.centerOf(componentId);
+    const center = body === componentId ? this.centerOf(componentId) : this.innerCenter(body, pose);
     this.dragging = {
       component: componentId,
+      body,
       mode,
       grab: toPartPoint(pose, point),
       center,
@@ -3264,7 +3399,7 @@ export class AssemblyStore {
       while (d.goal && this.dragging === d) {
         const terms = d.goal;
         d.goal = null;
-        const solved = await this.host.api.solveAssembly(this.dragDoc(), this.trees(), { start: d.latest, goal: { body: d.component, terms } });
+        const solved = await this.host.api.solveAssembly(this.dragDoc(), this.trees(), { start: d.latest, goal: { body: d.body, terms } });
         if (this.dragging !== d) return;
         // a triad handle offers one motion: what the mates allow only as another one is not taken, the component stays where it last held (ADR 0179)
         const reached = solved.poses.get(d.component);
@@ -3296,13 +3431,14 @@ export class AssemblyStore {
    */
   private async stopBeforeContact(d: NonNullable<AssemblyStore['dragging']>, candidate: AssemblyResult): Promise<{ result: AssemblyResult; hit: { names: string[]; tops: Id[] } | null }> {
     const api = this.host.api;
-    const movers = new Set(candidate.group && candidate.group.length > 0 ? candidate.group : [d.component]);
+    const moving = candidate.group && candidate.group.length > 0 ? candidate.group : [d.body];
+    const movers = new Set(moving.map((id) => id.split('/')[0]!)); // the components they are in
     /** The pairs with a moving component that share volume at these poses, apart from the ones the drag began with. */
     const hits = async (poses: ReadonlyMap<Id, Pose>, inner: AssemblyResult['inner']) => {
       const input = this.interferenceInput({ poses, inner });
-      const moving = [...input.tops].filter(([, top]) => movers.has(top)).map(([id]) => id);
-      if (moving.length === 0 || input.components.length < 2) return { pairs: [] as { a: string; b: string }[], input };
-      const r = await api.collisions(input.components, moving);
+      const mine = [...input.tops].filter(([, top]) => movers.has(top)).map(([id]) => id);
+      if (mine.length === 0 || input.components.length < 2) return { pairs: [] as { a: string; b: string }[], input };
+      const r = await api.collisions(input.components, mine);
       return { pairs: r.pairs.filter((p) => !d.baseline?.has(`${p.a}|${p.b}`)), input };
     };
     if (!d.baseline) {
@@ -3313,7 +3449,7 @@ export class AssemblyStore {
     if (at1.pairs.length === 0) return { result: candidate, hit: null };
     const blend = (t: number): Map<Id, Pose> => {
       const out = new Map(candidate.poses);
-      for (const id of movers) {
+      for (const id of moving) {
         const from = d.latest.get(id);
         const to = candidate.poses.get(id);
         if (from && to) out.set(id, lerpPose(from, to, t));
@@ -3389,10 +3525,20 @@ export class AssemblyStore {
       const pose = r.poses.get(id);
       return c && pose && !c.fixed ? [{ c, pose }] : [];
     });
-    const moved = group.some(({ c, pose }) => !samePose(before?.get(c.id) ?? c.placement, pose, 1e-7));
+    // what is inside a flexible sub-assembly (ADR 0342) is kept with it, all of it: one left out would start from the file's place the next time
+    const inside = new Set((r.group ?? []).filter((id) => id.includes('/')).map((id) => id.split('/')[0]!));
+    const flexible = doc.components.flatMap((c) => {
+      const own = r.poses.get(c.id);
+      if (!c.flexible || !own || !(inside.has(c.id) || group.some((g) => g.c === c))) return [];
+      return [{ c, own, inner: [...r.poses].filter(([id]) => id.startsWith(`${c.id}/`)).map(([id, p]) => ({ path: id.split('/').slice(1), placement: relativePose(own, p) })) }];
+    });
+    const moved = group.some(({ c, pose }) => !samePose(before?.get(c.id) ?? c.placement, pose, 1e-7)) || (r.group ?? []).some((id) => id.includes('/') && !samePose(before?.get(id) ?? r.poses.get(id)!, r.poses.get(id)!, 1e-7));
     this.set({ drag: null, ...(moved ? { solution: r } : {}) });
     if (!moved) return false;
-    const placements = group.filter(({ c, pose }) => !samePose(c.placement, pose, 1e-12)).map(({ c, pose }) => ({ componentId: c.id, placement: pose }));
+    const placements = [
+      ...group.filter(({ c, pose }) => !flexible.some((f) => f.c === c) && !samePose(c.placement, pose, 1e-12)).map(({ c, pose }) => ({ componentId: c.id, placement: pose })),
+      ...flexible.map(({ c, own, inner }) => ({ componentId: c.id, placement: c.fixed ? c.placement : own, inner })),
+    ];
     return placements.length === 0 || this.execute({ type: 'setPlacements', placements });
   }
 
@@ -3511,6 +3657,7 @@ export class AssemblyStore {
     const mode = handle.kind === 'ring' ? 'rotate' : 'move';
     this.dragging = {
       component: componentId,
+      body: componentId,
       mode,
       grab: grab.center,
       center: grab.center,
@@ -3809,6 +3956,9 @@ export class AssemblyStore {
     }
   }
 }
+
+/** What a part is checked with in a motion study: its component, or what moves on its own in a flexible one, of the seed or of a copy (`motionComponentsOf`). */
+const unitOf = (l: Leaf): string => `${l.body ?? l.top}${l.instanceOf ? l.id.slice(l.id.indexOf('@')) : ''}`;
 
 /** The limits of a draft, to carry along when its other options are rebuilt (C15.9). */
 const limitsOf = (d: MateDraft): Pick<MateDraft, 'min' | 'max'> => ({ ...(d.min !== undefined ? { min: d.min } : {}), ...(d.max !== undefined ? { max: d.max } : {}) });

@@ -1527,7 +1527,7 @@ export function findFeature(doc: PartDoc, id: Id): Feature | undefined {
 // ---------------------------------------------------------------- assembly (C15, A3.1, B9.4)
 
 /** Assemblies have their own version line: a part and an assembly change for different reasons. */
-export const ASSEMBLY_SCHEMA_VERSION = 11;
+export const ASSEMBLY_SCHEMA_VERSION = 12;
 
 /** Unit quaternion [x, y, z, w]. */
 export type Quat = [number, number, number, number];
@@ -1573,7 +1573,7 @@ export interface Component {
   /**
    * The part file, or the assembly file of a sub-assembly (C15.4): a FileRef of the assembly. Several
    * components may use one file (C15.1). A sub-assembly is rigid in the assembly that holds it: its own
-   * mates are solved in its own file, and here it moves as one body.
+   * mates are solved in its own file, and here it moves as one body — unless it is `flexible`.
    */
   file: Id;
   /** SolidWorks' instance number, 「削邊銷<2>」: unique among the components of one file. */
@@ -1587,10 +1587,21 @@ export interface Component {
   suppressed?: boolean;
   /** Drawn see-through; display only (C15.5). Absent = opaque. */
   transparent?: boolean;
+  /**
+   * A sub-assembly whose components move here as its own mates let them (ADR 0342), solved together with the mates of this assembly; its file is not changed.
+   * Holds where they were left, in the sub-assembly's coordinates (empty: where its file has them). Absent = rigid.
+   */
+  flexible?: InnerPlacement[];
+}
+
+/** Where a component inside a flexible sub-assembly stands: the ids to go through inside it, and its pose in that sub-assembly's coordinates. */
+export interface InnerPlacement {
+  path: Id[];
+  placement: Pose;
 }
 
 /** The standard mates of SolidWorks 2010 (C15.8). */
-export type MateType = 'coincident' | 'parallel' | 'perpendicular' | 'tangent' | 'concentric' | 'lock' | 'distance' | 'angle' | 'width' | 'symmetric';
+export type MateType = 'coincident' | 'parallel' | 'perpendicular' | 'tangent' | 'concentric' | 'lock' | 'distance' | 'angle' | 'width' | 'symmetric' | 'gear' | 'rack' | 'screw' | 'hinge' | 'slot' | 'universal';
 
 /**
  * An element a mate uses: of a component, by the persistent name in its part (a face, edge or vertex;
@@ -1622,17 +1633,22 @@ export interface Mate {
   b: MateRef;
   /** b's normal or axis runs with a's (SolidWorks 「同向對齊」) or against it (「反向對齊」). */
   align?: 'aligned' | 'antiAligned';
-  /** Distance (length) or angle, for distance and angle mates. */
+  /** Distance (length) or angle, for distance and angle mates; the travel for one turn (length) of a rack or a screw. */
   value?: Expr;
   /** The distance on the other side, or the other angle (「反轉尺寸」). */
   flip?: boolean;
-  /** Lock: b's pose relative to a's, as it was when locked. */
+  /** Lock: b's pose relative to a's, as it was when locked. Gear, rack, screw, universal joint: as it was when the mate was made; what the turning is measured from (ADR 0341). */
   relative?: Pose;
   /**
    * Further elements (C15.9, v6). Width: [the other width face, on a's component; the other tab face, on b's]: the tab (b's faces) is centred
-   * between the width faces (a's). Symmetric: [the plane] a and b mirror each other in; a datum plane of the assembly or any plane of a component.
+   * between the width faces (a's). Hinge: [a's face, b's face] that lie in one plane, a and b being the round elements on one axis. Slot: [the other round end], a being one end of the slot and b what
+   * slides in it. Symmetric: [the plane] a and b mirror each other in; a datum plane of the assembly or any plane of a component.
    */
   more?: MateRef[];
+  /** Gear: the numbers of teeth, or the diameters, of a and b (ADR 0341). */
+  ratio?: [Expr, Expr];
+  /** Slot: held in the middle of the slot; absent, anywhere along it. */
+  centered?: boolean;
   /**
    * Limit (C15.9, v6), distance and angle mates only: the least and the greatest the value may be; `value` is where it starts. Within them the
    * mate holds nothing; outside, it pulls back to the nearer. Either may be left out.

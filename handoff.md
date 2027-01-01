@@ -7,16 +7,21 @@
 - **開工步驟**：
   1. `git switch main`、`git pull`、`npm ci`。本機跑全量單元測試要用 Node 26；Node 22 會讓兩個零件辨識測試失敗。
   2. 讀 `AGENTS.md`、本節與路線圖 §7。
-  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0340。
+  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0342。
 - **合併 PR**：自己開的 PR 在檢查通過後自行合併、更新主資料夾、刪除已合併的分支，再回報；發布新版本仍要先問。條件見 `AGENTS.md` §2.3。
-- **目前格式版本**：零件 v104、組合件 v11、工程圖 v53。
+- **目前格式版本**：零件 v104、組合件 v12、工程圖 v53。
 - **還沒驗證**：`v0.22.1` 的安裝檔實機安裝、5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
 - **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
+
+## 2027-01-01 — 彈性次組合件與機械結合，比照 SolidWorks 第三批（ADR 0341、0342，分支 `claude/flexible-and-mechanical-mates`）
+
+- **結果**：次組合件可逐一設為彈性，直接拖曳裡面的零件；新增齒輪、齒條、螺釘、鉸鏈、狹槽、萬向接頭結合。詳見 [ADR 0341](docs/adr/0341-mechanical-mates.md)、[ADR 0342](docs/adr/0342-flexible-sub-assemblies.md)。
+- **沒有做**：凸輪從動件結合；MCP 對這兩項會拒絕並說明。
 
 ## 2027-01-01 — 改變組合件的結構，比照 SolidWorks 第二批（ADR 0340，分支 `claude/assembly-structure`）
 
 - **結果**：解散次組合件、零件移入移出、取代選取的零組件、隨結合複製、就地編輯次組合件裡的零件。詳見 [ADR 0340](docs/adr/0340-change-the-structure-of-an-assembly.md)。
-- **後續**：第三批（彈性次組合件、機械結合）尚未核准。
+- **後續**：第三批見上一則。
 
 ## 2027-01-01 — 組合件的選取與隔離，比照 SolidWorks 第一批（ADR 0339，分支 `claude/assembly-select-and-isolate`）
 

@@ -156,6 +156,8 @@ interface Live {
   /** A mate with limits (C15.9): its rows may sit on a limit. */
   limited: boolean;
   residual: ResidualN;
+  /** See `Compiled.follow`. */
+  follow?: Exclude<Compiled, { unsupported: string }>['follow'];
   /** The body of each element (null: the assembly itself); a body may be the body of several. */
   ends: (Body | null)[];
   rows: number;
@@ -208,7 +210,7 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
   const mates = new Map<string, MateResult>();
   const live: Live[] = [];
   const sources = [
-    ...specs.map((spec) => ({ id: spec.id, elements: endsOf(spec), limited: spec.min !== undefined || spec.max !== undefined, spec: spec as MateSpec | null, compile: (starts: MateGeometry[]) => compileMate(spec, starts) })),
+    ...specs.map((spec) => ({ id: spec.id, elements: endsOf(spec), limited: spec.min !== undefined || spec.max !== undefined || (spec.type === 'slot' && !spec.centered), spec: spec as MateSpec | null, compile: (starts: MateGeometry[]) => compileMate(spec, starts) })),
     ...(options.extra ?? []).map((x) => ({ id: x.id, elements: x.ends, limited: false, spec: null, compile: (): Compiled => ({ residual: x.residual }) })),
   ];
   for (const source of sources) {
@@ -227,7 +229,7 @@ export function solve(input: SolverBody[], specs: MateSpec[], options: SolveOpti
       mates.set(source.id, { status: 'unsupported', message: compiled.unsupported });
       continue;
     }
-    const m: Live = { id: source.id, elements: source.elements, limited: source.limited, residual: compiled.residual, ends: ends as (Body | null)[], rows: 0, gap: (g, p) => mateGap(source.spec, compiled, g, p) };
+    const m: Live = { id: source.id, elements: source.elements, limited: source.limited, residual: compiled.residual, ...(compiled.follow ? { follow: compiled.follow } : {}), ends: ends as (Body | null)[], rows: 0, gap: (g, p) => mateGap(source.spec, compiled, g, p) };
     m.rows = evaluate(m, L).length;
     live.push(m);
   }
@@ -527,8 +529,24 @@ interface Block {
   parts: { body: Body; d: Float64Array }[];
 }
 
-function levenbergMarquardt(bodies: Body[], mates: Live[], L: number, tol: { converged: number; holds: number }, maxIterations: number): { holds: boolean; progressed: boolean } {
+/** A mate's elements as placed now, and the poses of their components. */
+const standing = (m: Live): [MateGeometry[], Pose[]] => {
+  const poses = m.ends.map(pose);
+  return [m.elements.map((e, i) => placed(e.geom, poses[i]!)), poses];
+};
+
+/** At most this far (radians) a step turns a component while a mate follows turns: well within the half turn up to which an angle is told from the last. */
+const TURN_STEP = 1;
+
+function levenbergMarquardt(bodies: Body[], given: Live[], L: number, tol: { converged: number; holds: number }, maxIterations: number): { holds: boolean; progressed: boolean } {
   const n = bodies.length * 6;
+  const followers: (() => void)[] = [];
+  const mates = given.map((m) => {
+    if (!m.follow) return m;
+    const f = m.follow(...standing(m));
+    followers.push(() => f.accept(...standing(m)));
+    return { ...m, residual: f.residual };
+  });
   const residuals = () => mates.map((m) => evaluate(m, L));
   const cost = (r: number[][]) => r.reduce((s, row) => row.reduce((t, v) => t + v * v, s), 0);
   const worst = (r: number[][]) => r.reduce((s, row) => Math.max(s, maxAbs(row)), 0);
@@ -550,6 +568,11 @@ function levenbergMarquardt(bodies: Body[], mates: Live[], L: number, tol: { con
         lambda *= 10;
         continue;
       }
+      if (followers.length > 0) {
+        let turn = 0;
+        for (const b of bodies) turn = Math.max(turn, Math.hypot(dx[6 * b.k + 3]!, dx[6 * b.k + 4]!, dx[6 * b.k + 5]!) / b.size);
+        if (turn > TURN_STEP) for (let i = 0; i < n; i++) dx[i] = (dx[i]! * TURN_STEP) / turn;
+      }
       const before = snapshot(bodies);
       for (const b of bodies) Object.assign(b, moved(b, dx, 6 * b.k));
       const r2 = residuals();
@@ -560,6 +583,7 @@ function levenbergMarquardt(bodies: Body[], mates: Live[], L: number, tol: { con
         c = c2;
         lambda = Math.max(lambda / 3, 1e-9);
         improved = progressed = true;
+        for (const accept of followers) accept();
       } else {
         restore(bodies, before);
         lambda *= 10;

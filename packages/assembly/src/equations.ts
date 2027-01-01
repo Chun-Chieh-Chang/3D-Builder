@@ -1,6 +1,7 @@
 import { t } from '@3db/i18n';
 import type { MateType, Pose, Vec3 } from '@3db/model';
 import { axisOf, centerOf, KIND_LABEL, type GeometryKind, type MateGeometry } from './geometry';
+import { compileMechanical } from './mechanical';
 import { across, add, cross, dot, norm, qmul, rotate, scale, sub } from './math';
 
 export type { MateType };
@@ -19,6 +20,24 @@ export const MATE_LABEL: Record<MateType, string> = {
   },
   get symmetric() {
     return t('mate.label.symmetric');
+  },
+  get gear() {
+    return t('mate.label.gear');
+  },
+  get rack() {
+    return t('mate.label.rack');
+  },
+  get screw() {
+    return t('mate.label.screw');
+  },
+  get hinge() {
+    return t('mate.label.hinge');
+  },
+  get slot() {
+    return t('mate.label.slot');
+  },
+  get universal() {
+    return t('mate.label.universal');
   },
 };
 
@@ -42,7 +61,7 @@ export interface MateSpec {
   value?: number;
   /** The distance on the other side of a; the angle measured from b's reversed direction (「反轉尺寸」). */
   flip?: boolean;
-  /** Lock: b's pose relative to a's, kept as it was when locked. */
+  /** Lock, gear, rack, screw, universal joint: b's pose relative to a's when the mate was made; what it is measured from. */
   relative?: Pose;
   /**
    * Further elements (C15.9). Width: [the other width face, on a's component; the other tab face, on b's]. Symmetric: [the plane a and b mirror
@@ -52,6 +71,10 @@ export interface MateSpec {
   /** Limits of a distance (mm) or an angle (radians): where the value may be, as a range, instead of a value it must be (C15.9). Either may be left out. */
   min?: number;
   max?: number;
+  /** Gear: the teeth (or diameters) of a and b (ADR 0341). */
+  ratio?: [number, number];
+  /** Slot: in the middle of it, not anywhere along it. */
+  centered?: boolean;
 }
 
 /**
@@ -65,7 +88,14 @@ export type ResidualN = (g: readonly MateGeometry[], p: readonly Pose[], L: numb
 
 /** `facing`: the direction equations ask for one of the two ways (u = ±v, not only parallel), which decides how an angle is read from them (`mateGap`). */
 type Compiled2 = { residual: Residual; facing?: true } | { unsupported: string };
-export type Compiled = { residual: ResidualN; facing?: true } | { unsupported: string };
+export type Compiled =
+  | {
+      residual: ResidualN;
+      facing?: true;
+      /** The same equations for one run of the solver from here, following angles through whole turns: `accept` after each step that is kept (ADR 0341). */
+      follow?: (g: readonly MateGeometry[], p: readonly Pose[]) => { residual: ResidualN; accept: (g: readonly MateGeometry[], p: readonly Pose[]) => void };
+    }
+  | { unsupported: string };
 
 /** The order pairs are written in: a mate between a point and a plane is the plane–point case. */
 const ORDER: GeometryKind[] = ['plane', 'line', 'circle', 'cylinder', 'cone', 'sphere', 'point'];
@@ -99,6 +129,8 @@ const directionOf = (g: MateGeometry): Vec3 | null => (g.kind === 'plane' ? g.no
 export function compileMate(m: MateSpec, starts: readonly MateGeometry[]): Compiled {
   if (m.type === 'width') return width(starts);
   if (m.type === 'symmetric') return symmetric(m, starts);
+  const mechanical = compileMechanical(m, starts);
+  if (mechanical) return mechanical;
   const two = compilePair(m, starts[0]!, starts[1]!);
   return 'unsupported' in two ? two : { ...two, residual: (g, p, L) => two.residual(g[0]!, g[1]!, p[0]!, p[1]!, L) };
 }

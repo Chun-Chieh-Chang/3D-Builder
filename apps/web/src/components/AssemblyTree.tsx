@@ -40,12 +40,14 @@ export function componentInfo(asm: AssemblyState, c: Component) {
 /** SolidWorks' marks before a component's name (A3.4): 「(f)」 fixed, 「(-)」 under-defined, 「(+)」 over-defined, none when fully defined. */
 export function componentPrefix(asm: AssemblyState, c: Component): string {
   if (c.suppressed) return ''; // left out of the assembly: not solved, so no state to mark
-  const status = asm.solution?.components.get(c.id)?.status ?? (c.fixed ? 'fixed' : 'under');
+  let status = asm.solution?.components.get(c.id)?.status ?? (c.fixed ? 'fixed' : 'under');
+  // a flexible sub-assembly (ADR 0342) is not fully defined while something in it can still move
+  if (c.flexible && status === 'full' && [...asm.solution!.components].some(([id, r]) => id.startsWith(`${c.id}/`) && r.status === 'under')) status = 'under';
   return { fixed: '(f) ', under: '(-) ', over: '(+) ', full: '' }[status];
 }
 
 /** A mate by its name (its id when it is not in the document: the one being defined). */
-export const mateName = (asm: AssemblyState, id: Id): string => asm.doc.mates.find((m) => m.id === id)?.name ?? id;
+export const mateName = (asm: AssemblyState, id: Id): string => asm.doc.mates.find((m) => m.id === id)?.name ?? store.assembly?.mateName(id) ?? id;
 
 /** A mate's trouble, as 「錯誤為何？」 tells it; undefined when it holds. */
 export function mateProblem(asm: AssemblyState, m: Mate): string | undefined {
@@ -305,6 +307,11 @@ export function AssemblyTree() {
                   {componentPrefix(asm, c)}
                   {info.name}
                 </span>
+                {c.flexible && (
+                  <span className="link-state" data-flexible={c.id} title={t('flexible.tip')}>
+                    {t('flexible.mark')}
+                  </span>
+                )}
                 {info.link && (
                   <span className="link-state" data-link={info.link.state} title={info.link.tip}>
                     <Icon name={info.link.state === 'locked' ? 'linkLocked' : 'linkDetached'} />
