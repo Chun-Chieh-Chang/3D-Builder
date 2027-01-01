@@ -672,7 +672,12 @@ const X: Vec3 = [1, 0, 0];
 const Y: Vec3 = [0, 1, 0];
 
 /** A goal term as equations of the body's pose, all zero when it is met exactly. */
-type Term = (q: Quat, t: Vec3, L: number) => number[];
+type Equations = (q: Quat, t: Vec3, L: number) => number[];
+/** `depth`: how far along the line of sight the term's point is, which the term does not ask for and the user does not see. `position`: asks for a place, depth and all. */
+type Term = Equations & { depth?: Equations; position?: boolean };
+
+/** A way a part is free to go that leans less than this (rad, 2°) from the line of sight is not one a drag takes. */
+const EDGE_ON = 1 / 30;
 
 function termOf(g: GoalTerm): Term {
   switch (g.kind) {
@@ -681,17 +686,21 @@ function termOf(g: GoalTerm): Term {
       const d = unit(g.dir);
       const e1 = unit(across(Math.abs(d[0]) < 0.9 ? X : Y, d));
       const e2 = cross(d, e1);
-      return (q, t) => {
-        const v = sub(add(rotate(q, g.point), t), g.origin);
-        return [dot(v, e1), dot(v, e2)];
-      };
+      const off = (q: Quat, t: Vec3) => sub(add(rotate(q, g.point), t), g.origin);
+      return Object.assign(
+        (q: Quat, t: Vec3) => {
+          const v = off(q, t);
+          return [dot(v, e1), dot(v, e2)];
+        },
+        { depth: (q: Quat, t: Vec3) => [dot(off(q, t), d)] },
+      );
     }
     case 'pointOnPlane': {
       const n = unit(g.normal);
-      return (q, t) => [dot(sub(add(rotate(q, g.point), t), g.origin), n)];
+      return Object.assign((q: Quat, t: Vec3) => [dot(sub(add(rotate(q, g.point), t), g.origin), n)], { position: true });
     }
     case 'pointAt':
-      return (q, t) => sub(add(rotate(q, g.point), t), g.target);
+      return Object.assign((q: Quat, t: Vec3) => sub(add(rotate(q, g.point), t), g.target), { position: true });
     case 'rotation': {
       // Two axes of the part against the same axes turned as asked: rank 3, and no singular angle.
       const target = qnormalize(g.rotation);
@@ -718,8 +727,11 @@ function follow(bodies: Body[], mates: Live[], body: Body, goal: GoalTerm[], L: 
   // Where the goal cannot be met, the distance is flat at its least: a finer test resolves the turn to about 1e-6 rad.
   const same = 1e-12 * Math.max(1, L);
   let best = distances();
+  // A part at a limit is let go of it, as it may be on its way back; brought back to where it was, it is on its way out, and does not go that way again. Going at
+  // it again and again gets nowhere but where each bringing back happens to leave it a hair nearer to the goal.
+  const barred: Float64Array[] = [];
   for (let iteration = 0; iteration < 50; iteration++) {
-    const step = goalStep(bodies, mates, body, terms, L);
+    const step = goalStep(bodies, mates, body, terms, L, barred);
     if (!step) return;
     // Turning moves points along arcs: at most half a radian a step keeps the mates close to holding.
     let turn = 0;
@@ -727,12 +739,14 @@ function follow(bodies: Body[], mates: Live[], body: Body, goal: GoalTerm[], L: 
     let factor = turn > 0.5 ? 0.5 / turn : 1;
     if (maxAbs(step) * factor < 1e-12 * Math.max(1, L)) return;
     let accepted = false;
+    const tried = barred.length;
     for (let tries = 0; tries < 6 && !accepted; tries++, factor /= 2) {
       const before = snapshot(bodies);
       const x = step.map((v) => v * factor);
       for (const b of bodies) Object.assign(b, moved(b, x, 6 * b.k));
       const holds = mates.length === 0 || levenbergMarquardt(bodies, mates, L, tol, maxIterations).holds;
       const now = distances();
+      if (holds && tries === 0 && travelled(bodies, before) < 0.01 * Math.hypot(...x)) barred.push(Float64Array.from(x));
       if (holds && closer(now, best, same)) {
         best = now;
         accepted = true;
@@ -740,8 +754,20 @@ function follow(bodies: Body[], mates: Live[], body: Body, goal: GoalTerm[], L: 
         restore(bodies, before);
       }
     }
-    if (!accepted) return;
+    if (!accepted && barred.length === tried) return;
   }
+}
+
+/** How far the bodies are from where they were, turns counted at their size. */
+function travelled(bodies: Body[], before: ReturnType<typeof snapshot>): number {
+  const now = snapshot(bodies);
+  const middles = () => bodies.map((b) => add(rotate(b.q, b.pivot), b.t));
+  const to = middles();
+  restore(bodies, before);
+  const from = middles();
+  const turns = bodies.map((b, i) => 2 * b.size * Math.hypot(...qmul(now[i]!.q, [-b.q[0], -b.q[1], -b.q[2], b.q[3]]).slice(0, 3)));
+  restore(bodies, now);
+  return Math.hypot(...to.flatMap((p, i) => [...sub(p, from[i]!), turns[i]!]));
 }
 
 /** Term by term: the first that differs by more than `same` decides. */
@@ -755,9 +781,9 @@ function closer(now: number[], best: number[], same: number): boolean {
 
 /**
  * The linear step toward the goal: least squares for each term in turn, inside the moves the mates
- * and the terms before it leave free; the smallest such step. Null when the mates leave no move.
+ * and the terms before it leave free, `barred` ways left out; the smallest such step. Null when the mates leave no move.
  */
-function goalStep(bodies: Body[], mates: Live[], body: Body, terms: Term[], L: number): Float64Array | null {
+function goalStep(bodies: Body[], mates: Live[], body: Body, terms: Term[], L: number, barred: Float64Array[]): Float64Array | null {
   const n = bodies.length * 6;
   let N: Float64Array;
   let k: number;
@@ -769,9 +795,19 @@ function goalStep(bodies: Body[], mates: Live[], body: Body, terms: Term[], L: n
     const { A } = normalEquations(blocks(mates, mates.map((m) => evaluate(m, L)), L, true), n);
     ({ basis: N, count: k } = nullSpace(A, n));
   }
+  for (const way of barred) {
+    const w = Float64Array.from({ length: k }, (_, c) => way.reduce((sum, v, i) => sum + v * N[i * k + c]!, 0));
+    const size = Math.hypot(...w);
+    if (size === 0) continue;
+    const rest = nullSpace(Float64Array.from({ length: k * k }, (_, i) => (w[Math.floor(i / k)]! * w[i % k]!) / (size * size)), k);
+    N = within(N, n, k, rest);
+    k = rest.count;
+  }
   if (k === 0) return null;
   const o = 6 * body.k;
   const step = new Float64Array(n);
+  /** The free move that goes along the line of sight (`depth`), if there is one. */
+  let unseen: Float64Array | null = null;
   for (const term of terms) {
     const r = term(body.q, body.t, L);
     const rows = r.length;
@@ -799,29 +835,68 @@ function goalStep(bodies: Body[], mates: Live[], body: Body, terms: Term[], L: n
     }
     let top = 0;
     for (let a = 0; a < k; a++) top = Math.max(top, M[a * k + a]!);
-    if (top > 0) {
-      const y = solveDamped(M, g, k, 1e-12 * top);
-      if (y) for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) step[i] = step[i]! + N[i * k + c]! * y[c]!;
+    if (term.depth) {
+      // Where the mates stop the point short of the cursor, what is left of the way can be taken up by going along the line of sight, if a free move goes that way
+      // but not quite: thousands of mm for the last one, and the user sees no more than the part standing still. That move is left to the terms that ask for a position.
+      const D = termJacobian(term.depth, body, L, 1);
+      const deep = new Float64Array(k);
+      for (let c = 0; c < k; c++) for (let j = 0; j < 6; j++) deep[c] = deep[c]! + D[j]! * N[(o + j) * k + c]!;
+      const most = deep.reduce((sum, v) => sum + v * v, 0);
+      if (most > 1e-20) {
+        // Sliding only: a move that turns the part is seen, whatever its depth.
+        const seen = M.slice();
+        for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) for (let j = 3; j < 6; j++) seen[a * k + b] = seen[a * k + b]! + N[(o + j) * k + a]! * N[(o + j) * k + b]!;
+        // The most depth² a free move gains for its across², a move of no use either way left out of account: 1 / (lean² + EDGE_ON²) for a slide.
+        const gains = solveDamped(seen, deep, k, EDGE_ON * EDGE_ON * most)?.reduce((sum, v, c) => sum + v * deep[c]!, 0) ?? 0;
+        const way = gains > 1 / (2 * EDGE_ON * EDGE_ON) ? solveDamped(seen, deep, k, 1e-9 * most) : null;
+        if (way) {
+          unseen = new Float64Array(n);
+          for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) unseen[i] = unseen[i]! + N[i * k + c]! * way[c]!;
+        }
+      }
     }
+    if (unseen && !term.position) without(M, g, k, Float64Array.from({ length: k }, (_, c) => unseen!.reduce((sum, v, i) => sum + v * N[i * k + c]!, 0)));
+    const y = top > 0 ? solveDamped(M, g, k, 1e-12 * top) : null;
+    if (y) for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) step[i] = step[i]! + N[i * k + c]! * y[c]!;
     // What this term leaves free, for the terms after it.
     const free = nullSpace(M, k);
     if (free.count === 0) break;
-    const next = new Float64Array(n * free.count);
-    for (let i = 0; i < n; i++) {
-      for (let c = 0; c < free.count; c++) {
-        let s = 0;
-        for (let m = 0; m < k; m++) s += N[i * k + m]! * free.basis[m * free.count + c]!;
-        next[i * free.count + c] = s;
-      }
-    }
-    N = next;
+    N = within(N, n, k, free);
     k = free.count;
   }
   return step;
 }
 
+/** The moves `N` (n × k) narrowed to those of a basis in their coordinates. */
+function within(N: Float64Array, n: number, k: number, { basis, count }: { basis: Float64Array; count: number }): Float64Array {
+  const out = new Float64Array(n * count);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < count; c++) {
+      let s = 0;
+      for (let m = 0; m < k; m++) s += N[i * k + m]! * basis[m * count + c]!;
+      out[i * count + c] = s;
+    }
+  }
+  return out;
+}
+
+/** Takes the direction `w` out of the least squares M·y = g (k unknowns): its answer then has nothing of it. */
+function without(M: Float64Array, g: Float64Array, k: number, w: Float64Array): void {
+  const size = Math.hypot(...w);
+  if (size === 0) return;
+  const u = w.map((v) => v / size);
+  const Mu = new Float64Array(k);
+  for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) Mu[a] = Mu[a]! + M[a * k + b]! * u[b]!;
+  const uMu = u.reduce((sum, v, a) => sum + v * Mu[a]!, 0);
+  const ug = u.reduce((sum, v, a) => sum + v * g[a]!, 0);
+  for (let a = 0; a < k; a++) {
+    g[a] = g[a]! - ug * u[a]!;
+    for (let b = 0; b < k; b++) M[a * k + b] = M[a * k + b]! - u[a]! * Mu[b]! - Mu[a]! * u[b]! + uMu * u[a]! * u[b]!;
+  }
+}
+
 /** A term's derivatives by the body's six variables (central differences): rows × 6. */
-function termJacobian(term: Term, b: Body, L: number, rows: number): Float64Array {
+function termJacobian(term: Equations, b: Body, L: number, rows: number): Float64Array {
   const h = 1e-6;
   const d = new Float64Array(rows * 6);
   const x = [0, 0, 0, 0, 0, 0];

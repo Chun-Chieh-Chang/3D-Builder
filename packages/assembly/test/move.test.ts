@@ -87,6 +87,70 @@ describe('dragging a component (A3.5): it moves only along the freedoms its mate
     }
   });
 
+  it('does not run off along the line of sight to come a little nearer to the cursor', () => {
+    // A pin free to slide in its hole, seen almost along the hole and pulled 15 mm aside: sliding would take it there too, but by 15 mm / lean along the hole.
+    const loose = () => [mate('concentric', ['base', HOLE], ['pin', SHANK], { align: 'aligned' })];
+    for (const lean of [0, 1e-6, 1.65e-4, 1e-3, 1e-2]) {
+      let pose = at([20, 10, -8]);
+      for (let k = 0; k < 5; k++) {
+        const s = solve([base, floating('pin', pose, 10, [0, 0, 5])], loose(), { goal: { body: 'pin', terms: drag([0, 0, 8], [35, 10, 0], [lean, 0, -1]) } });
+        allOk(s);
+        pose = s.poses.get('pin')!;
+      }
+      expect(Math.abs(pose.position[2] + 8), `lean ${lean}`).toBeLessThan(0.01);
+    }
+    // seen from well beside the hole, sliding is what the drag is for
+    const s = solve([base, floating('pin', at([20, 10, -8]), 10, [0, 0, 5])], loose(), { goal: { body: 'pin', terms: drag([0, 0, 8], [50, 10, 0], [1, 0, -1]) } });
+    close(s.poses.get('pin')!.position, [20, 10, 22]);
+  });
+
+  it('keeps its height in a slot when it is pulled past the end, seen from right above', () => {
+    // As the browser asked for it: the pin turned a little, grabbed off its axis. What the orientation says about sliding along the axis is rounding only.
+    const axis: Vec3 = [0, 1, 0];
+    const rotation: Quat = [-7.32353290521521e-12, -0.10481196554701668, 5.224573481695842e-12, 0.9944920572222643];
+    const slot = mate('slot', ['base', cylinder([70, 0, -30], axis, 5, false)], ['pin', cylinder([0, 0, 0], axis, 5)], { more: [{ body: 'base', geom: cylinder([100, 0, -30], axis, 5, false) }] });
+    let pose = at([82, -7, -30], rotation);
+    for (const x of [84.86392075243468, 88.77509899772909, 92.40690736835964, 96.31808561365406, 99.94989398428461, 103.86107222957904, 107.49288060020959]) {
+      const s = solve([base, floating('pin', pose, 15, [0, 15, 0])], [slot], { goal: { body: 'pin', terms: drag([-1.649218153951176, 30.000000000000004, -3.790330441046097], [x, 727.628380233385, -34.050864136300696], [0, -1, -2.220446049250313e-16], rotation) } });
+      allOk(s);
+      pose = s.poses.get('pin')!;
+      expect(pose.position[1], `cursor at ${x}`).toBeCloseTo(-7, 6);
+    }
+    close(pose.position, [100, -7, -30], 5);
+  });
+
+  it('150 pins free along their axis, pulled aside in any placement: none goes off along the line of sight', () => {
+    let seed = 11;
+    const rnd = (lo: number, hi: number) => ((seed = (seed * 16807) % 2147483647), lo + ((hi - lo) * seed) / 2147483647);
+    const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
+    for (let n = 0; n < 150; n++) {
+      const whole = at([rnd(-200, 200), rnd(-200, 200), rnd(-200, 200)], axisAngle(unit([rnd(-1, 1), rnd(-1, 1), rnd(0.1, 1)]), rnd(-3, 3)));
+      const world = (v: Vec3) => transformPoint(whole, v);
+      const turnedTo = (v: Vec3) => { const [o, e] = [world([0, 0, 0]), world(v)]; return [e[0] - o[0], e[1] - o[1], e[2] - o[2]] as Vec3; };
+      const grab: Vec3 = [rnd(-4, 4), rnd(-4, 4), rnd(0, 30)];
+      const lean = 10 ** rnd(-12, -1.6); // up to 1.4° off the axis
+      const way = rnd(-Math.PI, Math.PI);
+      const dir = turnedTo(unit([lean * Math.cos(way), lean * Math.sin(way), -1]));
+      const mates = rnd(0, 1) < 0.5
+        ? [mate('concentric', ['base', cylinder([0, 0, 0], [0, 0, 1], 5, false)], ['pin', cylinder([0, 0, 0], [0, 0, 1], 5)], { align: 'aligned' })]
+        : [mate('slot', ['base', cylinder([-6, 0, 0], [0, 0, 1], 5, false)], ['pin', cylinder([0, 0, 0], [0, 0, 1], 5)], { more: [{ body: 'base', geom: cylinder([6, 0, 0], [0, 0, 1], 5, false) }] })];
+      let pose = whole;
+      const start = transformPoint(pose, grab);
+      const reach = rnd(5, 60);
+      for (let k = 1; k <= 6; k++) {
+        const s = solve([{ ...base, pose: whole }, floating('pin', pose, 15, [0, 0, 15])], mates, { goal: { body: 'pin', terms: drag(grab, world([grab[0] + (reach * k) / 6, grab[1], grab[2] + 400]), dir, whole.rotation) } });
+        allOk(s);
+        pose = s.poses.get('pin')!;
+      }
+      const end = transformPoint(pose, grab);
+      const d = [0, 1, 2].map((i) => end[i]! - start[i]!);
+      const deep = d.reduce((a, v, i) => a + v * dir[i]!, 0);
+      // across the line no farther than the slot is long and the pin is wide (under 30 mm), and along it only what the lean gives for that
+      expect(Math.abs(deep), `#${n}, lean ${lean}`).toBeLessThan(1);
+      expect(Math.hypot(...d.map((v, i) => v - deep * dir[i]!)), `#${n} across`).toBeLessThan(30);
+    }
+  });
+
   it('stays put once dragged: solved again from where it went, it does not move', () => {
     const s = solve([base, seatedPin()], seat(), { goal: { body: 'pin', terms: drag([8, 0, 8], [10, 30, 50], [0, 0, -1]) } });
     const again = solve([base, floating('pin', s.poses.get('pin')!, 10, [0, 0, 5])], seat());
