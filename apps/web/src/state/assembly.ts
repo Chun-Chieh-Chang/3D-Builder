@@ -291,6 +291,11 @@ export interface AssemblyState {
   viewPick: Id | null;
   featurePick: { component: Id; feature: Id } | null;
   /**
+   * A component inside a sub-assembly, chosen in the FeatureManager (ADR 0047): the sub-assembly's component and the way down to it. Kept apart from
+   * `selected`, which is null meanwhile, so that no command on the selection (delete, hide, move …) works on the whole sub-assembly instead.
+   */
+  innerPick: { component: Id; path: Id[] } | null;
+  /**
    * Datums picked in the FeatureManager (the assembly's, or a component's own origin and planes, as SolidWorks lists them under a
    * component): shown in the graphics area, and the elements 「結合」 starts with, in the order they were picked.
    */
@@ -392,6 +397,17 @@ const shown = (type: MateType, v: number) => String(Math.round((type === 'angle'
 /** How long the exploded view takes to open or close (ms). */
 export const EXPLODE_MS = 500;
 
+/** A component inside a sub-assembly, as the FeatureManager lists it (see `subComponents`). */
+export interface SubComponent {
+  path: Id[];
+  /** Its file, by its path in the project folder; null when the sub-assembly's file names none. */
+  file: string | null;
+  depth: number;
+  name: string;
+  assembly: boolean;
+  missing: boolean;
+}
+
 export class AssemblyStore {
   private history: AssemblyHistory;
   private handle: FileSystemFileHandle | null;
@@ -468,6 +484,7 @@ export class AssemblyStore {
       selectedComponents: [],
       viewPick: null,
       featurePick: null,
+      innerPick: null,
       picks: [],
       opened: new Set(),
       insert: null,
@@ -522,6 +539,7 @@ export class AssemblyStore {
     if ('selected' in patch) {
       if (!('selectedComponents' in patch)) patch.selectedComponents=patch.selected&&this.history.doc.components.some(c=>c.id===patch.selected)?[patch.selected]:[];
       if (!('featurePick' in patch)) patch.featurePick = null;
+      if (!('innerPick' in patch)) patch.innerPick = null;
     }
     this.state = { ...this.state, ...patch };
     this.host.changed(this.state);
@@ -1762,6 +1780,18 @@ export class AssemblyStore {
     this.set({ selected: id, picks: [], viewPick: null });
   }
 
+  /** A component inside a sub-assembly, clicked in the FeatureManager: it alone is shown as chosen. */
+  selectInner(component: Id, path: Id[]): void {
+    this.set({ selected: null, picks: [], viewPick: null, innerPick: { component, path } });
+  }
+
+  /** The parts drawn for what `innerPick` chose, by their own ids: the one part, or every part of a sub-assembly inside the sub-assembly. */
+  innerLeafIds(): string[] {
+    const pick = this.state.innerPick;
+    if (!pick) return [];
+    return this.leaves().filter((l) => l.top === pick.component && !l.instanceOf && pick.path.every((id, i) => l.path[i] === id)).map((l) => l.id);
+  }
+
   selectComponentFeature(component: Id, feature: Id, fromView = false): void {
     this.set({
       selected: component, viewPick: fromView ? component : null, picks: [], featurePick: { component, feature },
@@ -2584,12 +2614,12 @@ export class AssemblyStore {
     return c ? componentName(doc.files.find((f) => f.id === c.file)?.path, c.instance) : componentId;
   }
 
-  /** What is inside a sub-assembly, in order, for the FeatureManager to list: each component's name and how deep it is (nested ones follow their sub-assembly). */
-  subComponents(componentId: Id): { path: Id[]; depth: number; name: string; assembly: boolean; missing: boolean }[] {
+  /** What is inside a sub-assembly, in order, for the FeatureManager to list: each component's name, its file in the project folder and how deep it is (nested ones follow their sub-assembly). */
+  subComponents(componentId: Id): SubComponent[] {
     const doc = this.history.doc;
     const c0 = doc.components.find((x) => x.id === componentId);
     const f0 = c0 && doc.files.find((f) => f.id === c0.file);
-    const out: { path: Id[]; depth: number; name: string; assembly: boolean; missing: boolean }[] = [];
+    const out: SubComponent[] = [];
     const walk = (path: string, above: readonly string[], ids: Id[]) => {
       const status = this.state.files.get(path);
       if (status?.status !== 'ok' || !status.assembly || above.includes(path)) return;
@@ -2598,7 +2628,7 @@ export class AssemblyStore {
         const childPath = file ? joinPath(dirName(path), file.path) : null;
         const child = childPath ? this.state.files.get(childPath) : undefined;
         const here = [...ids, c.id];
-        out.push({ path: here, depth: here.length, name: componentName(file?.path, c.instance), assembly: child?.status === 'ok' && !!child.assembly, missing: child?.status === 'missing' || child?.status === 'error' || !child });
+        out.push({ path: here, file: childPath, depth: here.length, name: componentName(file?.path, c.instance), assembly: child?.status === 'ok' && !!child.assembly, missing: child?.status === 'missing' || child?.status === 'error' || !child });
         if (childPath) walk(childPath, [...above, path], here);
       }
     };

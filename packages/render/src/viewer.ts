@@ -950,6 +950,7 @@ export class Viewer {
   private pickInstances = false;
   private hoveredInstance: string | null = null;
   private selectedInstances = new Set<string>();
+  private selectedParts = new Set<string>();
   private collidedInstances = new Set<string>();
   /** Single instances shown red, by their own key (a copy of a pattern, not its seed and the other copies). */
   private collidedParts = new Set<string>();
@@ -1700,8 +1701,10 @@ export class Viewer {
     });
   }
 
-  setSelectedComponents(keys: Iterable<string>): void {
+  /** Components shown as selected. `parts`: single instances instead (a part inside a sub-assembly), by their own keys. */
+  setSelectedComponents(keys: Iterable<string>, parts: Iterable<string> = []): void {
     this.selectedInstances = new Set(keys);
+    this.selectedParts = new Set(parts);
     this.paintInstances();
   }
 
@@ -1724,7 +1727,7 @@ export class Viewer {
     const own = this.displayMode !== 'hiddenRemoved';
     let colored = false;
     for (const [key, inst] of this.instances) {
-      const state = this.collidedInstances.has(inst.owner) || this.collidedParts.has(key) ? COLORS.componentCollided : inst.owner === this.hoveredInstance ? COLORS.componentHover : this.selectedInstances.has(inst.owner) ? COLORS.componentSelected : null;
+      const state = this.collidedInstances.has(inst.owner) || this.collidedParts.has(key) ? COLORS.componentCollided : inst.owner === this.hoveredInstance ? COLORS.componentHover : this.selectedInstances.has(inst.owner) || this.selectedParts.has(key) ? COLORS.componentSelected : null;
       const color = own ? inst.color : null;
       colored ||= color !== null;
       (inst.body.material as THREE.MeshStandardMaterial).color.set(state ?? color ?? COLORS.body);

@@ -253,8 +253,8 @@ export function AssemblyViewport() {
     const close = clearance && clearance.selected !== null ? clearance.pairs[clearance.selected] : undefined;
     // the part being edited in place is marked in the view, so that it is said which one is being worked on (ADR 0274 §4.1)
     const editing = editingPart ? [editingPart.componentId] : [];
-    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : []);
-  }, [asm.mate, asm.selected, asm.selectedComponents, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
+    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : [], !pair && !close && !asm.mate ? store.assembly?.innerLeafIds() : []);
+  }, [asm.mate, asm.selected, asm.selectedComponents, asm.innerPick, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
 
   // What a dragged component has run into (A3.6) is red; so are the two a motion study's last frame brings into contact (ADR 0301 §3.8)
   const motionRun = asm.motion?.run;
