@@ -1,5 +1,5 @@
 import { t } from '@3db/i18n';
-import { dirName, joinPath, type AssemblyDoc, type Id, type SourceTree } from '@3db/model';
+import { dirName, joinPath, type AssemblyDoc, type Id, type SourceTree, withInnerStates } from '@3db/model';
 import { readDocumentFile, sha256Hex } from '@3db/io';
 import type { AssemblyResult } from '@3db/regen';
 import type { Remote } from 'comlink';
@@ -37,8 +37,10 @@ export async function buildAssemblySource(api: Remote<KernelApi>, project: FileS
   const parts = new Map<string, PartInfo>();
   const cache = new Map<string, Promise<Node | null>>();
 
-  const load = (at: string, trail: readonly string[]): Promise<Node | null> => {
-    const known = cache.get(at);
+  // `shown`: ids an assembly above brings back though their own file suppresses them (ADR 0338), so they are read too; a file can be read both ways
+  const load = (at: string, trail: readonly string[], shown: readonly Id[] = []): Promise<Node | null> => {
+    const as = shown.length > 0 && /\.3dba$/i.test(at) ? `${at}|${JSON.stringify(shown)}` : at;
+    const known = cache.get(as);
     if (known && !trail.includes(at)) return known;
     const made = (async (): Promise<Node | null> => {
       if (/\.3dba$/i.test(at)) {
@@ -62,10 +64,11 @@ export async function buildAssemblySource(api: Remote<KernelApi>, project: FileS
         }
         hashes.push(`${at}=${await sha256Hex(bytes)}`);
         const children: Record<Id, Node> = {};
+        const back = [...new Set([...shown, ...(opened.doc.innerStates ?? []).flatMap((s) => (s.suppressed === false ? [s.path.at(-1)!] : []))])].sort();
         for (const c of opened.doc.components) {
           const file = opened.doc.files.find((f) => f.id === c.file);
-          if (!file || c.suppressed) continue;
-          const child = await load(joinPath(dirName(at), file.path), [...trail, at]);
+          if (!file || (c.suppressed && !(trail.length > 0 && shown.includes(c.id)))) continue;
+          const child = await load(joinPath(dirName(at), file.path), [...trail, at], back);
           if (child) children[c.id] = child;
         }
         return { kind: 'assembly', doc: opened.doc, children, path: at };
@@ -80,7 +83,7 @@ export async function buildAssemblySource(api: Remote<KernelApi>, project: FileS
       if (status.info) parts.set(status.key, status.info);
       return { kind: 'part', key: status.key, path: at, info: status.info };
     })();
-    cache.set(at, made);
+    cache.set(as, made);
     return made;
   };
 
@@ -89,8 +92,9 @@ export async function buildAssemblySource(api: Remote<KernelApi>, project: FileS
     if (!top || top.kind !== 'assembly') return { status: 'error', message: problems.length > 0 ? problems.slice(0, 5).join(t('cmd.listSeparator')) : messages.notAssembly(path) };
     if (problems.length > 0) return { status: 'error', message: problems.slice(0, 5).join(t('cmd.listSeparator')) };
     const treeOf = (n: Node): SourceTree => (n.kind === 'part' ? { kind: 'part', key: n.key, path: n.path } : { kind: 'assembly', doc: n.doc, path: n.path, children: Object.fromEntries(Object.entries(n.children).map(([id, c]) => [id, treeOf(c)])) });
-    const trees: Record<Id, SourceTree> = {};
-    for (const [id, c] of Object.entries(top.children)) trees[id] = treeOf(c);
+    const files: Record<Id, SourceTree> = {};
+    for (const [id, c] of Object.entries(top.children)) files[id] = treeOf(c);
+    const trees = withInnerStates(top.doc, files);
     const solution = await api.solveAssembly(top.doc, trees);
     const key = await sha256Hex(new TextEncoder().encode([...new Set(hashes)].sort().join('\n')));
     return { status: 'ok', key, stamps, assembly: { doc: top.doc, trees, solution, parts } };

@@ -1527,7 +1527,7 @@ export function findFeature(doc: PartDoc, id: Id): Feature | undefined {
 // ---------------------------------------------------------------- assembly (C15, A3.1, B9.4)
 
 /** Assemblies have their own version line: a part and an assembly change for different reasons. */
-export const ASSEMBLY_SCHEMA_VERSION = 10;
+export const ASSEMBLY_SCHEMA_VERSION = 11;
 
 /** Unit quaternion [x, y, z, w]. */
 export type Quat = [number, number, number, number];
@@ -1742,6 +1742,17 @@ export interface PartColor {
   color: string;
 }
 
+/**
+ * What this assembly says of a component inside one of its sub-assemblies (ADR 0338, v11): hidden or suppressed here, or not although the sub-assembly's own
+ * file says so. The sub-assembly's file is not changed, and its other uses are not either. An absent flag follows the file.
+ */
+export interface InnerState {
+  /** The sub-assembly's component, then the components to go through inside it, outermost first (at least two ids). */
+  path: Id[];
+  hidden?: boolean;
+  suppressed?: boolean;
+}
+
 export interface AssemblyDoc {
   kind: 'assembly';
   schemaVersion: number;
@@ -1761,6 +1772,8 @@ export interface AssemblyDoc {
   motions?: MotionStudy[];
   /** The colors chosen for parts (ADR 0335, v10), one entry a file at most. Absent: none. */
   partColors?: PartColor[];
+  /** What is hidden or suppressed inside sub-assemblies (ADR 0338, v11), one entry a path at most. Absent: nothing. */
+  innerStates?: InnerState[];
   /** As in parts (B1.3): ids are never reused. */
   idCounters: Record<string, number>;
 }

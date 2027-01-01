@@ -2,6 +2,7 @@ import { t } from '@3db/i18n';
 import { baseName } from './paths';
 import { componentPatternLabels, componentPatternProblem } from './componentPatterns';
 import type { SourceTree } from './assemblyTree';
+import { treeVariant } from './innerStates';
 import type { Id } from './ids';
 import type { AssemblyDoc } from './schema';
 
@@ -81,7 +82,7 @@ function group(components: AssemblyDoc['components'], trees: Readonly<Record<Id,
   const out = new Map<string, Counted>();
   const add = (tree: SourceTree, mirrored: boolean, qty: number) => {
     if (qty <= 0 || skip?.(tree)) return;
-    const key = `${tree.path ?? (tree.kind === 'part' ? tree.key : '')}|${mirrored}`;
+    const key = `${tree.path ?? (tree.kind === 'part' ? tree.key : '')}|${mirrored}|${treeVariant(tree)}`;
     const known = out.get(key);
     if (known) known.qty += qty;
     else out.set(key, { tree, mirrored, qty });

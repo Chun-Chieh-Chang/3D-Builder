@@ -1,6 +1,6 @@
 import { KernelError, type IgesExportOptions, type Kernel, type ShapeId, type StepExportOptions } from '@3db/kernel';
 import { t } from '@3db/i18n';
-import { componentPatternInstances, composePose, dirName, joinPath, mirrorKey, mirroredInside, mirroredPose, partColorsIn, type AssemblyDoc, type Id, type InnerPoses, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
+import { componentPatternInstances, composePose, dirName, joinPath, mirrorKey, mirroredInside, mirroredPose, partColorsIn, treeVariant, type AssemblyDoc, type Id, type InnerPoses, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
 import { componentName, partNameOf } from './names';
 
 /**
@@ -174,7 +174,7 @@ export function stepStructure(
 
   /** A sub-assembly file as a product, once: its components where its own mates put them (the same for every use of it). */
   const addSub = (path: string, tree: Extract<SourceTree, { kind: 'assembly' }>, solved: InnerPoses | undefined, mirrored = false): number => {
-    const at = mirrored ? `${path}:mx` : path;
+    const at = `${path}${mirrored ? ':mx' : ''}|${treeVariant(tree)}`; // with other components left out it is another product
     const known = subIndex.get(at);
     if (known !== undefined) return known;
     const instances = components(tree.doc, dirName(path), tree.children, (id) => solved?.poses.get(id) ?? tree.doc.components.find((c) => c.id === id)?.placement ?? null, solved?.inner, mirrored);

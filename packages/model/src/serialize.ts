@@ -6,6 +6,7 @@ import { checkViewCaption, dimensionRefs, normalizeDrawingRevision, validDimensi
 import { generalToleranceProblem } from './generalTolerance';
 import { validCalloutKey, validModelWords } from './drawingModelWords';
 import { colorOk } from './materials';
+import { innerPathOk } from './innerStates';
 import { isFilePath } from './paths';
 import { ASSEMBLY_SCHEMA_VERSION, SCHEMA_VERSION, type AssemblyDoc, type PartDoc } from './schema';
 
@@ -393,6 +394,8 @@ const assemblyMigrations: Record<number, (doc: Json) => Json> = {
   8: (doc) => doc,
   // v10: the colors chosen for parts (ADR 0335): an optional list, absent in older files. The version keeps older programs from dropping them unseen.
   9: (doc) => doc,
+  // v11: what is hidden or suppressed inside sub-assemblies (ADR 0338): an optional list, absent in older files. An older program would show and count those parts, so it must not open the file.
+  10: (doc) => doc,
 };
 
 export function parseAssembly(text: string): AssemblyDoc {
@@ -404,6 +407,11 @@ export function parseAssembly(text: string): AssemblyDoc {
   if (raw.partColors !== undefined) {
     const ok = (c: Json | null) => typeof c?.path === 'string' && isFilePath(c.path) && typeof c.color === 'string' && colorOk(c.color);
     if (!Array.isArray(raw.partColors) || !(raw.partColors as (Json | null)[]).every(ok)) throw new FormatError(t('format.badPartColors'));
+  }
+  if (raw.innerStates !== undefined) {
+    const flag = (v: unknown) => v === undefined || typeof v === 'boolean';
+    const ok = (s: Json | null) => innerPathOk(s?.path) && flag(s!.hidden) && flag(s!.suppressed);
+    if (!Array.isArray(raw.innerStates) || !(raw.innerStates as (Json | null)[]).every(ok)) throw new FormatError(t('format.badInnerStates'));
   }
   const ids = [...(raw.files as Json[]), ...(raw.components as Json[]), ...(raw.mates as Json[]), ...((raw.patterns as Json[] | undefined) ?? []), ...((raw.motions as Json[] | undefined) ?? []), ...((raw.explosions as { id: string; steps?: Json[] }[] | undefined) ?? []).flatMap((v) => [v as Json, ...(v.steps ?? [])])].map((x) => x.id as string);
   // As for parts: counters cover every id in the file, even one edited by hand or by a script.

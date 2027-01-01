@@ -54,6 +54,7 @@ export function subsetProblems(doc: AssemblyDoc): string[] {
   }
   if (doc.patterns?.some((p) => [p.axis1, p.axis2].some((a) => a?.kind === 'ref' && a.ref.path?.length))) why.push('some pattern directions are on parts inside sub-assemblies');
   if (doc.components.some((c) => c.suppressed || c.hidden)) why.push('some components are suppressed or hidden');
+  if (doc.innerStates?.length) why.push('some parts inside sub-assemblies are suppressed or hidden');
   if (doc.mates.some((m) => m.suppressed)) why.push('some mates are suppressed');
   const others = [...new Set(doc.mates.map((m) => m.type))].filter((type) => !MATE_ELEMENTS[type]);
   if (others.length) why.push(`it has ${others.join(', ')} mates (only ${Object.keys(MATE_ELEMENTS).join(', ')} are solved here)`);

@@ -14,6 +14,7 @@ export * from './assembly';
 export * from './units';
 export * from './measureView';
 export * from './assemblyTree';
+export * from './innerStates';
 export * from './componentPatterns';
 export * from './bom';
 export * from './explosion';

@@ -21,6 +21,7 @@ export const lowlevel = {
   'format.notAssembly': '不是組合件文件',
   'format.noComponents': '缺少零組件清單',
   'format.noMates': '缺少結合清單',
+  'format.badInnerStates': '次組合件內零組件的隱藏或抑制設定無效',
   'format.badPartColors': '零件顏色的資料無效',
   'rules.dupEntity': '重複的圖元 ID：{id}',
   'rules.missingPoint': '圖元 {id} 參考了不存在的點',

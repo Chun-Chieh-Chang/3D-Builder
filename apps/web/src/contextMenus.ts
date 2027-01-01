@@ -182,6 +182,10 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
     entry('open-inner', t(self.assembly ? 'subassembly.open' : 'ctx.openPart'), () => store.openInnerComponent(component, path), !self.file || self.missing),
     entry('open-inner-parent', t('subassembly.openParent', { name: nameAt(above) }), () => store.openInnerComponent(component, above)),
     SEPARATOR,
+    // in this assembly only: the sub-assembly's file stays as it is (ADR 0338)
+    ...(self.suppressed ? [] : [entry('hide-inner', t(self.hidden ? 'subassembly.show' : 'subassembly.hide'), () => assembly!.setInnerState(component, path, 'hidden', !self.hidden))]),
+    entry('suppress-inner', t(self.suppressed ? 'tree.unsuppress' : 'tree.suppress'), () => assembly!.setInnerState(component, path, 'suppressed', !self.suppressed)),
+    SEPARATOR,
     ...path.map((_, i) => {
       const up = path.slice(0, path.length - 1 - i);
       return entry('select-sub-assembly', t('subassembly.select', { name: nameAt(up) }), () => (up.length ? assembly!.selectInner(component, up) : assembly!.select(component)));
@@ -190,7 +194,7 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
 }
 
 export function assemblyMenu(s: UiState, component: Id | null, feature?: Id): MenuEntry[] {
-  if (component === null) return tidy([command(s, 'insert-component'), command(s, 'mate'), ...(s.asm?.doc.components.some(c => c.hidden) ? [entry('show-hidden-components', t('tree.showHiddenComponents'), () => store.assembly?.showHiddenComponents())] : []), SEPARATOR, ...viewItems(s)]);
+  if (component === null) return tidy([command(s, 'insert-component'), command(s, 'mate'), ...(s.asm?.doc.components.some(c => c.hidden) || s.asm?.doc.innerStates?.some((x) => x.hidden) ? [entry('show-hidden-components', t('tree.showHiddenComponents'), () => store.assembly?.showHiddenComponents())] : []), SEPARATOR, ...viewItems(s)]);
   const c = s.asm?.doc.components.find((x) => x.id === component);
   if (!c) return [];
   return tidy([

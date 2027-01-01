@@ -12,7 +12,14 @@ import type { AssemblyDoc, PatternAxis, Pose } from './schema';
 export type SourceTree =
   /** path: the file in the project folder (the parts list names parts by it); not needed to solve or draw. */
   | { kind: 'part'; key: string; path?: string }
-  | { kind: 'assembly'; doc: AssemblyDoc; children: Record<Id, SourceTree>; path?: string };
+  | {
+      kind: 'assembly';
+      doc: AssemblyDoc;
+      children: Record<Id, SourceTree>;
+      path?: string;
+      /** Components an assembly above suppressed (`withInnerStates`): solved with the others, so that nothing inside moves, and then left out. */
+      leftOut?: readonly Id[];
+    };
 
 /** Where the components of a sub-assembly are inside it (its own coordinates), and the same for the sub-assemblies in it. */
 export interface InnerPoses {

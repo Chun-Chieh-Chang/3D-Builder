@@ -78,7 +78,7 @@ M.run = async () => {
     await H.waitFor(() => store.getState().active === 'part' && store.getState().fileName === '削邊銷.3dbx', 15000, 'the part');
     const alone = store.getState().editingPart === null;
     await back();
-    return { labels, chosen, alone, pass: labels.length === 3 && labels[2].includes('選取次組合件「定位組<1>」') && labels[1].includes('定位組<1>') && chosen === 's0/pa' && alone };
+    return { labels, chosen, alone, pass: labels.length === 5 && labels[4].includes('選取次組合件「定位組<1>」') && labels[1].includes('定位組<1>') && chosen === 's0/pa' && alone };
   });
   await step('4 ... and the sub-assembly it is in', async () => {
     await click((await menu('s0/pa'))[1]);
@@ -140,7 +140,41 @@ M.run = async () => {
     await press(...over('s0/pa'));
     const moving = H.asm().selected;
     store.assembly.closeMove();
+    store.assembly.undo(); // as it was opened, so the next step is not asked to save it
+    await H.wait(300);
     return { started, moving, pass: started.join() === 's0' && moving === 's0' };
+  });
+  await step('8 a part inside one sub-assembly hidden and suppressed from here: only there, undone in one step, its file as it was', async () => {
+    await window.__sub.open();
+    await expand('s0');
+    const file = async () => [...(await H.readAt('組件/定位組.3dba'))].join();
+    const before = await file();
+    const drawn = () => [...store.viewer.instances.keys()].sort().join();
+    const pose = (id) => store.assembly.leaves().find((l) => l.id === id)?.pose.position.map((v) => v.toFixed(6)).join();
+    const all = drawn();
+    await click(row('s0/pa').querySelector('[data-eye]'));
+    const hidden = drawn();
+    const faded = row('s0/pa').className.includes('hidden-component');
+    const listed = () => store.assembly.bom().flat.map((r) => `${r.name}:${r.qty}`).sort().join();
+    const countHidden = listed();
+    await click(document.querySelector('[data-action="show-hidden-components"]'));
+    const shown = drawn();
+    const pin = pose('s0/pb');
+    await click((await menu('s0/p1')).find((b) => b.dataset.action === 'suppress-inner'));
+    await H.waitFor(() => [...H.asm().solution.mates.values()].every((m) => m.status === 'suppressed'), 8000, 'its mates suppressed with it');
+    const out = { drawn: drawn(), bom: listed(), pin: pose('s0/pb'), struck: row('s0/p1').className.includes('suppressed') };
+    await H.save('夾具.3dba');
+    const { buildAssemblySource } = await import('/src/state/assemblySource.ts');
+    const say = (x) => String(x);
+    const source = await buildAssemblySource(store.api, store.project, '夾具.3dba', { cycle: say, missing: say, notAssembly: say });
+    const inDrawing = source.status === 'ok' && source.assembly.trees.s0.doc.components.filter((c) => c.suppressed).map((c) => c.id).join();
+    const same = (await file()) === before;
+    store.assembly.undo();
+    await H.waitFor(() => [...H.asm().solution.mates.values()].every((m) => m.status === 'ok'), 8000, 'the mates again');
+    return {
+      all, hidden, faded, countHidden, shown, out, pin, inDrawing, status: source.status, same, undone: drawn(),
+      pass: hidden === all.replace('s0/pa,', '') && faded && countHidden === ['定位板:2', '削邊銷:4'].sort().join() && shown === all && out.drawn === all.replace('s0/p1,', '') && out.bom === ['定位板:1', '削邊銷:4'].sort().join() && out.pin === pin && out.struck && inDrawing === 'p1' && same && drawn() === all,
+    };
   });
   return { name: 'inner-part-select', steps, pass: steps.every((s) => s.pass) };
 };
