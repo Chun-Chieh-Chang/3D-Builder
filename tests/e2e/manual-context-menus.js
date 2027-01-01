@@ -429,7 +429,7 @@ C.assembly = async () => {
   };
   // 'lock-component-link' / 'unlock-component-link' / 'detach-component-link' are the external-reference lines of ADR 0274 §5
   // (§12.3: three commands in the right-click menu of a component). The ids are always present; only the labels change with the link state.
-  const ON_COMPONENT = ['open-component', 'relink-component', 'lock-component-link', 'unlock-component-link', 'detach-component-link', 'mate', 'move-component', 'rotate-component', 'move-with-triad', 'float-component', 'hide-component', 'transparent-component', 'appearance', 'suppress-component', 'delete-component', 'toggle-sidebar', 'toggle-top-menu', 'toggle-grid'];
+  const ON_COMPONENT = ['open-component', 'relink-component', 'lock-component-link', 'unlock-component-link', 'detach-component-link', 'mate', 'move-component', 'rotate-component', 'move-with-triad', 'float-component', 'hide-component', 'transparent-component', 'appearance', 'suppress-component', 'copy-with-mates', 'replace-components', 'isolate', 'delete-component', 'toggle-sidebar', 'toggle-top-menu', 'toggle-grid'];
   let block;
 
   await step('1 a new assembly with the plate (fixed) and the V-block (floating)', async () => {
