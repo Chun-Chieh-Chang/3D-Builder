@@ -69,6 +69,9 @@ export function formSubAssembly(doc: AssemblyDoc, ids: readonly Id[], options: F
   childDoc.components = members.map((c) => ({ ...clone(c), placement: clone(options.placements?.get(c.id) ?? c.placement), fixed: c.fixed || (!anchored && c === base) }));
   // the parts keep the colors chosen for them when the new file is opened by itself (ADR 0335); it is in the same folder, so the paths are the same
   if (doc.partColors) childDoc.partColors = clone(doc.partColors);
+  // what was said of the components inside the ones that move goes with them: the new file says it now
+  const states = (doc.innerStates ?? []).filter((s) => inside.has(s.path[0]!));
+  if (states.length > 0) childDoc.innerStates = clone(states);
   const lies = (m: Mate) => refsOf(m).every((r) => r.component !== null && inside.has(r.component));
   childDoc.mates = doc.mates.filter(lies).map((m) => clone(m));
   countersFor([...childDoc.files.map((f) => f.id), ...childDoc.components.map((c) => c.id), ...childDoc.mates.map((m) => m.id)], childDoc.idCounters);
@@ -87,6 +90,9 @@ export function formSubAssembly(doc: AssemblyDoc, ids: readonly Id[], options: F
     b: through(m.b, inside, sub),
     ...(m.more ? { more: m.more.map((r) => through(r, inside, sub)) } : {}),
   }));
+  const kept = (parent.innerStates ?? []).filter((s) => !inside.has(s.path[0]!));
+  if (kept.length > 0) parent.innerStates = kept;
+  else delete parent.innerStates;
   for (const view of parent.explosions ?? []) {
     view.steps = view.steps.map((s): ExplodeStep => {
       const moved = [...new Set(s.components.map((id) => (inside.has(id) ? sub : id)))];

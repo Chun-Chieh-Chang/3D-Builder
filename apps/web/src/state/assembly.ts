@@ -68,6 +68,7 @@ import {
   type Physical,
   type Pose,
   type Quat,
+  withInnerStates,
   type SourceTree,
   type Vec3,
 } from '@3db/model';
@@ -406,6 +407,9 @@ export interface SubComponent {
   name: string;
   assembly: boolean;
   missing: boolean;
+  /** As it is in this assembly (ADR 0338), whether its own file or this one says so. */
+  hidden: boolean;
+  suppressed: boolean;
 }
 
 export class AssemblyStore {
@@ -981,8 +985,13 @@ export class AssemblyStore {
     return { kind: 'assembly', doc: status.assembly, children, path };
   }
 
-  /** What each component of the assembly is (components whose file is not read yet are left out). */
+  /** What each component of the assembly is (components whose file is not read yet are left out), with what this assembly hides and suppresses inside its sub-assemblies (ADR 0338). */
   private trees(): Record<Id, SourceTree> {
+    return withInnerStates(this.history.doc, this.fileTrees());
+  }
+
+  /** The same as the files say it, before what this assembly says of it. */
+  private fileTrees(): Record<Id, SourceTree> {
     const trees: Record<Id, SourceTree> = {};
     for (const c of this.history.doc.components) {
       const file = this.history.doc.files.find((f) => f.id === c.file);
@@ -1848,13 +1857,37 @@ export class AssemblyStore {
   /** 「隱藏」, 「抑制」, 「透明」 and their opposites (C15.5): one undo step. */
   showHiddenComponents(): void {
     const ids = this.history.doc.components.filter(c => c.hidden).map(c => c.id);
-    if (ids.length) this.setComponentState(ids, 'hidden', false);
+    const inner = (this.history.doc.innerStates ?? []).filter((s) => s.hidden).map((s) => ({ path: s.path, hidden: null }));
+    this.beforeStates();
+    const cmds: AssemblyCommand[] = [
+      ...(ids.length ? [{ type: 'setComponentState' as const, componentIds: ids, state: 'hidden' as const, value: false }] : []),
+      ...(inner.length ? [{ type: 'setInnerStates' as const, states: inner }] : []),
+    ];
+    if (cmds.length > 0 && !this.refuseLocked() && !this.refuseStudying()) this.history.applyBatch(cmds, 'showHiddenComponents'); // one undo step
+  }
+
+  /** A mate or a pattern being defined would keep pointing at what is gone. */
+  private beforeStates(): void {
+    if (this.state.mate) this.cancelMate();
+    if (this.state.pattern) this.cancelPattern();
+  }
+
+  /**
+   * 「隱藏」 or 「抑制」 on a component inside a sub-assembly, in this assembly only (ADR 0338). What the files say already is not repeated, so that the component
+   * follows its own file again.
+   */
+  setInnerState(component: Id, path: readonly Id[], state: 'hidden' | 'suppressed', value: boolean): void {
+    let tree: SourceTree | undefined = withInnerStates({}, this.fileTrees())[component];
+    for (const id of path.slice(0, -1)) tree = tree?.kind === 'assembly' ? tree.children[id] : undefined;
+    const own = tree?.kind === 'assembly' ? tree.doc.components.find((c) => c.id === path.at(-1)) : undefined;
+    if (!own) return;
+    this.beforeStates();
+    this.execute({ type: 'setInnerStates', states: [{ path: [component, ...path], [state]: value === !!own[state] ? null : value }] });
   }
 
   setComponentState(componentIds: Id[], state: ComponentState, value: boolean): void {
     if (componentIds.length === 0) return;
-    if (this.state.mate) this.cancelMate(); // a mate being defined would keep pointing at what is gone
-    if (this.state.pattern) this.cancelPattern();
+    this.beforeStates();
     this.execute({ type: 'setComponentState', componentIds, state, value });
   }
 
@@ -2623,7 +2656,8 @@ export class AssemblyStore {
     const c0 = doc.components.find((x) => x.id === componentId);
     const f0 = c0 && doc.files.find((f) => f.id === c0.file);
     const out: SubComponent[] = [];
-    const walk = (path: string, above: readonly string[], ids: Id[]) => {
+    const top = this.trees()[componentId];
+    const walk = (path: string, above: readonly string[], ids: Id[], tree: SourceTree | undefined) => {
       const status = this.state.files.get(path);
       if (status?.status !== 'ok' || !status.assembly || above.includes(path)) return;
       for (const c of status.assembly.components) {
@@ -2631,11 +2665,12 @@ export class AssemblyStore {
         const childPath = file ? joinPath(dirName(path), file.path) : null;
         const child = childPath ? this.state.files.get(childPath) : undefined;
         const here = [...ids, c.id];
-        out.push({ path: here, file: childPath, depth: here.length, name: componentName(file?.path, c.instance), assembly: child?.status === 'ok' && !!child.assembly, missing: child?.status === 'missing' || child?.status === 'error' || !child });
-        if (childPath) walk(childPath, [...above, path], here);
+        const now = tree?.kind === 'assembly' ? (tree.doc.components.find((x) => x.id === c.id) ?? c) : c;
+        out.push({ path: here, hidden: !!now.hidden, suppressed: !!now.suppressed, file: childPath, depth: here.length, name: componentName(file?.path, c.instance), assembly: child?.status === 'ok' && !!child.assembly, missing: child?.status === 'missing' || child?.status === 'error' || !child });
+        if (childPath) walk(childPath, [...above, path], here, tree?.kind === 'assembly' ? tree.children[c.id] : undefined);
       }
     };
-    if (f0) walk(joinPath(this.folder, f0.path), [], []);
+    if (f0) walk(joinPath(this.folder, f0.path), [], [], top);
     return out;
   }
 

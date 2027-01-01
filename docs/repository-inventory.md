@@ -6,8 +6,8 @@
 
 | 項目 | 程式來源值 |
 |---|---|
-| 零件／組合件／工程圖 Schema | 104／10／53 |
-| ADR 文件 | 336 |
+| 零件／組合件／工程圖 Schema | 104／11／53 |
+| ADR 文件 | 337 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 280／275／349 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -712,6 +712,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0335：組合件自選零件顏色](<adr/0335-chosen-part-colors-in-an-assembly.md>)
 - [ADR 0336：隱藏側邊欄與上方選單](<adr/0336-hide-the-sidebar-and-the-top-menu.md>)
 - [ADR 0337：取消零件範本，接頭改由建模指令開始](<adr/0337-remove-part-templates.md>)
+- [ADR 0338：在上層組合件單獨隱藏或抑制次組合件內的零件（組合件 Schema v11）](<adr/0338-hide-or-suppress-inside-a-sub-assembly.md>)
 
 ### 歷史驗證
 

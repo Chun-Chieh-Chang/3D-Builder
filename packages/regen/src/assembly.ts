@@ -40,7 +40,14 @@ function innerPosesOf(s: SubAssemblyPart): InnerPoses {
 export function sourceFromTree(tree: SourceTree | undefined, partOfKey: (key: string) => MatePart | null): MateSource | null {
   if (!tree) return null;
   if (tree.kind === 'part') return partOfKey(tree.key);
-  return solveSubAssembly(tree.doc, (id) => sourceFromTree(tree.children[id], partOfKey)).part;
+  const partOf = (id: Id) => sourceFromTree(tree.children[id], partOfKey);
+  const gone = new Set(tree.leftOut);
+  if (gone.size === 0) return solveSubAssembly(tree.doc, partOf).part;
+  // what an assembly above suppressed is still what the others are held by in the file: solved with them, then left out, so nothing else inside moves (ADR 0338)
+  const whole = { ...tree.doc, components: tree.doc.components.map(({ suppressed, ...c }) => (suppressed && !gone.has(c.id) ? { ...c, suppressed } : c)) };
+  const { part } = solveSubAssembly(whole, partOf);
+  const without = <V>(m: ReadonlyMap<Id, V>) => new Map([...m].filter(([id]) => !gone.has(id)));
+  return { ...part, poses: without(part.poses), parts: without(part.parts), leftOut: new Set([...part.leftOut, ...gone]) };
 }
 
 /** `solveAssembly` for components described by trees. */

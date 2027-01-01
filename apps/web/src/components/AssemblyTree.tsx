@@ -231,7 +231,7 @@ export function AssemblyTree() {
         <Icon name="assembly" />
         <span>{name}</span>
       </div>
-      {asm.doc.components.some(c => c.hidden) && <button className="show-hidden" data-action="show-hidden-components" onClick={() => a?.showHiddenComponents()}>{t('tree.showHiddenComponents')}</button>}
+      {(asm.doc.components.some(c => c.hidden) || asm.doc.innerStates?.some((s) => s.hidden)) && <button className="show-hidden" data-action="show-hidden-components" onClick={() => a?.showHiddenComponents()}>{t('tree.showHiddenComponents')}</button>}
       {linkNotice && (
         <button className="show-hidden link-notice" data-action="follow-file-links" onClick={() => a?.followFileLinks()} title={linkNotice.title}>
           <Icon name="warning" />
@@ -320,7 +320,7 @@ export function AssemblyTree() {
                     key={s.path.join('/')}
                     ref={asm.innerPick?.component === c.id && asm.innerPick.path.join('/') === s.path.join('/') ? innerRow : undefined}
                     data-inner-component={[c.id, ...s.path].join('/')}
-                    className={`tree-row sub-component ${asm.innerPick?.component === c.id && asm.innerPick.path.join('/') === s.path.join('/') ? 'selected' : ''} ${s.missing ? 'error' : ''}`}
+                    className={`tree-row sub-component ${asm.innerPick?.component === c.id && asm.innerPick.path.join('/') === s.path.join('/') ? 'selected' : ''} ${s.missing ? 'error' : ''} ${s.suppressed ? 'suppressed' : ''} ${s.hidden ? 'hidden-component' : ''}`}
                     style={{ paddingLeft: 16 + 14 * s.depth }}
                     title={t('subassembly.insideTip')}
                     onClick={() => a.selectInner(c.id, s.path)}
@@ -333,6 +333,21 @@ export function AssemblyTree() {
                     <Icon name={s.assembly ? 'assembly' : 'part'} />
                     <span className="name">{s.name}</span>
                     {s.missing && <Icon name="error" className="status-error" />}
+                    {!s.suppressed && !c.suppressed && (
+                      <button
+                        className={s.hidden ? 'vis-toggle' : 'vis-toggle shown'}
+                        data-eye={[c.id, ...s.path].join('/')}
+                        title={s.hidden ? t('tree.show') : t('tree.hide')}
+                        aria-label={s.hidden ? t('tree.show') : t('tree.hide')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          a.setInnerState(c.id, s.path, 'hidden', !s.hidden);
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        <Icon name={s.hidden ? 'eyeOff' : 'eye'} />
+                      </button>
+                    )}
                   </li>
                 ))}
               {!sub && expandable && opened.has(c.id) && partRows(c)}
