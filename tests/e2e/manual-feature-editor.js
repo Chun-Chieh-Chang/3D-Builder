@@ -17,6 +17,9 @@ function input(label){const row=[...document.querySelectorAll('[data-parameter-e
 function type(el,value){el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));}
 async function apply(){await H.waitFor(()=>!state().rebuilding&&document.querySelector('[data-parameter-editor] .pm-ok')&&!document.querySelector('[data-parameter-editor] .pm-ok').disabled,5000,'Apply enabled');document.querySelector('[data-parameter-editor] .pm-ok').click();try{await H.waitFor(()=>!state().editing,5000,'edit committed');}catch(e){throw new Error(e.message+' '+JSON.stringify({rebuilding:state().rebuilding,invalid:[...document.querySelectorAll('[data-parameter-editor] [aria-invalid=true]')].map(x=>x.outerHTML),button:document.querySelector('[data-parameter-editor] .pm-ok')?.outerHTML,notice:state().notice,features:state().result.features}));}await ready();}
 async function edit(){const row=await H.treeClick('e');row.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));await H.waitFor(()=>document.querySelector('[data-parameter-editor]'),5000,'parameter editor');}
+// The camera moves by itself while a feature is being made: the first solid is zoomed to fit, and the docked parameter panel narrows the view. Under load
+// that can come after any wait here, so the screen axis of one millimetre is read at each press, in the same task (DEV_LOG 2027-01-01).
+function axisNow(center,normal,grow=1){const v=store.viewer,a=v.screenPoint(center),b=v.screenPoint(center.map((x,i)=>x+normal[i]*grow)),axis=[b[0]-a[0],b[1]-a[1]];return Math.hypot(...axis)<1e-4?[0,-grow/v.pixelSize()]:axis;}
 M.floating=async()=>{
  await setup();await edit();must(document.querySelectorAll('[data-parameter-editor]').length===1,'one editor');const box=document.querySelector('[data-parameter-editor]').getBoundingClientRect();must(box.right<=innerWidth&&box.bottom<=innerHeight,'card within viewport');
  type(input('深度'),'6*3');await volume(10800);must(feature().dir1.depth==='6*3','expression preserved live');await window.__shot?.('floating-expression-preview');await apply();store.undo();await volume(6000);store.redo();await volume(10800);
@@ -41,12 +44,12 @@ M.dragAfterZoom=async()=>{
 };
 M.drag=async()=>{
  await setup(false);await H.treeClick('s');await H.action('特徵','伸長填料/基材');await ready();const f=state().doc.features.find(f=>f.type==='extrude');must(f,'new extrude');const button=await H.waitFor(()=>document.querySelector('[data-action="drag-extrude-preview"]'),5000,'construction handle');must(!button.disabled,'numeric depth draggable');const depth=Number(f.dir1.depth),v=store.viewer,frame=state().result.frames.get('s'),center=state().result.faceFingerprints[state().result.faceNames.indexOf(`${f.id}:cap:end`)].center;
- const a=v.screenPoint(center),b=v.screenPoint(center.map((x,i)=>x+frame.normal[i]));let axis=[b[0]-a[0],b[1]-a[1]];if(Math.hypot(...axis)<1e-4)axis=[0,-1/v.pixelSize()];const r=button.getBoundingClientRect(),from=[r.x+r.width/2,r.y+r.height/2],pid=71;
+ let axis=axisNow(center,frame.normal);const r=button.getBoundingClientRect(),from=[r.x+r.width/2,r.y+r.height/2],pid=71;
  const send=(target,event,delta)=>target.dispatchEvent(new PointerEvent(event,{bubbles:true,cancelable:true,pointerId:pid,button:0,buttons:event==='pointerup'?0:1,clientX:from[0]+axis[0]*delta,clientY:from[1]+axis[1]*delta}));
  // 逾時時要分得出：事件沒被處理（深度不變）、把手用的軸與這裡不同（深度不是 +5）、或重算沒回來
  const snap=()=>({axis,viewAxis:v.screenPoint(center.map((x,i)=>x+frame.normal[i])).map((x,i)=>x-v.screenPoint(center)[i]),canvas:document.querySelector('.viewport-canvas').getBoundingClientRect().toJSON(),handle:document.querySelector('[data-action="drag-extrude-preview"]')?.textContent,depth:state().doc.features.find(x=>x.id===f.id)?.dir1.depth,volume:state().result?.mass?.volume,rebuilding:state().rebuilding,editing:!!state().editing,gesture:!!store.cancelFeatureGesture,notice:state().notice});
  const before=snap();send(button,'pointerdown',0);send(window,'pointermove',5);const sent=snap();try{await volume(600*(depth+5));}catch(e){throw new Error(e.message+' '+JSON.stringify({before,sent,after:snap()}));}must(state().editing&&Number(state().doc.features.find(x=>x.id===f.id).dir1.depth)===depth+5,'native preview before release');await window.__shot?.('live-drag-before-release');send(window,'pointermove',-depth-4);await volume(2400);must(state().doc.features.find(x=>x.id===f.id).dir1.reverse,'crossing plane reverses');send(window,'pointerup',-depth-4);await apply();store.undo();await ready();must(!state().doc.features.some(x=>x.id===f.id),'single undo removes whole creation');store.redo();await volume(2400);
- const row=await H.treeClick(f.name);row.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));await H.waitFor(()=>state().editing,5000,'edit again');await ready();const btn=document.querySelector('[data-action="drag-extrude-preview"]');send(btn,'pointerdown',0);await H.wait(50);send(window,'pointermove',-2);await volume(3600);must(store.cancelFeatureGesture,'gesture cancellation registered');window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await volume(2400);must(state().editing,'Escape restores only gesture');document.querySelector('[data-parameter-editor] .pm-cancel').click();await volume(2400);return{pass:true,beforeRelease:true,reversed:true,undo:true,cancel:true};
+ const row=await H.treeClick(f.name);row.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));await H.waitFor(()=>state().editing,5000,'edit again');await ready();const btn=document.querySelector('[data-action="drag-extrude-preview"]');axis=axisNow(center,frame.normal);send(btn,'pointerdown',0);await H.wait(50);send(window,'pointermove',-2);await volume(3600);must(store.cancelFeatureGesture,'gesture cancellation registered');window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await volume(2400);must(state().editing,'Escape restores only gesture');document.querySelector('[data-parameter-editor] .pm-cancel').click();await volume(2400);return{pass:true,beforeRelease:true,reversed:true,undo:true,cancel:true};
 };
 /** 除料也要能用同一支操控器：拖進材料加深、跨面翻反向、反向切到空氣時如實報告。 */
 M.cutDrag=async()=>{
@@ -63,16 +66,17 @@ M.cutDrag=async()=>{
  const depth=Number(f.dir1.depth),v=store.viewer,frame=state().result.frames.get('s2'),center=state().result.faceFingerprints[state().result.faceNames.indexOf(`${f.id}:cap:end`)]?.center;
  must(center,'the cut end cap is named');
  // 除料的正值軸朝材料內（與法向相反）：操控器掛箭頭的同一個映射
- const a=v.screenPoint(center),b=v.screenPoint(center.map((x,i)=>x-frame.normal[i])),len=Math.hypot(b[0]-a[0],b[1]-a[1]);
- let axis=len<1e-4?[0,1/v.pixelSize()]:[(b[0]-a[0])/len,(b[1]-a[1])/len];
+ let axis=axisNow(center,frame.normal,-1);
  const r0=button.getBoundingClientRect(),from=[r0.x+r0.width/2,r0.y+r0.height/2],pid=91;
- const send=(target,event,delta)=>target.dispatchEvent(new PointerEvent(event,{bubbles:true,cancelable:true,pointerId:pid,button:0,buttons:event==='pointerup'?0:1,clientX:from[0]+axis[0]*len*delta,clientY:from[1]+axis[1]*len*delta}));
+ const send=(target,event,delta)=>target.dispatchEvent(new PointerEvent(event,{bubbles:true,cancelable:true,pointerId:pid,button:0,buttons:event==='pointerup'?0:1,clientX:from[0]+axis[0]*delta,clientY:from[1]+axis[1]*delta}));
  send(button,'pointerdown',0);send(window,'pointermove',5);
  await volume(block-30*20*(depth+5));
  must(state().editing&&state().doc.features.find(x=>x.id===f.id).dir1.depth===String(depth+5),'native preview before release');
  // 拖曳不放開時，掛在端面的把手要跟著指標 1:1 走（除料的痛點：以前會反向跑掉）
- const r1=button.getBoundingClientRect(),at=[r1.x+r1.width/2,r1.y+r1.height/2],along=(at[0]-from[0])*axis[0]+(at[1]-from[1])*axis[1];
- must(along>0.5*len*5&&along<1.5*len*5,'handle follows the pointer into the material, not away from it');
+ // 以模型為準：把手離「原端面現在的畫面位置」幾毫米，鏡頭中途移動也不影響；React 稍後才重畫，所以等它
+ let along=NaN;
+ const moved=()=>{const at=document.querySelector('.extrude-preview-handle').getBoundingClientRect(),was=v.screenPoint(center),mm=axisNow(center,frame.normal,-1),len=Math.hypot(...mm);along=((at.x-was[0])*mm[0]+(at.y-was[1])*mm[1])/(len*len);return Math.abs(along-5)<0.05;};
+ try{await H.waitFor(moved,5000,'the handle');}catch{throw new Error(`handle follows the pointer into the material, not away from it: ${along} mm of 5`);}
  await window.__shot?.('cut-drag-deepen');
  send(window,'pointermove',-(depth+4)); // 跨過草圖平面：正向除料反向，切到材料外
  await H.waitFor(()=>{const d=state().doc.features.find(x=>x.id===f.id);return d.dir1.type==='blind'&&!!d.dir1.reverse;},5000,'crossing the plane reverses the cut');
@@ -94,7 +98,7 @@ M.cutDrag=async()=>{
  const row=await H.treeClick(f.name);row.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
  await H.waitFor(()=>state().editing,5000,'edit again');await ready();
  const btn=document.querySelector('[data-action="drag-extrude-preview"]');must(btn&&!btn.disabled,'edit handle');
- send(btn,'pointerdown',0);await H.wait(50);
+ axis=axisNow(center,frame.normal,-1);send(btn,'pointerdown',0);await H.wait(50);
  send(window,'pointermove',-2);await volume(block-30*20*(depth+3));
  must(store.cancelFeatureGesture,'gesture cancellation registered');
  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
