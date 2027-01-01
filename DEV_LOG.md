@@ -1,5 +1,12 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2027-01-01 — v0.23.0 公開
+
+- 內容、雜湊與 CI 見[版本履歷](docs/desktop-release-history.md)。打包流程的升級基準改為 `0.23.0`。
+- 發版前跑了完整的單元測試（7912 項通過）與完整的 `verify:ui`（358／358），都沒有重試。
+- **過程的錯誤**：查 `verify-ui.mjs` 的參數時用了 `--help`，它沒有這個參數，會直接開始跑整套測試。要看用法請讀檔頭的註解。
+- 依使用者要求刪除三個舊的工作資料夾與兩個本機分支，見 [handoff](handoff.md)。
+
 ## 2027-01-01 — 五種機械結合的畫面操作測試，與拖曳沿視線飛走的修正
 
 - **內容**：新增 `tests/e2e/manual-mechanical-mates.js`（六個工作：鉸鏈、狹槽、右旋與左旋螺釘、齒條、萬向接頭）。修正 `packages/assembly/src/solver.ts` 的拖曳。詳見 [ADR 0341](docs/adr/0341-mechanical-mates.md)。
