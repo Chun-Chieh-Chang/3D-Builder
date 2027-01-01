@@ -10,7 +10,7 @@ import { COMPONENT_MESH, Kernel, isTrap, rethrowTrap, type ThicknessReport, type
 import { encodeShade, flatViewLines, mergePreviewMeshes, rasterizeShade, withoutHiddenEdges, type ShadeImage, type ViewLines } from '@3db/drawing';
 import { otherPartSnapItems, featureCallouts, findEntrance, valueCorner, variableCorners, silhouetteProjector, silhouetteItems, drawingAnchors, holeFeatures, projectDrawingView, elementFacts, drawingSketchCircles, drawingSketchFacts, placedViewFeatures, sketchesTextPrefixes, viewFeatures, viewEdges, findClearance, findInterference, flatDrawingGeometry, flatPattern, FlatError, sheetChecks, sweepClearance, measureTargets, convertEdges, intersectFaces, modelSnapItems, edgeMateGeometry, exportFaces, faceColors, intoFrame, faceEdges, faceMateGeometry, followReferences, NO_NAMES, NO_TOPOLOGY, sketchEntityRefs, ReferenceProblem, Regenerator, solveAssembly, solveAssemblyTree, externalLast, externalProblems, externalRefsWithLastGeometry, tryExternal, updateExternalParts as runExternalUpdate, type ExternalTrial, type ReferenceScope, motionDriverValue, sourceFromTree, type MatePart, type AssemblyResult, type AssemblySolveOptions, type BodyInfo, type FlatReport, type HoleFeatures, type RebuildResult, type SheetCheck, type SheetCheckLimits, poseFrame, inversePose } from '@3db/regen';
 import { edgeFingerprint, faceFingerprint, vertexFingerprint } from '@3db/naming';
-import { exportAssemblyStep, placedParts, placeMesh, writeStl, writePartFile, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
+import { exportAssemblyStep, exportColors, placedParts, placeMesh, writeStl, writePartFile, type StlSource, modelMesh, objName, sceneTriangles, writeGlb, writeObj, type MeshScene, exportPartIges, exportPartStep, portableShape, readComponentFile, stepAssemblyPlan, type StepAssemblyPlan } from '@3db/io';
 import type { SnapItem, SourcePart, SourceProvider } from '@3db/regen';
 import { subtractionVolumes, type SubtractionVolume } from '@3db/regen';
 import { mergeMeshes } from './mergeMesh';
@@ -632,7 +632,7 @@ const api: KernelApi = {
           own.map((b) => {
             const placed = mirrored ? kernel.transformed(b.shape, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]) : b.shape;
             try {
-              return { mesh: kernel.mesh(placed, quality), colors: part.colors.slice(b.face0, b.face0 + b.faces) };
+              return { mesh: kernel.mesh(placed, quality), colors: exportColors(part.colors.slice(b.face0, b.face0 + b.faces), u.color) };
             } finally {
               if (placed !== b.shape) kernel.release(placed);
             }
@@ -796,7 +796,7 @@ const api: KernelApi = {
         const fit = portableShape(kernel, placed);
         if (fit.converted) made.push(fit.shape);
         if (fit.failed) stuck++;
-        shapes.push({ shape: fit.shape, name: u.name, faceColors: part.colors }); // a mirror keeps the order of the faces, so the same colors
+        shapes.push({ shape: fit.shape, name: u.name, faceColors: exportColors(part.colors, u.color) }); // a mirror keeps the order of the faces, so the same colors
       }
       const warnings = stuck > 0 ? [t('export.offsetKept', { n: String(stuck) })] : [];
       const text = exportAssemblyStep(kernel, name, shapes, instances, subs, warnings);

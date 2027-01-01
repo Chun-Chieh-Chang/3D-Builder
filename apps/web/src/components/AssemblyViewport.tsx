@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DATUM_PLANES, IDENTITY_ROTATION, isDatumPlaneName, poseMatrix, transformPoint, type MateRef, type PlaneFrame, type Pose, type Vec3 } from '@3db/model';
+import { DATUM_PLANES, IDENTITY_ROTATION, isDatumPlaneName, partColorsIn, poseMatrix, transformPoint, type MateRef, type PlaneFrame, type Pose, type Vec3 } from '@3db/model';
 import { partNameOf } from '@3db/io';
 import { ownerFeatures } from '@3db/naming';
 import { Viewer, type DatumDisplay, type InstanceElement, type PlaneDisplay, type ViewInstance, type ViewPart, type ViewState } from '@3db/render';
@@ -220,8 +220,10 @@ export function AssemblyViewport() {
     // every part to draw: a component that is a part, and the parts inside a sub-assembly, which belong to the component they are in (C15.4)
     // hidden ones are solved but not drawn, so they cannot be picked either (C15.5)
     const leaves = store.assembly?.leaves() ?? [];
+    // the color chosen for a part (ADR 0335) is always shown; 「依零件配色」 colors the others
+    const chosen = partColorsIn(asm.doc, asm.folder);
     const colors = colorByPart ? partColors(leaves) : null;
-    const instances: ViewInstance[] = leaves.flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, transparent: l.transparent, color: colors?.get(l.id) }] : []));
+    const instances: ViewInstance[] = leaves.flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, transparent: l.transparent, color: chosen(l.file) ?? colors?.get(l.id) }] : []));
     v.setInstances(instances);
     // Fit once per open (or first insert), when every part that can be shown is shown.
     const loading = [...asm.files.values()].some((s) => s.status === 'loading');

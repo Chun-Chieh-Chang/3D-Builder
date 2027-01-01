@@ -70,6 +70,7 @@ export const model: Translation = {
   'cmd.idInUse': 'The ID is already used: {id}',
   'asm.fileNotFound': 'File not found: {id}',
   'asm.linkStateInvalid': 'Invalid link state: "{state}"',
+  'asm.partColorPath': 'Invalid part file path for a color: "{path}"',
   'asm.contentHashInvalid': 'Invalid content hash',
   'cmd.nameEmpty': 'The name cannot be empty',
   'cmd.featureNameTaken': 'There is already a feature named "{name}"; use another name, such as "{free}"',

@@ -207,7 +207,7 @@ export const ACTIONS: UiAction[] = [
   { id: 'open-drawing-part', get label() { return t('drawingUi.openPartButton'); }, group: 'file', enabled: (s) => drawingOn(s) && !!store.drawingStore?.partToOpen(), run: () => openDrawingPart() },
 
   { id: 'equations', get label() { return t('action.equations'); }, group: 'tools', enabled: partIdle, run: () => store.openDialog('equations') },
-  { id: 'appearance', get label() { return t('action.appearance'); }, group: 'tools', enabled: partIdle, run: () => store.openDialog('appearance') },
+  { id: 'appearance', get label() { return t('action.appearance'); }, group: 'tools', enabled: (s) => partIdle(s) || (assemblyIdle(s) && hasComponents(s)), run: () => store.openDialog('appearance') },
   { id: 'options', get label() { return t('action.options'); }, group: 'tools', enabled: () => true, run: () => store.openDialog('options') },
   { id: 'shortcuts', get label() { return t('action.shortcuts'); }, group: 'tools', enabled: () => true, run: () => store.openDialog('shortcuts') },
   { id: 'measure-part', get label() { return t('measure.act'); }, group: 'tools', enabled: (s) => s.active === 'part' && canMeasure(s), run: toggleMeasure, active: () => store.getState().measure !== null },

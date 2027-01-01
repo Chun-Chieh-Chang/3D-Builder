@@ -5,6 +5,7 @@ import { store, useStore, useWindowTitle } from './state/store';
 import { AssemblyTree } from './components/AssemblyTree';
 import { AssemblyViewport } from './components/AssemblyViewport';
 import { CommandBar } from './components/CommandBar';
+import { PartColorsDialog } from './components/PartColorsDialog';
 import { LuerDialog } from './components/LuerDialog';
 import { AppearanceDialog, AutoDrawingDialog, EquationsDialog, OptionsDialog, IgesOptionsDialog, MeshOptionsDialog, PropertiesDialog, ShortcutsDialog, StepOptionsDialog, StlImportDialog, StlOptionsDialog, TemplateDialog } from './components/ParametersDialogs';
 import { BrowserProjectsDialog, ProjectFileDialog } from './components/BrowserProjects';
@@ -183,6 +184,7 @@ export function App() {
       <AiControlDialog />
       <CheckDialog />
       <AppearanceDialog />
+      <PartColorsDialog />
       <StepOptionsDialog />
       <IgesOptionsDialog />
       <StlOptionsDialog />

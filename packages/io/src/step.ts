@@ -1,6 +1,6 @@
 import { KernelError, type IgesExportOptions, type Kernel, type ShapeId, type StepExportOptions } from '@3db/kernel';
 import { t } from '@3db/i18n';
-import { componentPatternInstances, composePose, dirName, joinPath, mirrorKey, mirroredInside, mirroredPose, type AssemblyDoc, type Id, type InnerPoses, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
+import { componentPatternInstances, composePose, dirName, joinPath, mirrorKey, mirroredInside, mirroredPose, partColorsIn, type AssemblyDoc, type Id, type InnerPoses, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
 import { componentName, partNameOf } from './names';
 
 /**
@@ -97,9 +97,13 @@ export function exportAssemblyStep(kernel: Kernel, name: string, parts: readonly
   );
 }
 
+/** The colors a part's faces go out with in an assembly: the one chosen for the part there on all of them, else the part file's own. */
+export const exportColors = (own: readonly (string | null)[], chosen: string | undefined): (string | null)[] => own.map((c) => chosen ?? c);
+
 /** What an assembly export is made of, before it is written: the parts (by their content key), the sub-assemblies, the components of the top level, and files that cannot be used. */
 export interface StepStructure {
-  parts: { key: string; name: string }[];
+  /** `color`: the one chosen for the part in this assembly (ADR 0335), which goes over the colors of its faces. */
+  parts: { key: string; name: string; color?: string }[];
   subs: StepSub[];
   instances: StepInstance[];
   /** Files (project paths) a component of the export needs and does not have, with why: nothing is left out silently. */
@@ -128,6 +132,7 @@ export function stepStructure(
   const unreadable: StepStructure['unreadable'] = [];
   const partIndex = new Map<string, number>();
   const subIndex = new Map<string, number>();
+  const colorOf = partColorsIn(doc, folder);
   const note = (path: string) => {
     if (!unreadable.some((u) => u.path === path)) unreadable.push({ path, why: status(path) ?? '' });
   };
@@ -140,7 +145,9 @@ export function stepStructure(
       if (index === undefined) {
         index = parts.length;
         partIndex.set(at, index);
-        parts.push(mirrored ? { key: mirrorKey(tree.key), name: `${partNameOf(file.path)}${t('pattern.mirrorSuffix')}` } : { key: tree.key, name: partNameOf(file.path) });
+        const color = colorOf(path);
+        const part = mirrored ? { key: mirrorKey(tree.key), name: `${partNameOf(file.path)}${t('pattern.mirrorSuffix')}` } : { key: tree.key, name: partNameOf(file.path) };
+        parts.push(color ? { ...part, color } : part);
       }
       return { part: index };
     }

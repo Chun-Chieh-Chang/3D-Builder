@@ -4,7 +4,8 @@ import { countersFor, IdAllocator, type Id } from './ids';
 import { CommandError } from './commands';
 import { isDatumPlaneName } from './datums';
 import { evalAngle, evalLength, ExprError } from './expr';
-import { isFilePath, joinPath, relativePath } from './paths';
+import { isFilePath, joinPath, normalizePath, relativePath } from './paths';
+import { colorOk } from './materials';
 import { isValidPose } from './pose';
 import { componentPatternProblem } from './componentPatterns';
 import { activeExplosion, explodeStepProblem } from './explosion';
@@ -44,6 +45,11 @@ export type AssemblyCommand =
    * longer reads the file. `lastKnownHash` records what the file was when the state was set.
    */
   | { type: 'setFileLink'; fileId: Id; state: 'linked' | 'locked' | 'detached'; lastKnownHash?: string; at?: number }
+  /**
+   * The colors of parts in this assembly (ADR 0335), by file path as in `FileRef`; `null` takes the color away. A part inside a sub-assembly is named the
+   * same way, so whether the assembly uses the file is not checked here. One undo step for all of them.
+   */
+  | { type: 'setPartColors'; colors: { path: string; color: string | null }[] }
   /** Deletes components and the mates on them (as SolidWorks does). Files no component uses any more go too; all their ids stay issued. */
   | { type: 'deleteComponents'; componentIds: Id[] }
   /** Adds a mate at the end of the mates folder (C15.8). */
@@ -189,8 +195,14 @@ export function nextInstance(doc: AssemblyDoc, fileId: Id): number {
 export function relocateAssembly(doc: AssemblyDoc, from: string, to: string): AssemblyDoc {
   if (from === to) return doc;
   return produce(doc, (d) => {
-    for (const f of d.files) f.path = relativePath(to, joinPath(from, f.path));
+    for (const f of [...d.files, ...(d.partColors ?? [])]) f.path = relativePath(to, joinPath(from, f.path));
   });
+}
+
+/** The color chosen for a part file (its path in the project folder, `Leaf.file`) in an assembly that is in `folder`; null when none was. */
+export function partColorsIn(doc: Pick<AssemblyDoc, 'partColors'>, folder: string): (file: string | undefined) => string | null {
+  const colors = new Map((doc.partColors ?? []).map((c) => [joinPath(folder, c.path), c.color]));
+  return (file) => (file === undefined ? null : (colors.get(normalizePath(file)) ?? null));
 }
 
 function componentOf(draft: Draft<AssemblyDoc>, id: Id): Draft<Component> {
@@ -262,6 +274,9 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
       const other = draft.files.find((f) => f.path === cmd.path);
       // A file pointed at another one follows it again (ADR 0274 §5.4): the link state belonged to the old file.
       delete file.link;
+      // The part keeps its color under its new path, unless the new file has one already. The old entry stays: a sub-assembly may still use the old file.
+      const color = draft.partColors?.find((c) => c.path === file.path)?.color;
+      if (color && !draft.partColors!.some((c) => c.path === cmd.path)) draft.partColors!.push({ path: cmd.path, color });
       if (!other) {
         file.path = cmd.path;
         return;
@@ -274,6 +289,20 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
       for (const c of moving) if (taken.has(c.instance)) c.instance = next++;
       countersFor([file.id], draft.idCounters); // its id is never handed out again
       draft.files = draft.files.filter((f) => f.id !== file.id);
+      return;
+    }
+    case 'setPartColors': {
+      for (const { path, color } of cmd.colors) {
+        if (!isFilePath(path)) throw new CommandError(t('asm.partColorPath', { path: String(path) }));
+        if (color !== null && !colorOk(color)) throw new CommandError(t('cmd.colorInvalid'));
+      }
+      const next = new Map((draft.partColors ?? []).map((c) => [c.path, c.color]));
+      for (const { path, color } of cmd.colors) {
+        if (color === null) next.delete(path);
+        else next.set(path, color.toLowerCase());
+      }
+      if (next.size > 0) draft.partColors = [...next].map(([path, color]) => ({ path, color }));
+      else delete draft.partColors;
       return;
     }
     case 'setFileLink': {

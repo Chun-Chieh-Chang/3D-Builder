@@ -68,6 +68,7 @@ export const model = {
   'cmd.idInUse': 'ID 已被使用：{id}',
   'asm.fileNotFound': '找不到檔案：{id}',
   'asm.linkStateInvalid': '連結狀態無效：「{state}」',
+  'asm.partColorPath': '上色的零件檔路徑無效：「{path}」',
   'asm.contentHashInvalid': '內容雜湊無效',
   'cmd.nameEmpty': '名稱不可空白',
   'cmd.featureNameTaken': '已經有名稱是「{name}」的特徵，請改用其他名稱，例如「{free}」',

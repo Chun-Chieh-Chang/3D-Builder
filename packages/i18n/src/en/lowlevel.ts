@@ -23,6 +23,7 @@ export const lowlevel: Translation = {
   'format.notAssembly': 'Not an assembly document',
   'format.noComponents': 'The component list is missing',
   'format.noMates': 'The mate list is missing',
+  'format.badPartColors': 'The part colors are not valid',
   'rules.dupEntity': 'Duplicate entity ID: {id}',
   'rules.missingPoint': 'Entity {id} refers to a point that does not exist',
   'rules.dupEnd': 'The end points of entity {id} are the same',

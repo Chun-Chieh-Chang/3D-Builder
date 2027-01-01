@@ -186,6 +186,7 @@ export function assemblyMenu(s: UiState, component: Id | null, feature?: Id): Me
     SEPARATOR,
     command(s, 'hide-component'),
     command(s, 'transparent-component'),
+    command(s, 'appearance'),
     command(s, 'suppress-component'),
     SEPARATOR,
     command(s, 'delete-component'),
