@@ -206,7 +206,7 @@ M.run = async () => {
     if (!document.querySelector('.sub-component')) row.querySelector('.twisty').click();
     await H.wait(200);
     const inner = document.querySelector('.sub-component');
-    return { title: inner?.title ?? '', pass: /次組合件裡的零件：.*在這裡不能單獨移動，要改位置請開啟次組合件/.test(inner?.title ?? '') };
+    return { title: inner?.title ?? '', pass: /次組合件裡的零件：.*在這裡不能單獨移動，除非把次組合件設為彈性，或開啟次組合件修改/.test(inner?.title ?? '') };
   });
   return { name: 'D1', steps, pass: steps.every((s) => s.pass) };
 };

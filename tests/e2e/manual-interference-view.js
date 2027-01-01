@@ -342,8 +342,10 @@ M.ring = async () => {
   await step('2 one ring for each piece of every pair, each on the screen where its point is (±2 px), and the list gives that point', async () => {
     const s = state();
     const f = (x) => (Math.round(x * 100) / 100 + 0).toFixed(2);
-    const offs = [];
-    s.pairs.forEach((p, i) => p.regions.forEach((g, k) => offs.push(ringOf(i, k) ? ringOff(ringOf(i, k), g.anchor) : Infinity)));
+    const away = () => s.pairs.flatMap((p, i) => p.regions.map((g, k) => (ringOf(i, k) ? ringOff(ringOf(i, k), g.anchor) : Infinity)));
+    // a ring is put in its place by the next picture drawn, which a busy computer draws late: waited for, and a ring that stays away fails below
+    await H.waitFor(() => away().every((d) => d <= 2), 5000, 'the rings in their places').catch(() => {});
+    const offs = away();
     const texts = s.pairs.map((p, i) => row(i, '[data-field="at"]')?.textContent.startsWith(`位置 (${anchorOf(p).map(f).join(', ')}) mm`));
     return { pass: markers().length === ringsOf([0, 1, 2, 3]) && offs.every((d) => d <= 2) && texts.every(Boolean), rings: markers().length, offs, texts };
   });
