@@ -166,7 +166,8 @@ export function componentFeatureMenu(component: Id, featureId: Id): MenuEntry[] 
   ];
 }
 
-/** A component inside a sub-assembly (ADR 0047): its own file, and the sub-assembly it is in, which is where it can be changed. */
+/** A component inside a sub-assembly (ADR 0047): its own file, and the sub-assembly it is in, which is where it can be changed;
+ * then, as SolidWorks offers them, the sub-assemblies round it to select instead, the nearest first. */
 export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntry[] {
   const assembly = store.assembly;
   const state = assembly?.getState();
@@ -176,9 +177,15 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
   const self = at(path);
   if (!self) return [];
   const above = path.slice(0, -1);
+  const nameAt = (p: readonly Id[]) => (p.length ? at(p)?.name ?? '' : assembly!.componentLabel(component));
   return [
     entry('open-inner', t(self.assembly ? 'subassembly.open' : 'ctx.openPart'), () => store.openInnerComponent(component, path), !self.file || self.missing),
-    entry('open-inner-parent', t('subassembly.openParent', { name: above.length ? at(above)?.name ?? '' : assembly!.componentLabel(component) }), () => store.openInnerComponent(component, above)),
+    entry('open-inner-parent', t('subassembly.openParent', { name: nameAt(above) }), () => store.openInnerComponent(component, above)),
+    SEPARATOR,
+    ...path.map((_, i) => {
+      const up = path.slice(0, path.length - 1 - i);
+      return entry('select-sub-assembly', t('subassembly.select', { name: nameAt(up) }), () => (up.length ? assembly!.selectInner(component, up) : assembly!.select(component)));
+    }),
   ];
 }
 

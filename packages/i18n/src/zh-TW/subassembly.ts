@@ -12,6 +12,7 @@ export const subassembly = {
   'subassembly.suppressedCannotMove': '「{name}」已抑制，不能移動（在設計樹按右鍵→「恢復抑制」）',
   'subassembly.pathSeparator': '／',
   'subassembly.open': '開啟次組合件',
+  'subassembly.select': '選取次組合件「{name}」',
   'subassembly.openParent': '開啟所屬的次組合件「{name}」',
   'subassembly.insideTip': '次組合件裡的零件：按一下在圖面標示它，按右鍵可開啟它；在這裡不能單獨移動，要改位置請開啟次組合件',
   'subassembly.notAssembly': '「{path}」不是組合件',

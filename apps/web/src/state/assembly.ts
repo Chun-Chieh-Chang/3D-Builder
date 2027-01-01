@@ -291,7 +291,7 @@ export interface AssemblyState {
   viewPick: Id | null;
   featurePick: { component: Id; feature: Id } | null;
   /**
-   * A component inside a sub-assembly, chosen in the FeatureManager (ADR 0047): the sub-assembly's component and the way down to it. Kept apart from
+   * A component inside a sub-assembly, chosen in the FeatureManager or the view (ADR 0047): the sub-assembly's component and the way down to it. Kept apart from
    * `selected`, which is null meanwhile, so that no command on the selection (delete, hide, move …) works on the whole sub-assembly instead.
    */
   innerPick: { component: Id; path: Id[] } | null;
@@ -1780,9 +1780,12 @@ export class AssemblyStore {
     this.set({ selected: id, picks: [], viewPick: null });
   }
 
-  /** A component inside a sub-assembly, clicked in the FeatureManager: it alone is shown as chosen. */
+  /** A component inside a sub-assembly, clicked in the FeatureManager or in the view: it alone is shown as chosen, and the tree is opened to its row. */
   selectInner(component: Id, path: Id[]): void {
-    this.set({ selected: null, picks: [], viewPick: null, innerPick: { component, path } });
+    this.set({
+      selected: null, picks: [], viewPick: null, innerPick: { component, path },
+      opened: this.state.opened.has(component) ? this.state.opened : new Set([...this.state.opened, component]),
+    });
   }
 
   /** The parts drawn for what `innerPick` chose, by their own ids: the one part, or every part of a sub-assembly inside the sub-assembly. */

@@ -149,6 +149,8 @@ export interface Snap {
  * `matrix` (4×4, column-major) maps the part's coordinates into the scene.
  */
 export interface ViewInstance {
+  /** Hovered and clicked on its own, though it belongs to `owner` (a part inside a sub-assembly): the events then name it as `part`. Dragging still takes the owner. */
+  single?: boolean;
   key: string;
   part: string;
   matrix: ArrayLike<number>;
@@ -223,6 +225,8 @@ interface Instance {
   part: string;
   /** The component it belongs to (see `ViewInstance.owner`). */
   owner: string;
+  /** `ViewInstance.single`. */
+  single: boolean;
   /** Made see-through by the user (ViewInstance.transparent), whatever the focus does to it. */
   userTransparent: boolean;
   /** `ViewInstance.color`. */
@@ -680,7 +684,7 @@ export interface ViewerEvents {
   /** The right button was pressed and released while a tool owns the left one (a sketch is being edited): the sketch's own menu (快速抓取), not the picking menu. */
   onToolContextMenu?: (clientX: number, clientY: number) => void;
   /** A right click (not a right drag, which turns a component) on the graphics area of an assembly: the component under the cursor, or null. */
-  onComponentContextMenu?: (key: string | null, clientX: number, clientY: number, face?: InstanceElement) => void;
+  onComponentContextMenu?: (key: string | null, clientX: number, clientY: number, face?: InstanceElement, part?: string) => void;
   /** Edge under the cursor changed (index into the mesh's edges, or -1). */
   onEdgeHover?: (edge: number) => void;
   /** Left click on an edge (or -1 on empty space / faces). */
@@ -710,10 +714,10 @@ export interface ViewerEvents {
   onLabelDoubleClick?: (key: string) => void;
   /** A label was dragged with the left button and let go at (clientX, clientY): once, on release, so one drag is one step to undo. */
   onLabelDrag?: (key: string, clientX: number, clientY: number) => void;
-  /** Component under the cursor changed (an instance key, or null). */
-  onComponentHover?: (key: string | null) => void;
+  /** Component under the cursor changed (an instance key, or null); `part`: the instance itself, when it is picked on its own (`ViewInstance.single`). */
+  onComponentHover?: (key: string | null, part?: string) => void;
   /** Left click on a component (null on empty space). */
-  onComponentClick?: (key: string | null, additive: boolean, face?: InstanceElement) => void;
+  onComponentClick?: (key: string | null, additive: boolean, face?: InstanceElement, part?: string) => void;
   /** Element of a component under the cursor changed (while elements are picked). */
   onElementHover?: (element: InstanceElement | null) => void;
   onElementClick?: (element: InstanceElement | null, additive: boolean) => void;
@@ -949,6 +953,8 @@ export class Viewer {
   private focus: { keys: Set<string>; others: FocusOthers } | null = null;
   private pickInstances = false;
   private hoveredInstance: string | null = null;
+  /** The one part of it under the pointer, when that is picked on its own. */
+  private hoveredPart: string | undefined;
   private selectedInstances = new Set<string>();
   private selectedParts = new Set<string>();
   private collidedInstances = new Set<string>();
@@ -1052,7 +1058,7 @@ export class Viewer {
       // components, not the faces of one, while no mate is being defined
       if (this.pickInstances && !this.pickElements && this.events.onComponentContextMenu) {
         const hit = this.componentHit(e.clientX, e.clientY);
-        return void this.events.onComponentContextMenu(hit?.owner ?? null, e.clientX, e.clientY, hit?.face);
+        return void this.events.onComponentContextMenu(hit?.owner ?? null, e.clientX, e.clientY, hit?.face, hit?.part);
       }
       this.events.onContextMenu?.(e.clientX, e.clientY);
     });
@@ -1250,12 +1256,13 @@ export class Viewer {
         this.scene.add(inst.group);
       }
       inst.owner = i.owner ?? i.key;
+      inst.single = !!i.single;
       inst.userTransparent = !!i.transparent;
       inst.color = i.color ?? null;
       this.styleInstance(inst);
       setMatrix(inst.group, i.matrix);
     }
-    if (this.hoveredInstance !== null && ![...this.instances.values()].some((i) => i.owner === this.hoveredInstance)) this.setHoveredInstance(null);
+    if (this.hoveredInstance !== null && ![...this.instances].some(([key, i]) => this.isHovered(key, i))) this.setHoveredInstance(null);
     this.updateCap();
     this.updateSectionEdges();
     this.lastSilViewDir = null; // the silhouettes are kept while the camera stays; a component that moved, came, went or turned transparent changes them too
@@ -1340,7 +1347,7 @@ export class Viewer {
           group.add(m);
           return m;
         });
-    return { part, owner: '', userTransparent: false, color: null, group, body, edges, edgePick, marks, references };
+    return { part, owner: '', single: false, userTransparent: false, color: null, group, body, edges, edgePick, marks, references };
   }
 
   private removeInstance(key: string): void {
@@ -1715,11 +1722,16 @@ export class Viewer {
     this.paintInstances();
   }
 
-  private setHoveredInstance(key: string | null): void {
-    if (key === this.hoveredInstance) return;
+  private setHoveredInstance(key: string | null, part?: string): void {
+    if (key === this.hoveredInstance && part === this.hoveredPart) return;
     this.hoveredInstance = key;
+    this.hoveredPart = part;
     this.paintInstances();
-    this.events.onComponentHover?.(key);
+    this.events.onComponentHover?.(key, part);
+  }
+
+  private isHovered(key: string, inst: Instance): boolean {
+    return this.hoveredPart === undefined ? inst.owner === this.hoveredInstance : key === this.hoveredPart && inst.single;
   }
 
   private paintInstances(): void {
@@ -1727,7 +1739,7 @@ export class Viewer {
     const own = this.displayMode !== 'hiddenRemoved';
     let colored = false;
     for (const [key, inst] of this.instances) {
-      const state = this.collidedInstances.has(inst.owner) || this.collidedParts.has(key) ? COLORS.componentCollided : inst.owner === this.hoveredInstance ? COLORS.componentHover : this.selectedInstances.has(inst.owner) || this.selectedParts.has(key) ? COLORS.componentSelected : null;
+      const state = this.collidedInstances.has(inst.owner) || this.collidedParts.has(key) ? COLORS.componentCollided : this.isHovered(key, inst) ? COLORS.componentHover : this.selectedInstances.has(inst.owner) || this.selectedParts.has(key) ? COLORS.componentSelected : null;
       const color = own ? inst.color : null;
       colored ||= color !== null;
       (inst.body.material as THREE.MeshStandardMaterial).color.set(state ?? color ?? COLORS.body);
@@ -1738,11 +1750,7 @@ export class Viewer {
     this.requestRender();
   }
 
-  private pickInstance(clientX: number, clientY: number): string | null {
-    return this.componentHit(clientX, clientY)?.owner ?? null;
-  }
-
-  private componentHit(clientX: number, clientY: number): { owner: string; face?: InstanceElement } | null {
+  private componentHit(clientX: number, clientY: number): { owner: string; part?: string; face?: InstanceElement } | null {
     if (this.instances.size === 0) return null;
     const r = this.rayAt(clientX, clientY);
     const hit = new THREE.Raycaster(r.origin, r.direction).intersectObjects(this.shownBodies()).find((h) => this.kept(h.point));
@@ -1750,7 +1758,8 @@ export class Viewer {
     for (const [key, inst] of this.instances) {
       if (inst.body !== hit.object) continue;
       const index = hit.faceIndex == null ? undefined : this.partGeometry.get(inst.part)?.triangleFace[hit.faceIndex];
-      return index === undefined ? { owner: inst.owner } : { owner: inst.owner, face: { key, kind: 'face', index } };
+      const hitOf = inst.single ? { owner: inst.owner, part: key } : { owner: inst.owner };
+      return index === undefined ? hitOf : { ...hitOf, face: { key, kind: 'face', index } };
     }
     return null;
   }
@@ -1853,7 +1862,7 @@ export class Viewer {
   setComponentFocus(focus: { keys: Iterable<string>; others: FocusOthers } | null): void {
     this.focus = focus ? { keys: new Set(focus.keys), others: focus.others } : null;
     for (const inst of this.instances.values()) this.styleInstance(inst);
-    if (this.hoveredInstance !== null && ![...this.instances.values()].some((i) => i.owner === this.hoveredInstance && i.group.visible)) this.setHoveredInstance(null);
+    if (this.hoveredInstance !== null && ![...this.instances].some(([key, i]) => this.isHovered(key, i) && i.group.visible)) this.setHoveredInstance(null);
     this.updateCap();
     this.updateSectionEdges();
     this.lastSilViewDir = null;
@@ -3432,7 +3441,10 @@ export class Viewer {
     if (e.buttons !== 0) return;
     // over a handle of the triad, only the handle is lit
     if (this.hoverTriad(e.clientX, e.clientY)) return void this.setHoveredInstance(null);
-    if (this.pickInstances) this.setHoveredInstance(this.pickInstance(e.clientX, e.clientY));
+    if (this.pickInstances) {
+      const hit = this.componentHit(e.clientX, e.clientY);
+      this.setHoveredInstance(hit?.owner ?? null, hit?.part);
+    }
     if (this.pickElements) this.setHoveredElement(this.pickElement(e.clientX, e.clientY));
     // One element at a time, in the order a click takes it (pickOrder), another part's instead of the edited part's when it is that one a click takes.
     const own = this.pickOrder(e.clientX, e.clientY);
@@ -3499,7 +3511,7 @@ export class Viewer {
     if (this.pickElements) return void this.events.onElementClick?.(this.pickElement(e.clientX, e.clientY), additive);
     if (this.pickInstances) {
       const hit = this.componentHit(e.clientX, e.clientY);
-      return void this.events.onComponentClick?.(hit?.owner ?? null, additive, hit?.face);
+      return void this.events.onComponentClick?.(hit?.owner ?? null, additive, hit?.face, hit?.part);
     }
     const p = this.pickOrder(e.clientX, e.clientY);
     const other = this.contextAt(e.clientX, e.clientY, p, e.shiftKey);

@@ -14,6 +14,7 @@ export const subassembly: Translation = {
   'subassembly.suppressedCannotMove': '"{name}" is suppressed and cannot be moved (right-click it in the tree and choose Unsuppress)',
   'subassembly.pathSeparator': ' / ',
   'subassembly.open': 'Open Sub-assembly',
+  'subassembly.select': 'Select Sub-assembly "{name}"',
   'subassembly.openParent': 'Open Its Sub-assembly "{name}"',
   'subassembly.insideTip': 'A part inside the sub-assembly: click to mark it in the view, right-click to open it; it cannot be moved on its own here, open the sub-assembly to change its place',
   'subassembly.notAssembly': '"{path}" is not an assembly',

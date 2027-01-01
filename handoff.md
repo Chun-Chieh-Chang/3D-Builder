@@ -13,9 +13,9 @@
 - **還沒驗證**：`v0.22.1` 的安裝檔實機安裝、5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
 - **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
 
-## 2027-01-01 — 次組合件內的零件可在設計樹中點選（ADR 0047 補充，分支 `claude/select-inner-parts`）
+## 2027-01-01 — 次組合件內的零件可在設計樹與圖面點選（ADR 0047 補充，分支 `claude/select-inner-parts`）
 
-- **結果**：左鍵在圖面單獨標示該零件，右鍵可開啟零件或所屬的次組合件。詳見 [ADR 0047](docs/adr/0047-rigid-sub-assemblies.md) 最後一節。
+- **結果**：在設計樹或圖面左鍵只選該零件（Ctrl 點選整個次組合件），右鍵可開啟零件或所屬的次組合件。詳見 [ADR 0047](docs/adr/0047-rigid-sub-assemblies.md) 最後一節。
 - **接手注意**：選取記在 `innerPick`，此時 `selected` 為 null；要讓新指令支援次組合件內的零件，必須明確讀 `innerPick`。
 
 ## 2027-01-01 — 取消零件範本（ADR 0337，分支 `claude/remove-part-templates`）
