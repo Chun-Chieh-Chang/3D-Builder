@@ -229,7 +229,7 @@ export function AssemblyViewport() {
   // where a motion study shows the components (the frame of its timeline, or a drag in it): the same map while that stays, so its progress draws nothing
   const motionPoses = store.assembly?.motionPoses() ?? null;
   // a part inside a sub-assembly is picked on its own, unless a command that works on whole components is open
-  const singles = !asm.insert && !asm.mate && !asm.move && !asm.triad && !asm.pattern && !asm.explode && !asm.formSub && !asm.motion;
+  const singles = !asm.insert && !asm.mate && !asm.move && !asm.triad && !asm.pattern && !asm.explode && !asm.formSub && !asm.copy && !asm.motion;
   useEffect(() => {
     const v = store.viewer;
     if (!v) return;
@@ -262,7 +262,7 @@ export function AssemblyViewport() {
     const v = store.viewer;
     if (!v) return;
     const refs = asm.mate ? [asm.mate.a, asm.mate.b] : selectedMate ? [selectedMate.a, selectedMate.b] : asm.picks;
-    v.setBoxSelectionEnabled(!locked && !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !measure);
+    v.setBoxSelectionEnabled(!locked && !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !asm.copy && !measure);
     const shown = refs.flatMap((r) => (r ? [shownElement(r)] : []));
     // while measuring, what is picked is what is shown as chosen
     v.setSelectedElements(measure ? measure.picks.flatMap((p) => (p.leaf && !p.point && !p.mesh ? [{ key: p.leaf, kind: p.kind, index: p.index }] : [])) : shown.flatMap((s) => (s.element ? [s.element] : [])));
@@ -271,9 +271,10 @@ export function AssemblyViewport() {
     const pair = interference && interference.selected !== null ? interference.pairs[interference.selected] : undefined;
     const close = clearance && clearance.selected !== null ? clearance.pairs[clearance.selected] : undefined;
     // the part being edited in place is marked in the view, so that it is said which one is being worked on (ADR 0274 §4.1)
-    const editing = editingPart ? [editingPart.componentId] : [];
-    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : [], !pair && !close && !asm.mate ? store.assembly?.innerLeafIds() : []);
-  }, [asm.mate, asm.selected, asm.selectedComponents, asm.innerPicks, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
+    const editing = editingPart && editingPart.inner.length === 0 ? [editingPart.componentId] : [];
+    const editingInner = editingPart && editingPart.inner.length > 0 ? [[editingPart.componentId, ...editingPart.inner].join('/')] : [];
+    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : [], !pair && !close && !asm.mate ? [...(store.assembly?.innerLeafIds() ?? []), ...editingInner] : []);
+  }, [asm.mate, asm.selected, asm.selectedComponents, asm.innerPicks, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, asm.copy, measure, interference, clearance, locked, editingPart]);
 
   // What a dragged component has run into (A3.6) is red; so are the two a motion study's last frame brings into contact (ADR 0301 §3.8)
   const motionRun = asm.motion?.run;
@@ -357,8 +358,8 @@ export function AssemblyViewport() {
   // Whole components are picked (and dragged) normally; elements while a mate is being defined.
   const mating = !!asm.mate;
   // a pattern's direction or axis is picked from the elements in the view (C15.13); so are the elements of a motion study's turn (ADR 0301 §3.8)
-  const pickingAxis = !!asm.pattern?.picking || !!asm.explode?.picking || !!asm.motion?.picking;
-  const patterning = !!asm.pattern || !!asm.explode;
+  const pickingAxis = !!asm.pattern?.picking || !!asm.explode?.picking || !!asm.motion?.picking || !!asm.copy?.picking;
+  const patterning = !!asm.pattern || !!asm.explode || !!asm.copy;
   const placing = !!asm.insert;
   useEffect(() => {
     const v = store.viewer;
@@ -396,7 +397,7 @@ export function AssemblyViewport() {
         ? t('asmui.loadingPart')
         : t('asmui.choosePart')
     : pickingAxis
-    ? (elementName ?? t('pattern.picking'))
+    ? (elementName ?? t(asm.copy ? 'copyMates.pickHint' : 'pattern.picking'))
     : mating
       ? (elementName ?? t(asm.smartMate?'smartMate.hint':'asmui.mateHint'))
       : hovered

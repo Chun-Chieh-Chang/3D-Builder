@@ -41,7 +41,7 @@ export interface UiAction {
  * Nothing going on in the open assembly: no PropertyManager, no drag. A part of the assembly being edited in place
  * locks it (ADR 0274 §4.2): its selection, its placement and its mates are all disabled until the edit is finished.
  */
-const assemblyFree = (s: UiState) => !s.editingPart && !s.asm?.insert && !s.asm?.mate && !s.asm?.move && !s.asm?.drag && !s.asm?.pattern && !s.asm?.explode && !s.asm?.formSub && !s.asm?.motion && !s.measure && !s.interference && !s.clearance;
+const assemblyFree = (s: UiState) => !s.editingPart && !s.asm?.insert && !s.asm?.mate && !s.asm?.move && !s.asm?.drag && !s.asm?.pattern && !s.asm?.explode && !s.asm?.formSub && !s.asm?.copy && !s.asm?.motion && !s.measure && !s.interference && !s.clearance;
 /** No PropertyManager session in the open document: file commands may replace or save it. */
 const idle = (s: UiState) => (s.active === 'assembly' ? assemblyFree(s) : s.editing === null && !s.measure);
 /**
@@ -638,6 +638,7 @@ export function installShortcuts(): () => void {
     if (s.asm && !s.editingPart) {
       const a = store.assembly;
       const selected = s.asm.selected;
+      if (s.asm.confirmRestructure) return void (e.key === 'Escape' && a?.cancelRestructure());
       if (s.asm.drag) {
         // A drag owns the keyboard: Esc puts everything back where it was.
         if (e.key === 'Escape') {
@@ -652,6 +653,10 @@ export function installShortcuts(): () => void {
         if (e.key === 'Escape' || e.key === 'Enter') return void a?.closeMove();
       } else if (s.asm.formSub) {
         if (e.key === 'Escape') return void a?.cancelFormSub();
+      } else if (s.asm.copy) {
+        // Esc first stops picking an element in the view, then closes the PropertyManager
+        if (e.key === 'Escape') return void (s.asm.copy.picking ? a?.pickCopyMate(null) : a?.cancelCopyMates());
+        if (e.key === 'Enter') return void a?.applyCopyMates();
       } else if (s.asm.motion) {
         // Esc first stops picking an element of a turn, then closes the PropertyManager (a run going on is cancelled)
         if (e.key === 'Escape') return void (s.asm.motion.picking ? a?.pickMotionElement(null) : a?.closeMotion());

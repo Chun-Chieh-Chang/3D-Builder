@@ -131,7 +131,7 @@ export function AssemblyTree() {
   };
   const select = (id: Id) => a?.select(id);
   // Ctrl gathers, in the same way as in the view, while no tool is open (a tool takes one component at a time)
-  const idle = !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !asm.motion;
+  const idle = !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !asm.copy && !asm.motion;
   const nameOf = (id: Id | null) => {
     if (id === null) return name;
     const c = asm.doc.components.find((x) => x.id === id);

@@ -16,6 +16,8 @@ window.__projectedCurve={run:async()=>{
  const second=selects.find(s=>[...s.options].some(o=>o.value==='projectionB')&&s.value!=='projectionA');
  H.check(!!second,'second sketch selector exists');choose(second,'projectionB');
  await H.waitFor(()=>store.getState().result?.features.find(f=>f.id===feature().id)?.status==='ok',20000,'real projected intersection');
+ // OK is disabled while the preview is being updated
+ await H.waitFor(()=>document.querySelector('.pm-ok')?.disabled===false,20000,'the preview to be done');
  document.querySelector('.pm-ok').click();await H.waitFor(()=>!store.getState().editing,5000,'accept');
  const id=feature().id,body=store.getState().result.bodies.find(b=>b.id===id);
  const edges=store.getState().result.edgeNames.filter(n=>n.startsWith(id+':curve:')).length;

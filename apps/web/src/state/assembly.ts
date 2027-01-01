@@ -34,6 +34,12 @@ import {
   explosionSteps,
   formSubAssembly,
   formSubAssemblyProblem,
+  copyWithMates,
+  dissolveSubAssembly,
+  moveIntoSubAssembly,
+  moveOutOfSubAssembly,
+  outsideMates,
+  composePose,
   leavesCentre,
   leafAt,
   leavesOf,
@@ -70,6 +76,7 @@ import {
   type Quat,
   withInnerStates,
   type SourceTree,
+  type SubAssemblyNow,
   type Vec3,
 } from '@3db/model';
 import { addToSelection, invertInSelection, isChosen, rangeOf, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from './assemblySelection';
@@ -344,8 +351,29 @@ export interface AssemblyState {
   explodeLines: boolean;
   /** The PropertyManager that forms a sub-assembly (E-3): the components picked and the file name; null while it is closed. */
   formSub: FormSubDraft | null;
+  /** Components about to be moved into or out of a sub-assembly, whose file changes too: asked first (ADR 0340). */
+  confirmRestructure: RestructureAsk | null;
+  /** 「隨結合複製」 (ADR 0340); null while it is closed. */
+  copy: CopyDraft | null;
   /** The motion study PropertyManager (ADR 0301 §3.8); null while it is closed. While it is open nothing but the study may change the assembly. */
   motion: MotionDraft | null;
+}
+
+export interface RestructureAsk {
+  way: 'in' | 'out';
+  ids: Id[];
+  /** The sub-assembly, its file in the project folder, and how many components of this assembly use that file. */
+  target: Id;
+  path: string;
+  uses: number;
+}
+
+export interface CopyDraft {
+  ids: Id[];
+  /** Their mates with the rest of the assembly: made for the copy or not, and with which element instead of the one it has (`ref`; null: the same). */
+  mates: { id: Id; name: string; on: boolean; canChange: boolean; ref: MateRef | null; value?: string }[];
+  /** The mate whose other element is picked in the view now. */
+  picking: Id | null;
 }
 
 export interface FormSubDraft {
@@ -521,6 +549,8 @@ export class AssemblyStore {
       explodeT: 0,
       explodeLines: true,
       formSub: null,
+      confirmRestructure: null,
+      copy: null,
       motion: null,
     };
     this.history.subscribe(() => this.onDocChanged());
@@ -587,7 +617,7 @@ export class AssemblyStore {
       folder: this.folder,
       canUndo: this.history.canUndo,
       canRedo: this.history.canRedo,
-      dirty: serializeAssembly(doc) !== this.savedText || this.externalUpdates.size > 0,
+      dirty: this.unsaved(),
       // What undo took away is no longer selected; nor is a datum of a component deleted or suppressed.
       selected: selected && !exists(selected) ? null : selected,
       selectedComponents: this.state.selectedComponents.filter(id=>exists(id)),
@@ -632,11 +662,77 @@ export class AssemblyStore {
   }
 
   undo(): void {
-    this.history.undo();
+    this.step(() => this.history.undo(), () => this.history.redo());
   }
 
   redo(): void {
-    this.history.redo();
+    this.step(() => this.history.redo(), () => this.history.undo());
+  }
+
+  /** Undo or redo. One that changes a sub-assembly's file back is refused once that file was changed by something else meanwhile: what it held would be lost. */
+  private step(go: () => void, back: () => void): void {
+    const before = this.history.doc.editedFiles ?? {};
+    go();
+    const after = this.history.doc.editedFiles ?? {};
+    const lost = [...new Set([...Object.keys(before), ...Object.keys(after)])].find((p) => before[p] !== after[p] && !this.subBases.has(p));
+    if (lost === undefined) return;
+    back();
+    this.host.notify(t('restructure.changedOutside', { path: lost }), 'error');
+  }
+
+  // ------------------------------------------------------------ sub-assembly files changed from here (ADR 0340)
+
+  /** For each sub-assembly file changed from here: what it held before, and the text and stamp of it on the disk now. */
+  private subBases = new Map<string, { doc: AssemblyDoc; written: string; stamp: string | undefined }>();
+
+  /** What the sub-assembly file at `path` holds, with what was changed from here and is not written yet; undefined when it is not one that was read. */
+  private subDoc(path: string): AssemblyDoc | undefined {
+    const base = this.subBases.get(path);
+    return base ? (this.history.doc.editedFiles?.[path] ?? base.doc) : (this.state.files.get(path) as { assembly?: AssemblyDoc } | undefined)?.assembly;
+  }
+
+  /** The files that do not hold what they should for `doc`. */
+  private subsToWrite(doc: AssemblyDoc): { path: string; text: string; sub: AssemblyDoc }[] {
+    return [...this.subBases].flatMap(([path, base]) => {
+      const sub = doc.editedFiles?.[path] ?? base.doc;
+      const text = serializeAssembly(sub);
+      return text === base.written ? [] : [{ path, text, sub }];
+    });
+  }
+
+  private unsaved(): boolean {
+    const doc = this.history.doc;
+    return serializeAssembly(doc) !== this.savedText || this.externalUpdates.size > 0 || this.subsToWrite(doc).length > 0;
+  }
+
+  /** A sub-assembly file read again. Changed by something else while nothing of ours waits to be written: it is as it says now. */
+  private subRead(path: string, read: AssemblyDoc): void {
+    const base = this.subBases.get(path);
+    if (base && serializeAssembly(read) !== base.written && !this.subsToWrite(this.history.doc).some((s) => s.path === path)) this.subBases.delete(path);
+  }
+
+  /** Writes the sub-assemblies changed from here. None is written when one was changed by something else since it was read: false, and it is said. */
+  private async writeSubs(doc: AssemblyDoc): Promise<boolean> {
+    const project = this.project;
+    const list = this.subsToWrite(doc);
+    if (list.length === 0) return true;
+    if (!project) return false;
+    const stampOf = async (path: string) => {
+      const file = await (await fileIn(project, path)).getFile();
+      return `${file.lastModified}:${file.size}`;
+    };
+    for (const { path } of list) {
+      if ((await stampOf(path).catch(() => null)) === this.subBases.get(path)!.stamp) continue;
+      this.host.notify(t('restructure.cannotWrite', { path }), 'error');
+      return false;
+    }
+    for (const { path, text, sub } of list) {
+      await writeFile(await fileIn(project, path), await writeAssemblyFile(sub));
+      const stamp = await stampOf(path);
+      this.subBases.set(path, { ...this.subBases.get(path)!, written: text, stamp });
+      this.stamps.set(path, stamp);
+    }
+    return true;
   }
 
   // ------------------------------------------------------------ the AI's live link (ADR 0253)
@@ -663,7 +759,7 @@ export class AssemblyStore {
         const s = this.state;
         // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2): the agent may not change it then
         if (this.host.locked?.()) return true;
-        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.confirmUpdates || s.confirmDetach || s.relink || s.pattern || s.explode || s.exploded || s.formSub || s.motion);
+        return !!(s.insert || s.mate || s.smartMate || s.move || s.drag || s.triad || s.confirmDelete || s.confirmUpdates || s.confirmDetach || s.relink || s.pattern || s.explode || s.exploded || s.formSub || s.copy || s.confirmRestructure || s.motion);
       },
       sources: async (doc) => {
         const out = new Map<Id, Uint8Array>();
@@ -773,8 +869,11 @@ export class AssemblyStore {
     const status = this.checked(path, read);
     this.setFile(path, status);
     // what the file holds now is what shows; an update that only reached the screen is dropped with it (ADR 0324, slice 2)
-    if (this.externalUpdates.delete(path)) this.set({ dirty: serializeAssembly(this.history.doc) !== this.savedText || this.externalUpdates.size > 0 });
-    if (status.status === 'ok' && status.assembly) this.loadFilesOf(status.assembly, dirName(path));
+    if (this.externalUpdates.delete(path)) this.set({ dirty: this.unsaved() });
+    if (status.status === 'ok' && status.assembly) {
+      this.subRead(path, status.assembly);
+      this.loadFilesOf(this.subDoc(path)!, dirName(path));
+    }
     if (![...this.state.files.values()].some((s) => s.status === 'loading')) {
       this.settled();
       this.pointOutMissing();
@@ -797,7 +896,7 @@ export class AssemblyStore {
   /** The project paths of the files the assembly file at `path` uses; null for anything that is not an assembly read so far. `known` is a file just read, not in the state yet. */
   private refsOf(path: string, known?: { path: string; doc: AssemblyDoc }, extra?: string): string[] | null {
     if (path === this.ownPath()) return [...usedFiles(this.history.doc, this.folder), ...(extra ? [extra] : [])];
-    const doc = known && known.path === path ? known.doc : (this.state.files.get(path) as { assembly?: AssemblyDoc } | undefined)?.assembly;
+    const doc = known && known.path === path ? known.doc : this.subDoc(path);
     return doc ? usedFiles(doc, dirName(path)) : null;
   }
 
@@ -887,7 +986,7 @@ export class AssemblyStore {
         const path = joinPath(folder, f.path);
         if (out.has(path)) continue;
         out.set(path, f.link?.state ?? 'linked');
-        const sub = (this.state.files.get(path) as { assembly?: AssemblyDoc } | undefined)?.assembly;
+        const sub = this.subDoc(path);
         if (sub) visit(sub, dirName(path));
       }
     };
@@ -971,7 +1070,8 @@ export class AssemblyStore {
       seen.add(path);
       const s = this.state.files.get(path);
       if (s?.status !== 'ok') return;
-      if (s.assembly) for (const f of s.assembly.files) visit(joinPath(dirName(path), f.path));
+      const assembly = this.subDoc(path);
+      if (assembly) for (const f of assembly.files) visit(joinPath(dirName(path), f.path));
       else keys.push(s.key);
     };
     for (const f of this.history.doc.files) visit(joinPath(this.folder, f.path));
@@ -991,14 +1091,15 @@ export class AssemblyStore {
   private treeOf(path: string, above: readonly string[] = []): SourceTree | null {
     const status = this.state.files.get(path);
     if (status?.status !== 'ok' || above.includes(path)) return null;
-    if (!status.assembly) return { kind: 'part', key: this.externalUpdates.get(path)?.key ?? status.key, path };
+    const assembly = this.subDoc(path);
+    if (!assembly) return { kind: 'part', key: this.externalUpdates.get(path)?.key ?? status.key, path };
     const children: Record<Id, SourceTree> = {};
-    for (const c of status.assembly.components) {
-      const file = status.assembly.files.find((f) => f.id === c.file);
+    for (const c of assembly.components) {
+      const file = assembly.files.find((f) => f.id === c.file);
       const child = file && this.treeOf(joinPath(dirName(path), file.path), [...above, path]);
       if (child) children[c.id] = child;
     }
-    return { kind: 'assembly', doc: status.assembly, children, path };
+    return { kind: 'assembly', doc: assembly, children, path };
   }
 
   /** What each component of the assembly is (components whose file is not read yet are left out), with what this assembly hides and suppresses inside its sub-assemblies (ADR 0338). */
@@ -1609,6 +1710,8 @@ export class AssemblyStore {
       this.set({ explode: { ...ed, step: { ...ed.step, axis: { kind: 'ref', ref } }, picking: false } });
       return;
     }
+    const cd = this.state.copy;
+    if (cd?.picking) return this.pickForCopy(cd, ref);
     const pd = this.state.pattern;
     if (pd?.picking) {
       // a direction or axis for the pattern, an element of any component (C15.13)
@@ -2485,6 +2588,200 @@ export class AssemblyStore {
     return lines;
   }
 
+  // ------------------------------------------------------------ changing what the assembly is made of (ADR 0340)
+
+  /** A sub-assembly as it is now, for the commands that take it apart or change it; null, and why is said, when it cannot be changed from here. */
+  private subNow(component: Id): { path: string; now: SubAssemblyNow } | null {
+    const path = this.componentPath(component);
+    const sub = path ? this.subDoc(path) : undefined;
+    const pose = this.poseOf(component);
+    if (!path || !sub || !pose) return null;
+    if (this.solvePending || [...this.state.files.values()].some((f) => f.status === 'loading')) {
+      this.host.notify(t('subassembly.stillLoading'), 'info');
+      return null;
+    }
+    const solved = this.state.solution?.inner?.get(component)?.poses;
+    return { path, now: { sub, folder: this.folder, subFolder: dirName(path), pose, inner: sub.components.map((c) => ({ componentId: c.id, placement: solved?.get(c.id) ?? c.placement })) } };
+  }
+
+  /** Runs one of them: one undo step. What was dropped is named. */
+  private restructure(cmd: AssemblyCommand, made: { components: Id[]; dropped: string[] }, done: string): boolean {
+    this.beforeStates();
+    if (!this.execute(cmd)) return false;
+    this.host.notify(made.dropped.length > 0 ? `${done}${t('restructure.dropped', { n: made.dropped.length, names: made.dropped.join(t('restructure.comma')) })}` : done);
+    return true;
+  }
+
+  /** Works out what a command would make, or says why it cannot be done. */
+  private tryMake<T>(make: () => T): T | null {
+    try {
+      return make();
+    } catch (e) {
+      this.host.notify(e instanceof Error ? e.message : String(e), 'error');
+      return null;
+    }
+  }
+
+  /** 「解散次組合件」: its components take its place here; its file stays as it is. */
+  dissolve(component: Id): void {
+    if (this.refuseLocked() || this.refuseStudying()) return;
+    const at = this.subNow(component);
+    if (!at) return;
+    const made = this.tryMake(() => dissolveSubAssembly(this.history.doc, component, at.now));
+    const name = this.componentLabel(component);
+    if (!made || !this.restructure({ type: 'dissolveSubAssembly', componentId: component, now: at.now }, made, t('restructure.dissolved', { name, n: made.components.length }))) return;
+    this.choose({ components: made.components, inner: [] }, false);
+  }
+
+  /** The sub-assemblies the chosen components can be moved into. */
+  moveTargets(): Id[] {
+    const { components, inner } = this.selection();
+    if (components.length === 0 || inner.length > 0) return [];
+    return this.history.doc.components.filter((c) => !components.includes(c.id) && !c.suppressed && this.isSubAssembly(c.id)).map((c) => c.id);
+  }
+
+  /** The sub-assembly the chosen components can be moved out of: they are all directly in it. Null: none. */
+  moveSource(): Id | null {
+    const { components, inner } = this.selection();
+    const from = inner[0]?.component;
+    return from !== undefined && components.length === 0 && inner.every((p) => p.component === from && p.path.length === 1) ? from : null;
+  }
+
+  /** Asks before the chosen components are moved into a sub-assembly (`target`) or, with none, out of the one they are in. */
+  askRestructure(target?: Id): void {
+    if (this.refuseLocked() || this.refuseStudying()) return;
+    const sub = target ?? this.moveSource();
+    const path = sub && this.componentPath(sub);
+    if (!sub || !path) return;
+    const doc = this.history.doc;
+    const file = doc.components.find((c) => c.id === sub)!.file;
+    if ((this.fileLinks().get(path) ?? 'linked') !== 'linked') return this.host.notify(t('restructure.locked', { path }), 'error');
+    const { components, inner } = this.selection();
+    this.set({ confirmRestructure: { way: target ? 'in' : 'out', ids: target ? [...components] : inner.map((p) => p.path[0]!), target: sub, path, uses: doc.components.filter((c) => c.file === file).length } });
+  }
+
+  cancelRestructure(): void {
+    if (this.state.confirmRestructure) this.set({ confirmRestructure: null });
+  }
+
+  /** The move that was asked about. Both files change in one undo step; they are written when the assembly is saved. */
+  applyRestructure(): void {
+    const ask = this.state.confirmRestructure;
+    if (!ask) return;
+    this.set({ confirmRestructure: null });
+    const at = this.subNow(ask.target);
+    if (!at || at.path !== ask.path) return;
+    const doc = this.history.doc;
+    const poses = ask.ids.flatMap((id) => {
+      const placement = this.poseOf(id);
+      return placement ? [{ componentId: id, placement }] : [];
+    });
+    if (ask.way === 'in') {
+      // a sub-assembly must not come to contain itself
+      const reaches = (path: string, seen = new Set<string>()): boolean => path === at.path || (!seen.has(path) && (seen.add(path), (this.refsOf(path) ?? []).some((p) => reaches(p, seen))));
+      if (ask.ids.some((id) => reaches(this.componentPath(id) ?? ''))) return this.host.notify(t('restructure.cycle'), 'error');
+    }
+    const made = this.tryMake(() => (ask.way === 'in' ? moveIntoSubAssembly(doc, ask.ids, ask.target, at.now, poses) : moveOutOfSubAssembly(doc, ask.target, ask.ids, at.now)));
+    if (!made) return;
+    if (!this.subBases.has(at.path)) this.subBases.set(at.path, { doc: at.now.sub, written: serializeAssembly(at.now.sub), stamp: this.stamps.get(at.path) });
+    const common = { componentIds: ask.ids, target: ask.target, path: at.path, now: at.now };
+    const text = t(ask.way === 'in' ? 'restructure.movedIn' : 'restructure.movedOut', { n: made.components.length, name: this.componentLabel(ask.target), path: at.path });
+    if (!this.restructure(ask.way === 'in' ? { type: 'moveIntoSubAssembly', ...common, poses } : { type: 'moveOutOfSubAssembly', ...common }, made, text)) return;
+    this.choose(ask.way === 'in' ? { components: [], inner: made.components.map((id) => ({ component: ask.target, path: [id] })) } : { components: made.components, inner: [] }, false);
+  }
+
+  /** 「取代零組件…」: another file, chosen with the system dialog, for the chosen components only. */
+  async browseReplace(): Promise<void> {
+    if (this.refuseLocked() || this.refuseStudying()) return;
+    const ids = [...this.selection().components];
+    const project = this.project ?? (await this.host.projectFolder(t('restructure.replaceFolder')));
+    if (!project || ids.length === 0) return;
+    this.project = project;
+    try {
+      const picked = await pickPartFile(project);
+      if (!picked?.handle) return;
+      const path = await pathIn(project, picked.handle);
+      if (path === null) return this.host.notify(t('restructure.outsideProject', { name: project.name }), 'error');
+      this.replaceSelected(ids, path);
+    } catch (e) {
+      this.host.notify(t('file.openFailed', { why: e instanceof Error ? e.message : String(e) }), 'error');
+    }
+  }
+
+  /** Puts the file at `projectPath` in place of the one these components use. Mates whose element the new file has not are pointed out, as after any change of a file. */
+  replaceSelected(ids: Id[], projectPath: string): void {
+    this.beforeStates();
+    if (this.execute({ type: 'replaceComponents', componentIds: ids, path: relativePath(this.folder, projectPath) })) this.host.notify(t('restructure.replaced', { n: ids.length, path: projectPath }));
+  }
+
+  // ------------------------------------------------------------ 隨結合複製 (ADR 0340)
+
+  startCopyMates(): void {
+    if (this.refuseLocked() || this.refuseStudying()) return;
+    const ids = [...this.selection().components];
+    if (ids.length === 0) return;
+    const mates = outsideMates(this.history.doc, ids).map(({ mate, outside }) => ({ id: mate.id, name: mate.name, on: !mate.suppressed, canChange: outside !== null, ref: null, ...(mate.value !== undefined ? { value: mate.value } : {}) }));
+    this.beforeStates();
+    this.set({ copy: { ids, mates, picking: null } });
+  }
+
+  cancelCopyMates(): void {
+    if (this.state.copy) this.set({ copy: null });
+  }
+
+  setCopyMate(id: Id, patch: { on?: boolean; value?: string }): void {
+    const d = this.state.copy;
+    if (d) this.set({ copy: { ...d, picking: patch.on === false && d.picking === id ? null : d.picking, mates: d.mates.map((m) => (m.id === id ? { ...m, ...patch } : m)) } });
+  }
+
+  /** Whether the next element picked in the view is the other one of this mate. */
+  pickCopyMate(id: Id | null): void {
+    const d = this.state.copy;
+    if (d) this.set({ copy: { ...d, picking: id } });
+  }
+
+  /** The element picked for the copy's mate: of the same kind of geometry as the one it stands for, and not on what is copied. */
+  private pickForCopy(d: CopyDraft, ref: MateRef): void {
+    const was = outsideMates(this.history.doc, d.ids).find((o) => o.mate.id === d.picking)?.outside;
+    if (!was) return;
+    if (ref.component !== null && d.ids.includes(ref.component)) return this.host.notify(t('copyMates.notItself'), 'error');
+    if (this.elementGeometry(ref)?.kind !== this.elementGeometry(was)?.kind) return this.host.notify(t('copyMates.otherKind'), 'error');
+    this.set({ copy: { ...d, picking: null, mates: d.mates.map((m) => (m.id === d.picking ? { ...m, ref } : m)) } });
+  }
+
+  /** An element as it is said: its component and its name there. */
+  refLabel(ref: MateRef): string {
+    return ref.component === null ? ref.ref.name : `${this.ownerLabel(ref.component, ref.path ?? [])} ${ref.ref.name}`;
+  }
+
+  applyCopyMates(): void {
+    const d = this.state.copy;
+    if (!d) return;
+    const doc = this.history.doc;
+    // beside the original, so that a copy whose mates leave it free is seen: the mates bring it where it belongs
+    let [lo, hi] = [Infinity, -Infinity];
+    for (const leaf of this.leaves()) {
+      if (!d.ids.includes(leaf.top) || leaf.instanceOf) continue;
+      const p = this.buildOfLeaf(leaf)?.mesh?.positions ?? [];
+      for (let i = 0; i < p.length; i += 3) {
+        const x = transformPoint(leaf.pose, [p[i]!, p[i + 1]!, p[i + 2]!])[0];
+        lo = Math.min(lo, x);
+        hi = Math.max(hi, x);
+      }
+    }
+    const reach = hi > lo ? (hi - lo) * 1.2 : 10;
+    const placements = d.ids.flatMap((id) => {
+      const pose = this.poseOf(id);
+      return pose ? [{ componentId: id, placement: composePose({ position: [round(reach), 0, 0], rotation: [...IDENTITY_ROTATION] }, pose) }] : [];
+    });
+    const mates = d.mates.filter((m) => m.on).map((m) => ({ mateId: m.id, ...(m.ref ? { outside: m.ref } : {}), ...(m.value !== undefined ? { value: m.value } : {}) }));
+    const made = this.tryMake(() => copyWithMates(doc, d.ids, mates, placements));
+    if (!made || !this.execute({ type: 'copyComponents', componentIds: d.ids, mates, placements })) return;
+    this.set({ copy: null });
+    this.choose({ components: made.components, inner: [] }, false);
+    this.host.notify(t('copyMates.made', { n: made.components.length }));
+  }
+
   // ------------------------------------------------------------ forming a sub-assembly (E-3)
 
   /** 「形成次組合件…」: opens the PropertyManager, the selected component picked. */
@@ -2794,9 +3091,10 @@ export class AssemblyStore {
     const top = this.trees()[componentId];
     const walk = (path: string, above: readonly string[], ids: Id[], tree: SourceTree | undefined) => {
       const status = this.state.files.get(path);
-      if (status?.status !== 'ok' || !status.assembly || above.includes(path)) return;
-      for (const c of status.assembly.components) {
-        const file = status.assembly.files.find((f) => f.id === c.file);
+      const assembly = this.subDoc(path);
+      if (status?.status !== 'ok' || !assembly || above.includes(path)) return;
+      for (const c of assembly.components) {
+        const file = assembly.files.find((f) => f.id === c.file);
         const childPath = file ? joinPath(dirName(path), file.path) : null;
         const child = childPath ? this.state.files.get(childPath) : undefined;
         const here = [...ids, c.id];
@@ -3440,6 +3738,7 @@ export class AssemblyStore {
   private async write(handle: FileSystemFileHandle): Promise<boolean> {
     const doc = this.history.doc; // what is written, even if an edit lands while writing
     try {
+      if (!(await this.writeSubs(doc))) return false; // the sub-assemblies first: the assembly is not saved without what it took from them or gave them
       if (this.externalUpdates.size > 0 && !(await this.askAboutUpdates())) {
         // only the assembly is saved; the parts stay as they are on screen, still unsaved
       } else {
@@ -3448,7 +3747,7 @@ export class AssemblyStore {
       await writeFile(handle, await writeAssemblyFile(doc));
       this.handle = handle;
       this.savedText = serializeAssembly(doc);
-      this.set({ fileName: handle.name, dirty: serializeAssembly(this.history.doc) !== this.savedText || this.externalUpdates.size > 0 });
+      this.set({ fileName: handle.name, dirty: this.unsaved() });
       this.host.notify(`已儲存 ${handle.name}`);
       return true;
     } catch (e) {

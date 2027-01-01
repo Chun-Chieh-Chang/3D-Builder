@@ -152,7 +152,7 @@ export function triadMenu(part: TriadPart): MenuEntry[] {
 export function componentFeatureMenu(component: Id, featureId: Id): MenuEntry[] {
   const assembly = store.assembly;
   const state = assembly?.getState();
-  if (!state || state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub) return [];
+  if (!state || state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub || state.copy) return [];
   if (!/\.3dbx$/i.test(assembly?.componentPath(component) ?? '')) return [];
   const features = assembly?.buildOf(component)?.features ?? [];
   const feature = features.find((f) => f.id === featureId && f.status !== 'suppressed');
@@ -195,6 +195,24 @@ function gatherItems(): MenuEntry[] {
   ];
 }
 
+/** What changes the assembly's structure, for whatever is chosen (ADR 0340): in and out of sub-assemblies, apart, another file, a copy with the mates. */
+function structureItems(): MenuEntry[] {
+  const assembly = store.assembly;
+  if (!assembly) return [];
+  const { components, inner } = assembly.selection();
+  const doc = assembly.getState().doc;
+  const chosen = doc.components.filter((c) => components.includes(c.id));
+  if (inner.length > 0) return assembly.moveSource() !== null ? [entry('move-out', t('restructure.out'), () => assembly.askRestructure())] : [];
+  if (chosen.length === 0 || chosen.some((c) => c.suppressed)) return [];
+  const targets = assembly.moveTargets();
+  return [
+    entry('copy-with-mates', t('copyMates.act'), () => assembly.startCopyMates()),
+    entry('replace-components', t('restructure.replace'), () => void assembly.browseReplace()),
+    ...(targets.length > 0 ? [{ kind: 'submenu' as const, id: 'move-into', label: t('restructure.in'), items: targets.map((id) => entry(`move-into-${id}`, assembly.componentLabel(id), () => assembly.askRestructure(id))) }] : []),
+    ...(chosen.length === 1 && assembly.isSubAssembly(chosen[0]!.id) ? [entry('dissolve-sub-assembly', t('restructure.dissolve'), () => assembly.dissolve(chosen[0]!.id))] : []),
+  ];
+}
+
 /** Several things chosen, some of them inside sub-assemblies: what can be done to all of them, in this assembly only (ADR 0338). Null: not so. */
 function selectionMenu(): MenuEntry[] | null {
   const assembly = store.assembly;
@@ -217,6 +235,8 @@ function selectionMenu(): MenuEntry[] | null {
         ]),
     entry('suppress-selected', label(t(suppressed ? 'tree.unsuppress' : 'tree.suppress')), () => assembly.setStates(components, inner, 'suppressed', !suppressed)),
     SEPARATOR,
+    ...structureItems(),
+    SEPARATOR,
     ...gatherItems(),
   ];
 }
@@ -224,7 +244,7 @@ function selectionMenu(): MenuEntry[] | null {
 export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntry[] {
   const assembly = store.assembly;
   const state = assembly?.getState();
-  if (!state || store.getState().editingPart || state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub) return [];
+  if (!state || store.getState().editingPart || state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub || state.copy) return [];
   const several = selectionMenu();
   if (several) return several;
   const inside = assembly!.subComponents(component);
@@ -236,6 +256,7 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
   return [
     entry('open-inner', t(self.assembly ? 'subassembly.open' : 'ctx.openPart'), () => store.openInnerComponent(component, path), !self.file || self.missing),
     entry('open-inner-parent', t('subassembly.openParent', { name: nameAt(above) }), () => store.openInnerComponent(component, above)),
+    ...(!self.assembly && /\.3dbx$/i.test(self.file ?? '') ? [entry('edit-inner', t('restructure.editHere'), () => void store.openComponentPart(component, undefined, path), self.missing || self.suppressed || self.hidden)] : []),
     SEPARATOR,
     // in this assembly only: the sub-assembly's file stays as it is (ADR 0338)
     ...(self.suppressed
@@ -245,6 +266,8 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
           entry('transparent-inner', t(self.transparent ? 'subassembly.opaque' : 'subassembly.transparent'), () => assembly!.setInnerState(component, path, 'transparent', !self.transparent)),
         ]),
     entry('suppress-inner', t(self.suppressed ? 'tree.unsuppress' : 'tree.suppress'), () => assembly!.setInnerState(component, path, 'suppressed', !self.suppressed)),
+    SEPARATOR,
+    ...structureItems(),
     SEPARATOR,
     ...gatherItems(),
     SEPARATOR,
@@ -256,7 +279,7 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
 }
 
 /** No command of the assembly is open that the selection belongs to. */
-const assemblyOpenForMenu = (s: UiState): boolean => !!s.asm && !s.asm.insert && !s.asm.mate && !s.asm.move && !s.asm.pattern && !s.asm.explode && !s.asm.formSub && !s.asm.motion;
+const assemblyOpenForMenu = (s: UiState): boolean => !!s.asm && !s.asm.insert && !s.asm.mate && !s.asm.move && !s.asm.pattern && !s.asm.explode && !s.asm.formSub && !s.asm.copy && !s.asm.motion;
 
 export function assemblyMenu(s: UiState, component: Id | null, feature?: Id): MenuEntry[] {
   if (component === null) return tidy([command(s, 'insert-component'), command(s, 'mate'), ...(s.asm?.isolated ? [entry('exit-isolate', t('isolate.exit'), () => store.assembly?.exitIsolate())] : []), ...(s.asm?.doc.components.some(c => c.hidden) || s.asm?.doc.innerStates?.some((x) => x.hidden) ? [entry('show-hidden-components', t('tree.showHiddenComponents'), () => store.assembly?.showHiddenComponents())] : []), SEPARATOR, ...viewItems(s)]);
@@ -284,7 +307,7 @@ export function assemblyMenu(s: UiState, component: Id | null, feature?: Id): Me
     command(s, 'appearance'),
     command(s, 'suppress-component'),
     SEPARATOR,
-    ...(assemblyOpenForMenu(s) ? gatherItems() : []),
+    ...(assemblyOpenForMenu(s) ? [...structureItems(), SEPARATOR, ...gatherItems()] : []),
     SEPARATOR,
     command(s, 'delete-component'),
   ]);

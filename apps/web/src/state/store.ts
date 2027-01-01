@@ -426,7 +426,8 @@ export interface UiState {
    * The assembly stays alive and on the screen while this is set; the part's own document is the one
    * in the part slot (`doc`, `result`, `editing`, `dirty`, `fileName`, the undo history).
    */
-  editingPart: { componentId: Id; path: string; featureId: Id | null } | null;
+  /** `inner`: the way down to it inside that component, when it is a sub-assembly (ADR 0340); empty: the component itself. */
+  editingPart: { componentId: Id; inner: Id[]; path: string; featureId: Id | null } | null;
   /** The element of another part picked last while a part is edited in its assembly (ADR 0324 slice 3), or null. */
   contextPick: ContextPick | null;
   /** The list of external references (ADR 0324 slice 4) is open in the FeatureManager. */
@@ -755,6 +756,7 @@ class AppStore {
   private partFeatureToOpen: Id | null = null;
   /** The component whose part is opened (ADR 0274 §4): it is the one being edited in place. */
   private partComponentToOpen: Id | null = null;
+  private partInnerToOpen: Id[] = [];
   private pendingFeatureEdit: { id: Id; serial: number } | null = null;
   /** The assembly file 「返回組合件」 reopens. */
   private returnFile: FileSystemFileHandle | null = null;
@@ -4966,13 +4968,13 @@ class AppStore {
    * A sub-assembly or a STEP file is a document of its own: it opens as the open document, as before, and the assembly
    * it replaces is asked about first.
    */
-  async openComponentPart(componentId: Id, featureId?: Id): Promise<void> {
+  async openComponentPart(componentId: Id, featureId?: Id, inner: readonly Id[] = []): Promise<void> {
     const a = this.assembly;
-    const path = a?.componentPath(componentId);
+    const path = inner.length === 0 ? a?.componentPath(componentId) : a?.subComponents(componentId).find((s) => s.path.join('/') === inner.join('/'))?.file;
     if (!a || !path) return;
     const state = a.getState();
     // a gesture in the assembly must be finished first: the assembly is locked while a part is edited in it (ADR 0274 §4.2)
-    if (state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub) return this.notify(t('assembly.editFinishOperation'), 'error');
+    if (state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub || state.copy) return this.notify(t('assembly.editFinishOperation'), 'error');
     if (this.state.editingPart) return this.notify(t('assembly.editPartBusy'), 'error');
     const native = /\.3dbx$/i.test(path);
     if (featureId) {
@@ -4995,16 +4997,17 @@ class AppStore {
     }
 
     this.partComponentToOpen = componentId;
+    this.partInnerToOpen = [...inner];
     this.partFeatureToOpen = featureId ?? null;
     this.partToOpen = path;
     // A native part is edited in place: nothing of the assembly is lost, so nothing is asked about.
-    if (native && !a.isSubAssembly(componentId)) this.perform('open-component-part');
+    if (native && (inner.length > 0 || !a.isSubAssembly(componentId))) this.perform('open-component-part');
     else this.guard('open-component-part');
   }
 
   /**
    * 「開啟零件」 or 「開啟次組合件」 on a component inside a sub-assembly (ADR 0047); an empty path is the sub-assembly itself. It opens as the open document, with
-   * the way back to this assembly: a part is not edited in place here, because its place is decided in the sub-assembly's file, not in this one.
+   * the way back to this assembly. (A part can also be edited in place from here: `openComponentPart` with `inner`.)
    */
   openInnerComponent(component: Id, path: readonly Id[]): void {
     const a = this.assembly;
@@ -5026,7 +5029,7 @@ class AppStore {
     const { doc, files, solution } = this.assembly.getState();
     const c = this.contextCache;
     if (c && c.edit === edit && c.doc === doc && c.files === files && c.solution === solution) return c.parts;
-    const parts = contextPartsOf(this.assembly.settledLeaves(), edit.componentId);
+    const parts = contextPartsOf(this.assembly.settledLeaves(), edit.componentId, edit.inner);
     this.contextCache = { edit, doc, files, solution, parts };
     return parts;
   }
@@ -5239,7 +5242,7 @@ class AppStore {
         if (kind === 'assembly' && componentToEdit) {
           // The part is edited in place (ADR 0274 §4): the assembly stays the open document and stays on the screen; it is
           // not rebuilt while the part is edited, only once, when the edit is finished.
-          this.set({ editingPart: { componentId: componentToEdit, path, featureId: featureToEdit ?? null } });
+          this.set({ editingPart: { componentId: componentToEdit, inner: this.partInnerToOpen, path, featureId: featureToEdit ?? null } });
           this.load(file.doc, file.format === '3dbx' ? handle : null, fileName, file.blobs, this.state.untitled, true);
           if (featureToEdit) this.pendingFeatureEdit = { id: featureToEdit, serial: this.state.documentSerial };
           this.notify(t('assembly.partEditStarted', { name: fileName }));

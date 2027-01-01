@@ -19,7 +19,8 @@ export function serializePart(doc: PartDoc): string {
 }
 
 export function serializeAssembly(doc: AssemblyDoc): string {
-  return canonical(doc);
+  const { editedFiles: _editedFiles, ...persisted } = doc;
+  return canonical(persisted);
 }
 
 export function serializeDrawing(doc: DrawingDoc): string {

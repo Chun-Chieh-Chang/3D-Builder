@@ -27,6 +27,8 @@ import { DrawingViewport } from './components/DrawingViewport';
 import { ExplodePanel } from './components/ExplodePanel';
 import { MotionPanel } from './components/MotionPanel';
 import { FormSubPanel } from './components/FormSubPanel';
+import { CopyMatesPanel } from './components/CopyMatesPanel';
+import { RestructureDialog } from './components/RestructureDialog';
 import { PropertyManager } from './components/PropertyManager';
 import { SelectionPanel } from './components/SelectionPanel';
 import { assemblySelection, pickKey } from './state/selectionFacts';
@@ -53,9 +55,10 @@ export function App() {
   const patterning = useStore((s) => !!s.asm?.pattern);
   const exploding = useStore((s) => !!s.asm?.explode);
   const forming = useStore((s) => !!s.asm?.formSub);
+  const copying = useStore((s) => !!s.asm?.copy);
   const studying = useStore((s) => !!s.asm?.motion);
   const partEditing = useStore((s) => s.editing);
-  const editing = editingPart ? !!partEditing : assembly ? inserting || mating || moving || patterning || exploding || forming || studying : !!partEditing;
+  const editing = editingPart ? !!partEditing : assembly ? inserting || mating || moving || patterning || exploding || forming || copying || studying : !!partEditing;
   /** A sketch is worked on in the graphics area and ended from its corner; any other session of the left panel cannot be done without it. */
   const sketching = (!assembly || editingPart !== null) && partEditing?.kind === 'sketch';
   const title = useWindowTitle();
@@ -152,6 +155,8 @@ export function App() {
                     <ExplodePanel />
                   ) : forming ? (
                     <FormSubPanel />
+                  ) : copying ? (
+                    <CopyMatesPanel />
                   ) : studying ? (
                     <MotionPanel />
                   ) : (
@@ -205,6 +210,7 @@ export function App() {
       <ProjectFileDialog />
       <MissingFilesDialog />
       <DetachFileDialog />
+      <RestructureDialog />
       <ConfirmUpdatesDialog />
       <ShutdownOverlay />
     </div>

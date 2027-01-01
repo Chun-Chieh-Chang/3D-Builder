@@ -703,7 +703,9 @@ export class AssemblySession {
     const applied: AssemblyCommand[] = [];
     for (const [i, asked] of commands.entries()) {
       for (const id of namedBy(asked)) refuseCopy(next, id);
-      let command = asked;
+      // these change the sub-assembly's file too, which this session does not write: the part would be in neither file, or in both (ADR 0340)
+      if (asked.type === 'moveIntoSubAssembly' || asked.type === 'moveOutOfSubAssembly') throw new Error(`commands[${i}] (${asked.type}) is only available in the app: it changes the sub-assembly's file as well`);
+      let command: AssemblyCommand = asked;
       if (asked.type === 'setFixed' && asked.value && next.mates.length > 0 && next.components.some((c) => asked.componentIds.includes(c.id) && !c.fixed)) {
         const { report } = await this.evaluate(next, options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}, fetched);
         if (!report.valid) {

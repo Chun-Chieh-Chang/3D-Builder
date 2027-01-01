@@ -209,6 +209,7 @@ export const output = {
   'context.noAssemblyFile': '請先儲存組合件，再引用裡面的其他零件。',
   'context.cycle': '不能引用「{part}」：它直接或間接參照回本零件。',
   'context.samePart': '「{part}」就是正在編輯的零件，不能引用自己。',
+  'context.editedInside': '「{part}」現在不能引用：正在編輯的零件在次組合件裡；請開啟那個次組合件再編輯。',
   'context.subAssembly': '「{part}」在子組合件裡，目前還不能引用。',
   'context.derived': '「{part}」是陣列或鏡射產生的，目前不能引用；請點選原來的零件。',
   'context.notNative': '「{part}」不是 .3dbx 零件，目前不能引用。',

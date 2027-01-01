@@ -1,4 +1,4 @@
-import { produce, type Draft } from 'immer';
+import { current, produce, type Draft } from 'immer';
 import { t } from '@3db/i18n';
 import { countersFor, IdAllocator, type Id } from './ids';
 import { CommandError } from './commands';
@@ -10,6 +10,7 @@ import { isValidPose } from './pose';
 import { componentPatternProblem } from './componentPatterns';
 import { activeExplosion, explodeStepProblem } from './explosion';
 import { formSubAssembly } from './subAssembly';
+import { copyWithMates, dissolveSubAssembly, moveIntoSubAssembly, moveOutOfSubAssembly, type CopyMate, type SubAssemblyNow } from './restructure';
 import { motionProblem } from './motion';
 import { innerPathKey, innerPathOk } from './innerStates';
 import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type ComponentPattern, type ExplodeStep, type ExplodeView, type FileLink, type FileRef, type InnerState, type Mate, type MateRef, type MateType, type MotionStudy, type Pose } from './schema';
@@ -91,7 +92,16 @@ export type AssemblyCommand =
    * Forms a sub-assembly (E-3): the components go into a new assembly file (written by the caller), and the assembly keeps one component for it at the origin, with the
    * mates that reach into it now going through it. `placements` is where each of the components is (the sub-assembly starts from it). See `formSubAssembly`.
    */
-  | { type: 'formSubAssembly'; componentIds: Id[]; file: FileRef; componentId: Id; placements: { componentId: Id; placement: Pose }[] };
+  | { type: 'formSubAssembly'; componentIds: Id[]; file: FileRef; componentId: Id; placements: { componentId: Id; placement: Pose }[] }
+  /** Puts the components of a sub-assembly in its place (ADR 0340); its file stays as it is. See `dissolveSubAssembly`. */
+  | { type: 'dissolveSubAssembly'; componentId: Id; now: SubAssemblyNow }
+  /** Moves components into a sub-assembly of the assembly, or out of one. `path`: its file in the project folder, which changes too (`editedFiles`). */
+  | { type: 'moveIntoSubAssembly'; componentIds: Id[]; target: Id; path: string; now: SubAssemblyNow; poses: { componentId: Id; placement: Pose }[] }
+  | { type: 'moveOutOfSubAssembly'; componentIds: Id[]; target: Id; path: string; now: SubAssemblyNow }
+  /** Copies components with their mates (ADR 0340). See `copyWithMates`. */
+  | { type: 'copyComponents'; componentIds: Id[]; mates: CopyMate[]; placements: { componentId: Id; placement: Pose }[] }
+  /** Puts another file in place of the one some components use; the other components of that file keep it. Their mates stay, and are found by name in the new file. */
+  | { type: 'replaceComponents'; componentIds: Id[]; path: string };
 
 /** The flags of a component (C15.5). */
 export type ComponentState = 'hidden' | 'suppressed' | 'transparent';
@@ -112,7 +122,7 @@ const MATE_REF_KINDS: readonly string[] = ['face', 'edge', 'vertex', 'datum'];
 export const mateEnds = (m: Mate): MateRef[] => [m.a, m.b, ...(m.more ?? [])];
 
 /** What a mate needs to be well formed; whether it can hold is for the solver. */
-function checkMate(doc: AssemblyDoc, m: Mate): void {
+export function checkMate(doc: AssemblyDoc, m: Mate): void {
   if (!m.name.trim()) throw new CommandError('名稱不可空白');
   if (!MATE_TYPES.includes(m.type)) throw new CommandError(`不明的結合類型：${m.type}`);
   for (const end of mateEnds(m)) {
@@ -219,6 +229,12 @@ function componentOf(draft: Draft<AssemblyDoc>, id: Id): Draft<Component> {
 
 function placement(pose: Pose): void {
   if (!isValidPose(pose)) throw new CommandError('零組件的位置或方向無效');
+}
+
+/** The draft as another document: every field of it, and no other. */
+function become(draft: Draft<AssemblyDoc>, next: AssemblyDoc): void {
+  for (const key of Object.keys(draft)) delete (draft as Record<string, unknown>)[key];
+  Object.assign(draft, next);
 }
 
 /** Immer recipe: mutates the draft or throws CommandError, leaving the document untouched. */
@@ -496,8 +512,45 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
     }
     case 'formSubAssembly': {
       const { parent } = formSubAssembly(draft as AssemblyDoc, cmd.componentIds, { file: cmd.file, componentId: cmd.componentId, placements: new Map(cmd.placements.map((p) => [p.componentId, p.placement])) });
-      for (const key of Object.keys(draft)) delete (draft as Record<string, unknown>)[key];
-      Object.assign(draft, parent);
+      become(draft, parent);
+      return;
+    }
+    case 'dissolveSubAssembly': {
+      become(draft, dissolveSubAssembly(current(draft) as AssemblyDoc, cmd.componentId, cmd.now).doc);
+      return;
+    }
+    case 'moveIntoSubAssembly': {
+      const made = moveIntoSubAssembly(current(draft) as AssemblyDoc, cmd.componentIds, cmd.target, cmd.now, cmd.poses);
+      become(draft, { ...made.doc, editedFiles: { ...made.doc.editedFiles, [cmd.path]: made.sub } });
+      return;
+    }
+    case 'moveOutOfSubAssembly': {
+      const made = moveOutOfSubAssembly(current(draft) as AssemblyDoc, cmd.target, cmd.componentIds, cmd.now);
+      become(draft, { ...made.doc, editedFiles: { ...made.doc.editedFiles, [cmd.path]: made.sub } });
+      return;
+    }
+    case 'copyComponents': {
+      become(draft, copyWithMates(current(draft) as AssemblyDoc, cmd.componentIds, cmd.mates, cmd.placements).doc);
+      return;
+    }
+    case 'replaceComponents': {
+      if (!isFilePath(cmd.path)) throw new CommandError(t('restructure.badPath', { path: cmd.path }));
+      const targets = cmd.componentIds.map((id) => componentOf(draft, id));
+      let file = draft.files.find((f) => f.path === cmd.path);
+      if (targets.every((c) => c.file === file?.id)) return;
+      if (!file) {
+        draft.files.push({ id: new IdAllocator(draft.idCounters, assemblyIdsInUse(draft as AssemblyDoc)).take('file'), path: cmd.path });
+        file = draft.files.at(-1)!;
+      }
+      for (const c of targets) {
+        if (c.file === file.id) continue;
+        const instance = nextInstance(draft as AssemblyDoc, file.id);
+        c.file = file.id;
+        c.instance = instance;
+      }
+      countersFor(draft.files.map((f) => f.id), draft.idCounters);
+      const used = new Set(draft.components.map((c) => c.file));
+      draft.files = draft.files.filter((f) => used.has(f.id));
       return;
     }
     case 'insertMotion': {
