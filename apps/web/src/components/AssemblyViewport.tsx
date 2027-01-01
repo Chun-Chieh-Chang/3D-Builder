@@ -1,5 +1,6 @@
 import { t } from '@3db/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isChosen } from '../state/assemblySelection';
 import { DATUM_PLANES, IDENTITY_ROTATION, isDatumPlaneName, partColorsIn, poseMatrix, transformPoint, type MateRef, type PlaneFrame, type Pose, type Vec3 } from '@3db/model';
 import { partNameOf } from '@3db/io';
 import { ownerFeatures } from '@3db/naming';
@@ -132,14 +133,14 @@ export function AssemblyViewport() {
     const viewer = new Viewer(host.current!, {
       onComponentHover: (component, part) => setHover(component ? { component, part } : null),
       onComponentClick: (key, additive, face, part) => {
-        // a part inside a sub-assembly is chosen itself (ADR 0047); Ctrl gathers whole components, which is what the commands on several work on
-        const inner = !additive && part ? store.assembly?.leaves().find((l) => l.id === part) : undefined;
-        if (inner) return store.assembly?.selectInner(inner.top, inner.path);
+        // a part inside a sub-assembly is chosen itself (ADR 0047); Ctrl adds it to what is chosen, or lets it go
+        const inner = part ? store.assembly?.leaves().find((l) => l.id === part) : undefined;
+        if (inner) return additive ? store.assembly?.toggleInnerSelected(inner.top, inner.path) : store.assembly?.selectInner(inner.top, inner.path);
         const feature = !additive && featureOf(key, face);
         if (key && feature) store.assembly?.selectComponentFeature(key, feature, true);
         else store.assembly?.selectComponentFromView(key, additive);
       },
-      onBoxSelect: (box, additive) => store.assembly?.selectComponents(box.components,additive),
+      onBoxSelect: (box, additive) => store.assembly?.selectBox(box.components, box.parts, additive),
       onComponentContextMenu: (key, x, y, face, part) => {
         if (locked) return; // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2)
         setSpaceMenu(null);
@@ -152,11 +153,14 @@ export function AssemblyViewport() {
         // a part inside a sub-assembly has its own menu, as in the tree; a sub-assembly that is selected already keeps the menu of the whole
         const inner = part && !store.getState().asm?.selectedComponents.includes(key) ? store.assembly?.leaves().find((l) => l.id === part) : undefined;
         if (inner) {
-          store.assembly?.selectInner(inner.top, inner.path);
+          // one of several chosen keeps them all: the menu is theirs
+          if (!isChosen(store.assembly!.selection(), { component: inner.top, path: inner.path })) store.assembly?.selectInner(inner.top, inner.path);
           return setMenu({ x, y, id: key, inner: inner.path });
         }
         // the menu is the answer to a right click: the pick is the tree's kind, so the PropertyManager is not brought forward for it
-        const feature = featureOf(key, face);
+        const chosen = store.assembly?.selection();
+        const several = !!chosen && chosen.inner.length > 0 && chosen.components.includes(key);
+        const feature = several ? undefined : featureOf(key, face);
         if (feature) store.assembly?.selectComponentFeature(key, feature);
         else if (!store.getState().asm?.selectedComponents.includes(key)) store.assembly?.select(key);
         setMenu({ x, y, id: key, feature });
@@ -265,7 +269,7 @@ export function AssemblyViewport() {
     // the part being edited in place is marked in the view, so that it is said which one is being worked on (ADR 0274 §4.1)
     const editing = editingPart ? [editingPart.componentId] : [];
     v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : [], !pair && !close && !asm.mate ? store.assembly?.innerLeafIds() : []);
-  }, [asm.mate, asm.selected, asm.selectedComponents, asm.innerPick, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
+  }, [asm.mate, asm.selected, asm.selectedComponents, asm.innerPicks, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
 
   // What a dragged component has run into (A3.6) is red; so are the two a motion study's last frame brings into contact (ADR 0301 §3.8)
   const motionRun = asm.motion?.run;

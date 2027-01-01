@@ -187,7 +187,14 @@ export interface InstanceElement {
   index: number;
 }
 
-export interface BoxSelection { faces: number[]; edges: number[]; vertices: number[]; components: string[] }
+export interface BoxSelection {
+  faces: number[];
+  edges: number[];
+  vertices: number[];
+  components: string[];
+  /** Instances in the box that are picked on their own (`ViewInstance.single`), by their own keys; `components` has their owner as well only when all of it is in the box. */
+  parts: string[];
+}
 
 interface PartGeometry {
   mesh: ViewMesh;
@@ -3329,7 +3336,7 @@ export class Viewer {
   /** Geometry as actually placed and section-clipped. Window requires containment; crossing tests polygons, not only extents. */
   elementsInBox(from: ScreenPoint, to: ScreenPoint): BoxSelection {
     const rect=selectionRect(from,to),canvas=this.renderer.domElement.getBoundingClientRect();
-    const result: BoxSelection={faces:[],edges:[],vertices:[],components:[]};
+    const result: BoxSelection={faces:[],edges:[],vertices:[],components:[],parts:[]};
     this.camera.updateMatrixWorld();
     const project=(p:THREE.Vector3):ScreenPoint=>{
       const q=p.clone().project(this.camera);
@@ -3364,16 +3371,27 @@ export class Viewer {
       return faces;
     };
     if(this.pickInstances) {
-      const owners=new Map<string,ScreenPoint[][]>();
-      for(const instance of this.instances.values()) {
+      const owners=new Map<string,ScreenPoint[][]>(),split=new Map<string,boolean>();
+      for(const [key,instance] of this.instances) {
         if(!instance.group.visible) continue;
         const mesh=this.partGeometry.get(instance.part)?.mesh;
         if(!mesh) continue;
         instance.group.updateMatrixWorld(true);
         const polygons=[...facePolygons(mesh,instance.group.matrixWorld).values()].flat();
+        if(instance.single) {
+          const inside=geometryInRect(polygons,rect);
+          if(inside) result.parts.push(key);
+          split.set(instance.owner,inside && split.get(instance.owner)!==false);
+          continue;
+        }
         owners.set(instance.owner,[...(owners.get(instance.owner)??[]),...polygons]);
       }
-      result.components=[...owners].filter(([,polygons])=>geometryInRect(polygons,rect)).map(([owner])=>owner);
+      // What is not picked on its own is its owner (a component that is one part, the copies a pattern makes): a crossing box that touches it takes the whole
+      // owner, as a click does. An owner made of single parts is in the box when all of it is, and otherwise only the parts that are.
+      for(const owner of new Set([...owners.keys(),...split.keys()])) {
+        const polygons=owners.get(owner),rest=!polygons || geometryInRect(polygons,rect);
+        if(rest && (rect.crossing && polygons || split.get(owner)!==false)) result.components.push(owner);
+      }
       return result;
     }
     const mesh=this.mesh;

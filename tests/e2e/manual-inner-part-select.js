@@ -87,7 +87,7 @@ M.run = async () => {
     await back();
     return { name, pass: name === '定位組.3dba' };
   });
-  await step('5 in the view: the pointer lights one part, a click chooses it and opens the tree to its row', async () => {
+  await step('5 in the view: the pointer lights one part, a click chooses it and opens the tree to its row; Ctrl-click lets it go', async () => {
     document.querySelector('[data-twisty="s0"]').click(); // closed: the click has to open it
     store.assembly.select(null);
     await H.wait(150);
@@ -104,7 +104,7 @@ M.run = async () => {
     mouse('pointermove', ...empty());
     await H.wait(150);
     const ctrl = { rows: rows(), marked: marked() };
-    return { hover, hint, clicked, ctrl, pass: hover === 's0/pa' && hint.includes('削邊銷<1>') && clicked.rows === 's0/pa' && clicked.marked === 's0/pa' && ctrl.rows === 's0' && ctrl.marked === 's0/p1,s0/pa,s0/pb' };
+    return { hover, hint, clicked, ctrl, pass: hover === 's0/pa' && hint.includes('削邊銷<1>') && clicked.rows === 's0/pa' && clicked.marked === 's0/pa' && ctrl.rows === '' && ctrl.marked === '' };
   });
   await step('6 in the view: the right-click menu of the part selects the sub-assembly; right-clicked again, that has its own menu', async () => {
     store.assembly.select(null);
@@ -174,6 +174,103 @@ M.run = async () => {
     return {
       all, hidden, faded, countHidden, shown, out, pin, inDrawing, status: source.status, same, undone: drawn(),
       pass: hidden === all.replace('s0/pa,', '') && faded && countHidden === ['定位板:2', '削邊銷:4'].sort().join() && shown === all && out.drawn === all.replace('s0/p1,', '') && out.bom === ['定位板:1', '削邊銷:4'].sort().join() && out.pin === pin && out.struck && inDrawing === 'p1' && same && drawn() === all,
+    };
+  });
+  await step('9 Ctrl gathers parts of both sub-assemblies, in the view and the tree, with a whole one; the menu hides them all in one step; Delete does nothing', async () => {
+    store.assembly.select(null);
+    await expand('s0');
+    await expand('s1');
+    const ctrlRow = async (el) => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })); await H.wait(150); };
+    const drawn = () => [...store.viewer.instances.keys()].sort().join();
+    const all = drawn();
+    await press(...over('s0/pa'));
+    await press(...over('s1/pa'), { ctrlKey: true });
+    mouse('pointermove', ...empty());
+    await H.wait(150);
+    const view = { rows: rows(), marked: marked() };
+    await ctrlRow(row('s0/pb'));
+    await ctrlRow(row('s1/pa'));
+    const tree = { rows: rows(), marked: marked() };
+    await ctrlRow(document.querySelector('[data-component-row="s1"]'));
+    const mixed = { rows: rows(), marked: marked() };
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    await H.wait(150);
+    const kept = H.asm().doc.components.length === 2 && !H.asm().confirmDelete;
+    // the menu of the whole one in it is theirs as well, and keeps them
+    const s1 = document.querySelector('[data-component-row="s1"]');
+    s1.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 150, clientY: 300 }));
+    await H.wait(150);
+    const ofWhole = [...document.querySelectorAll('[data-component-menu] li[data-action]')].map((b) => b.dataset.action).join();
+    window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await H.wait(100);
+    const items = await menu('s0/pa');
+    const labels = items.map((b) => b.textContent);
+    await click(items.find((b) => b.dataset.action === 'hide-selected'));
+    const hidden = { drawn: drawn(), rows: rows() };
+    store.assembly.undo();
+    await H.wait(200);
+    const undone = drawn();
+    return {
+      view, tree, mixed, kept, ofWhole, labels, hidden, undone,
+      pass: view.rows === 's0/pa,s1/pa' && view.marked === 's0/pa,s1/pa' && tree.rows === 's0/pa,s0/pb' && tree.marked === 's0/pa,s0/pb'
+        && mixed.rows === 's0/pa,s0/pb,s1' && mixed.marked === 's0/pa,s0/pb,s1/p1,s1/pa,s1/pb' && kept && ofWhole.startsWith('hide-selected,suppress-selected,toggle-')
+        && labels.length === 2 && labels[0].includes('3') && hidden.drawn === 's0/p1' && hidden.rows === mixed.rows && undone === all,
+    };
+  });
+  await step('10 a box: left to right takes the parts inside it, right to left the ones it touches; a whole sub-assembly is one component; Ctrl adds', async () => {
+    store.assembly.select(null);
+    await H.wait(150);
+    const { transformPoint } = await import(`${root}packages/model/src/index.ts`);
+    // where each part is on the screen, from its own mesh and place
+    const spots = new Map(store.assembly.leaves().map((l) => {
+      const p = store.assembly.buildOfLeaf(l).mesh.positions, out = [];
+      for (let i = 0; i < p.length; i += 3) out.push(store.viewer.screenPoint(transformPoint(l.pose, p.slice(i, i + 3))));
+      return [l.id, out];
+    }));
+    const bounds = (ids, by = 3) => { const q = ids.flatMap((id) => spots.get(id)); const [x, y] = [0, 1].map((k) => q.map((v) => v[k])); return [Math.min(...x) - by, Math.min(...y) - by, Math.max(...x) + by, Math.max(...y) + by]; };
+    const inside = ([x0, y0, x1, y1]) => [...spots].filter(([, q]) => q.every(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1)).map(([id]) => id).sort().join();
+    const drag = async ([x0, y0, x1, y1], back, extra = {}) => {
+      const [from, to] = back ? [[x1, y1], [x0, y0]] : [[x0, y0], [x1, y1]];
+      mouse('pointerdown', ...from, { buttons: 1, ...extra });
+      mouse('pointermove', ...to, { buttons: 1, ...extra });
+      mouse('pointerup', ...to, extra);
+      await H.wait(150);
+      return { rows: rows(), marked: marked(), selected: H.asm().selected };
+    };
+    const pin = bounds(['s0/pa']);
+    const expected = inside(pin);
+    const one = await drag(pin, false);
+    const around = bounds(['s0/p1', 's0/pa', 's0/pb']);
+    const taken = inside(around); // on the screen a part of the other one can be in the box too
+    const whole = await drag(around, false);
+    const all = await drag(bounds([...spots.keys()]), false);
+    // right to left over the head of the pin: it and what is behind it, without all of the sub-assembly
+    const [hx, hy] = over('s0/pa');
+    store.assembly.select(null);
+    const small = [hx - 3, hy - 3, hx + 3, hy + 3];
+    // (a press on a part drags it, so such a small box is asked of the viewer and not dragged)
+    const ask = (back) => store.viewer.elementsInBox(...(back ? [[small[2], small[3]], [small[0], small[1]]] : [[small[0], small[1]], [small[2], small[3]]]));
+    const none = ask(false);
+    const touched = ask(true);
+    store.assembly.selectBox(touched.components, touched.parts);
+    await H.wait(150);
+    const crossing = { rows: rows(), marked: marked() };
+    await click(row('s1/pa'));
+    const added = await drag(pin, false, { ctrlKey: true });
+    // with a part of it hidden, the sub-assembly is not taken as a whole: the hidden part is not chosen unseen
+    store.assembly.setInnerState('s0', ['pb'], 'hidden', true);
+    await H.wait(200);
+    const two = bounds(['s0/p1', 's0/pa']);
+    const inTwo = inside(two).replace('s0/pb,', '');
+    const seen = await drag(two, false);
+    store.assembly.undo();
+    await H.wait(200);
+    return {
+      expected, one, taken, whole, all, none: none.parts, touched: [touched.components, touched.parts], crossing, added, inTwo, seen,
+      pass: expected === 's0/pa' && one.rows === 's0/pa' && one.marked === 's0/pa' && one.selected === null
+        && whole.rows.split(',')[0] === 's0' && whole.marked === taken && all.rows === 's0,s1' && none.parts.length + none.components.length === 0
+        && touched.parts.includes('s0/pa') && !touched.components.includes('s0') && crossing.rows === touched.parts.slice().sort().join() && crossing.marked === crossing.rows
+        && added.rows === 's0/pa,s1/pa' && inTwo.startsWith('s0/p1,s0/pa') && seen.rows === inTwo && seen.marked === inTwo,
     };
   });
   return { name: 'inner-part-select', steps, pass: steps.every((s) => s.pass) };

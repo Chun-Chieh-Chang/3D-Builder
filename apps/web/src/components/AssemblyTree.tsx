@@ -101,12 +101,13 @@ export function AssemblyTree() {
     return () => cancelAnimationFrame(frame);
   }, [asm.featurePick]);
 
+  const lastInner = asm.innerPicks.at(-1);
   const innerRow = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (!asm.innerPick) return;
+    if (!lastInner) return;
     const frame = requestAnimationFrame(() => innerRow.current?.scrollIntoView({ block: 'nearest' }));
     return () => cancelAnimationFrame(frame);
-  }, [asm.innerPick]);
+  }, [lastInner]);
 
   useEffect(() => {
     if (!menu) return;
@@ -128,6 +129,8 @@ export function AssemblyTree() {
     fn();
   };
   const select = (id: Id) => a?.select(id);
+  // Ctrl gathers, in the same way as in the view, while no tool is open (a tool takes one component at a time)
+  const gathers = (e: { ctrlKey: boolean; metaKey: boolean }) => (e.ctrlKey || e.metaKey) && !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !asm.motion;
   const nameOf = (id: Id | null) => {
     if (id === null) return name;
     const c = asm.doc.components.find((x) => x.id === id);
@@ -260,10 +263,10 @@ export function AssemblyTree() {
                 data-component-row={c.id}
                 className={`tree-row ${asm.selected === c.id || asm.selectedComponents.includes(c.id) ? 'selected' : ''} ${info.error ? 'error' : ''} ${info.loading ? 'loading' : ''} ${c.suppressed ? 'suppressed' : ''} ${c.hidden ? 'hidden-component' : ''}`}
                 title={tip}
-                onClick={() => select(c.id)}
+                onClick={(e) => (gathers(e) ? a?.toggleComponentSelected(c.id) : select(c.id))}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  select(c.id);
+                  if (!asm.selectedComponents.includes(c.id)) select(c.id); // one of several chosen keeps them all
                   setMenu({ x: e.clientX, y: e.clientY, component: c });
                 }}
               >
@@ -318,15 +321,15 @@ export function AssemblyTree() {
                 a?.subComponents(c.id).map((s) => (
                   <li
                     key={s.path.join('/')}
-                    ref={asm.innerPick?.component === c.id && asm.innerPick.path.join('/') === s.path.join('/') ? innerRow : undefined}
+                    ref={lastInner?.component === c.id && lastInner.path.join('/') === s.path.join('/') ? innerRow : undefined}
                     data-inner-component={[c.id, ...s.path].join('/')}
-                    className={`tree-row sub-component ${asm.innerPick?.component === c.id && asm.innerPick.path.join('/') === s.path.join('/') ? 'selected' : ''} ${s.missing ? 'error' : ''} ${s.suppressed ? 'suppressed' : ''} ${s.hidden ? 'hidden-component' : ''}`}
+                    className={`tree-row sub-component ${asm.innerPicks.some((p) => p.component === c.id && p.path.join('/') === s.path.join('/')) ? 'selected' : ''} ${s.missing ? 'error' : ''} ${s.suppressed ? 'suppressed' : ''} ${s.hidden ? 'hidden-component' : ''}`}
                     style={{ paddingLeft: 16 + 14 * s.depth }}
                     title={t('subassembly.insideTip')}
-                    onClick={() => a.selectInner(c.id, s.path)}
+                    onClick={(e) => (gathers(e) ? a.toggleInnerSelected(c.id, s.path) : a.selectInner(c.id, s.path))}
                     onContextMenu={(e) => {
                       e.preventDefault();
-                      a.selectInner(c.id, s.path);
+                      if (!asm.innerPicks.some((p) => p.component === c.id && p.path.join('/') === s.path.join('/'))) a.selectInner(c.id, s.path);
                       setInnerMenu({ x: e.clientX, y: e.clientY, component: c.id, path: s.path });
                     }}
                   >
