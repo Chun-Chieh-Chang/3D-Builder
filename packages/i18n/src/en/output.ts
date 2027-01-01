@@ -330,6 +330,8 @@ export const output: Translation = {
   'select.filterHide': 'Hide Filter Bar (F5)',
   'select.filterTitle': 'Only the chosen kind can be picked (single choice, as in SolidWorks; and only what the current command needs)',
   'select.other': 'Select Other… ({count} faces)',
+  'select.otherComponents': 'Select Other… ({count} components)',
+  'select.identical': 'Select Identical Components ({n})',
   'select.otherFace': '{n}. {name}',
   'select.tangentEdges': 'Select Tangent Edges',
   'select.loopOf': 'Select Loop (face {name})',

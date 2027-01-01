@@ -9,7 +9,7 @@ import { DATUM_ITEMS, PART_STAGE_LABEL } from '../strings';
 import { Icon } from './Icon';
 import { ContextMenu } from './ContextMenu';
 import { treeFilterMatches, treeNeedle } from './treeFilter';
-import { assemblyMenu, componentFeatureMenu, innerComponentMenu, withGrid } from '../contextMenus';
+import { assemblyMenu, componentFeatureMenu, innerComponentMenu, withGrid, SEPARATOR, tidy, type MenuEntry } from '../contextMenus';
 import { MenuEntries } from './GraphicsMenu';
 
 type Menu = { x: number; y: number } & ({ component: Component } | { mate: Mate } | { pattern: ComponentPattern });
@@ -59,19 +59,20 @@ export function mateProblem(asm: AssemblyState, m: Mate): string | undefined {
  * A component's context menu (the tree's row, or the component in the graphics area): what to do with it, as SolidWorks offers it. The component is the one
  * selected (the right click selects it first), and the lines are the registry's commands (ADR 0176), the same in both places.
  */
-export function ComponentMenu({ x, y, component, feature, onClose }: { x: number; y: number; component: Component; feature?: Id; onClose: () => void }) {
+export function ComponentMenu({ x, y, component, feature, more = [], onClose }: { x: number; y: number; component: Component; feature?: Id; more?: MenuEntry[]; onClose: () => void }) {
   if (!store.assembly) return null;
   return (
     <ContextMenu x={x} y={y} className={feature ? 'assembly-feature-menu' : undefined} onPointerDown={(e) => e.stopPropagation()} data-component-menu={component.id}>
-      <MenuEntries items={withGrid(assemblyMenu(store.getState(), component.id, feature), 'modelGrid')} onClose={onClose} />
+      <MenuEntries items={withGrid([...more, SEPARATOR, ...assemblyMenu(store.getState(), component.id, feature)], 'modelGrid')} onClose={onClose} />
     </ContextMenu>
   );
 }
 
 /** The menu of a component inside a sub-assembly (ADR 0047), the same in the tree and in the graphics area; nothing while another command is open. */
-export function InnerComponentMenu({ x, y, component, path, onClose }: { x: number; y: number; component: Id; path: Id[]; onClose: () => void }) {
-  const items = innerComponentMenu(component, path);
-  if (!items.length) return null;
+export function InnerComponentMenu({ x, y, component, path, more = [], onClose }: { x: number; y: number; component: Id; path: Id[]; more?: MenuEntry[]; onClose: () => void }) {
+  const own = innerComponentMenu(component, path);
+  if (!own.length) return null;
+  const items = tidy([...more, SEPARATOR, ...own]);
   return (
     <ContextMenu x={x} y={y} onPointerDown={(e) => e.stopPropagation()} data-inner-menu={[component, ...path].join('/')}>
       <MenuEntries items={items} onClose={onClose} />
@@ -130,7 +131,7 @@ export function AssemblyTree() {
   };
   const select = (id: Id) => a?.select(id);
   // Ctrl gathers, in the same way as in the view, while no tool is open (a tool takes one component at a time)
-  const gathers = (e: { ctrlKey: boolean; metaKey: boolean }) => (e.ctrlKey || e.metaKey) && !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !asm.motion;
+  const idle = !asm.insert && !asm.mate && !asm.move && !asm.pattern && !asm.explode && !asm.formSub && !asm.motion;
   const nameOf = (id: Id | null) => {
     if (id === null) return name;
     const c = asm.doc.components.find((x) => x.id === id);
@@ -156,6 +157,18 @@ export function AssemblyTree() {
   const shownComponents = asm.doc.components
     .map((c) => ({ c, info: componentInfo(asm, c) }))
     .filter(({ c, info }) => treeFilterMatches(needle, [info.name, info.path, componentPrefix(asm, c)]));
+  /** A row clicked: it alone is chosen; Ctrl adds it or lets it go; Shift takes the rows from the one last clicked (ADR 0339). */
+  const clicked = (e: MouseEvent, row: { component: Id; path: Id[] }) => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (idle && e.shiftKey) {
+      const rows = shownComponents.flatMap(({ c }) => [{ component: c.id, path: [] as Id[] }, ...(a?.isSubAssembly(c.id) && asm.opened.has(c.id) ? a.subComponents(c.id).map((s) => ({ component: c.id, path: s.path })) : [])]);
+      a?.selectRange(rows, row, ctrl);
+    } else if (row.path.length > 0) {
+      if (idle && ctrl) a?.toggleInnerSelected(row.component, row.path);
+      else a?.selectInner(row.component, row.path);
+    } else if (idle && ctrl) a?.toggleComponentSelected(row.component);
+    else select(row.component);
+  };
   const shownPatterns = (asm.doc.patterns ?? []).filter((p) => treeFilterMatches(needle, [p.name, nameOf(p.seed)]));
   const shownExplodeSteps = explosionSteps(asm.doc).filter((s) => treeFilterMatches(needle, [s.name]));
   const shownMates = asm.doc.mates.filter((m) => treeFilterMatches(needle, [m.name, nameOf(m.a.component), nameOf(m.b.component)]));
@@ -263,7 +276,7 @@ export function AssemblyTree() {
                 data-component-row={c.id}
                 className={`tree-row ${asm.selected === c.id || asm.selectedComponents.includes(c.id) ? 'selected' : ''} ${info.error ? 'error' : ''} ${info.loading ? 'loading' : ''} ${c.suppressed ? 'suppressed' : ''} ${c.hidden ? 'hidden-component' : ''}`}
                 title={tip}
-                onClick={(e) => (gathers(e) ? a?.toggleComponentSelected(c.id) : select(c.id))}
+                onClick={(e) => clicked(e, { component: c.id, path: [] })}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   if (!asm.selectedComponents.includes(c.id)) select(c.id); // one of several chosen keeps them all
@@ -326,7 +339,7 @@ export function AssemblyTree() {
                     className={`tree-row sub-component ${asm.innerPicks.some((p) => p.component === c.id && p.path.join('/') === s.path.join('/')) ? 'selected' : ''} ${s.missing ? 'error' : ''} ${s.suppressed ? 'suppressed' : ''} ${s.hidden ? 'hidden-component' : ''}`}
                     style={{ paddingLeft: 16 + 14 * s.depth }}
                     title={t('subassembly.insideTip')}
-                    onClick={(e) => (gathers(e) ? a.toggleInnerSelected(c.id, s.path) : a.selectInner(c.id, s.path))}
+                    onClick={(e) => clicked(e, { component: c.id, path: s.path })}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       if (!asm.innerPicks.some((p) => p.component === c.id && p.path.join('/') === s.path.join('/'))) a.selectInner(c.id, s.path);

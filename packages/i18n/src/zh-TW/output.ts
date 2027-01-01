@@ -328,6 +328,8 @@ export const output = {
   'select.filterHide': '隱藏濾器列（F5）',
   'select.filterTitle': '只有選中的種類點得到（單選，比照 SolidWorks；還要看目前的指令需要什麼）',
   'select.other': '選取其他…（共 {count} 個面）',
+  'select.otherComponents': '選取其他…（共 {count} 個零組件）',
+  'select.identical': '選取相同的零組件（共 {n} 個）',
   'select.otherFace': '{n}. {name}',
   'select.tangentEdges': '選取相切的邊線',
   'select.loopOf': '選取迴圈（面 {name}）',

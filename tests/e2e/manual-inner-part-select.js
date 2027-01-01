@@ -78,7 +78,7 @@ M.run = async () => {
     await H.waitFor(() => store.getState().active === 'part' && store.getState().fileName === '削邊銷.3dbx', 15000, 'the part');
     const alone = store.getState().editingPart === null;
     await back();
-    return { labels, chosen, alone, pass: labels.length === 5 && labels[4].includes('選取次組合件「定位組<1>」') && labels[1].includes('定位組<1>') && chosen === 's0/pa' && alone };
+    return { labels, chosen, alone, pass: labels.at(-1).includes('選取次組合件「定位組<1>」') && labels[1].includes('定位組<1>') && chosen === 's0/pa' && alone };
   });
   await step('4 ... and the sub-assembly it is in', async () => {
     await click((await menu('s0/pa'))[1]);
@@ -213,8 +213,8 @@ M.run = async () => {
     return {
       view, tree, mixed, kept, ofWhole, labels, hidden, undone,
       pass: view.rows === 's0/pa,s1/pa' && view.marked === 's0/pa,s1/pa' && tree.rows === 's0/pa,s0/pb' && tree.marked === 's0/pa,s0/pb'
-        && mixed.rows === 's0/pa,s0/pb,s1' && mixed.marked === 's0/pa,s0/pb,s1/p1,s1/pa,s1/pb' && kept && ofWhole.startsWith('hide-selected,suppress-selected,toggle-')
-        && labels.length === 2 && labels[0].includes('3') && hidden.drawn === 's0/p1' && hidden.rows === mixed.rows && undone === all,
+        && mixed.rows === 's0/pa,s0/pb,s1' && mixed.marked === 's0/pa,s0/pb,s1/p1,s1/pa,s1/pb' && kept && ofWhole.startsWith('hide-selected,transparent-selected,suppress-selected,') && !ofWhole.includes('delete')
+        && labels[0].includes('3') && hidden.drawn === 's0/p1' && hidden.rows === mixed.rows && undone === all,
     };
   });
   await step('10 a box: left to right takes the parts inside it, right to left the ones it touches; a whole sub-assembly is one component; Ctrl adds', async () => {

@@ -34,10 +34,10 @@ export type AssemblyCommand =
   | { type: 'setComponentState'; componentIds: Id[]; state: ComponentState; value: boolean }
   /** Where components are placed (C15.3): one step for all of them, e.g. every part a drag moved. */
   /**
-   * Hides or suppresses components inside sub-assemblies, in this assembly only (ADR 0338); `path`: the sub-assembly's component, then down to the component.
+   * Hides, suppresses or makes see-through components inside sub-assemblies, in this assembly only (ADR 0338); `path`: the sub-assembly's component, then down to the component.
    * `null` goes back to what the sub-assembly's file says. Whether the files have such a component is not checked here. One undo step for all of them.
    */
-  | { type: 'setInnerStates'; states: { path: Id[]; hidden?: boolean | null; suppressed?: boolean | null }[] }
+  | { type: 'setInnerStates'; states: { path: Id[]; hidden?: boolean | null; suppressed?: boolean | null; transparent?: boolean | null }[] }
   | { type: 'setPlacements'; placements: { componentId: Id; placement: Pose }[] }
   /**
    * Points a file entry at another file (B9.4): a part file renamed, moved, or saved in another form.
@@ -268,18 +268,18 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
       for (const s of cmd.states) {
         if (!innerPathOk(s.path)) throw new CommandError(t('subassembly.badPath'));
         componentOf(draft, s.path[0]!);
-        for (const v of [s.hidden, s.suppressed]) if (v !== undefined && v !== null && typeof v !== 'boolean') throw new CommandError(t('subassembly.badState', { state: String(v) }));
+        for (const v of [s.hidden, s.suppressed, s.transparent]) if (v !== undefined && v !== null && typeof v !== 'boolean') throw new CommandError(t('subassembly.badState', { state: String(v) }));
       }
       const next = new Map((draft.innerStates ?? []).map((s) => [innerPathKey(s.path), { ...s, path: [...s.path] } as InnerState]));
       for (const s of cmd.states) {
         const key = innerPathKey(s.path);
         const entry = next.get(key) ?? { path: [...s.path] };
-        for (const flag of ['hidden', 'suppressed'] as const) {
+        for (const flag of ['hidden', 'suppressed', 'transparent'] as const) {
           const v = s[flag];
           if (v === null) delete entry[flag];
           else if (v !== undefined) entry[flag] = v;
         }
-        if (entry.hidden === undefined && entry.suppressed === undefined) next.delete(key);
+        if (entry.hidden === undefined && entry.suppressed === undefined && entry.transparent === undefined) next.delete(key);
         else next.set(key, entry);
       }
       if (next.size > 0) draft.innerStates = [...next.values()];

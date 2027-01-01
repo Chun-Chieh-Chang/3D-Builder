@@ -1743,7 +1743,7 @@ export interface PartColor {
 }
 
 /**
- * What this assembly says of a component inside one of its sub-assemblies (ADR 0338, v11): hidden or suppressed here, or not although the sub-assembly's own
+ * What this assembly says of a component inside one of its sub-assemblies (ADR 0338, v11): hidden, suppressed or see-through here, or not although the sub-assembly's own
  * file says so. The sub-assembly's file is not changed, and its other uses are not either. An absent flag follows the file.
  */
 export interface InnerState {
@@ -1751,6 +1751,8 @@ export interface InnerState {
   path: Id[];
   hidden?: boolean;
   suppressed?: boolean;
+  /** See-through here (ADR 0339). */
+  transparent?: boolean;
 }
 
 export interface AssemblyDoc {

@@ -24,7 +24,7 @@ function assembly(parts: Record<Id, [path: string, pose?: Pose, fixed?: boolean]
 }
 const part = (path: string): SourceTree => ({ kind: 'part', key: `k:${path}`, path });
 const tree = (doc: AssemblyDoc, path: string, children: Record<Id, SourceTree>): SourceTree => ({ kind: 'assembly', doc, path, children });
-const set = (path: Id[], flags: { hidden?: boolean | null; suppressed?: boolean | null }): AssemblyCommand => ({ type: 'setInnerStates', states: [{ path, ...flags }] });
+const set = (path: Id[], flags: { hidden?: boolean | null; suppressed?: boolean | null; transparent?: boolean | null }): AssemblyCommand => ({ type: 'setInnerStates', states: [{ path, ...flags }] });
 
 /** A cell with a pin and a nut in a box, two boxes in the machine. */
 const box = () => assembly({ pin: ['pin.3dbx'], nut: ['nut.3dbx', at(5)] });
@@ -103,6 +103,17 @@ describe('what the trees say', () => {
     const doc = run(machine(), set(['a', 'box1', 'pin'], { suppressed: true }), set(['b', 'box2', 'pin'], { suppressed: false }), set(['a', 'box2', 'nut'], { hidden: false }));
     expect(ids(doc, t).filter((id) => id.endsWith('pin'))).toEqual(['b/box1/pin', 'b/box2/pin']);
     expect(leaves(doc, t).filter((l) => l.id.endsWith('nut') && !l.hidden).map((l) => l.id)).toEqual(['a/box2/nut']);
+  });
+
+  it('see-through: one use only, over what the file says, kept with the other flags and not making another item of the parts list', () => {
+    const own = run(box(), { type: 'setComponentState', componentIds: ['nut'], state: 'transparent', value: true });
+    const t = trees(cell(), own);
+    const doc = run(machine(), set(['a', 'lid'], { transparent: true }), set(['a', 'lid'], { hidden: false }), set(['b', 'box1', 'nut'], { transparent: false }));
+    expect(leaves(doc, t).filter((l) => l.transparent).map((l) => l.id).sort()).toEqual(['a/box1/nut', 'a/box2/nut', 'a/lid', 'b/box2/nut']);
+    expect(parseAssembly(serializeAssembly(doc)).innerStates).toEqual(doc.innerStates);
+    expect(() => parseAssembly(JSON.stringify({ ...doc, innerStates: [{ path: ['a', 'lid'], transparent: 'x' }] }))).toThrow('次組合件內');
+    expect(buildBom({ doc, trees: withInnerStates(doc, t), propsOf: () => undefined }).indented.filter((r) => r.name === 'cell').map((r) => r.qty)).toEqual([2]);
+    expect(run(doc, set(['a', 'lid'], { transparent: null, hidden: null }), set(['b', 'box1', 'nut'], { transparent: null }))).toEqual(machine());
   });
 
   it('a path that leads nowhere any more changes nothing', () => {

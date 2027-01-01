@@ -168,6 +168,33 @@ export function componentFeatureMenu(component: Id, featureId: Id): MenuEntry[] 
 
 /** A component inside a sub-assembly (ADR 0047): its own file, and the sub-assembly it is in, which is where it can be changed;
  * then, as SolidWorks offers them, the sub-assemblies round it to select instead, the nearest first. */
+/** 「選取其他」 (ADR 0339): the components under the pointer, nearest first, the ones behind others too. Nothing when there is only one. */
+export function selectOther(found: readonly { owner: Id; part?: string }[]): MenuEntry[] {
+  const assembly = store.assembly;
+  if (!assembly || found.length < 2) return [];
+  const leaves = assembly.leaves();
+  const items = found.map(({ owner, part }, i) => {
+    const leaf = part === undefined ? undefined : leaves.find((l) => l.id === part);
+    const name = leaf ? assembly.ownerLabel(leaf.top, leaf.path) : assembly.componentLabel(owner);
+    return entry(`select-other-${i}`, t('select.otherFace', { n: i + 1, name }), () => (leaf ? assembly.selectInner(leaf.top, leaf.path) : assembly.selectComponentFromView(owner)));
+  });
+  return [{ kind: 'submenu', id: 'select-other', label: t('select.otherComponents', { count: found.length }), items }];
+}
+
+/** What can be done with whatever is chosen, one or several: the others like it, and only it shown (ADR 0339). */
+function gatherItems(): MenuEntry[] {
+  const assembly = store.assembly;
+  if (!assembly) return [];
+  const now = assembly.selection();
+  const size = (s: { components: readonly unknown[]; inner: readonly unknown[] }) => s.components.length + s.inner.length;
+  const same = assembly.identical();
+  return [
+    ...(size(same) > size(now) ? [entry('select-identical', t('select.identical', { n: size(same) }), () => assembly.selectIdentical())] : []),
+    entry('isolate', t('isolate.act'), () => assembly.isolate()),
+    ...(assembly.getState().isolated ? [entry('exit-isolate', t('isolate.exit'), () => assembly.exitIsolate())] : []),
+  ];
+}
+
 /** Several things chosen, some of them inside sub-assemblies: what can be done to all of them, in this assembly only (ADR 0338). Null: not so. */
 function selectionMenu(): MenuEntry[] | null {
   const assembly = store.assembly;
@@ -177,13 +204,20 @@ function selectionMenu(): MenuEntry[] | null {
     ...components.flatMap((id) => assembly.getState().doc.components.filter((c) => c.id === id)),
     ...inner.flatMap((p) => assembly.subComponents(p.component).filter((s) => s.path.join('/') === p.path.join('/'))),
   ];
-  const all = (state: 'hidden' | 'suppressed') => now.every((c) => !!c[state]);
+  const all = (state: 'hidden' | 'suppressed' | 'transparent') => now.every((c) => !!c[state]);
   const n = components.length + inner.length;
-  const [hidden, suppressed] = [all('hidden'), all('suppressed')];
+  const [hidden, suppressed, transparent] = [all('hidden'), all('suppressed'), all('transparent')];
   const label = (what: string) => t('subassembly.ofSeveral', { what, n });
   return [
-    ...(suppressed ? [] : [entry('hide-selected', label(t(hidden ? 'subassembly.show' : 'subassembly.hide')), () => assembly.setStates(components, inner, 'hidden', !hidden))]),
+    ...(suppressed
+      ? []
+      : [
+          entry('hide-selected', label(t(hidden ? 'subassembly.show' : 'subassembly.hide')), () => assembly.setStates(components, inner, 'hidden', !hidden)),
+          entry('transparent-selected', label(t(transparent ? 'subassembly.opaque' : 'subassembly.transparent')), () => assembly.setStates(components, inner, 'transparent', !transparent)),
+        ]),
     entry('suppress-selected', label(t(suppressed ? 'tree.unsuppress' : 'tree.suppress')), () => assembly.setStates(components, inner, 'suppressed', !suppressed)),
+    SEPARATOR,
+    ...gatherItems(),
   ];
 }
 
@@ -204,8 +238,15 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
     entry('open-inner-parent', t('subassembly.openParent', { name: nameAt(above) }), () => store.openInnerComponent(component, above)),
     SEPARATOR,
     // in this assembly only: the sub-assembly's file stays as it is (ADR 0338)
-    ...(self.suppressed ? [] : [entry('hide-inner', t(self.hidden ? 'subassembly.show' : 'subassembly.hide'), () => assembly!.setInnerState(component, path, 'hidden', !self.hidden))]),
+    ...(self.suppressed
+      ? []
+      : [
+          entry('hide-inner', t(self.hidden ? 'subassembly.show' : 'subassembly.hide'), () => assembly!.setInnerState(component, path, 'hidden', !self.hidden)),
+          entry('transparent-inner', t(self.transparent ? 'subassembly.opaque' : 'subassembly.transparent'), () => assembly!.setInnerState(component, path, 'transparent', !self.transparent)),
+        ]),
     entry('suppress-inner', t(self.suppressed ? 'tree.unsuppress' : 'tree.suppress'), () => assembly!.setInnerState(component, path, 'suppressed', !self.suppressed)),
+    SEPARATOR,
+    ...gatherItems(),
     SEPARATOR,
     ...path.map((_, i) => {
       const up = path.slice(0, path.length - 1 - i);
@@ -214,8 +255,11 @@ export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntr
   ];
 }
 
+/** No command of the assembly is open that the selection belongs to. */
+const assemblyOpenForMenu = (s: UiState): boolean => !!s.asm && !s.asm.insert && !s.asm.mate && !s.asm.move && !s.asm.pattern && !s.asm.explode && !s.asm.formSub && !s.asm.motion;
+
 export function assemblyMenu(s: UiState, component: Id | null, feature?: Id): MenuEntry[] {
-  if (component === null) return tidy([command(s, 'insert-component'), command(s, 'mate'), ...(s.asm?.doc.components.some(c => c.hidden) || s.asm?.doc.innerStates?.some((x) => x.hidden) ? [entry('show-hidden-components', t('tree.showHiddenComponents'), () => store.assembly?.showHiddenComponents())] : []), SEPARATOR, ...viewItems(s)]);
+  if (component === null) return tidy([command(s, 'insert-component'), command(s, 'mate'), ...(s.asm?.isolated ? [entry('exit-isolate', t('isolate.exit'), () => store.assembly?.exitIsolate())] : []), ...(s.asm?.doc.components.some(c => c.hidden) || s.asm?.doc.innerStates?.some((x) => x.hidden) ? [entry('show-hidden-components', t('tree.showHiddenComponents'), () => store.assembly?.showHiddenComponents())] : []), SEPARATOR, ...viewItems(s)]);
   const c = s.asm?.doc.components.find((x) => x.id === component);
   if (!c) return [];
   const several = selectionMenu();
@@ -239,6 +283,8 @@ export function assemblyMenu(s: UiState, component: Id | null, feature?: Id): Me
     command(s, 'transparent-component'),
     command(s, 'appearance'),
     command(s, 'suppress-component'),
+    SEPARATOR,
+    ...(assemblyOpenForMenu(s) ? gatherItems() : []),
     SEPARATOR,
     command(s, 'delete-component'),
   ]);

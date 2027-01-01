@@ -25,9 +25,10 @@ function withState(tree: SourceTree, path: readonly Id[], state: InnerState): So
   const own = tree.doc.components[at]!;
   const hidden = state.hidden ?? !!own.hidden;
   const suppressed = state.suppressed ?? !!own.suppressed;
-  if (hidden === !!own.hidden && suppressed === !!own.suppressed) return tree;
-  const { hidden: _h, suppressed: _s, ...plain } = own;
-  const components = tree.doc.components.map((c, i) => (i === at ? { ...plain, ...(hidden ? { hidden } : {}), ...(suppressed ? { suppressed } : {}) } : c));
+  const transparent = state.transparent ?? !!own.transparent;
+  if (hidden === !!own.hidden && suppressed === !!own.suppressed && transparent === !!own.transparent) return tree;
+  const { hidden: _h, suppressed: _s, transparent: _t, ...plain } = own;
+  const components = tree.doc.components.map((c, i) => (i === at ? { ...plain, ...(hidden ? { hidden } : {}), ...(suppressed ? { suppressed } : {}), ...(transparent ? { transparent } : {}) } : c));
   const leftOut = new Set(tree.leftOut);
   if (suppressed && !own.suppressed) leftOut.add(id);
   else if (!suppressed) leftOut.delete(id);

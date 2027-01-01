@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToSelection, isChosen, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from '../src/state/assemblySelection';
+import { addToSelection, invertInSelection, isChosen, rangeOf, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from '../src/state/assemblySelection';
 
 const at = (id: string): InnerPick => ({ component: id.split('/')[0]!, path: id.split('/').slice(1) });
 const inner = (s: AssemblySelection) => s.inner.map((p) => [p.component, ...p.path].join('/'));
@@ -26,6 +26,38 @@ describe('Ctrl-click in an assembly', () => {
     expect(box(['foot'], ['a/pin', 'b/pin'])).toEqual({ components: ['foot'], inner: [at('a/pin'), at('b/pin')] });
     expect(box(['a'], ['b/pin'])).toEqual({ components: ['foot', 'a'], inner: [at('b/pin')] });
     expect(addToSelection(ctrl(['a']), { components: [], inner: [at('a/pin')] })).toEqual({ components: ['a'], inner: [] });
+  });
+
+  const LEAVES = ['a/box/pin', 'a/box/nut', 'a/lid', 'b/pin', 'b/lid', 'foot'].map((id) => ({ top: id.split('/')[0]!, path: id.split('/').slice(1), hidden: false }));
+  const leafId = (l: (typeof LEAVES)[number]) => [l.top, ...l.path].join('/');
+  const chosenLeaves = (s: AssemblySelection) => LEAVES.filter((l) => isChosen(s, { component: l.top, path: l.path })).map(leafId);
+  const invert = (s: AssemblySelection, ids: string[]) => invertInSelection(s, ids.filter((id) => !id.includes('/')), LEAVES.filter((l) => l.path.length && ids.includes(leafId(l))), LEAVES);
+
+  it('Ctrl with a box turns over exactly the parts in it', () => {
+    expect(invert(ctrl(['a']), ['a/lid'])).toEqual({ components: [], inner: [at('a/box/pin'), at('a/box/nut')] });
+    expect(invert(ctrl(['a/lid']), ['a/box/pin', 'a/box/nut'])).toEqual({ components: ['a'], inner: [] });
+    expect(invert(ctrl(['foot', 'b/pin']), ['foot', 'b/pin', 'b/lid'])).toEqual({ components: [], inner: [at('b/lid')] });
+    let seed = 5;
+    const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const ids = ['a', 'b', 'foot', 'a/box', 'a/box/pin', 'a/lid', 'b/pin', 'b/lid'];
+    for (let k = 0; k < 300; k++) {
+      const s = ctrl(Array.from({ length: random(6) }, () => ids[random(ids.length)]!));
+      const box = LEAVES.map(leafId).filter(() => random(2));
+      const was = new Set(chosenLeaves(s));
+      const now = chosenLeaves(invert(s, box));
+      expect(now).toEqual(LEAVES.map(leafId).filter((id) => was.has(id) !== box.includes(id)));
+      expect(chosenLeaves(invert(invert(s, box), box))).toEqual([...was]);
+    }
+  });
+
+  it('Shift takes the rows between, either way round; a sub-assembly whose own row is in it is one thing', () => {
+    const rows = ['a', 'a/box', 'a/box/pin', 'a/lid', 'b', 'foot'].map(at);
+    expect(rangeOf(rows, at('a/box/pin'), at('b'))).toEqual({ components: ['b'], inner: [at('a/box/pin'), at('a/lid')] });
+    expect(rangeOf(rows, at('b'), at('a/box/pin'))).toEqual(rangeOf(rows, at('a/box/pin'), at('b')));
+    expect(rangeOf(rows, at('a'), at('foot'))).toEqual({ components: ['a', 'b', 'foot'], inner: [] });
+    expect(rangeOf(rows, at('a/box'), at('a/lid'))).toEqual({ components: [], inner: [at('a/box'), at('a/lid')] });
+    expect(rangeOf(rows, at('gone'), at('foot'))).toEqual({ components: ['foot'], inner: [] });
+    expect(rangeOf(rows, null, at('a/lid'))).toEqual({ components: [], inner: [at('a/lid')] });
   });
 
   it('300 random runs: each click turns over what it is on, and nothing is chosen twice', () => {
