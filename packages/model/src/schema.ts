@@ -1527,7 +1527,7 @@ export function findFeature(doc: PartDoc, id: Id): Feature | undefined {
 // ---------------------------------------------------------------- assembly (C15, A3.1, B9.4)
 
 /** Assemblies have their own version line: a part and an assembly change for different reasons. */
-export const ASSEMBLY_SCHEMA_VERSION = 9;
+export const ASSEMBLY_SCHEMA_VERSION = 10;
 
 /** Unit quaternion [x, y, z, w]. */
 export type Quat = [number, number, number, number];
@@ -1731,6 +1731,17 @@ export interface MotionStudy {
   suppressed: boolean;
 }
 
+/**
+ * The color the user chose for a part in an assembly (ADR 0334, v10): every component of that part file is drawn in it, those inside sub-assemblies and
+ * the copies of patterns and mirrors too. The part file is not changed. `path` is written as in `FileRef`; a part inside a sub-assembly is none of the
+ * assembly's own files, which is why this is not a field of `FileRef`.
+ */
+export interface PartColor {
+  path: string;
+  /** "#rrggbb", lower case. */
+  color: string;
+}
+
 export interface AssemblyDoc {
   kind: 'assembly';
   schemaVersion: number;
@@ -1748,6 +1759,8 @@ export interface AssemblyDoc {
   activeExplosion?: Id;
   /** Motion studies (ADR 0301, v9), in the order they were made. Absent: none. */
   motions?: MotionStudy[];
+  /** The colors chosen for parts (ADR 0334, v10), one entry a file at most. Absent: none. */
+  partColors?: PartColor[];
   /** As in parts (B1.3): ids are never reused. */
   idCounters: Record<string, number>;
 }

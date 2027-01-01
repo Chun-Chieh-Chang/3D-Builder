@@ -26,7 +26,8 @@ export type PartStage = 'reading' | 'building' | 'meshing';
 /** An assembly to write as STEP: the rebuilt parts it uses (by content key, named after their files) and where each component is. */
 export interface AssemblyStepRequest {
   name: string;
-  parts: { key: string; name: string }[];
+  /** `color`: see `StepStructure.parts`. */
+  parts: { key: string; name: string; color?: string }[];
   /** Sub-assemblies (C15.4), each once, in the order a later one may use the earlier ones. */
   subs: StepSub[];
   instances: StepInstance[];

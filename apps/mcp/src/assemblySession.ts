@@ -1,7 +1,7 @@
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { applyAssemblyCommand, buildBom, componentPatternLabels, createEmptyAssembly, DATUM_PLANES, fixWhereShown, isFilePath, leavesOf, mirrorKey, patternLeavesOf, placementRows, type AssemblyCommand, type AssemblyDoc, type Id, type MateType, type PatternAxis, type PatternLine, type Pose, type SourceTree } from '@3db/model';
-import { bomCsv, exportAssemblyStep, portableShape, readDocumentFile, readPartFile, stepStructure, writeAssemblyFile } from '@3db/io';
+import { bomCsv, exportAssemblyStep, exportColors, portableShape, readDocumentFile, readPartFile, stepStructure, writeAssemblyFile } from '@3db/io';
 import { t } from '@3db/i18n';
 import { faceFingerprint } from '@3db/naming';
 import { faceColors, faceMateGeometry, isSubAssembly, mateGeometry, mateGeometryIn, patternLineOf, Regenerator, solveAssembly, sourceFromTree, type MatePart, type MateSource } from '@3db/regen';
@@ -671,7 +671,7 @@ export class AssemblySession {
           const fit = portableShape(kernel, shape);
           if (fit.converted) made.push(fit.shape);
           if (fit.failed) stuck++;
-          return { shape: fit.shape, name: part.name, faceColors: source.colors };
+          return { shape: fit.shape, name: part.name, faceColors: exportColors(source.colors, part.color) };
         });
         const warnings = stuck > 0 ? [t('export.offsetKept', { n: String(stuck) })] : [];
         const text = exportAssemblyStep(kernel, basename(path).replace(/\.(step|stp)$/i, ''), parts, structure.instances, structure.subs, warnings);

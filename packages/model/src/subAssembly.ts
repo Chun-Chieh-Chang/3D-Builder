@@ -67,6 +67,8 @@ export function formSubAssembly(doc: AssemblyDoc, ids: readonly Id[], options: F
   const usedFiles = new Set(members.map((c) => c.file));
   childDoc.files = doc.files.filter((f) => usedFiles.has(f.id)).map((f) => ({ ...f }));
   childDoc.components = members.map((c) => ({ ...clone(c), placement: clone(options.placements?.get(c.id) ?? c.placement), fixed: c.fixed || (!anchored && c === base) }));
+  // the parts keep the colors chosen for them when the new file is opened by itself (ADR 0334); it is in the same folder, so the paths are the same
+  if (doc.partColors) childDoc.partColors = clone(doc.partColors);
   const lies = (m: Mate) => refsOf(m).every((r) => r.component !== null && inside.has(r.component));
   childDoc.mates = doc.mates.filter(lies).map((m) => clone(m));
   countersFor([...childDoc.files.map((f) => f.id), ...childDoc.components.map((c) => c.id), ...childDoc.mates.map((m) => m.id)], childDoc.idCounters);

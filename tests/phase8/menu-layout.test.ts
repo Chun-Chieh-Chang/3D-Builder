@@ -41,8 +41,8 @@ function before(kind: DocKind, all: Entry[]): Set<string> {
     drawing: ['drawing', 'annotation', 'file'],
   };
   const ids = all.filter((a) => !a.parent && !a.menuOnly && groups[kind].includes(a.group)).map((a) => a.id);
-  // an assembly's 工具 tab had only these two; undo and redo were on every document's bar
-  if (kind === 'assembly') ids.push('options', 'shortcuts');
+  // an assembly's 工具 tab had only options and shortcuts; its 外觀 came with ADR 0334. Undo and redo were on every document's bar
+  if (kind === 'assembly') ids.push('options', 'shortcuts', 'appearance');
   ids.push('undo', 'redo');
   return new Set(ids);
 }

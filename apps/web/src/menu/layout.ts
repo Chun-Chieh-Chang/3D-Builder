@@ -149,7 +149,7 @@ const ASSEMBLY: DocMenu = {
       label: 'menu.tab.evaluate',
       groups: [g('measure', ['measure-assembly', 'physical-assembly']), g('assemblyCheck', ['interference', 'clearance', 'check-assembly', 'cavity-distribution'])],
     },
-    { id: 'manage', label: 'menu.tab.manage', groups: [g('settings', ['options', 'shortcuts'])] },
+    { id: 'manage', label: 'menu.tab.manage', groups: [g('appearance', ['appearance']), g('settings', ['options', 'shortcuts'])] },
     VIEW,
   ],
 };

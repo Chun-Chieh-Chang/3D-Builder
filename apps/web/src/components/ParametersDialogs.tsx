@@ -46,7 +46,7 @@ function Field({ value, onCommit, placeholder, mono = true, list }: { value: str
   );
 }
 
-function Frame({ title, hint, children, className = '' }: { title: string; hint: string; children: React.ReactNode; className?: string }) {
+export function Frame({ title, hint, children, className = '' }: { title: string; hint: string; children: React.ReactNode; className?: string }) {
   const close = () => store.openDialog(null);
   return (
     <div className="modal-backdrop" onPointerDown={close}>
@@ -348,7 +348,8 @@ export function PropertiesDialog() {
 
 /** 外觀 (C14.2): the color of the part, a body, a feature or a face — the one that is selected — and what has been colored so far. */
 export function AppearanceDialog() {
-  const open = useStore((s) => s.dialog === 'appearance');
+  // an assembly's own is PartColorsDialog
+  const open = useStore((s) => s.dialog === 'appearance' && (s.active === 'part' || s.editingPart !== null));
   const doc = useStore((s) => s.doc);
   const selected = useStore((s) => s.selected);
   const selectedFace = useStore((s) => s.selectedFace);

@@ -8445,16 +8445,22 @@ export class Kernel {
     const path = `/export-${++this.fileSeq}.step`;
     const doc = new oc.TDocStd_Document(arena.own(new oc.TCollection_ExtendedString('XmlXCAF', false)));
     const label = (l: { delete(): void }, text: string) => oc.TDataStd_Name.Set(l as never, arena.own(new oc.TCollection_ExtendedString(text, true)));
+    const used = new Set<ShapeId>();
+    const copies: ShapeId[] = [];
     try {
       oc.Interface_Static.SetCVal('write.step.unit', unit);
       const tool = oc.XCAFDoc_DocumentTool.ShapeTool(doc.Main());
       const root = tool.NewShape();
       label(root, name);
       const prototypes = parts.map((p) => {
-        const written = this.seamless(p.shape, arena, warnings);
+        // XCAF keeps one product a shape: two part files of the same content would become one, with the name and colors of the last (ADR 0334)
+        let shape = p.shape;
+        if (used.has(shape)) copies.push((shape = this.clone(shape)));
+        used.add(shape);
+        const written = this.seamless(shape, arena, warnings);
         const l = tool.AddShape(written.shape, false, true);
         label(l, p.name);
-        this.colorFaces(doc, l, p.shape, p.faceColors ?? [], arena, written.piecesOf); // the colors of the part's faces (F1.3), the same in every use of the product
+        this.colorFaces(doc, l, shape, p.faceColors ?? [], arena, written.piecesOf); // the colors of the part's faces (F1.3), the same in every use of the product
         return l;
       });
       // `parent`: the label the component goes into; `before`: how many sub-assemblies it may use (all of them for the top level)
@@ -8502,6 +8508,7 @@ export class Kernel {
         // not written
       }
       arena.dispose();
+      for (const id of copies) this.release(id);
     }
   }
 

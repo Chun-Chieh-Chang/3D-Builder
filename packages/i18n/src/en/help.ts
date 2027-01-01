@@ -322,12 +322,12 @@ export const help: Translation = {
   'help.equations.keywords': 'equations global variables expressions parameters dimension reference',
 
   'help.equations.see': 'properties sketch concept.property-manager',
-  'help.appearance.summary': 'Sets the color of the part, a body, a feature or a face; a face beats a feature, then a body, then the part.',
+  'help.appearance.summary': 'Sets the color of the part, a body, a feature or a face; a face beats a feature, then a body, then the part. In an assembly: the color of each part.',
 
   'help.appearance.body':
-    'Gives a color to the part, a body, a feature or a face. First click a face in the view (or select something in the tree), then press this command.\n\n- "Color applies to": the whole part, a body, a feature or a face; pick the color with the swatch beside "Color" and press "Apply"; the "Colored" list shows what has been set and "Remove color" takes one away.\n- Priority: face > feature > body > part; the faces made by patterns and mirrors carry the color of the same feature.\n- Tick "With colors" when exporting STEP and they go out with it.',
+    'Gives a color to the part, a body, a feature or a face. First click a face in the view (or select something in the tree), then press this command.\n\n- "Color applies to": the whole part, a body, a feature or a face; pick the color with the swatch beside "Color" and press "Apply"; the "Colored" list shows what has been set and "Remove color" takes one away.\n- Priority: face > feature > body > part; the faces made by patterns and mirrors carry the color of the same feature.\n- Tick "With colors" when exporting STEP and they go out with it.\n\nIn an assembly the command (Manage tab, or right-click a component) lists every part file, those inside sub-assemblies too:\n\n- Click a part\'s swatch to pick its color. All copies of the same part file, patterned and mirrored ones included, change together.\n- The colors are saved in the assembly file and can be undone; the part files are not changed. A sub-assembly\'s own part colors show only when it is opened by itself.\n- A chosen color goes before "Color by part", and replaces the part\'s own colors in STEP, OBJ and GLB exports.\n- ✕ removes one color, "Remove all colors" all of them.',
 
-  'help.appearance.keywords': 'appearance color paint face feature body',
+  'help.appearance.keywords': 'appearance color paint face feature body assembly part component',
 
   'help.appearance.see': 'export-step properties',
   'help.options.summary': 'System options: interface language, autosave, the template of New Part, what can be picked at the start, the filter bar; kept in this browser, not in the part file.',
