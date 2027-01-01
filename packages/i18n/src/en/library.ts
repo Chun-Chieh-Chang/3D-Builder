@@ -76,6 +76,6 @@ export const library: Translation = {
   'luer.added': 'Added connector {name}',
   'luer.pickHint': 'Select a planar face of the model first, then Ctrl-click a circular edge or a vertex for the centre (optional), and open this command again.',
   'luer.tooMany': 'Select one planar face and at most one circular edge or vertex',
-  'luer.templateTitle': 'Begin from an ISO 80369-7 connector',
+  'luer.beginHint': 'This part has no body yet: the connector goes on the origin with a base below it that you can change freely, to design on from. Every size is a variable that can be changed afterwards.',
   'luer.create': 'Begin from this connector',
 };

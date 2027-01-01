@@ -2,7 +2,7 @@
  * Phase 3a-9b (B2.5, D1.5, D1.7, B1.4): the history in another order, notes, tags and folders on features, and part templates (ADR 0041).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { applyCommand, createPartFromTemplate, PART_TEMPLATES, parsePart, serializePart, settingsOf, type Feature, type PartDoc } from '@3db/model';
+import { applyCommand, createNewPart, MATERIALS, NEW_PART_DEFAULTS, parsePart, serializePart, settingsOf, type Feature, type PartDoc } from '@3db/model';
 import { PlaneGcsSolver } from '@3db/sketch';
 import { Kernel } from '@3db/kernel';
 import { orderProblem, Regenerator } from '@3db/regen';
@@ -106,24 +106,22 @@ describe('folders, notes and tags (D1.7)', () => {
   });
 });
 
-describe('part templates (B1.4)', () => {
-  it('every template makes an empty part of the current version with its material and settings', () => {
-    for (const t of PART_TEMPLATES) {
-      const doc = createPartFromTemplate(t.id);
-      expect(doc.features).toEqual([]);
-      expect(doc.material !== undefined).toBe(t.material !== null);
-    }
-    expect(createPartFromTemplate('blank').material).toBeUndefined();
-    expect(createPartFromTemplate('steel').material).toMatchObject({ id: 'steel', name: '碳鋼', density: 7.85 });
-    expect(createPartFromTemplate('aluminium').material).toMatchObject({ id: 'aluminium6061', density: 2.7 });
-    expect(settingsOf(createPartFromTemplate('plastic'))).toMatchObject({ meshQuality: 'fine' });
-    expect(createPartFromTemplate('plastic').material).toMatchObject({ id: 'abs' });
-    expect(settingsOf(createPartFromTemplate('cns'))).toEqual({ draftStandard: 'CNS', dimensionPrecision: 2, meshQuality: 'normal' });
+describe('what a new part begins with (B1.4, ADR 0337)', () => {
+  it('is empty, with the chosen material and settings; what is the default is not written', () => {
+    const plain = createNewPart(NEW_PART_DEFAULTS);
+    expect(plain.features).toEqual([]);
+    expect(plain.material).toBeUndefined();
+    expect(plain.settings).toBeUndefined();
+    for (const m of MATERIALS) expect(createNewPart({ ...NEW_PART_DEFAULTS, material: m.id }).material).toMatchObject({ id: m.id, density: m.density });
+    expect(createNewPart({ ...NEW_PART_DEFAULTS, material: 'steel' }).material?.name).toBe('碳鋼');
+    expect(createNewPart({ material: null, dimensionPrecision: 0, meshQuality: 'fine' }).settings).toEqual({ dimensionPrecision: 0, meshQuality: 'fine' });
   });
 
-  it('a part made from a template is a part like any other: it saves, reads back and takes features', () => {
-    const doc = createPartFromTemplate('cns');
-    expect(parsePart(serializePart(doc)).material).toEqual(doc.material);
+  it('is a part like any other: it saves, reads back and takes features', () => {
+    const doc = createNewPart({ material: 'abs', dimensionPrecision: 2, meshQuality: 'fine' });
+    const read = parsePart(serializePart(doc));
+    expect(read.material).toEqual(doc.material);
+    expect(settingsOf(read)).toMatchObject({ dimensionPrecision: 2, meshQuality: 'fine' });
     const built = applyCommand(doc, { type: 'insertFeature', index: 0, feature: sketch('s1', front, rectangle('p', 0, 0, 10, 10)) });
     expect(built.settings).toEqual(doc.settings);
   });

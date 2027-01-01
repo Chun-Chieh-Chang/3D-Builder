@@ -26,10 +26,32 @@ export function LuerPicker({ value, onPick }: { value: LuerId; onPick: (id: Luer
   );
 }
 
-/** 「ISO 80369-7 接頭」 (ADR 0334): a connector added to the open part, standing on the face that is selected. */
+/** 「ISO 80369-7 接頭」 (ADR 0334): a connector added to the open part, standing on the face that is selected, or beginning a part without a body (ADR 0337). */
 export function LuerDialog() {
   const open = useStore((s) => s.dialog === 'luer');
-  return open ? <Opened /> : null;
+  const begins = useStore((s) => store.luerBegins(s));
+  return !open ? null : begins ? <Begin /> : <Opened />;
+}
+
+/** The part has no body: the connector goes on the origin, with a base to go on from. */
+function Begin() {
+  const [id, setId] = useState<LuerId>('B.3');
+  const close = () => store.openDialog(null);
+  return (
+    <div className="modal-backdrop" onPointerDown={close}>
+      <div className="modal" role="dialog" aria-label={t('luer.title')} data-help="luer-connector" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && close()}>
+        <h3>{t('luer.title')}</h3>
+        <p className="hint">{t('luer.beginHint')}</p>
+        <LuerPicker value={id} onPick={setId} />
+        <div className="modal-actions">
+          <button onClick={close}>{t('export.cancel')}</button>
+          <button className="primary" onClick={() => store.beginLuer(id)}>
+            {t('luer.create')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function Opened() {

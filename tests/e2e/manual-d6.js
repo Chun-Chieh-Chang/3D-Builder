@@ -40,7 +40,7 @@ const edgeMid = (edge) => {
 M.run = async () => {
   await step('1 a 40 × 30 × 10 block with 碳鋼: 工具 → 測量', async () => {
     await S.box(40, 30, 10);
-    await H.action('工具', '檔案屬性');
+    await H.action('工具', '材質與檔案屬性');
     const sel = document.querySelector('.modal .props-material select');
     await S.select(sel, [...sel.options].find((o) => /碳鋼/.test(o.textContent)).value);
     await S.modalButton('關閉');

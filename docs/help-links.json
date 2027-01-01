@@ -149,8 +149,7 @@
   "C19": [
     "concept.feature-tree",
     "concept.property-manager",
-    "shortcuts",
-    "new-part-template"
+    "shortcuts"
   ],
   "C20": [
     "fit",
@@ -174,8 +173,7 @@
     "clear-filters"
   ],
   "C22": [
-    "options",
-    "new-part-template"
+    "options"
   ],
   "D1": [
     "new-assembly",

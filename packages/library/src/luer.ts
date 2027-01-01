@@ -326,14 +326,8 @@ export function luerTargetProblem(target: LuerTarget): string | null {
   return Math.abs(off) > 1e-4 ? t('luer.centreOffFace') : null;
 }
 
-/**
- * The commands that add a connector to a part, standing on a face. It follows the model: a point is taken from it, an axis where the face meets a default
- * plane, a plane square to that through the point (so it holds the axis of the connector), and the axis where the two planes meet. With that last one as x,
- * taken face first, y of the profile sketches is the normal of the face: y = s × (f × s) = f.
- */
-export function insertLuer(doc: PartDoc, id: LuerId, target: LuerTarget): Command[] {
-  const problem = luerTargetProblem(target);
-  if (problem) throw new Error(problem);
+/** A prefix for ids and variables, and names of features, that the part does not use yet. */
+function freeNames(doc: PartDoc): { prefix: string; nameOf: (name: string) => string } {
   const used = new Set([...doc.variables.flatMap((v) => [v.id, v.name]), ...doc.features.map((f) => f.id)]);
   let prefix = 'luer';
   for (let n = 2; [...used].some((u) => u.startsWith(`${prefix}_`) || u.startsWith(`var_${prefix}_`)); n++) prefix = `luer${n}`;
@@ -344,6 +338,18 @@ export function insertLuer(doc: PartDoc, id: LuerId, target: LuerTarget): Comman
     names.add(free);
     return free;
   };
+  return { prefix, nameOf };
+}
+
+/**
+ * The commands that add a connector to a part, standing on a face. It follows the model: a point is taken from it, an axis where the face meets a default
+ * plane, a plane square to that through the point (so it holds the axis of the connector), and the axis where the two planes meet. With that last one as x,
+ * taken face first, y of the profile sketches is the normal of the face: y = s × (f × s) = f.
+ */
+export function insertLuer(doc: PartDoc, id: LuerId, target: LuerTarget): Command[] {
+  const problem = luerTargetProblem(target);
+  if (problem) throw new Error(problem);
+  const { prefix, nameOf } = freeNames(doc);
   const { face, at, bore = 0 } = target;
   const n = face.fingerprint!.dir!;
   // the default plane most nearly square to the face
@@ -369,13 +375,22 @@ export function insertLuer(doc: PartDoc, id: LuerId, target: LuerTarget): Comman
   ];
 }
 
-/** A new part begun from a connector: the connector on the origin and a body below it to go on from. */
+/**
+ * The commands that begin a part from a connector: the connector on the origin and a body below it to go on from. For a part without a body; what it may
+ * have already (variables, sketches, planes) stays as it is.
+ */
+export function startLuer(doc: PartDoc, id: LuerId): Command[] {
+  const made = buildLuer(id, { ...freeNames(doc), ownBase: true });
+  const start = doc.rollbackIndex ?? doc.features.length;
+  return [
+    ...made.variables.map((variable): Command => ({ type: 'addVariable', variable })),
+    ...made.features.map((feature, i): Command => ({ type: 'insertFeature', feature, index: start + i })),
+    ...(doc.properties['Standard'] === undefined ? [{ type: 'setProperty', name: 'Standard', value: `ISO 80369-7:2021 ${id}` } satisfies Command] : []),
+  ];
+}
+
+/** A new part begun from a connector. */
 export function luerPartDoc(id: LuerId): PartDoc {
-  const made = buildLuer(id, { ownBase: true });
-  let doc = createEmptyPart();
-  for (const variable of made.variables) doc = applyCommand(doc, { type: 'addVariable', variable });
-  made.features.forEach((feature, index) => {
-    doc = applyCommand(doc, { type: 'insertFeature', feature, index });
-  });
-  return applyCommand(doc, { type: 'setProperty', name: 'Standard', value: `ISO 80369-7:2021 ${id}` });
+  const doc = createEmptyPart();
+  return startLuer(doc, id).reduce(applyCommand, doc);
 }
