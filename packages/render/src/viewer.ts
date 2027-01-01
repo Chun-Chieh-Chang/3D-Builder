@@ -1750,6 +1750,11 @@ export class Viewer {
     this.requestRender();
   }
 
+  /** The component under a screen position (the browser tests find places on the screen with it). */
+  pickInstance(clientX: number, clientY: number): string | null {
+    return this.componentHit(clientX, clientY)?.owner ?? null;
+  }
+
   private componentHit(clientX: number, clientY: number): { owner: string; part?: string; face?: InstanceElement } | null {
     if (this.instances.size === 0) return null;
     const r = this.rayAt(clientX, clientY);
