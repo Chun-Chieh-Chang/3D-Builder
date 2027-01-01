@@ -1,5 +1,6 @@
 import { KernelError, rethrowTrap, type Kernel, type ShapeId } from '@3db/kernel';
 import { MIN_INTERFERENCE_VOLUME, placementRows, type InterferenceComponent, type Pose, type Vec3 } from '@3db/model';
+import { partPoints, verifiedCommon, type CheckedSolid } from './verifiedCommon';
 
 /** How far apart two components are, where (the closest points, in the assembly's frame): one row of the clearance check. */
 export interface ClearanceRow {
@@ -21,14 +22,15 @@ export interface ClearanceFound {
   failed: { a: string; b: string; message: string }[];
 }
 
-type Box = { min: number[]; max: number[] };
+type Box = CheckedSolid['box'];
 const apart = (p: Box, q: Box, gap: number) => [0, 1, 2].some((k) => p.min[k]! > q.max[k]! + gap || q.min[k]! > p.max[k]! + gap);
 const grow = (p: Box, q: Box): Box => ({ min: [0, 1, 2].map((k) => Math.min(p.min[k]!, q.min[k]!)), max: [0, 1, 2].map((k) => Math.max(p.max[k]!, q.max[k]!)) });
 
 /** The parts of each component put where the assembly has them; the caller releases `made`. */
 function place(kernel: Kernel, components: readonly InterferenceComponent[], shapeOf: (part: string) => ShapeId | null, made: ShapeId[], unknown: string[]) {
+  const pointsOf = partPoints(kernel, shapeOf);
   return components.map((c) => {
-    const parts: { shape: ShapeId; box: Box }[] = [];
+    const parts: CheckedSolid[] = [];
     let missing = false;
     for (const p of c.parts) {
       const base = shapeOf(p.part);
@@ -38,7 +40,7 @@ function place(kernel: Kernel, components: readonly InterferenceComponent[], sha
       }
       const shape = kernel.transformed(base, placementRows(p.pose, p.mirrored));
       made.push(shape);
-      parts.push({ shape, box: kernel.bounds(shape) });
+      parts.push({ shape, box: kernel.bounds(shape), points: () => pointsOf(p) });
     }
     if (missing) unknown.push(c.id);
     return { id: c.id, parts };
@@ -72,11 +74,11 @@ export function findClearance(kernel: Kernel, components: readonly InterferenceC
           }
           if (best && best.distance < least) {
             if (best.distance < 1e-9) {
-              // a distance of nothing is touching or sharing volume: which, is the interference's question
+              // a distance of nothing is touching or sharing volume: which, is the interference's question, checked as there (ADR 0333)
               for (const pa of a.parts) {
                 for (const pb of b.parts) {
                   if (best.interferes || apart(pa.box, pb.box, 0)) continue;
-                  const common = kernel.common(pa.shape, pb.shape, MIN_INTERFERENCE_VOLUME);
+                  const common = verifiedCommon(kernel, pa, pb, MIN_INTERFERENCE_VOLUME);
                   if (common.shape !== null) {
                     kernel.release(common.shape);
                     best.interferes = true;

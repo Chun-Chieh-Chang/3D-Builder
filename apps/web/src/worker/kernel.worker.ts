@@ -1094,7 +1094,7 @@ const api: KernelApi = {
     const temp: ShapeId[] = [];
     try {
       const shapes = await shapesOf(components, temp);
-      const found = findInterference(kernel, components, (key) => shapes.get(key) ?? null, undefined, new Set(movers));
+      const found = findInterference(kernel, components, (key) => shapes.get(key) ?? null, undefined, new Set(movers), { verify: false }); // asked at every move: the check would take longer than the drag waits
       for (const o of found.overlaps) kernel.release(o.shape);
       return { pairs: [...new Set(found.overlaps.map((o) => `${o.a}|${o.b}`))].map((k) => ({ a: k.split('|')[0]!, b: k.split('|')[1]! })), ms: performance.now() - began };
     } finally {

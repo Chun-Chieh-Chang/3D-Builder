@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 104／9／53 |
-| ADR 文件 | 331 |
+| ADR 文件 | 332 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 276／271／345 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -707,6 +707,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0330：就地編輯草圖時，游標吸附到其他零件的端點與圓心](<adr/0330-sketch-snaps-to-other-parts.md>)
 - [ADR 0331：網站更新後，舊頁面載入不到程式檔時要說清楚](<adr/0331-files-gone-after-a-deployment.md>)
 - [ADR 0332：剖面要切得到離剖面線原點很遠的零件](<adr/0332-section-cuts-parts-far-from-the-plane-origin.md>)
+- [ADR 0333：干涉檢查的答案要核對，核對不過就說無法判定](<adr/0333-interference-answers-are-checked.md>)
 
 ### 歷史驗證
 

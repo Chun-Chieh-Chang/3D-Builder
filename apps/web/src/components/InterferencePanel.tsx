@@ -55,7 +55,7 @@ export function InterferencePanel() {
       {state.tooFew && <p className="muted" data-field="tooFew">{t('interference.tooFew')}</p>}
       {state.status === 'done' && !state.tooFew && (
         <>
-          <p data-field="summary">{state.pairs.length === 0 ? t('interference.none') : t('interference.found', { n: state.pairs.length })}</p>
+          <p data-field="summary">{state.pairs.length === 0 ? t(state.failed.length > 0 ? 'interference.noneSure' : 'interference.none') : t('interference.found', { n: state.pairs.length })}</p>
           {state.pairs.length > 0 && listed.length === 0 && <p className="hint" data-field="allIgnored">{t('interference.allIgnored')}</p>}
           {listed.length > 0 && (
             <>

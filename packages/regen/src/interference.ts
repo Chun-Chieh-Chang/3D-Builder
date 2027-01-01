@@ -1,5 +1,6 @@
 import { KernelError, rethrowTrap, type Kernel, type ShapeId } from '@3db/kernel';
 import { MIN_INTERFERENCE_VOLUME, placementRows, type InterferenceComponent, type Vec3 } from '@3db/model';
+import { partPoints, verifiedCommon, type CheckedSolid } from './verifiedCommon';
 
 /**
  * Where two components share volume: the part of it that two of their parts share, as a shape of its own (in the assembly's frame) that the caller releases,
@@ -36,20 +37,25 @@ export interface InterferenceFound {
 }
 
 const EPS = 1e-6;
-const meet = (p: { min: number[]; max: number[] }, q: { min: number[]; max: number[] }) => [0, 1, 2].every((k) => p.min[k]! <= q.max[k]! + EPS && q.min[k]! <= p.max[k]! + EPS);
+const meet = (p: CheckedSolid['box'], q: CheckedSolid['box']) => [0, 1, 2].every((k) => p.min[k]! <= q.max[k]! + EPS && q.min[k]! <= p.max[k]! + EPS);
 
 /**
  * The interference of components (E2.1): for every two components, the volume their parts have in common. A part is put where the assembly has it
  * first (`shapeOf` gives the part's own shape by its key), and two parts are only compared when their boxes meet. Parts of one component are not
  * compared with each other. Two parts that only touch share no volume (see MIN_INTERFERENCE_VOLUME). Everything made here but the overlaps is released.
  * With `involving`, only the pairs that have one of those components are compared (what a drag asks, A3.6).
+ *
+ * Every answer is checked (`verifiedCommon`, ADR 0333): the boolean misses overlaps of faces that nearly lie on each other, without an error. A pair whose
+ * answer cannot be made to pass is in `failed`. `verify: false` leaves the check out, for a drag, which asks at every move and cannot wait for it.
  */
-export function findInterference(kernel: Kernel, components: readonly InterferenceComponent[], shapeOf: (part: string) => ShapeId | null, minVolume = MIN_INTERFERENCE_VOLUME, involving?: ReadonlySet<string>): InterferenceFound {
+export function findInterference(kernel: Kernel, components: readonly InterferenceComponent[], shapeOf: (part: string) => ShapeId | null, minVolume = MIN_INTERFERENCE_VOLUME, involving?: ReadonlySet<string>, options: { verify?: boolean } = {}): InterferenceFound {
   const made: ShapeId[] = [];
   const found: InterferenceFound = { overlaps: [], checked: 0, unknown: [], failed: [] };
+  const verify = options.verify ?? true;
+  const pointsOf = partPoints(kernel, shapeOf);
   try {
     const placed = components.map((c) => {
-      const parts: { shape: ShapeId; box: { min: number[]; max: number[] } }[] = [];
+      const parts: CheckedSolid[] = [];
       let unknown = false;
       for (const p of c.parts) {
         const base = shapeOf(p.part);
@@ -59,7 +65,7 @@ export function findInterference(kernel: Kernel, components: readonly Interferen
         }
         const shape = kernel.transformed(base, placementRows(p.pose, p.mirrored));
         made.push(shape);
-        parts.push({ shape, box: kernel.bounds(shape) });
+        parts.push({ shape, box: kernel.bounds(shape), points: () => pointsOf(p) });
       }
       if (unknown) found.unknown.push(c.id);
       return { id: c.id, parts };
@@ -75,7 +81,7 @@ export function findInterference(kernel: Kernel, components: readonly Interferen
             for (const pb of b.parts) {
               if (!meet(pa.box, pb.box)) continue;
               found.checked++;
-              const common = kernel.common(pa.shape, pb.shape, minVolume);
+              const common = verify ? verifiedCommon(kernel, pa, pb, minVolume) : kernel.common(pa.shape, pb.shape, minVolume);
               if (common.shape !== null) {
                 // kept before it is measured: should bounds or regions throw, the catch below releases it with the pair's others
                 const at = found.overlaps.push({ a: a.id, b: b.id, volume: common.volume, center: common.center!, min: [0, 0, 0], max: [0, 0, 0], regions: [], shape: common.shape }) - 1;
