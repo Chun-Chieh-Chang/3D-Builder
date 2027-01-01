@@ -1,5 +1,7 @@
 import { t } from '@3db/i18n';
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useDrawer } from './useDrawer';
+import { peekSidebar, sidebarShown, usePanes } from '../panes';
 
 const WIDTH_KEY = '3db-workspace-sidebar-width';
 const DEFAULT_WIDTH = 360;
@@ -18,9 +20,11 @@ function savedWidth(): number {
   return DEFAULT_WIDTH;
 }
 
-export function WorkspaceLayout({ drawing, editing, sidebar, parameters, children }: {
+export function WorkspaceLayout({ drawing, editing, sidebarNeeded, sidebar, parameters, children }: {
   drawing: boolean;
   editing: boolean;
+  /** A session is open whose fields are only in the sidebar: a hidden sidebar is shown for it (ADR 0336). */
+  sidebarNeeded: boolean;
   sidebar: ReactNode;
   /** A feature's parameters docked on the right (ADR 0300); the graphics area narrows to make room. */
   parameters?: ReactNode;
@@ -32,6 +36,12 @@ export function WorkspaceLayout({ drawing, editing, sidebar, parameters, childre
   const [expanded, setExpanded] = useState(editing);
   const toggle = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ pointer: number; x: number; width: number } | null>(null);
+  const hidden = !sidebarShown(usePanes());
+  const root = useRef<HTMLDivElement>(null);
+  const area = () => root.current?.getBoundingClientRect();
+  const drawer = useDrawer(hidden, 'left', () => root.current?.querySelector<HTMLElement>(':scope > .left-panel') ?? null, area);
+  // a drawing has a pane on the right as well: its View Palette
+  const paletteDrawer = useDrawer(hidden && drawing, 'right', () => root.current?.querySelector<HTMLElement>(':scope > .task-pane') ?? null, area);
   const overlay = screenWidth <= OVERLAY_WIDTH;
   const docked = !!parameters && !overlay;
   const maxWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, screenWidth - MIN_MODEL_WIDTH - (docked ? PARAMETER_WIDTH : 0)));
@@ -46,6 +56,8 @@ export function WorkspaceLayout({ drawing, editing, sidebar, parameters, childre
   useEffect(() => {
     if (editing) setExpanded(true);
   }, [editing]);
+
+  useEffect(() => peekSidebar(sidebarNeeded), [sidebarNeeded]);
 
   const save = (value: number, reset = false) => {
     const next = reset ? DEFAULT_WIDTH : clamp(value);
@@ -69,9 +81,9 @@ export function WorkspaceLayout({ drawing, editing, sidebar, parameters, childre
   const focusLayoutControl = (e: PointerEvent<HTMLButtonElement>) => e.currentTarget.focus({ preventScroll: true });
 
   return (
-    <div className={`workspace${drawing ? ' with-task-pane' : ''}${overlay ? ' sidebar-overlay' : ''}${parameters ? ' with-parameters' : ''}`}
+    <div ref={root} className={`workspace${drawing ? ' with-task-pane' : ''}${overlay ? ' sidebar-overlay' : ''}${parameters ? ' with-parameters' : ''}${hidden ? ' sidebar-hidden' : ''}${drawer ? ' drawer-left' : ''}${paletteDrawer ? ' drawer-right' : ''}`}
       style={{ '--sidebar-width': `${overlay ? preferred : width}px`, '--parameter-width': `${PARAMETER_WIDTH}px` } as CSSProperties}>
-      {overlay && (
+      {overlay && !hidden && (
         <button ref={toggle} className="sidebar-toggle" type="button" data-preserve-editor
           aria-controls="workspace-sidebar" aria-expanded={expanded}
           onPointerDown={focusLayoutControl}
@@ -79,13 +91,13 @@ export function WorkspaceLayout({ drawing, editing, sidebar, parameters, childre
           {t(expanded ? 'sidebar.collapse' : 'sidebar.expand')}
         </button>
       )}
-      {overlay && expanded && <button className="sidebar-backdrop" type="button" data-preserve-editor
+      {overlay && expanded && !hidden && <button className="sidebar-backdrop" type="button" data-preserve-editor
         tabIndex={-1} aria-label={t('sidebar.collapse')} onPointerDown={focusLayoutControl} onClick={close} />}
-      <aside id="workspace-sidebar" className="left-panel" data-collapsed={overlay && !expanded || undefined}
-        inert={overlay && !expanded} data-help={editing ? 'concept.property-manager' : 'concept.feature-tree'}>
+      <aside id="workspace-sidebar" className="left-panel" data-collapsed={overlay && !expanded && !drawer || undefined}
+        inert={overlay && !expanded && !drawer} data-help={editing ? 'concept.property-manager' : 'concept.feature-tree'}>
         {sidebar}
       </aside>
-      {!drawing && !overlay && (
+      {!drawing && !overlay && !hidden && (
         <div className="sidebar-divider" role="separator" tabIndex={0} aria-orientation="vertical"
           aria-controls="workspace-sidebar" aria-label={t('sidebar.resize')}
           aria-valuemin={MIN_WIDTH} aria-valuenow={width} aria-valuemax={maxWidth} data-preserve-editor

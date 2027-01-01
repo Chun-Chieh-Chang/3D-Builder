@@ -6,7 +6,7 @@ import { t, textOf } from '@3db/i18n';
  * 「這是什麼？」 all show the same words. Nothing here knows the store: the actions are handed in.
  */
 
-export type HelpGroup = 'concept' | 'file' | 'edit' | 'feature' | 'sheet' | 'sketch' | 'sketch-tool' | 'assembly' | 'view' | 'tools' | 'drawing' | 'annotation';
+export type HelpGroup = 'concept' | 'file' | 'edit' | 'feature' | 'sheet' | 'sketch' | 'sketch-tool' | 'assembly' | 'view' | 'window' | 'tools' | 'drawing' | 'annotation';
 
 /** The part of an action a topic needs. */
 export interface ActionLike {
@@ -41,6 +41,7 @@ export const GROUP_TITLE: Record<HelpGroup, () => string> = {
   'sketch-tool': () => t('tab.sketch'),
   assembly: () => t('tab.assembly'),
   view: () => t('tab.view'),
+  window: () => t('tab.view'),
   tools: () => t('tab.tools'),
   drawing: () => t('tab.viewLayout'),
   annotation: () => t('tab.annotation'),
@@ -108,7 +109,7 @@ export function searchTopics(topics: readonly HelpTopic[], query: string): HelpT
 /** The topics grouped as the contents shows them, in the order of the groups. */
 export function contents(topics: readonly HelpTopic[]): { group: HelpGroup; title: string; topics: HelpTopic[] }[] {
   const order: HelpGroup[] = ['concept', 'file', 'feature', 'sheet', 'sketch', 'tools', 'assembly', 'drawing', 'annotation', 'view'];
-  const merged = (g: HelpGroup): HelpGroup => (g === 'sketch-tool' ? 'sketch' : g === 'edit' ? 'feature' : g);
+  const merged = (g: HelpGroup): HelpGroup => (g === 'sketch-tool' ? 'sketch' : g === 'edit' ? 'feature' : g === 'window' ? 'view' : g);
   return order.flatMap((group) => {
     const list = topics.filter((x) => merged(x.group) === group);
     return list.length > 0 ? [{ group, title: GROUP_TITLE[group](), topics: list }] : [];

@@ -24,6 +24,9 @@ const diagrams: Readonly<Record<string, string>> = {
   'drw-datum': '<path d="M19 8h26v22H19Z" fill="#e2e8ef"/><path d="M32 30v13m0 0-8 11h16Z" fill="#236ead"/><path d="M10 55h44"/>',
   'drw-fcf': '<path d="M5 20h54v24H5Zm18 0v24m18-24v24" fill="#e2e8ef"/><circle cx="14" cy="32" r="5" stroke="#236ead"/><path d="M14 24v16M6 32h16m9-7v14m-4-7h8m13-6h5m-5 6h5m-5 6h5" stroke="#236ead"/>',
   'drw-surface': '<path d="m9 32 12 19L43 12m-17 31h29" stroke="#236ead" stroke-width="4.25"/><path d="M9 55h46"/>',
+  'toggle-sidebar': '<path d="M7 11h50v42H7Z"/><path d="M7 11h16v42H7Z" fill="#236ead" stroke="#236ead"/><path d="M47 32H33m6-7-7 7 7 7"/>',
+  'toggle-top-menu': '<path d="M7 11h50v42H7Z"/><path d="M7 11h50v12H7Z" fill="#236ead" stroke="#236ead"/><path d="M32 47V33m-7 6 7-7 7 7"/>',
+  'maximize-view': '<path d="M7 11h50v42H7Z"/><path d="M28 18H15v12m0-12 13 11m8 17h13V34m0 12L36 35" stroke="#236ead" stroke-width="4.25"/>',
   'new-drawing': '<path d="M12 5h29l11 11v43H12Z" fill="#e2e8ef"/><path d="M41 5v11h11M20 23h12v12H20Zm18 0h7v12h-7ZM20 41h12v9H20Z" stroke="#236ead"/>',
 };
 

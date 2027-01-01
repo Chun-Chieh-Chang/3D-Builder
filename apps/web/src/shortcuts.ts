@@ -17,7 +17,7 @@ export function formatEvent(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'
 
 /**
  * Does this key press make this shortcut? Ctrl and Alt must be as written, and Shift too on a letter: `Ctrl+S` taking Ctrl+Shift+S wrote over the file
- * of someone asking for Save As. On any other key Shift counts only when the shortcut asks for it: some keyboards need it to type a digit (`Ctrl+1`).
+ * of someone asking for Save As; and on F10, as Shift+F10 is the keyboard's right click. On any other key Shift counts only when the shortcut asks for it: some keyboards need it to type a digit (`Ctrl+1`).
  */
 export function matchesShortcut(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>, shortcut: string): boolean {
   const parts = shortcut.split('+');
@@ -25,7 +25,7 @@ export function matchesShortcut(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'meta
   if (e.key.toLowerCase() !== key) return false;
   if (parts.includes('Ctrl') !== (e.ctrlKey || e.metaKey)) return false;
   if (parts.includes('Alt') !== e.altKey) return false;
-  if (/^[a-z]$/.test(key)) return parts.includes('Shift') === e.shiftKey;
+  if (/^([a-z]|f10)$/.test(key)) return parts.includes('Shift') === e.shiftKey;
   return !parts.includes('Shift') || e.shiftKey;
 }
 

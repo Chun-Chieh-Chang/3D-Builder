@@ -1,6 +1,7 @@
 import { t } from '@3db/i18n';
 import { CadDrawingViewport } from './CadDrawingEditor';
 import { DrawingMenu, type DrawingMenuAt } from './DrawingViewMenu';
+import { sidebarShown, usePanes } from '../panes';
 import { SheetTabs } from './SheetTabs';
 import { RotatePreview } from './RotatePreview';
 import {
@@ -406,6 +407,8 @@ function ModelDrawingViewport() {
 
   /** A fit asked for while the pane had no room for the sheet (hidden: 0×0), still to come once it has. */
   const fitPending = useRef(false);
+  /** Where the last fit put the sheet: as long as it is still there, the user has not zoomed or panned. */
+  const fitted = useRef<typeof pan | null>(null);
   const fit = () => {
     const el = host.current;
     if (!el) return;
@@ -413,11 +416,17 @@ function ModelDrawingViewport() {
     // a hidden pane's size is 0, which gives no zoom to fit to (a negative one): wait for a real size rather than draw at it
     fitPending.current = !(Number.isFinite(zoom) && zoom > 0);
     if (fitPending.current) return;
-    setPan({ zoom, x: (el.clientWidth - sheet.width * PX * zoom) / 2, y: (el.clientHeight - sheet.height * PX * zoom) / 2 });
+    fitted.current = { zoom, x: (el.clientWidth - sheet.width * PX * zoom) / 2, y: (el.clientHeight - sheet.height * PX * zoom) / 2 };
+    setPan(fitted.current);
   };
   const fitNow = useRef(fit);
   fitNow.current = fit;
   useEffect(fit, [drw.fitRequest, curPage.sheet.size, curPage.sheet.orientation, activePageIndex]);
+  // the sidebar or the top menu hidden or shown (ADR 0336): a sheet that filled the view fills the new one; one zoomed or panned by hand stays
+  const around = usePanes();
+  useEffect(() => {
+    if (pan === fitted.current) fitNow.current();
+  }, [sidebarShown(around), around.menuHidden]);
   useEffect(() => {
     const el = host.current;
     if (!el) return;

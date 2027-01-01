@@ -1326,6 +1326,30 @@ export const help = {
 
   'help.filterBar.see': 'clear-filters concept.selection',
 
+  'help.toggleSidebar.summary': '隱藏或顯示側邊欄，把空間讓給草圖、模型或工程圖。按 F9。',
+
+  'help.toggleSidebar.body': '按鈕在視窗最下方的狀態列右側，側邊欄藏起來後仍然在那裡；「檢視」頁籤也有。\n\n- 零件與組合件藏左側的設計樹；工程圖連右側的「視圖調色盤」一起藏。\n- 藏起來後，滑鼠移到視窗左緣，側邊欄會滑出來供選擇，移開就收回（調色盤在右緣）；圖面大小不變。正在輸入或選單開著時不會收回。\n- 在圖面上按右鍵，選單裡也有隱藏與顯示。\n- 觸控沒有滑鼠移動，請用狀態列的按鈕。\n- 停靠在右側的特徵參數不受影響，編輯完會自己收起。\n- 結合、插入零組件、爆炸等指令的欄位只在側邊欄裡，執行時會暫時顯示側邊欄，結束後再藏起來。編輯草圖時不會跳出來。\n- 這個選擇會記在這台電腦，下次開啟時沿用。',
+
+  'help.toggleSidebar.keywords': '隱藏 側欄 側邊欄 設計樹 最大化 全螢幕 F9',
+
+  'help.toggleSidebar.see': 'toggle-top-menu maximize-view concept.view',
+
+  'help.toggleTopMenu.summary': '隱藏或顯示上方的選單與工具列，讓圖面更高。按 F10。',
+
+  'help.toggleTopMenu.body': '按鈕在視窗最下方的狀態列右側，選單藏起來後仍然在那裡。\n\n- 藏起來後，滑鼠移到視窗上緣，選單會滑出來供選擇，移開就收回。\n- 在圖面上按右鍵，選單裡也有隱藏與顯示。\n- 藏起來時，Ctrl+K 的「搜尋指令」與所有快捷鍵照常可用。\n- 編輯草圖時，可用圖面右上角的 ✓ 與 ✕ 結束草圖。\n- 只想收起工具列、保留頁籤時，用選單右端的 ▴。\n- 這個選擇會記在這台電腦，下次開啟時沿用。',
+
+  'help.toggleTopMenu.keywords': '隱藏 選單 工具列 功能區 最大化 全螢幕 F10',
+
+  'help.toggleTopMenu.see': 'toggle-sidebar maximize-view concept.view',
+
+  'help.maximizeView.summary': '同時隱藏側邊欄與上方選單；再按一次，兩者一起恢復。',
+
+  'help.maximizeView.body': '按鈕在視窗最下方的狀態列最右側。只藏了其中一個時，按下會把另一個也藏起來。\n\n- 沒有預設快捷鍵，可在「快捷鍵」視窗自行指定。',
+
+  'help.maximizeView.keywords': '最大化 全螢幕 隱藏 側邊欄 選單 還原',
+
+  'help.maximizeView.see': 'toggle-sidebar toggle-top-menu',
+
   'help.clearFilters.summary': '清除選擇濾器：面、邊線、頂點、基準面全部恢復可點。按 F6。',
 
   'help.clearFilters.body':

@@ -299,6 +299,26 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .sidebar-divider:hover, .sidebar-divider:focus-visible { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
 .workspace.sidebar-overlay { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
 .sidebar-overlay > .viewport { grid-row: 2; }
+/* hidden by the user (ADR 0336): still in the page, so a session keeps its fields. Written with two classes to win over the grids of the drawing, the docked
+   parameters and the narrow layout below. */
+.workspace.sidebar-hidden.sidebar-hidden { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.workspace.sidebar-hidden.with-parameters:not(.sidebar-overlay) { grid-template-columns: minmax(0, 1fr) var(--parameter-width, 280px); }
+.workspace.sidebar-hidden > :is(.left-panel, .task-pane, .task-pane-backdrop) { display: none; }
+.workspace.sidebar-hidden > .viewport { grid-row: 1; }
+.workspace.sidebar-hidden > .right-panel { top: 0; }
+/* a hidden pane slides out over the graphics area, which keeps its size, while the mouse is at its edge */
+.workspace.sidebar-hidden.drawer-left > .left-panel { display: flex; position: absolute; z-index: 44; inset: 0 auto 0 0; width: min(var(--sidebar-width, 300px), calc(100% - 24px)); box-shadow: var(--shadow-3); animation: drawer-left 0.14s ease-out; }
+.workspace.sidebar-hidden.drawer-right > .task-pane { display: flex; position: absolute; z-index: 44; inset: 0 0 0 auto; box-shadow: var(--shadow-3); animation: drawer-right 0.14s ease-out; }
+.command-bar.menu-hidden.drawer-open { position: fixed; z-index: 60; inset: 0 0 auto; box-shadow: var(--shadow-3); animation: drawer-top 0.14s ease-out; }
+@keyframes drawer-left { from { transform: translateX(-100%); } }
+@keyframes drawer-right { from { transform: translateX(100%); } }
+@keyframes drawer-top { from { transform: translateY(-100%); } }
+@media (prefers-reduced-motion: reduce) { .workspace > :is(.left-panel, .task-pane), .command-bar.menu-hidden.drawer-open { animation: none !important; } }
+/* the bar leaves the page's rows when it slides out */
+.app > .workspace { grid-row: 2; }
+.app > .status-bar { grid-row: 3; }
+.command-bar.menu-hidden:not(.drawer-open) { border-bottom: 0; }
+.command-bar.menu-hidden:not(.drawer-open) > :is(.command-bar-top, .ribbon-bar) { display: none; }
 .sidebar-toggle { justify-self: start; align-self: center; margin-inline: 8px; min-height: 44px; padding: 4px 12px; font: inherit; font-size: var(--fs-lg); }
 .sidebar-overlay .left-panel { position: absolute; z-index: 41; inset: 48px auto 0 0; width: min(var(--sidebar-width), calc(100% - 24px)); box-shadow: var(--shadow-2); }
 .sidebar-overlay .left-panel[data-collapsed] { visibility: hidden; }
@@ -623,6 +643,13 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .status-bar .units { font-weight: 600; color: var(--muted); }
 .status-bar .credit { flex: 0 0 auto; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; user-select: text; }
 @media (max-width: 1100px) { .status-bar .credit { display: none; } }
+.pane-buttons { display: flex; flex: none; gap: 2px; margin-block: -2px; }
+.pane-buttons button { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--text-2); white-space: nowrap; }
+.pane-buttons button:hover { background: var(--card); border-color: var(--line); color: var(--text); }
+.pane-buttons button.active { background: var(--accent-soft); color: var(--accent); }
+.pane-buttons .action-icon { width: 16px; height: 16px; flex-basis: 16px; }
+@media (max-width: 1100px) { .pane-buttons .pane-label { display: none; } }
+@media (max-width: 768px) { .pane-buttons button { min-width: 44px; min-height: 44px; justify-content: center; } }
 .help-credit { padding: 6px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); text-align: center; user-select: text; }
 
 /* Assemblies (2A) */

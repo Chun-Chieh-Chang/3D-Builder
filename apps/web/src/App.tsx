@@ -56,6 +56,8 @@ export function App() {
   const studying = useStore((s) => !!s.asm?.motion);
   const partEditing = useStore((s) => s.editing);
   const editing = editingPart ? !!partEditing : assembly ? inserting || mating || moving || patterning || exploding || forming || studying : !!partEditing;
+  /** A sketch is worked on in the graphics area and ended from its corner; any other session of the left panel cannot be done without it. */
+  const sketching = (!assembly || editingPart !== null) && partEditing?.kind === 'sketch';
   const title = useWindowTitle();
   // The part and assembly panels get the same two tabs as a drawing (ADR 0133). A session opens the PropertyManager tab by itself; the FeatureManager tab
   // stays available, so the tree can be looked at without leaving the session (this relaxes ADR 0034 決定 9, which hid the tree for the whole session).
@@ -104,7 +106,7 @@ export function App() {
   return (
     <div className="app">
       <CommandBar />
-      <WorkspaceLayout drawing={drawing} editing={editing && !floating} parameters={docked ? <PropertyManager docked /> : undefined} sidebar={<>
+      <WorkspaceLayout drawing={drawing} editing={editing && !floating} sidebarNeeded={editing && !floating && !sketching} parameters={docked ? <PropertyManager docked /> : undefined} sidebar={<>
           {/* a drawing has tabs of its own, which work (D-I1b, ADR 0133) */}
           {!drawing && (
             <div className="sw-tabs" role="tablist">

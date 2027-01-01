@@ -23,6 +23,9 @@ const RUNTIME_LABELS: Record<string, [string, string]> = {
   'transparent-component': ['subassembly.transparent', 'subassembly.opaque'],
   'suppress-component': ['tree.suppress', 'tree.unsuppress'],
   'open-component': ['ctx.openPart', 'subassembly.open'],
+  'toggle-sidebar': ['act.hideSidebar', 'act.showSidebar'],
+  'toggle-top-menu': ['act.hideTopMenu', 'act.showTopMenu'],
+  'maximize-view': ['act.maximizeView', 'act.restoreView'],
 };
 
 /** The name the program shows for a topic: the label of the action (or the sketch tool), or the title of the concept. */

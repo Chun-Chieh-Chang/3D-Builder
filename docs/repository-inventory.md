@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 104／10／53 |
-| ADR 文件 | 334 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 278／273／347 |
+| ADR 文件 | 335 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 279／274／348 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -710,6 +710,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0333：干涉檢查的答案要核對，核對不過就說無法判定](<adr/0333-interference-answers-are-checked.md>)
 - [ADR 0334：內建 ISO 80369-7 接頭](<adr/0334-iso-80369-7-connectors.md>)
 - [ADR 0335：組合件自選零件顏色](<adr/0335-chosen-part-colors-in-an-assembly.md>)
+- [ADR 0336：隱藏側邊欄與上方選單](<adr/0336-hide-the-sidebar-and-the-top-menu.md>)
 
 ### 歷史驗證
 

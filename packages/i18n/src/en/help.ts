@@ -1318,6 +1318,30 @@ export const help: Translation = {
 
   'help.filterBar.see': 'clear-filters concept.selection',
 
+  'help.toggleSidebar.summary': 'Hides or shows the sidebar, to give its room to the sketch, the model or the drawing. F9.',
+
+  'help.toggleSidebar.body': 'The button is at the right of the status bar, at the bottom of the window, and stays there when the sidebar is hidden; the View tab has it too.\n\n- A part or an assembly hides the tree on the left; a drawing also hides the View Palette on the right.\n- While it is hidden, moving the mouse to the left edge of the window slides it out, and moving away puts it back (the palette is at the right edge); the view keeps its size. It stays while you type in it or a menu of it is open.\n- The right-click menu of the view can hide and show it too.\n- Touch has no hovering: use the button of the status bar.\n- The parameters of a feature docked on the right are not affected; they close when the editing ends.\n- The fields of a mate, an insertion, an explosion and the like are only in the sidebar: it is shown while such a command is open and hidden again after it. Editing a sketch does not bring it back.\n- The choice is kept on this computer for the next time.',
+
+  'help.toggleSidebar.keywords': 'hide sidebar tree panel maximize full screen F9',
+
+  'help.toggleSidebar.see': 'toggle-top-menu maximize-view concept.view',
+
+  'help.toggleTopMenu.summary': 'Hides or shows the menu and toolbar at the top, for a taller view. F10.',
+
+  'help.toggleTopMenu.body': 'The button is at the right of the status bar, at the bottom of the window, and stays there when the menu is hidden.\n\n- While it is hidden, moving the mouse to the top edge of the window slides it out, and moving away puts it back.\n- The right-click menu of the view can hide and show it too.\n- The command search (Ctrl+K) and every shortcut still work while it is hidden.\n- A sketch is ended with the ✓ and ✕ at the top right of the view.\n- To fold only the toolbar and keep the tabs, use the ▴ at the right end of the menu.\n- The choice is kept on this computer for the next time.',
+
+  'help.toggleTopMenu.keywords': 'hide menu toolbar ribbon maximize full screen F10',
+
+  'help.toggleTopMenu.see': 'toggle-sidebar maximize-view concept.view',
+
+  'help.maximizeView.summary': 'Hides the sidebar and the top menu together; pressed again, brings both back.',
+
+  'help.maximizeView.body': 'The button is the last one of the status bar. With only one of them hidden, it hides the other too.\n\n- It has no shortcut at first; choose one in the Shortcuts window.',
+
+  'help.maximizeView.keywords': 'maximize full screen hide sidebar menu restore',
+
+  'help.maximizeView.see': 'toggle-sidebar toggle-top-menu',
+
   'help.clearFilters.summary': 'Clears the selection filters: every kind is pickable again. F6.',
 
   'help.clearFilters.body':

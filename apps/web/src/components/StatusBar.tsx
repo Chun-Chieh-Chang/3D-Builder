@@ -5,6 +5,7 @@ import { loadingText, useLoadingParts } from './LoadProgress';
 import { useStore, store } from '../state/store';
 import { SKETCH_STATUS_LABEL } from '../strings';
 import { AUTHOR_CREDIT } from '../credit';
+import { PaneButtons } from './PaneButtons';
 import { ExternalStatus } from './ExternalRefs';
 import { AiConnectionStatus } from './AiControlDialog';
 
@@ -61,6 +62,7 @@ export function StatusBar() {
         <span className="credit" data-credit title={AUTHOR_CREDIT}>
           {AUTHOR_CREDIT}
         </span>
+        <PaneButtons />
       </footer>
     );
   }
@@ -108,6 +110,7 @@ export function StatusBar() {
         <span className="credit" data-credit title={AUTHOR_CREDIT}>
           {AUTHOR_CREDIT}
         </span>
+      <PaneButtons />
     </footer>
   );
 }

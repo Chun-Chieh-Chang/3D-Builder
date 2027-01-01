@@ -248,9 +248,13 @@ export function DrawingMenu({ at, onClose }: { at: DrawingMenuAt; onClose: () =>
     const n = d!.arrangeDimensions(ids);
     d!.notifyInfo(n > 0 ? t('drawingUi.arranged', { n }) : t('drawingUi.arrangedNothing'));
   }
+  // the sidebar and the top menu hidden or shown (ADR 0336)
+  const panes = ACTIONS.filter((a) => a.id === 'toggle-sidebar' || a.id === 'toggle-top-menu').map((a) => item(a.id, a.label, a.run));
   return (
     <ContextMenu x={at.x} y={at.y} data-drawing-menu={at.kind} {...(at.kind === 'view' ? { 'data-view-menu': at.view } : {})} onContextMenu={(e: React.MouseEvent) => e.preventDefault()}>
       {items}
+      {sep('sPanes')}
+      {panes}
     </ContextMenu>
   );
 }
