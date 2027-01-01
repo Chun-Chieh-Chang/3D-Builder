@@ -217,5 +217,61 @@ M.run = async () => {
         && labels.length === 2 && labels[0].includes('3') && hidden.drawn === 's0/p1' && hidden.rows === mixed.rows && undone === all,
     };
   });
+  await step('10 a box: left to right takes the parts inside it, right to left the ones it touches; a whole sub-assembly is one component; Ctrl adds', async () => {
+    store.assembly.select(null);
+    await H.wait(150);
+    const { transformPoint } = await import(`${root}packages/model/src/index.ts`);
+    // where each part is on the screen, from its own mesh and place
+    const spots = new Map(store.assembly.leaves().map((l) => {
+      const p = store.assembly.buildOfLeaf(l).mesh.positions, out = [];
+      for (let i = 0; i < p.length; i += 3) out.push(store.viewer.screenPoint(transformPoint(l.pose, p.slice(i, i + 3))));
+      return [l.id, out];
+    }));
+    const bounds = (ids, by = 3) => { const q = ids.flatMap((id) => spots.get(id)); const [x, y] = [0, 1].map((k) => q.map((v) => v[k])); return [Math.min(...x) - by, Math.min(...y) - by, Math.max(...x) + by, Math.max(...y) + by]; };
+    const inside = ([x0, y0, x1, y1]) => [...spots].filter(([, q]) => q.every(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1)).map(([id]) => id).sort().join();
+    const drag = async ([x0, y0, x1, y1], back, extra = {}) => {
+      const [from, to] = back ? [[x1, y1], [x0, y0]] : [[x0, y0], [x1, y1]];
+      mouse('pointerdown', ...from, { buttons: 1, ...extra });
+      mouse('pointermove', ...to, { buttons: 1, ...extra });
+      mouse('pointerup', ...to, extra);
+      await H.wait(150);
+      return { rows: rows(), marked: marked(), selected: H.asm().selected };
+    };
+    const pin = bounds(['s0/pa']);
+    const expected = inside(pin);
+    const one = await drag(pin, false);
+    const around = bounds(['s0/p1', 's0/pa', 's0/pb']);
+    const taken = inside(around); // on the screen a part of the other one can be in the box too
+    const whole = await drag(around, false);
+    const all = await drag(bounds([...spots.keys()]), false);
+    // right to left over the head of the pin: it and what is behind it, without all of the sub-assembly
+    const [hx, hy] = over('s0/pa');
+    store.assembly.select(null);
+    const small = [hx - 3, hy - 3, hx + 3, hy + 3];
+    // (a press on a part drags it, so such a small box is asked of the viewer and not dragged)
+    const ask = (back) => store.viewer.elementsInBox(...(back ? [[small[2], small[3]], [small[0], small[1]]] : [[small[0], small[1]], [small[2], small[3]]]));
+    const none = ask(false);
+    const touched = ask(true);
+    store.assembly.selectBox(touched.components, touched.parts);
+    await H.wait(150);
+    const crossing = { rows: rows(), marked: marked() };
+    await click(row('s1/pa'));
+    const added = await drag(pin, false, { ctrlKey: true });
+    // with a part of it hidden, the sub-assembly is not taken as a whole: the hidden part is not chosen unseen
+    store.assembly.setInnerState('s0', ['pb'], 'hidden', true);
+    await H.wait(200);
+    const two = bounds(['s0/p1', 's0/pa']);
+    const inTwo = inside(two).replace('s0/pb,', '');
+    const seen = await drag(two, false);
+    store.assembly.undo();
+    await H.wait(200);
+    return {
+      expected, one, taken, whole, all, none: none.parts, touched: [touched.components, touched.parts], crossing, added, inTwo, seen,
+      pass: expected === 's0/pa' && one.rows === 's0/pa' && one.marked === 's0/pa' && one.selected === null
+        && whole.rows.split(',')[0] === 's0' && whole.marked === taken && all.rows === 's0,s1' && none.parts.length + none.components.length === 0
+        && touched.parts.includes('s0/pa') && !touched.components.includes('s0') && crossing.rows === touched.parts.slice().sort().join() && crossing.marked === crossing.rows
+        && added.rows === 's0/pa,s1/pa' && inTwo.startsWith('s0/p1,s0/pa') && seen.rows === inTwo && seen.marked === inTwo,
+    };
+  });
   return { name: 'inner-part-select', steps, pass: steps.every((s) => s.pass) };
 };

@@ -140,7 +140,7 @@ export function AssemblyViewport() {
         if (key && feature) store.assembly?.selectComponentFeature(key, feature, true);
         else store.assembly?.selectComponentFromView(key, additive);
       },
-      onBoxSelect: (box, additive) => store.assembly?.selectComponents(box.components,additive),
+      onBoxSelect: (box, additive) => store.assembly?.selectBox(box.components, box.parts, additive),
       onComponentContextMenu: (key, x, y, face, part) => {
         if (locked) return; // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2)
         setSpaceMenu(null);

@@ -72,7 +72,7 @@ import {
   type SourceTree,
   type Vec3,
 } from '@3db/model';
-import { isChosen, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from './assemblySelection';
+import { addToSelection, isChosen, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from './assemblySelection';
 import {
   axisOf,
   brokenMates,
@@ -1847,9 +1847,22 @@ export class AssemblyStore {
   }
 
   selectComponents(ids: readonly Id[], additive = false): void {
-    const valid=new Set(this.leaves().map(leaf=>leaf.top));
-    const next=[...new Set([...(additive?this.state.selectedComponents:[]),...ids])].filter(id=>valid.has(id));
-    this.choose({ components: next, inner: additive ? this.state.innerPicks.filter((p) => !next.includes(p.component)) : [] }, true);
+    const valid = new Set(this.leaves().map((leaf) => leaf.top));
+    const components = [...new Set(ids)].filter((id) => valid.has(id));
+    this.choose(additive ? addToSelection(this.selection(), { components, inner: [] }) : { components, inner: [] }, true);
+  }
+
+  /**
+   * What a box in the view took: whole components, and parts inside sub-assemblies by their own ids. A sub-assembly that is all in the box is chosen as one
+   * component, so every command works on it, unless a part of it is hidden: then only the parts that are seen are chosen.
+   */
+  selectBox(ids: readonly Id[], parts: readonly string[], additive = false): void {
+    const leaves = this.leaves().filter((l) => !l.instanceOf);
+    const taken = leaves.filter((l) => parts.includes(l.id));
+    const components = ids.filter((id) => !(taken.some((l) => l.top === id) && leaves.some((l) => l.top === id && l.hidden)));
+    const inner = taken.filter((l) => !components.includes(l.top)).map((l) => ({ component: l.top, path: l.path }));
+    const box = { components, inner };
+    this.choose(additive ? addToSelection(this.selection(), box) : box, true);
   }
 
   /**

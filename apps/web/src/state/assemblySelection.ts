@@ -27,6 +27,12 @@ export function toggleInner(s: AssemblySelection, pick: InnerPick): AssemblySele
   return { components: s.components, inner: [...s.inner.filter((x) => !covers(pick, x)), pick] };
 }
 
+/** Adds what a box took to what is chosen, each only when it is not chosen yet; a whole component goes in place of anything chosen inside it. */
+export function addToSelection(s: AssemblySelection, more: AssemblySelection): AssemblySelection {
+  const whole = more.components.reduce((at, id) => (at.components.includes(id) ? at : toggleComponent(at, id)), s);
+  return more.inner.reduce((at, pick) => (isChosen(at, pick) ? at : toggleInner(at, pick)), whole);
+}
+
 /** Ctrl-click on a whole component: let go when it is chosen, else added in place of anything chosen inside it. */
 export function toggleComponent(s: AssemblySelection, id: Id): AssemblySelection {
   if (s.components.includes(id)) return { components: s.components.filter((x) => x !== id), inner: s.inner };

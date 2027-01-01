@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isChosen, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from '../src/state/assemblySelection';
+import { addToSelection, isChosen, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from '../src/state/assemblySelection';
 
 const at = (id: string): InnerPick => ({ component: id.split('/')[0]!, path: id.split('/').slice(1) });
 const inner = (s: AssemblySelection) => s.inner.map((p) => [p.component, ...p.path].join('/'));
@@ -18,6 +18,14 @@ describe('Ctrl-click in an assembly', () => {
     expect(inner(ctrl(['a/box/pin', 'a/box']))).toEqual(['a/box']);
     expect(ctrl(['a', 'foot', 'a/pin'])).toEqual({ components: ['foot'], inner: [] });
     expect(inner(ctrl(['a/box', 'a/lid', 'a/box/pin']))).toEqual(['a/lid']);
+  });
+
+  it('a box only adds: what is chosen stays, and a whole sub-assembly takes the place of its parts', () => {
+    const s = ctrl(['a/pin', 'foot']);
+    const box = (components: string[], parts: string[]) => addToSelection(s, { components, inner: parts.map(at) });
+    expect(box(['foot'], ['a/pin', 'b/pin'])).toEqual({ components: ['foot'], inner: [at('a/pin'), at('b/pin')] });
+    expect(box(['a'], ['b/pin'])).toEqual({ components: ['foot', 'a'], inner: [at('b/pin')] });
+    expect(addToSelection(ctrl(['a']), { components: [], inner: [at('a/pin')] })).toEqual({ components: ['a'], inner: [] });
   });
 
   it('300 random runs: each click turns over what it is on, and nothing is chosen twice', () => {
