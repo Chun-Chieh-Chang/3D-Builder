@@ -3,6 +3,7 @@ import { assemblyIdsInUse, createEmptyAssembly } from './assembly';
 import { CommandError } from './commands';
 import { countersFor, type Id } from './ids';
 import { IDENTITY_ROTATION } from './pose';
+import { reachMate } from './restructure';
 import type { AssemblyDoc, Component, ExplodeStep, FileRef, Mate, MateRef, PatternAxis, Pose } from './schema';
 
 /**
@@ -84,12 +85,9 @@ export function formSubAssembly(doc: AssemblyDoc, ids: readonly Id[], options: F
   parent.components.splice(first, 0, stand);
   const stillUsed = new Set(parent.components.map((c) => c.file));
   parent.files = [...parent.files.filter((f) => stillUsed.has(f.id) && f.id !== options.file.id), { ...options.file }];
-  parent.mates = parent.mates.filter((m) => !lies(m)).map((m) => ({
-    ...m,
-    a: through(m.a, inside, sub),
-    b: through(m.b, inside, sub),
-    ...(m.more ? { more: m.more.map((r) => through(r, inside, sub)) } : {}),
-  }));
+  // a lock mate keeps b as it is seen from a: what is reached through the sub-assembly is seen from it now, which is at the origin
+  const poseIn = new Map(childDoc.components.map((c) => [c.id, c.placement]));
+  parent.mates = parent.mates.filter((m) => !lies(m)).map((m) => reachMate(m, (ref) => ({ ref: through(ref, inside, sub), by: poseIn.get(ref.component ?? '') ?? { position: [0, 0, 0], rotation: [...IDENTITY_ROTATION] as Pose['rotation'] } }))!);
   const kept = (parent.innerStates ?? []).filter((s) => !inside.has(s.path[0]!));
   if (kept.length > 0) parent.innerStates = kept;
   else delete parent.innerStates;

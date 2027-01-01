@@ -211,6 +211,7 @@ export const output: Translation = {
   'context.noAssemblyFile': 'Save the assembly before referencing another part in it.',
   'context.cycle': 'Cannot reference "{part}": it refers back to this part, directly or through other parts.',
   'context.samePart': '"{part}" is the part being edited; it cannot refer to itself.',
+  'context.editedInside': '"{part}" cannot be referenced now: the part being edited is inside a sub-assembly; open that sub-assembly to do so.',
   'context.subAssembly': '"{part}" is inside a sub-assembly, which cannot be referenced yet.',
   'context.derived': '"{part}" is made by a pattern or mirror and cannot be referenced yet; pick the original part.',
   'context.notNative': '"{part}" is not a .3dbx part, so it cannot be referenced yet.',

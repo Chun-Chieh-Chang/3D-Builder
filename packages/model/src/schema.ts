@@ -1776,6 +1776,11 @@ export interface AssemblyDoc {
   partColors?: PartColor[];
   /** What is hidden or suppressed inside sub-assemblies (ADR 0338, v11), one entry a path at most. Absent: nothing. */
   innerStates?: InnerState[];
+  /**
+   * Sub-assembly files changed from here and not written yet (ADR 0340), by their path in the project folder: what each one is to hold. Only while the assembly is open,
+   * so that undo takes the change back in both files: `serializeAssembly` leaves it out, and the store writes the files when the assembly is saved.
+   */
+  editedFiles?: Record<string, AssemblyDoc>;
   /** As in parts (B1.3): ids are never reused. */
   idCounters: Record<string, number>;
 }

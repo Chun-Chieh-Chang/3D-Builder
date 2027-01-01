@@ -19,6 +19,7 @@ export * from './componentPatterns';
 export * from './bom';
 export * from './explosion';
 export * from './subAssembly';
+export * from './restructure';
 export * from './mass';
 export * from './history';
 export * from './serialize';
