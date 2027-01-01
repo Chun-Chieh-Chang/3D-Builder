@@ -737,7 +737,8 @@
     "revolve-cut": "revolve",
     "sweep-cut": "sweep",
     "loft-cut": "loft",
-    "thread-entrance": "hole"
+    "thread-entrance": "hole",
+    "luer-connector": "thread"
   },
   "roles": {
     "ink": {

@@ -9,6 +9,7 @@
     "design-mating": "design a mating part against a locked reference body (ADR 0236): no item of the manual covers it yet",
     "thread": "real 3D thread feature (ADR 0123, thread-plan.md)",
     "knurl": "knurl feature (ADR 0124)",
+    "luer-connector": "ISO 80369-7 connectors, ADR 0334; dedicated browser acceptance tests/e2e/manual-luer-connector.js, no manual item yet",
     "cosmetic-thread": "cosmetic thread, display only (ADR 0156): no item of the manual yet",
     "split": "split body feature (ADR 0158): no item of the manual yet",
     "move-copy-body": "move/copy body feature (ADR 0164): no item of the manual yet",

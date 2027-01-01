@@ -751,6 +751,11 @@ code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: var(--fs-xs
 .tree-row.drop-after { box-shadow: 0 2px 0 0 var(--accent) inset; }
 .template-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .template-list button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 10px; text-align: left; }
+/* ADR 0334: a part begun from a connector, below the templates */
+.template-luer { margin: 10px 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.template-luer h4 { margin: 0 0 4px; }
+.template-luer .hint { margin: 4px 0 6px; }
+.template-luer button { padding: 4px 14px; }
 .shortcut-list { max-height: 50vh; overflow: auto; }
 
 /* 視角選擇方塊 (D4.3), as FreeCAD's NaviCube: a cube with its edges and corners cut off (26 faces, 26 directions), arrows around it to turn and roll */

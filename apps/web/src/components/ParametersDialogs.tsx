@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { getLocale, LOCALES, t, type Locale } from '@3db/i18n';
 import { PICK_FILTER_LABEL } from '../strings';
 import { dimensionName, formatMass, formatQuantity, isDimension, massGrams, MATERIALS, materialById, Parameters, PART_TEMPLATES, settingsOf, DRAWING_STANDARDS, type DrawingStandard, type AppearanceTarget, type Command, type DocSettings, type SketchFeature, type ViewName } from '@3db/model';
+import type { LuerId } from '@3db/library';
 import { ACTIONS, shortcutOf } from '../actions';
 import { conflictWith, formatEvent, overrides, resetOverrides, setOverride, subscribeShortcuts } from '../shortcuts';
 import { AUTOSAVE_SECONDS, GENERAL_TOLERANCE_MAX, VIEW_ARROW_STEP } from '../options';
 import { store, useStore } from '../state/store';
+import { LuerPicker } from './LuerDialog';
 import { GeneralToleranceFields } from './GeneralToleranceFields';
 
 /** Runs a command; the reason it was refused (as the store worded it), or null when it went through. */
@@ -781,6 +783,7 @@ export function StlImportDialog() {
 /** 新零件（範本） (B1.4): which kind of part to begin with. */
 export function TemplateDialog() {
   const open = useStore((s) => s.dialog === 'template');
+  const [luer, setLuer] = useState<LuerId>('B.3');
   if (!open) return null;
   const close = () => store.openDialog(null);
   return (
@@ -798,6 +801,11 @@ export function TemplateDialog() {
             </li>
           ))}
         </ul>
+        <div className="template-luer">
+          <h4>{t('luer.templateTitle')}</h4>
+          <LuerPicker value={luer} onPick={setLuer} />
+          <button onClick={() => store.newPartFromTemplate(luer)}>{t('luer.create')}</button>
+        </div>
         <div className="modal-actions">
           <button onClick={close}>{t('export.cancel')}</button>
         </div>
