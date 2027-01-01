@@ -50,12 +50,16 @@ const fileMenu = (importStep: boolean): MenuGroup[] => [
   FILE_GO,
 ];
 
+/** What is around the graphics area (ADR 0336), in every document. */
+const WINDOW = g('window', ['toggle-sidebar', 'toggle-top-menu', 'maximize-view']);
+
 const VIEW: MenuTab = {
   id: 'view',
   label: 'tab.view',
   groups: [
     g('orientation', ['fit', 'view-front', 'view-back', 'view-top', 'view-bottom', 'view-right', 'view-left', 'view-iso', 'view-normal']),
     g('selection', ['filter-bar', 'clear-filters']),
+    WINDOW,
   ],
 };
 
@@ -175,6 +179,7 @@ const DRAWING: DocMenu = {
       ],
     },
     { id: 'tables', label: 'menu.tab.tables', groups: [g('tables', ['drw-hole-table', 'drw-bom'])] },
+    { id: 'view', label: 'tab.view', groups: [WINDOW] },
   ],
 };
 

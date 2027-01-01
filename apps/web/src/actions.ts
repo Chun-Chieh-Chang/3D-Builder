@@ -12,6 +12,7 @@ import { t } from '@3db/i18n';
 import { TOOL_LABEL } from './strings';
 import { effective, matchesShortcut, overrides } from './shortcuts';
 import type { ToolId } from './sketcher/controller';
+import { maximized, panes, sidebarShown, toggleMaximized, toggleSidebar, toggleTopMenu } from './panes';
 import { takesSpace, viewKeyCommand, type ViewKeyCommand } from './viewKeys';
 
 /**
@@ -22,7 +23,7 @@ export interface UiAction {
   id: string;
   label: string;
   shortcut?: string;
-  group: 'file' | 'edit' | 'feature' | 'sheet' | 'sketch' | 'sketch-tool' | 'assembly' | 'view' | 'tools' | 'drawing' | 'annotation';
+  group: 'file' | 'edit' | 'feature' | 'sheet' | 'sketch' | 'sketch-tool' | 'assembly' | 'view' | 'window' | 'tools' | 'drawing' | 'annotation';
   enabled(s: UiState): boolean;
   run(): void;
   /** Toggle state for tool buttons (the active sketch tool). */
@@ -438,6 +439,10 @@ export const ACTIONS: UiAction[] = [
   // The filter narrows what a command in progress asks for, so F5/F6 stay on in a PropertyManager session, as in SW (ADR 0145); an assembly has the same bar (ADR 0148).
   { id: 'filter-bar', get label() { return t('act.filterBar'); }, shortcut: 'F5', group: 'view', enabled: (s) => s.active === 'part' || s.active === 'assembly', run: () => store.togglePickFilterBar() },
   { id: 'clear-filters', get label() { return t('act.clearFilters'); }, shortcut: 'F6', group: 'view', enabled: (s) => s.active === 'part' || s.active === 'assembly', run: () => store.clearPickFilter() },
+  // what is around the graphics area (ADR 0336), with the keys SolidWorks has for its tree and its toolbars
+  { id: 'toggle-sidebar', get label() { return t(sidebarShown(panes()) ? 'act.hideSidebar' : 'act.showSidebar'); }, shortcut: 'F9', group: 'window', enabled: () => true, run: toggleSidebar, active: () => !sidebarShown(panes()) },
+  { id: 'toggle-top-menu', get label() { return t(panes().menuHidden ? 'act.showTopMenu' : 'act.hideTopMenu'); }, shortcut: 'F10', group: 'window', enabled: () => true, run: toggleTopMenu, active: () => panes().menuHidden },
+  { id: 'maximize-view', get label() { return t(maximized(panes()) ? 'act.restoreView' : 'act.maximizeView'); }, group: 'window', enabled: () => true, run: toggleMaximized, active: () => maximized(panes()) },
   { id: 'cavity-distribution', get label() { return t('cavity.distribution'); }, group: 'view', enabled: (s) => s.active === 'part' && hasBody(s) && s.bootMs !== null, run: () => (store.getState().cavityDistribution ? store.stopCavityDistribution() : store.startCavityDistribution()), active: () => store.getState().cavityDistribution !== null },
   { id: 'outline-check', get label() { return t('outline.open'); }, group: 'tools', enabled: (s) => s.active === 'part' && hasBody(s) && s.bootMs !== null, run: () => (store.getState().outlineCheck ? store.closeOutlineCheck() : store.openOutlineCheck()), active: () => store.getState().outlineCheck !== null },
 ];

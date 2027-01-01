@@ -46,9 +46,10 @@ export function tidy(items: MenuEntry[]): MenuEntry[] {
   return out;
 }
 
-/** The grid switch of the graphics menus: the sketch's own grid in a sketch, the model's elsewhere (ADR 0328). The state is read at activation, not when the menu opened. */
+/** The sidebar and the top menu hidden or shown (ADR 0336), and the grid switch, at the end of every graphics menu. The grid is the sketch's own grid in a sketch, the model's elsewhere (ADR 0328). The state is read at activation, not when the menu opened. */
 export function withGrid(items: MenuEntry[], option: 'showGrid' | 'modelGrid'): MenuEntry[] {
-  return tidy([...items, SEPARATOR, { kind: 'command', id: 'toggle-grid', label: t('ctx.showGrid'), disabled: false, checked: store.getState().options[option], run: () => store.setOptions({ [option]: !store.getState().options[option] }) }]);
+  const s = store.getState();
+  return tidy([...items, SEPARATOR, command(s, 'toggle-sidebar'), command(s, 'toggle-top-menu'), SEPARATOR, { kind: 'command', id: 'toggle-grid', label: t('ctx.showGrid'), disabled: false, checked: store.getState().options[option], run: () => store.setOptions({ [option]: !store.getState().options[option] }) }]);
 }
 
 /** The ids of a menu's lines, submenus' lines after their own (what the e2e scripts and the tests compare). */

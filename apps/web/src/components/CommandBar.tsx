@@ -5,9 +5,11 @@ import { actionTooltip, currentTopicId } from '../help/context';
 import { closeHelp, openHelp, setPicking, useHelp } from '../help/state';
 import { applyMenuPrefs, menuPrefs, subscribeMenuPrefs } from '../menu/custom';
 import { MENUS, type DocKind, type MenuGroup, type MenuTab } from '../menu/layout';
+import { usePanes } from '../panes';
 import { effective, matchesShortcut, overrides } from '../shortcuts';
 import { store, useDocumentTitle, useSketcherView, useStore } from '../state/store';
 import { ActionIcon } from './ActionIcon';
+import { useDrawer } from './useDrawer';
 import { CommandSearch } from './CommandSearch';
 import { MenuCustomizeDialog } from './MenuCustomizeDialog';
 import { ShutdownButton } from './ShutdownButton';
@@ -105,6 +107,9 @@ export function CommandBar() {
   const help = useHelp();
   useSketcherView(); // re-render when the active sketch tool changes
   const sketching = state.editing?.kind === 'sketch';
+  /** Hidden by the user (ADR 0336): the bar stays in the page, as the command search (Ctrl+K) is part of it and still works. */
+  const { menuHidden } = usePanes();
+  const drawer = useDrawer(menuHidden, 'top', () => bar.current, () => document.documentElement.getBoundingClientRect());
 
   // a sketch shows the 草圖 tab while it is open, and the tab it was on when it is closed
   useEffect(() => {
@@ -144,6 +149,7 @@ export function CommandBar() {
     const names = measure.current;
     if (!header || !row || !names) return;
     const place = () => {
+      if (header.clientWidth === 0) return; // hidden: nothing to measure; measured again when it is shown
       const widths = [...names.querySelectorAll<HTMLElement>('[data-measure-tab]')].map((x) => x.getBoundingClientRect().width);
       const more = names.querySelector<HTMLElement>('[data-measure-more]')?.getBoundingClientRect().width ?? 0;
       const file = row.querySelector<HTMLElement>(`[data-menu="${FILE}"]`)?.getBoundingClientRect().width ?? 0;
@@ -213,6 +219,10 @@ export function CommandBar() {
     setShowDisabled(false);
     if (focus) setTimeout(() => (bar.current?.querySelector<HTMLElement>(`[data-menu="${focus}"] > .tab`) ?? bar.current?.querySelector<HTMLElement>(`[data-menu="${MORE}"] > .tab`))?.focus());
   }, []);
+
+  useEffect(() => {
+    if (menuHidden && !drawer) close();
+  }, [menuHidden, drawer, close]);
 
   // Folds up on Esc (top layer only: split menu -> group popover -> dropdown -> command-bar focus), and on a press outside the open popover/menu.
   const hasOverlay = open !== null || openGroup !== null || dropped !== null;
@@ -600,7 +610,7 @@ export function CommandBar() {
   const quick = menu.quick.map((id) => byId.get(id)).filter((a): a is UiAction => !!a);
   const searchTip = searchKeyFree() ? t('menu.searchTip', { key: SEARCH_KEY }) : t('menu.search');
   return (
-    <header className={ribbonCollapsed ? 'command-bar ribbon-collapsed' : 'command-bar'} ref={bar}>
+    <header className={`command-bar${ribbonCollapsed ? ' ribbon-collapsed' : ''}${menuHidden ? ' menu-hidden' : ''}${drawer ? ' drawer-open' : ''}`} ref={bar}>
       <div className="command-bar-top" ref={topRow}>
         <div className="brand">
           3D-Builder

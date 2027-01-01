@@ -162,6 +162,9 @@
     "view-back",
     "view-left",
     "view-bottom",
+    "toggle-sidebar",
+    "toggle-top-menu",
+    "maximize-view",
     "concept.view"
   ],
   "C21": [

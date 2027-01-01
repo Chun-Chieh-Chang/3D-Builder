@@ -216,7 +216,7 @@ M.documents = async () => {
   await H.newDrawing();
   await H.waitFor(() => state().drw && H.page(state().drw.doc).views.length === 3, 20000, 'drawing views');
   const drawing = await allTabs();
-  must(drawing.join() === '檔案,視圖配置,註記,表格', `drawing tabs: ${drawing}`);
+  must(drawing.join() === '檔案,視圖配置,註記,表格,檢視', `drawing tabs: ${drawing}`);
   must(document.querySelector('.tabs .tab.active')?.textContent === '視圖配置', 'a drawing opens on 視圖配置');
   must(![...document.querySelectorAll('.quick-actions [data-help]')].some((b) => b.dataset.help === 'rebuild'), 'a drawing has no 重新計算, as before');
   H.tab('表格');

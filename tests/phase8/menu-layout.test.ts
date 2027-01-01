@@ -43,6 +43,8 @@ function before(kind: DocKind, all: Entry[]): Set<string> {
   const ids = all.filter((a) => !a.parent && !a.menuOnly && groups[kind].includes(a.group)).map((a) => a.id);
   // an assembly's 工具 tab had only options and shortcuts; its 外觀 came with ADR 0335. Undo and redo were on every document's bar
   if (kind === 'assembly') ids.push('options', 'shortcuts', 'appearance');
+  // hiding the sidebar and the top menu came with ADR 0336, in every document
+  ids.push(...all.filter((a) => a.group === 'window').map((a) => a.id));
   ids.push('undo', 'redo');
   return new Set(ids);
 }
