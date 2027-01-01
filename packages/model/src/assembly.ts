@@ -3,7 +3,7 @@ import { t } from '@3db/i18n';
 import { countersFor, IdAllocator, type Id } from './ids';
 import { CommandError } from './commands';
 import { isDatumPlaneName } from './datums';
-import { evalAngle, evalLength, ExprError } from './expr';
+import { evalAngle, evalLength, evalNumber, ExprError } from './expr';
 import { isFilePath, joinPath, normalizePath, relativePath } from './paths';
 import { colorOk } from './materials';
 import { isValidPose } from './pose';
@@ -13,7 +13,7 @@ import { formSubAssembly } from './subAssembly';
 import { copyWithMates, dissolveSubAssembly, moveIntoSubAssembly, moveOutOfSubAssembly, type CopyMate, type SubAssemblyNow } from './restructure';
 import { motionProblem } from './motion';
 import { innerPathKey, innerPathOk } from './innerStates';
-import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type ComponentPattern, type ExplodeStep, type ExplodeView, type FileLink, type FileRef, type InnerState, type Mate, type MateRef, type MateType, type MotionStudy, type Pose } from './schema';
+import { ASSEMBLY_SCHEMA_VERSION, type AssemblyDoc, type Component, type ComponentPattern, type ExplodeStep, type ExplodeView, type FileLink, type FileRef, type InnerPlacement, type InnerState, type Mate, type MateRef, type MateType, type MotionStudy, type Pose } from './schema';
 
 /**
  * Assembly commands (B7.1): the only way to change an assembly document. As with parts, new objects
@@ -39,7 +39,10 @@ export type AssemblyCommand =
    * `null` goes back to what the sub-assembly's file says. Whether the files have such a component is not checked here. One undo step for all of them.
    */
   | { type: 'setInnerStates'; states: { path: Id[]; hidden?: boolean | null; suppressed?: boolean | null; transparent?: boolean | null }[] }
-  | { type: 'setPlacements'; placements: { componentId: Id; placement: Pose }[] }
+  /** Where components are now. `inner`: where the components of a flexible sub-assembly are inside it (ADR 0342). */
+  | { type: 'setPlacements'; placements: { componentId: Id; placement: Pose; inner?: InnerPlacement[] }[] }
+  /** Sub-assemblies whose components may move here, or that are rigid again (and then as their file has them) (ADR 0342). */
+  | { type: 'setFlexible'; componentIds: Id[]; value: boolean }
   /**
    * Points a file entry at another file (B9.4): a part file renamed, moved, or saved in another form.
    * Every component of the file follows. When the assembly already uses that file, its components
@@ -114,7 +117,9 @@ export function assemblyIdsInUse(doc: AssemblyDoc): Id[] {
   return [...doc.files.map((f) => f.id), ...doc.components.map((c) => c.id), ...doc.mates.map((m) => m.id), ...(doc.patterns ?? []).map((p) => p.id), ...(doc.explosions ?? []).flatMap((v) => [v.id, ...v.steps.map((s) => s.id)]), ...(doc.motions ?? []).map((m) => m.id)];
 }
 
-const MATE_TYPES: MateType[] = ['coincident', 'parallel', 'perpendicular', 'tangent', 'concentric', 'lock', 'distance', 'angle', 'width', 'symmetric'];
+const MATE_TYPES: MateType[] = ['coincident', 'parallel', 'perpendicular', 'tangent', 'concentric', 'lock', 'distance', 'angle', 'width', 'symmetric', 'gear', 'rack', 'screw', 'hinge', 'slot', 'universal'];
+/** The mates that keep the relative pose of their two components when they were made. */
+const WITH_RELATIVE: readonly MateType[] = ['lock', 'gear', 'rack', 'screw', 'universal'];
 /** What a mate's element can be (a body is never one). */
 const MATE_REF_KINDS: readonly string[] = ['face', 'edge', 'vertex', 'datum'];
 
@@ -150,6 +155,12 @@ export function checkMate(doc: AssemblyDoc, m: Mate): void {
     if (m.more![0]!.component !== m.a.component || m.more![1]!.component !== m.b.component) throw new CommandError(t('mate.widthSameComponent'));
   } else if (m.type === 'symmetric') {
     if (more !== 1) throw new CommandError(t('mate.symmetricNeedsPlane'));
+  } else if (m.type === 'hinge') {
+    if (more !== 2) throw new CommandError(t('mate.hingeNeedsFour'));
+    if (m.more![0]!.component !== m.a.component || m.more![1]!.component !== m.b.component) throw new CommandError(t('mate.hingeSameComponent'));
+  } else if (m.type === 'slot') {
+    if (more !== 1) throw new CommandError(t('mate.slotNeedsThree'));
+    if (m.more![0]!.component !== m.a.component) throw new CommandError(t('mate.slotSameComponent'));
   } else if (m.more !== undefined) throw new CommandError(t('mate.noMore'));
   if ((m.min !== undefined || m.max !== undefined) && m.type !== 'distance' && m.type !== 'angle') throw new CommandError(t('mate.limitOnlyDistanceAngle'));
   if (m.type === 'distance' || m.type === 'angle') {
@@ -177,10 +188,31 @@ export function checkMate(doc: AssemblyDoc, m: Mate): void {
     if (m.type === 'angle' && hi !== undefined && !(hi <= Math.PI + 1e-12)) throw new CommandError(t('mate.limitAngleRange', { value: String(m.max) }));
     if (lo !== undefined && hi !== undefined && lo > hi + 1e-12) throw new CommandError(t('mate.limitOrder', { min: String(m.min), max: String(m.max) }));
     if ((lo !== undefined && v < lo - 1e-9) || (hi !== undefined && v > hi + 1e-9)) throw new CommandError(t('mate.valueOutsideLimits', { value: String(m.value) }));
+  } else if (m.type === 'rack' || m.type === 'screw') {
+    let v: number;
+    try {
+      v = evalLength(m.value ?? '');
+    } catch (e) {
+      throw new CommandError(e instanceof ExprError ? e.message : String(e));
+    }
+    if (!(v > 0) || !Number.isFinite(v)) throw new CommandError(t('mate.travelPositive'));
   } else if (m.value !== undefined) {
     throw new CommandError('只有距離與角度結合有數值');
   }
-  if (m.type === 'lock' ? !m.relative || !isValidPose(m.relative) : m.relative !== undefined) throw new CommandError('鎖住結合需要有效的相對位置');
+  if (m.type === 'gear') {
+    if (!Array.isArray(m.ratio) || m.ratio.length !== 2) throw new CommandError(t('mate.gearRatio'));
+    for (const e of m.ratio) {
+      let v: number;
+      try {
+        v = evalNumber(e);
+      } catch (err) {
+        throw new CommandError(err instanceof ExprError ? err.message : String(err));
+      }
+      if (!(v > 0) || !Number.isFinite(v)) throw new CommandError(t('mate.gearRatio'));
+    }
+  } else if (m.ratio !== undefined) throw new CommandError(t('mate.ratioOnlyGear'));
+  if (m.centered !== undefined && (m.type !== 'slot' || typeof m.centered !== 'boolean')) throw new CommandError(t('mate.centeredOnlySlot'));
+  if (WITH_RELATIVE.includes(m.type) ? !m.relative || !isValidPose(m.relative) : m.relative !== undefined) throw new CommandError(t(m.type === 'lock' ? 'mate.lockRelative' : 'mate.noRelative'));
 }
 
 /** What a pattern needs to be well formed: a name, a seed that is there, axes that are elements of components that are there, numbers that read. Whether its axes can be found is for whoever sees the geometry. */
@@ -305,9 +337,28 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
     case 'setPlacements': {
       const targets = cmd.placements.map((p) => {
         placement(p.placement);
-        return [componentOf(draft, p.componentId), p.placement] as const;
+        const c = componentOf(draft, p.componentId);
+        if (p.inner && !c.flexible) throw new CommandError(t('flexible.notFlexible'));
+        for (const x of p.inner ?? []) {
+          placement(x.placement);
+          if (!innerPathOk([c.id, ...x.path])) throw new CommandError(t('subassembly.badPath'));
+        }
+        return [c, p] as const;
       }); // all valid, or nothing changes
-      for (const [c, pose] of targets) c.placement = pose as Draft<Pose>;
+      for (const [c, p] of targets) {
+        c.placement = p.placement as Draft<Pose>;
+        if (p.inner) c.flexible = p.inner as Draft<InnerPlacement[]>;
+      }
+      return;
+    }
+    case 'setFlexible': {
+      if (typeof cmd.value !== 'boolean') throw new CommandError(t('subassembly.badState', { state: String(cmd.value) }));
+      const targets = cmd.componentIds.map((id) => componentOf(draft, id));
+      for (const c of targets) if (!draft.files.find((f) => f.id === c.file)?.path.toLowerCase().endsWith('.3dba')) throw new CommandError(t('flexible.onlySub'));
+      for (const c of targets) {
+        if (!cmd.value) delete c.flexible;
+        else c.flexible ??= [];
+      }
       return;
     }
     case 'relinkFile': {
@@ -547,6 +598,9 @@ export function mutateAssembly(draft: Draft<AssemblyDoc>, cmd: AssemblyCommand):
         const instance = nextInstance(draft as AssemblyDoc, file.id);
         c.file = file.id;
         c.instance = instance;
+        // the places were those of the other file's components
+        if (c.flexible && file.path.toLowerCase().endsWith('.3dba')) c.flexible = [];
+        else delete c.flexible;
       }
       countersFor(draft.files.map((f) => f.id), draft.idCounters);
       const used = new Set(draft.components.map((c) => c.file));

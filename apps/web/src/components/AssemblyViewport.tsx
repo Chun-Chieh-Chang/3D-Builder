@@ -176,7 +176,7 @@ export function AssemblyViewport() {
         const ref = el && refOf(el);
         if (ref) store.assembly?.pickElement(ref);
       },
-      onComponentDragStart: (key, point, button) => store.assembly?.startDrag(key, point, button) ?? false,
+      onComponentDragStart: (key, point, button, part) => store.assembly?.startDrag(key, point, button, part) ?? false,
       onComponentDrag: (e) => store.assembly?.dragTo(e),
       onComponentDragEnd: (cancelled) => store.assembly?.endDrag(cancelled),
       onSmartMateStart: el => {const ref=refOf(el);return !!ref && (store.assembly?.startSmartMate(ref)??false);},

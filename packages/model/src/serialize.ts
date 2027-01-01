@@ -6,9 +6,11 @@ import { checkViewCaption, dimensionRefs, normalizeDrawingRevision, validDimensi
 import { generalToleranceProblem } from './generalTolerance';
 import { validCalloutKey, validModelWords } from './drawingModelWords';
 import { colorOk } from './materials';
+import type { Id } from './ids';
 import { innerPathOk } from './innerStates';
+import { isValidPose } from './pose';
 import { isFilePath } from './paths';
-import { ASSEMBLY_SCHEMA_VERSION, SCHEMA_VERSION, type AssemblyDoc, type PartDoc } from './schema';
+import { ASSEMBLY_SCHEMA_VERSION, SCHEMA_VERSION, type AssemblyDoc, type PartDoc, type Pose } from './schema';
 
 /**
  * Text format of the SSOT (B9.1, B9.6): canonical JSON with sorted keys and 2-space indent,
@@ -397,6 +399,8 @@ const assemblyMigrations: Record<number, (doc: Json) => Json> = {
   9: (doc) => doc,
   // v11: what is hidden or suppressed inside sub-assemblies (ADR 0338): an optional list, absent in older files. An older program would show and count those parts, so it must not open the file.
   10: (doc) => doc,
+  // v12: mechanical mates (ADR 0341) and flexible sub-assemblies (ADR 0342): nothing in a version-11 file changes. An older program does not know the mates and would hold a flexible sub-assembly rigid.
+  11: (doc) => doc,
 };
 
 export function parseAssembly(text: string): AssemblyDoc {
@@ -408,6 +412,11 @@ export function parseAssembly(text: string): AssemblyDoc {
   if (raw.partColors !== undefined) {
     const ok = (c: Json | null) => typeof c?.path === 'string' && isFilePath(c.path) && typeof c.color === 'string' && colorOk(c.color);
     if (!Array.isArray(raw.partColors) || !(raw.partColors as (Json | null)[]).every(ok)) throw new FormatError(t('format.badPartColors'));
+  }
+  for (const c of raw.components as { flexible?: unknown }[]) {
+    if (c.flexible === undefined) continue;
+    const ok = (p: unknown) => typeof p === 'object' && p !== null && innerPathOk([...(((p as Json).path as Id[] | undefined) ?? []), 'x']) && isValidPose((p as { placement: Pose }).placement);
+    if (!Array.isArray(c.flexible) || !c.flexible.every(ok)) throw new FormatError(t('format.badFlexible'));
   }
   if (raw.innerStates !== undefined) {
     const flag = (v: unknown) => v === undefined || typeof v === 'boolean';

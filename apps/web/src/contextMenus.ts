@@ -209,6 +209,9 @@ function structureItems(): MenuEntry[] {
     entry('copy-with-mates', t('copyMates.act'), () => assembly.startCopyMates()),
     entry('replace-components', t('restructure.replace'), () => void assembly.browseReplace()),
     ...(targets.length > 0 ? [{ kind: 'submenu' as const, id: 'move-into', label: t('restructure.in'), items: targets.map((id) => entry(`move-into-${id}`, assembly.componentLabel(id), () => assembly.askRestructure(id))) }] : []),
+    ...(chosen.every((c) => assembly.isSubAssembly(c.id))
+      ? [entry(chosen.every((c) => c.flexible) ? 'make-rigid' : 'make-flexible', t(chosen.every((c) => c.flexible) ? 'flexible.makeRigid' : 'flexible.make'), () => assembly.setFlexible(chosen.map((c) => c.id), !chosen.every((c) => c.flexible)))]
+      : []),
     ...(chosen.length === 1 && assembly.isSubAssembly(chosen[0]!.id) ? [entry('dissolve-sub-assembly', t('restructure.dissolve'), () => assembly.dissolve(chosen[0]!.id))] : []),
   ];
 }

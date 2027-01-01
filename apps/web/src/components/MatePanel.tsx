@@ -3,12 +3,13 @@ import { t } from '@3db/i18n';
 import { DATUM_PLANES, type MateRef, type MateType } from '@3db/model';
 import { conflictText, MATE_LABEL } from '@3db/assembly';
 import { store, useStore } from '../state/store';
-import { isAdvancedMate, mateSlots, PREVIEW_MATE, type AssemblyState, type MateDraft } from '../state/assembly';
+import { isPlacedMate, mateSlotLabels, mateSlots, PREVIEW_MATE, type AssemblyState, type MateDraft } from '../state/assembly';
 import { DATUM_ITEMS } from '../strings';
 import { componentInfo, mateName } from './AssemblyTree';
 import { Icon } from './Icon';
 
 const TYPES: MateType[] = ['coincident', 'parallel', 'perpendicular', 'tangent', 'concentric', 'lock', 'distance', 'angle']; // the mates of two elements; width and symmetric are under the advanced mates
+const MECHANICAL = ['gear', 'rack', 'screw', 'hinge', 'slot', 'universal'] as const;
 const KIND_WORD = { face: '面', edge: '邊線', vertex: '頂點', datum: '', body: '本體', sketch: '草圖圖元' } as const;
 const PLANE_LABEL: Record<string, string> = Object.fromEntries(DATUM_ITEMS.map((d) => [d.id, d.label]));
 
@@ -25,7 +26,7 @@ export function elementLabel(asm: AssemblyState, ref: MateRef): string {
 /** What the mate being previewed does: holds, over-defines the assembly, or cannot be made. */
 function previewStatus(asm: AssemblyState, d: MateDraft): { kind: 'ok' | 'error'; text: string } | null {
   const r = asm.solution?.mates.get(d.editing ?? PREVIEW_MATE);
-  if (!r || !d.a || !d.b || (isAdvancedMate(d.type) && mateSlots(d).some((s) => s === null))) return null;
+  if (!r || !d.a || !d.b || (isPlacedMate(d.type) && mateSlots(d).some((s) => s === null))) return null;
   if (r.status === 'ok') return { kind: 'ok', text: '結合成立' };
   if (r.status === 'conflict') return { kind: 'error', text: conflictText(r, (id) => mateName(asm, id)) };
   if (r.status === 'suppressed') return { kind: 'ok', text: '結合已抑制' };
@@ -56,6 +57,22 @@ function ValueBox({ value, suffix, onCommit }: { value: string; suffix: string; 
   );
 }
 
+function AlignRow({ align, onPick }: { align: 'aligned' | 'antiAligned'; onPick: (align: 'aligned' | 'antiAligned') => void }) {
+  return (
+    <div className="pm-row">
+      <span>結合對正</span>
+      <span className="mate-align">
+        <button className={align === 'aligned' ? 'active' : ''} onClick={() => onPick('aligned')}>
+          同向對齊
+        </button>
+        <button className={align === 'antiAligned' ? 'active' : ''} onClick={() => onPick('antiAligned')}>
+          反向對齊
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /**
  * The mate PropertyManager (C15.8): the two elements, the standard mates the pair allows (the one
  * SolidWorks would pick is chosen), alignment, and a distance or angle with 「反轉尺寸」. The mate is
@@ -69,9 +86,11 @@ export function MatePanel() {
   const offered = a?.mateTypes() ?? [];
   const status = previewStatus(asm, d);
   const editing = d.editing ? asm.doc.mates.find((m) => m.id === d.editing) : undefined;
-  const advanced = isAdvancedMate(d.type);
+  const placed = isPlacedMate(d.type) ? d.type : null;
+  const advanced = placed !== null;
+  const mechanical = MECHANICAL.some((x) => x === d.type);
   const refs = advanced ? mateSlots(d) : [d.a, d.b];
-  const slotLabels = d.type === 'width' ? ['width1', 'width2', 'tab1', 'tab2'] : ['entity1', 'entity2', 'plane'];
+  const slotLabels = placed ? mateSlotLabels(placed) : [];
   return (
     <div className="property-manager" data-help="mate">
       <div className="pm-header">
@@ -90,19 +109,19 @@ export function MatePanel() {
           {refs.map((r, i) =>
             r ? (
               <li key={i} className="removable">
-                <span>{advanced ? `${t(`matePanel.slot.${slotLabels[i]}` as 'matePanel.slot.plane')}: ` : ''}{elementLabel(asm, r)}</span>
+                <span>{advanced ? `${t(`matePanel.slot.${slotLabels[i]!}`)}: ` : ''}{elementLabel(asm, r)}</span>
                 <button title="移除" onClick={() => a?.pickElement(r)}>
                   <Icon name="cancel" />
                 </button>
               </li>
             ) : advanced ? (
               <li key={i} className="empty">
-                <span className="muted">{t(`matePanel.slot.${slotLabels[i]}` as 'matePanel.slot.plane')}</span>
+                <span className="muted">{t(`matePanel.slot.${slotLabels[i]!}`)}</span>
               </li>
             ) : null,
           )}
         </ul>
-        {advanced ? <p className="hint">{t(d.type === 'width' ? 'matePanel.widthHint' : 'matePanel.symmetricHint')}</p> : !d.a || !d.b ? <p className="hint">在圖面中點選兩個零組件上的面、邊線或頂點；基準面與原點在圖面左上的樹中。</p> : null}
+        {advanced ? <p className="hint">{t(`matePanel.${placed}Hint`)}</p> : !d.a || !d.b ? <p className="hint">在圖面中點選兩個零組件上的面、邊線或頂點；基準面與原點在圖面左上的樹中。</p> : null}
       </div>
       <div className="pm-group">
         <h4>{t('matePanel.advanced')}</h4>
@@ -113,7 +132,43 @@ export function MatePanel() {
             </button>
           ))}
         </div>
-        {advanced && status && <p className={status.kind === 'ok' ? 'hint' : 'error-text'}>{status.text}</p>}
+        {advanced && !mechanical && status && <p className={status.kind === 'ok' ? 'hint' : 'error-text'}>{status.text}</p>}
+      </div>
+      <div className="pm-group">
+        <h4>{t('matePanel.mechanical')}</h4>
+        <div className="mate-types">
+          {MECHANICAL.map((type) => (
+            <button key={type} data-mate={type} className={type === d.type ? 'active' : ''} onClick={() => a?.setMateType(type)}>
+              {MATE_LABEL[type]}
+            </button>
+          ))}
+        </div>
+        {d.type === 'gear' && d.ratio && ([0, 1] as const).map((i) => (
+          <div className="pm-row" key={i}>
+            <span>{t(i === 0 ? 'matePanel.teeth1' : 'matePanel.teeth2')}</span>
+            <ValueBox value={d.ratio![i]} suffix="" onCommit={(v) => a?.setMateOptions({ ratio: i === 0 ? [v, d.ratio![1]] : [d.ratio![0], v] })} />
+          </div>
+        ))}
+        {(d.type === 'rack' || d.type === 'screw') && d.value !== undefined && (
+          <div className="pm-row">
+            <span>{t(d.type === 'rack' ? 'matePanel.travel' : 'matePanel.lead')}</span>
+            <ValueBox value={d.value} suffix="mm" onCommit={(value) => a?.setMateOptions({ value })} />
+          </div>
+        )}
+        {(d.type === 'gear' || d.type === 'rack' || d.type === 'screw') && d.a && d.b && (
+          <label className="pm-row checkbox">
+            <input type="checkbox" checked={!!d.flip} onChange={(e) => a?.setMateOptions({ flip: e.target.checked })} />
+            <span>{t(d.type === 'screw' ? 'matePanel.leftHand' : 'matePanel.reverse')}</span>
+          </label>
+        )}
+        {d.type === 'slot' && (
+          <label className="pm-row checkbox">
+            <input type="checkbox" checked={!!d.centered} onChange={(e) => a?.setMateOptions({ centered: e.target.checked })} />
+            <span>{t('matePanel.centered')}</span>
+          </label>
+        )}
+        {(d.type === 'screw' || d.type === 'hinge') && d.align && <AlignRow align={d.align} onPick={(align) => a?.setMateOptions({ align })} />}
+        {mechanical && status && <p className={status.kind === 'ok' ? 'hint' : 'error-text'}>{status.text}</p>}
       </div>
       {d.a && d.b && !advanced && (
         <div className="pm-group">
@@ -149,19 +204,7 @@ export function MatePanel() {
               <span>反轉尺寸</span>
             </label>
           )}
-          {d.align && (
-            <div className="pm-row">
-              <span>結合對正</span>
-              <span className="mate-align">
-                <button className={d.align === 'aligned' ? 'active' : ''} onClick={() => a?.setMateOptions({ align: 'aligned' })}>
-                  同向對齊
-                </button>
-                <button className={d.align === 'antiAligned' ? 'active' : ''} onClick={() => a?.setMateOptions({ align: 'antiAligned' })}>
-                  反向對齊
-                </button>
-              </span>
-            </div>
-          )}
+          {d.align && <AlignRow align={d.align} onPick={(align) => a?.setMateOptions({ align })} />}
           {status && <p className={status.kind === 'ok' ? 'hint' : 'error-text'}>{status.text}</p>}
         </div>
       )}

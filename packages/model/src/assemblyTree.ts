@@ -40,6 +40,8 @@ export interface Leaf {
   file?: string;
   /** Where the part is in the assembly's coordinates. */
   pose: Pose;
+  /** What it moves with, when that is not its component: inside a flexible sub-assembly (ADR 0342), the id of the component in it that moves on its own ("comp2/pa"). */
+  body?: string;
   /** Hidden (C15.5): its component, or a sub-assembly it is in, is hidden. It is still solved; it is not drawn or picked. */
   hidden: boolean;
   /** See-through (C15.5): its component, or a sub-assembly it is in, is. */
@@ -53,27 +55,30 @@ export interface Leaf {
 /**
  * Every part to draw. `topPose` is where a component of the assembly is now (dragged, solved, or its placement); parts inside
  * a sub-assembly are carried along by it, at the poses its own mates gave them (`inner`) or, before it is solved, its own placements.
+ * `topPose` is also asked for what moves on its own inside a flexible sub-assembly, by its id ("comp2/pa"); null for anything that does not.
  * Components that are suppressed are left out.
  */
 export function leavesOf(doc: AssemblyDoc, trees: Readonly<Record<Id, SourceTree>>, topPose: (componentId: Id) => Pose | null, inner?: ReadonlyMap<Id, InnerPoses>): Leaf[] {
   const out: Leaf[] = [];
-  const walk = (tree: SourceTree, top: Id, path: Id[], pose: Pose, solved: InnerPoses | undefined, hidden: boolean, transparent: boolean) => {
+  const walk = (tree: SourceTree, top: Id, path: Id[], pose: Pose, solved: InnerPoses | undefined, hidden: boolean, transparent: boolean, body: string, flexible: boolean) => {
     if (tree.kind === 'part') {
-      out.push({ id: [top, ...path].join('/'), top, path, key: tree.key, ...(tree.path ? { file: tree.path } : {}), pose, hidden, transparent });
+      out.push({ id: [top, ...path].join('/'), top, path, key: tree.key, ...(tree.path ? { file: tree.path } : {}), pose, hidden, transparent, ...(body !== top ? { body } : {}) });
       return;
     }
     for (const c of tree.doc.components) {
       const child = tree.children[c.id];
       if (!child || c.suppressed) continue;
       const own = solved?.poses.get(c.id) ?? c.placement;
-      walk(child, top, [...path, c.id], composePose(pose, own), solved?.inner.get(c.id), hidden || !!c.hidden, transparent || !!c.transparent);
+      const id = [top, ...path, c.id].join('/');
+      const moves = flexible ? topPose(id) : null;
+      walk(child, top, [...path, c.id], moves ?? composePose(pose, own), solved?.inner.get(c.id), hidden || !!c.hidden, transparent || !!c.transparent, moves ? id : body, !!c.flexible);
     }
   };
   for (const c of doc.components) {
     const tree = trees[c.id];
     const pose = topPose(c.id);
     if (!tree || !pose || c.suppressed) continue;
-    walk(tree, c.id, [], pose, inner?.get(c.id), !!c.hidden, !!c.transparent);
+    walk(tree, c.id, [], pose, inner?.get(c.id), !!c.hidden, !!c.transparent, c.id, !!c.flexible);
   }
   return out;
 }

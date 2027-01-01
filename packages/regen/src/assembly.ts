@@ -1,4 +1,4 @@
-import { ANGLE_DRIVER_MARGIN, ASSEMBLY_AXES, MOTION_DRIVER_TYPES, turnSidesProblem, type MotionStudy, composePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, isDatumPlaneName, motionDriver, motionProblem, motionValues, type AssemblyDoc, type Id, type InnerPoses, type Mate, type MateRef, type PatternAxis, type PatternLine, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
+import { ANGLE_DRIVER_MARGIN, ASSEMBLY_AXES, MOTION_DRIVER_TYPES, turnSidesProblem, type MotionStudy, composePose, relativePose, DATUM_PLANES, mateEnds, evalAngle, evalLength, evalNumber, isDatumPlaneName, motionDriver, motionProblem, motionValues, type AssemblyDoc, type Id, type InnerPoses, type Mate, type MateRef, type PatternAxis, type PatternLine, type PlaneFrame, type Pose, type Ref, type SourceTree, type Vec3 } from '@3db/model';
 import { axisOf, driverValue, turnProblem, turnValue, MotionError, placed, solve, sweepMotion, type BodyResult, type MateEnd, type MateGeometry, type MateSpec, type MateState, type MotionSweep, type MotionSweepOptions, type MoveGoal, type SolverBody } from '@3db/assembly';
 import { rethrowTrap, type EdgeInfo, type FaceInfo, type Topology } from '@3db/kernel';
 import { resolveRef, type ElementNames } from '@3db/naming';
@@ -23,6 +23,8 @@ export interface SubAssemblyPart {
   parts: ReadonlyMap<Id, MateSource | null>;
   /** Its components that are suppressed (C15.5): not solved, so without a pose or a part; a mate that goes through one is suppressed. */
   leftOut: ReadonlySet<Id>;
+  /** All that is solved when it is flexible (ADR 0342): its document, and its components with the ones an assembly above suppressed, which still hold the others. */
+  whole: { doc: AssemblyDoc; poses: ReadonlyMap<Id, Pose>; parts: ReadonlyMap<Id, MateSource | null> };
 }
 
 /** A component's part, or its sub-assembly; null where the file could not be read. */
@@ -68,6 +70,7 @@ export { motionComponentsOf, MotionError, type ClearancePoint, type MateState } 
 
 /** The solved assembly (A3.2, A3.4): derived from the document and its parts, never stored. */
 export interface AssemblyResult {
+  /** By component; and, in the same coordinates, what moves on its own inside a flexible sub-assembly by its id there ("comp2/pa", ADR 0342). `components` likewise. */
   poses: Map<Id, Pose>;
   components: Map<Id, BodyResult>;
   mates: Map<Id, MateState>;
@@ -75,6 +78,8 @@ export interface AssemblyResult {
   group?: Id[];
   /** For each component that is a sub-assembly: where its own components are inside it (derived; shown, never stored). */
   inner?: Map<Id, InnerPoses>;
+  /** The same for the flexible ones (ADR 0342) as their files have them: what the mates that reach into them are counted from (`Mate.relative`). */
+  rest?: Map<Id, InnerPoses>;
   ms: number;
 }
 
@@ -93,12 +98,12 @@ export interface AssemblySolveOptions {
  * never bound to something else. Components whose part is not there keep their placement.
  */
 export function solveAssembly(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, options: AssemblySolveOptions = {}): AssemblyResult {
-  const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf, options.start);
+  const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf, options.start ?? withInsideHeld(doc, partOf));
   const s = solve(bodies, specs, { ...(options.goal ? { goal: options.goal } : {}), explain: options.explain ?? !options.goal });
   for (const [id, r] of s.mates) mates.set(id, r);
   // FeatureManager order.
   const ordered = new Map(doc.mates.map((m) => [m.id, mates.get(m.id)!] as const));
-  return { poses: s.poses, components: s.bodies, mates: ordered, ...(s.group ? { group: s.group } : {}), ...innerOf(parts), ms: s.ms };
+  return { poses: s.poses, components: s.bodies, mates: ordered, ...(s.group ? { group: s.group } : {}), ...innerOf(settledParts(doc, parts, s.poses)), ...restOf(doc, parts), ms: s.ms };
 }
 
 /** Where the components of each sub-assembly are inside it (shown, never stored), when there is one. */
@@ -108,11 +113,68 @@ function innerOf(parts: ReadonlyMap<Id, MateSource | null>): { inner?: Map<Id, I
   return inner.size > 0 ? { inner } : {};
 }
 
+/** The sub-assemblies with the components of the flexible ones where `poses` has them (by their ids there), in the coordinates of each. */
+function settledParts(doc: AssemblyDoc, parts: ReadonlyMap<Id, MateSource | null>, poses: ReadonlyMap<Id, Pose>, at = ''): Map<Id, MateSource | null> {
+  const out = new Map(parts);
+  for (const c of doc.components) {
+    const part = parts.get(c.id);
+    const own = poses.get(at + c.id);
+    if (!c.flexible || !part || !isSubAssembly(part) || !own) continue;
+    const key = `${at}${c.id}/`;
+    const now = new Map([...part.whole.poses].filter(([id]) => !id.includes('/')));
+    // one that does not move on its own moves with the sub-assembly: as its file has it
+    for (const id of now.keys()) if (poses.has(key + id)) now.set(id, relativePose(own, poses.get(key + id)!));
+    const all = new Map([...poses].filter(([id]) => id.startsWith(key)).map(([id, p]) => [id, p] as const));
+    for (const [id, p] of now) all.set(key + id, composePose(own, p));
+    const inside = settledParts(part.whole.doc, part.whole.parts, all, key);
+    const shown = <V>(m: ReadonlyMap<Id, V>) => new Map([...m].filter(([id]) => part.parts.has(id)));
+    out.set(c.id, { ...part, poses: shown(now), parts: shown(inside), whole: { ...part.whole, poses: now, parts: inside } });
+  }
+  return out;
+}
+
+function restOf(doc: AssemblyDoc, parts: ReadonlyMap<Id, MateSource | null>): { rest?: Map<Id, InnerPoses> } {
+  const rest = new Map<Id, InnerPoses>();
+  for (const c of doc.components) {
+    const part = c.flexible ? parts.get(c.id) : null;
+    if (part && isSubAssembly(part)) rest.set(c.id, innerPosesOf(part));
+  }
+  return rest.size > 0 ? { rest } : {};
+}
+
+const IDENTITY: Pose = { position: [0, 0, 0], rotation: [0, 0, 0, 1] };
+const inverse = (p: Pose): Pose => relativePose(p, IDENTITY);
+
+/** A component as the solver has it: the body it is on and where it is on it; inside a flexible sub-assembly, also each of its components and where its file has it. */
+interface Standing {
+  body: string;
+  on: Pose;
+  inside?: Map<Id, { at: Standing; rest: Pose }>;
+}
+
+/** The body an element of a component is on, and the component's frame on that body as the element sees it: with the sub-assemblies on the way as their files have them. */
+function standingOf(s: Standing, path: readonly Id[] | undefined): { body: string; on: Pose } {
+  const next = path?.[0] === undefined ? undefined : s.inside?.get(path[0]);
+  if (!next) return s;
+  const found = standingOf(next.at, path!.slice(1));
+  return { body: found.body, on: composePose(found.on, inverse(next.rest)) };
+}
+
+/**
+ * Where the components start when one of them is a flexible sub-assembly (ADR 0342): solved with everything inside as it was left. What is inside then moves only where a
+ * mate asks for it, not because the sub-assembly went to its place and left it behind. Undefined when there is none: the placements.
+ */
+function withInsideHeld(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null): Map<Id, Pose> | undefined {
+  if (!doc.components.some((c) => c.flexible && !c.suppressed)) return undefined;
+  const { bodies, specs } = assemblyProblem(doc, partOf, undefined, true);
+  return solve(bodies, specs, { explain: false }).poses;
+}
+
 /**
  * What the solver is given for an assembly: its components that are not suppressed (starting at `start` where given, else at their placements),
  * the mates that can be solved, the state of the others (suppressed, or an element not found), and each component's part.
  */
-function assemblyProblem(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, start?: ReadonlyMap<Id, Pose>) {
+function assemblyProblem(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, start?: ReadonlyMap<Id, Pose>, hold = false) {
   // A suppressed component (C15.5) is left out: nobody asks for its part, it is not solved, and its mates are suppressed with it.
   const active = doc.components.filter((c) => !c.suppressed);
   const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
@@ -124,6 +186,16 @@ function assemblyProblem(doc: AssemblyDoc, partOf: (componentId: Id) => MateSour
   });
   const mates = new Map<Id, MateState>();
   const specs: MateSpec[] = [];
+  const standing = new Map<Id, Standing>();
+  for (const [i, c] of active.entries()) {
+    const at: Standing = { body: c.id, on: IDENTITY };
+    const part = parts.get(c.id);
+    if (c.flexible && part && isSubAssembly(part)) {
+      const pose = bodies[i]!.pose;
+      at.inside = flexibleInside(part, c.id, at, pose, new Map(c.flexible.map((p) => [p.path.join('/'), p.placement])), [], start, pose, bodies, specs, hold);
+    }
+    standing.set(c.id, at);
+  }
   const goesThroughLeftOut = (side: Mate['a']) =>
     side.component !== null && (leftOut.has(side.component) || pathLeftOut(parts.get(side.component) ?? null, side.path));
   for (const m of doc.mates) {
@@ -133,9 +205,75 @@ function assemblyProblem(doc: AssemblyDoc, partOf: (componentId: Id) => MateSour
     }
     const spec = specOf(m, parts);
     if (typeof spec === 'string') mates.set(m.id, { status: 'missing', message: spec });
-    else specs.push(spec);
+    else specs.push(onBodies(spec, m, standing, null));
   }
-  return { bodies, specs, mates, parts };
+  return { bodies, specs, mates, parts, standing };
+}
+
+/** A mate for the bodies its elements are on (`specOf` has each on its component, in the component's coordinates). `frame`: what the assembly's own planes are on. */
+function onBodies(spec: MateSpec, m: Mate, standing: ReadonlyMap<Id, Standing>, frame: Standing | null): MateSpec {
+  const where = (ref: MateRef) => (ref.component === null ? frame : standing.has(ref.component) ? standingOf(standing.get(ref.component)!, ref.path) : null);
+  const end = (ref: MateRef, e: MateEnd): MateEnd => {
+    const w = where(ref);
+    return w ? { body: w.body, geom: w.on === IDENTITY ? e.geom : placed(e.geom, w.on) } : e;
+  };
+  const [a, b] = [where(m.a)?.on ?? IDENTITY, where(m.b)?.on ?? IDENTITY];
+  return {
+    ...spec,
+    a: end(m.a, spec.a),
+    b: end(m.b, spec.b),
+    ...(spec.more ? { more: spec.more.map((e, i) => end(m.more![i]!, e)) } : {}),
+    ...(spec.relative && (a !== IDENTITY || b !== IDENTITY) ? { relative: composePose(composePose(a, spec.relative), inverse(b)) } : {}),
+  };
+}
+
+/**
+ * The components of a flexible sub-assembly as bodies of their own, with its mates among them (ADR 0342). Those fixed in its file are on it (`frame`); when nothing in it is
+ * fixed or held by its planes, its first component is, or the sub-assembly itself would be nowhere. `left`: where they were left (`Component.flexible`), by path. `hold`: all of
+ * them are on it as they were left.
+ */
+function flexibleInside(sub: SubAssemblyPart, id: string, frame: Standing, framePose: Pose, left: ReadonlyMap<string, Pose>, path: readonly Id[], start: ReadonlyMap<Id, Pose> | undefined, root: Pose, bodies: SolverBody[], specs: MateSpec[], hold: boolean): Map<Id, { at: Standing; rest: Pose }> {
+  const { doc, poses, parts } = sub.whole;
+  const active = doc.components.filter((c) => !c.suppressed && poses.has(c.id));
+  const gone = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
+  const through = (r: MateRef) => r.component !== null && (gone.has(r.component) || pathLeftOut(parts.get(r.component) ?? null, r.path));
+  const mates = doc.mates.filter((m) => !m.suppressed && !mateEnds(m).some(through));
+  const held = active.some((c) => c.fixed) || mates.some((m) => mateEnds(m).some((r) => r.component === null));
+  const inside = new Map<Id, { at: Standing; rest: Pose }>();
+  const standing = new Map<Id, Standing>();
+  for (const [i, c] of active.entries()) {
+    const key = `${id}/${c.id}`;
+    const rest = poses.get(c.id)!;
+    const part = parts.get(c.id) ?? null;
+    const own = [...path, c.id];
+    let at: Standing;
+    let pose: Pose;
+    if (c.fixed || (!held && i === 0)) {
+      at = { body: frame.body, on: composePose(frame.on, rest) };
+      pose = composePose(framePose, rest);
+    } else if (hold) {
+      const was = left.get(own.join('/')); // in the coordinates of `root`, which is the component of the assembly: the frame of every `on`
+      at = { body: frame.body, on: was ?? composePose(frame.on, rest) };
+      pose = composePose(root, at.on);
+    } else {
+      const was = left.get(own.join('/'));
+      pose = start?.get(key) ?? (was ? composePose(root, was) : composePose(framePose, rest));
+      const extent = part ? extentOfSource(part) : null;
+      bodies.push({ id: key, fixed: false, pose, ...(extent ? { pivot: extent.center, size: extent.size } : {}) });
+      at = { body: key, on: IDENTITY };
+    }
+    if (c.flexible && part && isSubAssembly(part)) at.inside = flexibleInside(part, key, at, pose, left, own, start, root, bodies, specs, hold);
+    inside.set(c.id, { at, rest });
+    standing.set(c.id, at);
+  }
+  for (const m of mates) {
+    const spec = specOf(m, parts);
+    if (typeof spec === 'string') continue; // said where the sub-assembly is opened; its file's solve leaves it out as well
+    const made = onBodies({ ...spec, id: `${id}/${m.id}` }, m, standing, frame);
+    // between components that are both on the sub-assembly itself it is as its file has it
+    if ([made.a, made.b, ...(made.more ?? [])].some((e) => e.body !== frame.body)) specs.push(made);
+  }
+  return inside;
 }
 
 /** A motion study swept (ADR 0301), with where the components of each sub-assembly are inside it (rigid: the same in every frame). */
@@ -164,14 +302,14 @@ export function sweepAssemblyMotion(doc: AssemblyDoc, partOf: (componentId: Id) 
       rethrowTrap(e);
       throw new MotionError(e instanceof Error ? e.message : String(e));
     }
-    const { bodies, specs, parts } = assemblyProblem(doc, partOf);
+    const { bodies, specs, parts, standing } = assemblyProblem(doc, partOf, withInsideHeld(doc, partOf));
     const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
     const ends: MateEnd[] = [];
     for (const [side, what] of [[driver.axis, t('motion.turnAxis')], [driver.a, t('motion.turnFrom')], [driver.b, t('motion.turnTo')]] as const) {
       if (side.component !== null && (leftOut.has(side.component) || pathLeftOut(parts.get(side.component) ?? null, side.path))) throw new MotionError(t('motion.turnSuppressed', { what }));
       const g = endGeometry(side, parts, what);
       if (typeof g === 'string') throw new MotionError(g);
-      ends.push({ body: side.component, geom: g });
+      ends.push(endOnBody(side, g, standing));
     }
     const [axis, a, b] = ends as [MateEnd, MateEnd, MateEnd];
     return { ...sweepMotion(bodies, specs, { turn: { axis, a, b }, from: values.from, to: values.to }, { nameOf, ...options }), ...innerOf(parts) };
@@ -185,7 +323,7 @@ export function sweepAssemblyMotion(doc: AssemblyDoc, partOf: (componentId: Id) 
     rethrowTrap(e);
     throw new MotionError(e instanceof Error ? e.message : String(e));
   }
-  const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf);
+  const { bodies, specs, mates, parts } = assemblyProblem(doc, partOf, withInsideHeld(doc, partOf));
   const state = mates.get(mate.id);
   if (state && state.status !== 'ok') throw new MotionError(state.status === 'missing' || state.status === 'unsupported' ? state.message : t('motion.mateSuppressed', { name: mate.name }));
   return { ...sweepMotion(bodies, specs, { mate: mate.id, from: values.from, to: values.to }, { nameOf, ...options }), ...innerOf(parts) };
@@ -197,7 +335,7 @@ export function sweepAssemblyMotion(doc: AssemblyDoc, partOf: (componentId: Id) 
  * `MotionError` saying why when it cannot be measured (the mate is gone, of another type, an element is not found, a component has no pose).
  */
 export function motionDriverValue(doc: AssemblyDoc, partOf: (componentId: Id) => MateSource | null, driver: MotionStudy['driver'], poses: ReadonlyMap<Id, Pose>): number {
-  const parts = new Map(doc.components.filter((c) => !c.suppressed).map((c) => [c.id, partOf(c.id)] as const));
+  const { parts, standing } = assemblyProblem(doc, partOf, poses);
   const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
   let value: number | null;
   if (driver.kind === 'turn') {
@@ -208,7 +346,7 @@ export function motionDriverValue(doc: AssemblyDoc, partOf: (componentId: Id) =>
       if (side.component !== null && (leftOut.has(side.component) || pathLeftOut(parts.get(side.component) ?? null, side.path))) throw new MotionError(t('motion.turnSuppressed', { what }));
       const g = endGeometry(side, parts, what);
       if (typeof g === 'string') throw new MotionError(g);
-      ends.push({ body: side.component, geom: g });
+      ends.push(endOnBody(side, g, standing));
     }
     const [axis, a, b] = ends as [MateEnd, MateEnd, MateEnd];
     const problem = turnProblem(axis.geom, a.geom, b.geom, ANGLE_DRIVER_MARGIN);
@@ -221,7 +359,7 @@ export function motionDriverValue(doc: AssemblyDoc, partOf: (componentId: Id) =>
     if (mateEnds(mate).some((side) => side.component !== null && leftOut.has(side.component))) throw new MotionError(t('motion.mateSuppressed', { name: mate.name }));
     const spec = specOf(mate, parts);
     if (typeof spec === 'string') throw new MotionError(spec);
-    value = driverValue(spec, poses);
+    value = driverValue(onBodies(spec, mate, standing, null), poses);
   }
   if (value === null || !Number.isFinite(value)) throw new MotionError(t('motion.noValue'));
   return value;
@@ -236,7 +374,8 @@ export function solveSubAssembly(doc: AssemblyDoc, partOf: (componentId: Id) => 
   for (const c of doc.components) if (!c.suppressed) parts.set(c.id, partOf(c.id)); // once each: a sub-assembly's own parts are built when it is asked for
   const result = solveAssembly(doc, (id) => parts.get(id) ?? null, { explain: false }); // the assembly above only takes its poses
   const leftOut = new Set(doc.components.filter((c) => c.suppressed).map((c) => c.id));
-  return { part: { kind: 'assembly', poses: result.poses, parts, leftOut }, result };
+  const settled = settledParts(doc, parts, result.poses);
+  return { part: { kind: 'assembly', poses: result.poses, parts: settled, leftOut, whole: { doc, poses: result.poses, parts: settled } }, result };
 }
 
 /** Whether a mate element's path goes through a component that is suppressed somewhere down the sub-assemblies. */
@@ -256,6 +395,14 @@ function endGeometry(side: MateRef, parts: ReadonlyMap<Id, MateSource | null>, w
   return mateGeometryIn(side.ref, side.path, parts.get(side.component) ?? null, what);
 }
 
+/** An element of a component as an element of the body it is on. */
+function endOnBody(ref: MateRef, geom: MateGeometry, standing: ReadonlyMap<Id, Standing>): MateEnd {
+  const at = ref.component === null ? null : standing.get(ref.component);
+  if (!at) return { body: ref.component, geom };
+  const w = standingOf(at, ref.path);
+  return { body: w.body, geom: placed(geom, w.on) };
+}
+
 function specOf(m: Mate, parts: ReadonlyMap<Id, MateSource | null>): MateSpec | string {
   const end = (side: Mate['a'], what: string) => endGeometry(side, parts, what);
   const a = end(m.a, '第一個元素');
@@ -272,11 +419,13 @@ function specOf(m: Mate, parts: ReadonlyMap<Id, MateSource | null>): MateSpec | 
   let value: number | undefined;
   let min: number | undefined;
   let max: number | undefined;
+  let ratio: [number, number] | undefined;
   try {
     const read = m.type === 'angle' ? evalAngle : evalLength;
     if (m.value !== undefined) value = read(m.value);
     if (m.min !== undefined) min = read(m.min);
     if (m.max !== undefined) max = read(m.max);
+    if (m.ratio) ratio = [evalNumber(m.ratio[0]), evalNumber(m.ratio[1])];
   } catch (e) {
     rethrowTrap(e);
     return e instanceof Error ? e.message : String(e);
@@ -293,6 +442,8 @@ function specOf(m: Mate, parts: ReadonlyMap<Id, MateSource | null>): MateSpec | 
     ...(more.length > 0 ? { more } : {}),
     ...(min !== undefined ? { min } : {}),
     ...(max !== undefined ? { max } : {}),
+    ...(ratio ? { ratio } : {}),
+    ...(m.centered ? { centered: true } : {}),
   };
 }
 

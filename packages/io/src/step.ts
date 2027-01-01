@@ -100,6 +100,18 @@ export function exportAssemblyStep(kernel: Kernel, name: string, parts: readonly
 /** The colors a part's faces go out with in an assembly: the one chosen for the part there on all of them, else the part file's own. */
 export const exportColors = (own: readonly (string | null)[], chosen: string | undefined): (string | null)[] => own.map((c) => chosen ?? c);
 
+/** Where everything in a sub-assembly stands, to a nanometre: the same for uses that can share one product. */
+function placesKey(s: InnerPoses | undefined): string {
+  if (!s) return '';
+  const round = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
+  const own = [...s.poses].filter(([id]) => !id.includes('/')).map(([id, p]) => {
+    // q and −q are one orientation
+    const sign = Math.sign(p.rotation.find((v) => Math.abs(v) > 1e-9) ?? 1);
+    return `${id}:${[...p.position, ...p.rotation.map((v) => v * sign)].map(round).join(',')}`;
+  });
+  return [...own, ...[...s.inner].map(([id, below]) => `${id}(${placesKey(below)})`)].join(';');
+}
+
 /** What an assembly export is made of, before it is written: the parts (by their content key), the sub-assemblies, the components of the top level, and files that cannot be used. */
 export interface StepStructure {
   /** `color`: the one chosen for the part in this assembly (ADR 0335), which goes over the colors of its faces. */
@@ -172,9 +184,9 @@ export function stepStructure(
     return out;
   };
 
-  /** A sub-assembly file as a product, once: its components where its own mates put them (the same for every use of it). */
+  /** A sub-assembly file as a product, once for all its uses in which its components stand alike: where its own mates put them, or where a flexible use has them. */
   const addSub = (path: string, tree: Extract<SourceTree, { kind: 'assembly' }>, solved: InnerPoses | undefined, mirrored = false): number => {
-    const at = `${path}${mirrored ? ':mx' : ''}|${treeVariant(tree)}`; // with other components left out it is another product
+    const at = `${path}${mirrored ? ':mx' : ''}|${treeVariant(tree)}|${placesKey(solved)}`; // with other components left out, or standing otherwise in a flexible use of it (ADR 0342), it is another product
     const known = subIndex.get(at);
     if (known !== undefined) return known;
     const instances = components(tree.doc, dirName(path), tree.children, (id) => solved?.poses.get(id) ?? tree.doc.components.find((c) => c.id === id)?.placement ?? null, solved?.inner, mirrored);

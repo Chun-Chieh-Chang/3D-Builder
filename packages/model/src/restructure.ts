@@ -166,6 +166,8 @@ export interface SubAssemblyNow {
   /** Where the sub-assembly is now in the assembly, and its components in it (their placements where there is none). */
   pose: Pose;
   inner: readonly { componentId: Id; placement: Pose }[];
+  /** A flexible sub-assembly (ADR 0342): where its file has its components, which is what the mates that reach into it are counted from (`Mate.relative`). Left out: as `inner`. */
+  rest?: readonly { componentId: Id; placement: Pose }[];
 }
 
 const innerPose = (now: SubAssemblyNow, c: Component): Pose => now.inner.find((p) => p.componentId === c.id)?.placement ?? c.placement;
@@ -203,6 +205,7 @@ export function dissolveSubAssembly(before: AssemblyDoc, componentId: Id, now: S
   const members = now.sub.components;
   const fresh = new Map(members.map((c) => [c.id, ids.take('comp')]));
   const poses = new Map(members.map((c) => [c.id, innerPose(now, c)]));
+  const rest = new Map(members.map((c) => [c.id, now.rest?.find((p) => p.componentId === c.id)?.placement ?? poses.get(c.id)!]));
   const base = members.find((c) => !c.suppressed);
   const anchored = members.some((c) => c.fixed);
   const said = new Map((doc.innerStates ?? []).filter((s) => s.path[0] === componentId && s.path.length === 2).map((s) => [s.path[1]!, s]));
@@ -219,6 +222,10 @@ export function dissolveSubAssembly(before: AssemblyDoc, componentId: Id, now: S
       fixed: stood.fixed && (c.fixed || (!anchored && c === base)),
       placement: composePose(now.pose, poses.get(c.id)!),
     };
+    // a flexible sub-assembly in a flexible one stays as it was left here
+    const own = (stood.flexible ?? []).find((p) => p.path.length === 1 && p.path[0] === c.id)?.placement ?? rest.get(c.id)!;
+    const left = (stood.flexible ?? []).filter((p) => p.path.length > 1 && p.path[0] === c.id).map((p) => ({ path: p.path.slice(1), placement: relativePose(own, p.placement) }));
+    if (placed.flexible && left.length > 0) placed.flexible = left;
     doc.components.push(placed); // counted among the instances of its file
     made.push(placed);
   }
@@ -228,9 +235,9 @@ export function dissolveSubAssembly(before: AssemblyDoc, componentId: Id, now: S
   // the elements the assembly reached through the sub-assembly, and the ones of its own mates
   const outside: Reach = (ref) => {
     if (ref.component !== componentId) return same(ref);
-    const [first, ...rest] = ref.path ?? [];
+    const [first, ...below] = ref.path ?? [];
     const c = first === undefined ? undefined : fresh.get(first);
-    if (c) return { ref: on(ref, c, rest), by: inverse(poses.get(first!)!) };
+    if (c) return { ref: on(ref, c, below), by: inverse(rest.get(first!)!) };
     return first === undefined && atFrame ? { ref: on(ref, null, []), by: IDENTITY } : null;
   };
   const inside: Reach = (ref) => {
@@ -292,6 +299,7 @@ function patternOf(doc: AssemblyDoc, ids: ReadonlySet<Id>): string | null {
  */
 export function moveIntoSubAssembly(before: AssemblyDoc, componentIds: readonly Id[], target: Id, now: SubAssemblyNow, poses: readonly { componentId: Id; placement: Pose }[]): { doc: AssemblyDoc; sub: AssemblyDoc; components: Id[]; dropped: string[] } {
   const into = subComponent(before, target);
+  if (into.flexible) throw new CommandError(t('restructure.flexible'));
   const moving = new Set(componentIds);
   if (moving.size === 0 || moving.has(target)) throw new CommandError(t('restructure.nothing'));
   for (const id of moving) subComponent(before, id);
@@ -345,6 +353,7 @@ export function moveIntoSubAssembly(before: AssemblyDoc, componentIds: readonly 
  */
 export function moveOutOfSubAssembly(before: AssemblyDoc, target: Id, componentIds: readonly Id[], now: SubAssemblyNow): { doc: AssemblyDoc; sub: AssemblyDoc; components: Id[]; dropped: string[] } {
   const from = subComponent(before, target);
+  if (from.flexible) throw new CommandError(t('restructure.flexible'));
   const moving = new Set(componentIds);
   if (moving.size === 0) throw new CommandError(t('restructure.nothing'));
   for (const id of moving) if (!now.sub.components.some((c) => c.id === id)) throw new CommandError(t('subassembly.form.noComponent', { id }));
