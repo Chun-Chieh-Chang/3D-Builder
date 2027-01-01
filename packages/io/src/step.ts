@@ -102,7 +102,7 @@ export const exportColors = (own: readonly (string | null)[], chosen: string | u
 
 /** What an assembly export is made of, before it is written: the parts (by their content key), the sub-assemblies, the components of the top level, and files that cannot be used. */
 export interface StepStructure {
-  /** `color`: the one chosen for the part in this assembly (ADR 0334), which goes over the colors of its faces. */
+  /** `color`: the one chosen for the part in this assembly (ADR 0335), which goes over the colors of its faces. */
   parts: { key: string; name: string; color?: string }[];
   subs: StepSub[];
   instances: StepInstance[];

@@ -8453,7 +8453,7 @@ export class Kernel {
       const root = tool.NewShape();
       label(root, name);
       const prototypes = parts.map((p) => {
-        // XCAF keeps one product a shape: two part files of the same content would become one, with the name and colors of the last (ADR 0334)
+        // XCAF keeps one product a shape: two part files of the same content would become one, with the name and colors of the last (ADR 0335)
         let shape = p.shape;
         if (used.has(shape)) copies.push((shape = this.clone(shape)));
         used.add(shape);

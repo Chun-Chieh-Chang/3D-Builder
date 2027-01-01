@@ -243,6 +243,7 @@ export const ACTIONS: UiAction[] = [
   { id: 'chamfer', get label() { return t('act.chamfer'); }, group: 'feature', enabled: hasBody, run: () => store.newChamfer() },
   { id: 'delete-face', get label() { return t('feature.deleteFace'); }, group: 'feature', enabled: hasBody, run: () => store.newDeleteFace() },
   { id: 'thread-entrance', get label() { return t('entrance.title'); }, group: 'feature', enabled: (s) => hasBody(s) && (!!s.selectedFace || s.selectedElements.some(r => r.kind === 'edge' || r.kind === 'face')), run: () => void store.newEntrance() },
+  { id: 'luer-connector', get label() { return t('luer.title'); }, group: 'feature', enabled: hasBody, run: () => store.openDialog('luer') },
   { id: 'hole', get label() { return t('feature.hole'); }, group: 'feature', enabled: (s) => !!s.result?.mesh && (sketchSelected(s) || (partIdle(s) && sketchPlane(s) !== null)), run: () => { const s = store.getState(); if (sketchSelected(s)) store.newHole(); else { const plane = sketchPlane(s); if (plane) store.newHolePositions(plane); } } },
   { id: 'screw-boss', get label() { return t('feature.screwBoss'); }, group: 'feature', enabled: (s) => sketchSelected(s) && !!s.result?.mesh, run: () => store.newScrewBoss() },
   { id: 'base-flange', get label() { return t('feature.baseFlange'); }, group: 'sheet', enabled: sketchSelected, run: () => store.newBaseFlange() },

@@ -391,7 +391,7 @@ const assemblyMigrations: Record<number, (doc: Json) => Json> = {
   7: (doc) => doc,
   // v9: motion studies (ADR 0301): an optional list, absent in older files. The version keeps older programs from dropping them unseen.
   8: (doc) => doc,
-  // v10: the colors chosen for parts (ADR 0334): an optional list, absent in older files. The version keeps older programs from dropping them unseen.
+  // v10: the colors chosen for parts (ADR 0335): an optional list, absent in older files. The version keeps older programs from dropping them unseen.
   9: (doc) => doc,
 };
 

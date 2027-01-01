@@ -1,4 +1,4 @@
-/** ADR 0334: the color chosen for a part in an assembly — kept in the assembly file, for every copy of the part file, and over the part's own in a STEP file. */
+/** ADR 0335: the color chosen for a part in an assembly — kept in the assembly file, for every copy of the part file, and over the part's own in a STEP file. */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { applyAssemblyCommand, ASSEMBLY_SCHEMA_VERSION, AssemblyHistory, createEmptyAssembly, formSubAssembly, IDENTITY_ROTATION, mirrorKey, parseAssembly, partColorsIn, relocateAssembly, type AssemblyCommand, type AssemblyDoc, type SourceTree } from '@3db/model';

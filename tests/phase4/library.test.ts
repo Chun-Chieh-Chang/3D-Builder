@@ -150,6 +150,14 @@ describe('what the library hands over', () => {
     }
   });
 
+  it('makes the Luer connectors of ISO 80369-7, named after their figure and without a length or a material (ADR 0334)', () => {
+    expect(standardSizes('luer')).toEqual(['C.1', 'C.2', 'C.3', 'C.4', 'C.5', 'C.6', 'B.1', 'B.2', 'B.3', 'B.5', 'B.6']);
+    expect(standardLengths('luer')).toEqual([]);
+    const doc = standardPartDoc({ kind: 'luer', size: 'C.1' });
+    expect(Object.values(doc.properties)).toEqual(expect.arrayContaining(['ISO 80369-7 C.1', 'ISO 80369-7:2021 C.1']));
+    expect(doc.material).toBeUndefined();
+    for (const size of ['B.4', 'M6', 'constructor']) expect(standardProblem({ kind: 'luer', size })).toContain(size);
+  });
   it('says why a size or a length is refused', () => {
     expect(standardProblem({ kind: 'socketScrew', size: 'M7', length: 20 })).toContain('M7');
     expect(standardProblem({ kind: 'dowelPin', size: '7', length: 20 })).toContain('7');

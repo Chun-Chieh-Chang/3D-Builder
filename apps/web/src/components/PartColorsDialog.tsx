@@ -26,7 +26,7 @@ function ColorInput({ value, label, onPick }: { value: string; label: string; on
   return <input ref={input} type="color" aria-label={label} title={label} value={color} onChange={(e) => setColor(e.target.value)} />;
 }
 
-/** 外觀 of an assembly (ADR 0334): every part file it uses, those inside sub-assemblies too, each with the color chosen for it here. */
+/** 外觀 of an assembly (ADR 0335): every part file it uses, those inside sub-assemblies too, each with the color chosen for it here. */
 export function PartColorsDialog() {
   const open = useStore((s) => s.dialog === 'appearance' && s.active === 'assembly' && !s.editingPart);
   const asm = useStore((s) => s.asm);

@@ -7,17 +7,23 @@
 - **開工步驟**：
   1. `git switch main`、`git pull`、`npm ci`。本機跑全量單元測試要用 Node 26；Node 22 會讓兩個零件辨識測試失敗。
   2. 讀 `AGENTS.md`、本節與路線圖 §7。
-  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0334。
+  3. 確認沒有別的工作階段在做同一項，再開自己的分支。ADR 編號開工時才取、提交前再查一次，目前最後一號是 0335。
 - **合併 PR**：自己開的 PR 在檢查通過後自行合併、更新主資料夾、刪除已合併的分支，再回報；發布新版本仍要先問。條件見 `AGENTS.md` §2.3。
 - **目前格式版本**：零件 v104、組合件 v10、工程圖 v53。
 - **還沒驗證**：`v0.22.1` 的安裝檔實機安裝、5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
 - **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
 
-## 2027-01-01 — 組合件自選零件顏色（ADR 0334，分支 `claude/assembly-part-colors`）
+## 2027-01-01 — 組合件自選零件顏色（ADR 0335，分支 `claude/assembly-part-colors`）
 
-- **結果**：組合件的「外觀」可為每個零件檔選顏色，存進組合件檔，匯出時也帶著。詳見 [ADR 0334](docs/adr/0334-chosen-part-colors-in-an-assembly.md)。
+- **結果**：組合件的「外觀」可為每個零件檔選顏色，存進組合件檔，匯出時也帶著。詳見 [ADR 0335](docs/adr/0335-chosen-part-colors-in-an-assembly.md)。
 - **接手注意**：顏色以零件檔路徑記錄；會改寫 `files` 路徑的新程式，也要改寫 `partColors`。組合件 v10 的檔案，`v0.22.1` 以前的版本打不開。
 - **還沒做**：工程圖不顯示這些顏色；MCP 沒有設定顏色的命令。
+
+## 2027-01-01 — 內建 ISO 80369-7 接頭（ADR 0334，分支 `claude/iso-80369-connectors`）
+
+- **結果**：11 個接頭可以從範本開始、從標準件圖庫加入，或加到既有零件的平面上。詳見 [ADR 0334](docs/adr/0334-iso-80369-7-connectors.md) 與 [DEV_LOG](DEV_LOG.md)。
+- **接手注意**：標準文件是單人授權，圖、內文與 PDF 都不得放進版本庫，只能寫尺寸。測試要對實體逐點判斷內外時，用 `tests/support/luerMeasure.ts` 的 `Gauge`，不要逐點呼叫 `Kernel.classify`。
+- **還沒做**：B.4、B.7、B.8；MCP 沒有專用的工具。實體產品是否符合標準，要靠量測與性能測試，模型不能代替。
 
 ## 2026-12-31 — 干涉檢查的答案要核對（ADR 0333，分支 `claude/verified-interference`）
 

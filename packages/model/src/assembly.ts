@@ -46,7 +46,7 @@ export type AssemblyCommand =
    */
   | { type: 'setFileLink'; fileId: Id; state: 'linked' | 'locked' | 'detached'; lastKnownHash?: string; at?: number }
   /**
-   * The colors of parts in this assembly (ADR 0334), by file path as in `FileRef`; `null` takes the color away. A part inside a sub-assembly is named the
+   * The colors of parts in this assembly (ADR 0335), by file path as in `FileRef`; `null` takes the color away. A part inside a sub-assembly is named the
    * same way, so whether the assembly uses the file is not checked here. One undo step for all of them.
    */
   | { type: 'setPartColors'; colors: { path: string; color: string | null }[] }

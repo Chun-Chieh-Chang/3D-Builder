@@ -220,7 +220,7 @@ export function AssemblyViewport() {
     // every part to draw: a component that is a part, and the parts inside a sub-assembly, which belong to the component they are in (C15.4)
     // hidden ones are solved but not drawn, so they cannot be picked either (C15.5)
     const leaves = store.assembly?.leaves() ?? [];
-    // the color chosen for a part (ADR 0334) is always shown; 「依零件配色」 colors the others
+    // the color chosen for a part (ADR 0335) is always shown; 「依零件配色」 colors the others
     const chosen = partColorsIn(asm.doc, asm.folder);
     const colors = colorByPart ? partColors(leaves) : null;
     const instances: ViewInstance[] = leaves.flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, transparent: l.transparent, color: chosen(l.file) ?? colors?.get(l.id) }] : []));

@@ -1,4 +1,4 @@
-// The color of each part of an assembly (ADR 0334) in the real interface: a plate, two pins and a sub-assembly with a third pin. Run it in a freshly
+// The color of each part of an assembly (ADR 0335) in the real interface: a plate, two pins and a sub-assembly with a third pin. Run it in a freshly
 // loaded app page (http://127.0.0.1:5391, viewport 1280×720):
 //
 //   await __partColors.run();
