@@ -17,7 +17,7 @@ import { shownPairs } from '../state/interferenceView';
 import { ClearancePanel } from './ClearancePanel';
 import { MeasurePanel } from './MeasurePanel';
 import { ViewCube, ViewOptions } from './Viewport';
-import { ComponentMenu } from './AssemblyTree';
+import { ComponentMenu, InnerComponentMenu } from './AssemblyTree';
 import { GraphicsMenu } from './GraphicsMenu';
 import { assemblyMenu, triadMenu, withGrid, type MenuEntry } from '../contextMenus';
 import type { TriadHandle } from '@3db/assembly';
@@ -69,8 +69,8 @@ function shownElement(ref: MateRef): { element?: InstanceElement; plane?: PlaneD
 
 /**
  * Graphics area of an assembly (A3.1, C15.1, C15.3, C15.8): each component is its part's mesh placed
- * where the mates put it (its placement until they are solved); a click selects a component, and a
- * drag moves it (left button) or turns it (right button) along the freedoms its mates leave. While
+ * where the mates put it (its placement until they are solved); a click selects a component (or the
+ * part clicked inside a sub-assembly), and a drag moves it (left button) or turns it (right button) along the freedoms its mates leave. While
  * 「插入零組件」 has a part chosen, a see-through copy follows the cursor and a click places it. While
  * a mate is being defined, faces, edges and vertices of the components are picked, and planes in the
  * flyout tree.
@@ -95,10 +95,10 @@ export function AssemblyViewport() {
   useEffect(() => { store.viewer?.setGridVisible(gridVisible, gridSpacing); }, [gridVisible, gridSpacing, bootMs]);
   const measuring = measure !== null;
   const pickFilter = useStore((s) => s.pickFilter);
-  const [hover, setHover] = useState<string | null>(null);
+  const [hover, setHover] = useState<{ component: string; part?: string } | null>(null);
   const [hoverElement, setHoverElement] = useState<InstanceElement | null>(null);
   /** The component's context menu (right click on it in the graphics area); with no component under the pointer, the assembly's own (ADR 0176). */
-  const [menu, setMenu] = useState<{ x: number; y: number; id: string; feature?: string } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string; feature?: string; inner?: string[] } | null>(null);
   const [spaceMenu, setSpaceMenu] = useState<{ x: number; y: number; items: MenuEntry[]; what?: string } | null>(null);
   const closeSpaceMenu = useCallback(() => setSpaceMenu(null), []);
   useEffect(() => {
@@ -130,14 +130,17 @@ export function AssemblyViewport() {
       return name && fingerprint ? { component: leaf.top, ...(leaf.path.length ? { path: leaf.path } : {}), ref: { kind: el.kind, name, fingerprint } } : null;
     };
     const viewer = new Viewer(host.current!, {
-      onComponentHover: setHover,
-      onComponentClick: (key, additive, face) => {
+      onComponentHover: (component, part) => setHover(component ? { component, part } : null),
+      onComponentClick: (key, additive, face, part) => {
+        // a part inside a sub-assembly is chosen itself (ADR 0047); Ctrl gathers whole components, which is what the commands on several work on
+        const inner = !additive && part ? store.assembly?.leaves().find((l) => l.id === part) : undefined;
+        if (inner) return store.assembly?.selectInner(inner.top, inner.path);
         const feature = !additive && featureOf(key, face);
         if (key && feature) store.assembly?.selectComponentFeature(key, feature, true);
         else store.assembly?.selectComponentFromView(key, additive);
       },
       onBoxSelect: (box, additive) => store.assembly?.selectComponents(box.components,additive),
-      onComponentContextMenu: (key, x, y, face) => {
+      onComponentContextMenu: (key, x, y, face, part) => {
         if (locked) return; // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2)
         setSpaceMenu(null);
         if (!key) {
@@ -145,6 +148,12 @@ export function AssemblyViewport() {
           const rect = host.current?.getBoundingClientRect();
           if (rect) setSpaceMenu({ x: x - rect.left, y: y - rect.top, items: withGrid(assemblyMenu(store.getState(), null), 'modelGrid') });
           return;
+        }
+        // a part inside a sub-assembly has its own menu, as in the tree; a sub-assembly that is selected already keeps the menu of the whole
+        const inner = part && !store.getState().asm?.selectedComponents.includes(key) ? store.assembly?.leaves().find((l) => l.id === part) : undefined;
+        if (inner) {
+          store.assembly?.selectInner(inner.top, inner.path);
+          return setMenu({ x, y, id: key, inner: inner.path });
         }
         // the menu is the answer to a right click: the pick is the tree's kind, so the PropertyManager is not brought forward for it
         const feature = featureOf(key, face);
@@ -213,6 +222,8 @@ export function AssemblyViewport() {
 
   // where a motion study shows the components (the frame of its timeline, or a drag in it): the same map while that stays, so its progress draws nothing
   const motionPoses = store.assembly?.motionPoses() ?? null;
+  // a part inside a sub-assembly is picked on its own, unless a command that works on whole components is open
+  const singles = !asm.insert && !asm.mate && !asm.move && !asm.triad && !asm.pattern && !asm.explode && !asm.formSub && !asm.motion;
   useEffect(() => {
     const v = store.viewer;
     if (!v) return;
@@ -223,7 +234,7 @@ export function AssemblyViewport() {
     // the color chosen for a part (ADR 0335) is always shown; 「依零件配色」 colors the others
     const chosen = partColorsIn(asm.doc, asm.folder);
     const colors = colorByPart ? partColors(leaves) : null;
-    const instances: ViewInstance[] = leaves.flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, transparent: l.transparent, color: chosen(l.file) ?? colors?.get(l.id) }] : []));
+    const instances: ViewInstance[] = leaves.flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, single: singles && l.path.length > 0 && !l.instanceOf, transparent: l.transparent, color: chosen(l.file) ?? colors?.get(l.id) }] : []));
     v.setInstances(instances);
     // Fit once per open (or first insert), when every part that can be shown is shown.
     const loading = [...asm.files.values()].some((s) => s.status === 'loading');
@@ -235,7 +246,7 @@ export function AssemblyViewport() {
       fitted.current = { store: store.assembly, request: asm.fitRequest };
     }
     v.setGuides(store.assembly?.explodeGuides() ?? []);
-  }, [asm.doc, asm.files, asm.folder, asm.fitRequest, asm.solution, asm.drag, motionPoses, asm.pattern, asm.explodeT, asm.explodeLines, parts, colorByPart]);
+  }, [asm.doc, asm.files, asm.folder, asm.fitRequest, asm.solution, asm.drag, motionPoses, asm.pattern, asm.explodeT, asm.explodeLines, parts, colorByPart, singles]);
 
   // What is shown as chosen: the mate being defined, else the mate or component selected in the tree, or the datums picked there.
   const selectedMate = asm.selected ? asm.doc.mates.find((m) => m.id === asm.selected) : undefined;
@@ -253,8 +264,8 @@ export function AssemblyViewport() {
     const close = clearance && clearance.selected !== null ? clearance.pairs[clearance.selected] : undefined;
     // the part being edited in place is marked in the view, so that it is said which one is being worked on (ADR 0274 §4.1)
     const editing = editingPart ? [editingPart.componentId] : [];
-    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : []);
-  }, [asm.mate, asm.selected, asm.selectedComponents, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
+    v.setSelectedComponents(pair ? [pair.aTop, pair.bTop] : close ? [close.aTop, close.bTop] : !asm.mate ? [...new Set([...asm.selectedComponents, ...editing])] : [], !pair && !close && !asm.mate ? store.assembly?.innerLeafIds() : []);
+  }, [asm.mate, asm.selected, asm.selectedComponents, asm.innerPick, asm.picks, asm.doc, asm.solution, asm.drag, motionPoses, asm.builds, asm.insert, asm.move, asm.pattern, asm.explode, asm.formSub, measure, interference, clearance, locked, editingPart]);
 
   // What a dragged component has run into (A3.6) is red; so are the two a motion study's last frame brings into contact (ADR 0301 §3.8)
   const motionRun = asm.motion?.run;
@@ -354,7 +365,8 @@ export function AssemblyViewport() {
     store.viewer?.setPickFilter(pickFilter);
   }, [pickFilter, mating, pickingAxis, measuring]);
 
-  const hovered = hover ? asm.doc.components.find((c) => c.id === hover) : undefined;
+  const hovered = hover ? asm.doc.components.find((c) => c.id === hover.component) : undefined;
+  const hoveredLeaf = hover?.part ? store.assembly?.leaves().find((l) => l.id === hover.part) : undefined;
   const elementName = (() => {
     if (!(mating || pickingAxis || measuring) || !hoverElement) return null;
     const leaf = store.assembly?.leaves().find((l) => l.id === hoverElement.key);
@@ -380,7 +392,7 @@ export function AssemblyViewport() {
     : mating
       ? (elementName ?? t(asm.smartMate?'smartMate.hint':'asmui.mateHint'))
       : hovered
-        ? t('asmui.componentHover', { name: componentInfo(asm, hovered).name, hint: dragHint(hovered, asm.solution, asm.move?.tool) })
+        ? t('asmui.componentHover', { name: hoveredLeaf ? store.assembly!.ownerLabel(hoveredLeaf.top, hoveredLeaf.path) : componentInfo(asm, hovered).name, hint: dragHint(hovered, asm.solution, asm.move?.tool) })
         : asm.triad
           ? t('triad.hint')
           : asm.move
@@ -393,7 +405,8 @@ export function AssemblyViewport() {
       <ViewCube />
       <ViewOptions assembly />
       {spaceMenu && <GraphicsMenu x={spaceMenu.x} y={spaceMenu.y} items={spaceMenu.items} what={spaceMenu.what ?? 'assembly-empty'} onClose={closeSpaceMenu} />}
-      {menu && asm.doc.components.some((c) => c.id === menu.id) && <ComponentMenu x={menu.x} y={menu.y} component={asm.doc.components.find((c) => c.id === menu.id)!} feature={menu.feature} onClose={() => setMenu(null)} />}
+      {menu?.inner && <InnerComponentMenu x={menu.x} y={menu.y} component={menu.id} path={menu.inner} onClose={() => setMenu(null)} />}
+      {menu && !menu.inner && asm.doc.components.some((c) => c.id === menu.id) && <ComponentMenu x={menu.x} y={menu.y} component={asm.doc.components.find((c) => c.id === menu.id)!} feature={menu.feature} onClose={() => setMenu(null)} />}
       <div className="heads-up">
         {ACTIONS.filter((a) => a.group === 'view').map((a) => (
           <button key={a.id} onClick={a.run} disabled={!a.enabled(store.getState())} title={shortcutOf(a) ? `${a.label} (${shortcutOf(a)})` : a.label}>

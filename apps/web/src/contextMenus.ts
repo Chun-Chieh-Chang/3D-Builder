@@ -166,6 +166,29 @@ export function componentFeatureMenu(component: Id, featureId: Id): MenuEntry[] 
   ];
 }
 
+/** A component inside a sub-assembly (ADR 0047): its own file, and the sub-assembly it is in, which is where it can be changed;
+ * then, as SolidWorks offers them, the sub-assemblies round it to select instead, the nearest first. */
+export function innerComponentMenu(component: Id, path: readonly Id[]): MenuEntry[] {
+  const assembly = store.assembly;
+  const state = assembly?.getState();
+  if (!state || store.getState().editingPart || state.insert || state.mate || state.move || state.pattern || state.explode || state.formSub) return [];
+  const inside = assembly!.subComponents(component);
+  const at = (p: readonly Id[]) => inside.find((s) => s.path.join('/') === p.join('/'));
+  const self = at(path);
+  if (!self) return [];
+  const above = path.slice(0, -1);
+  const nameAt = (p: readonly Id[]) => (p.length ? at(p)?.name ?? '' : assembly!.componentLabel(component));
+  return [
+    entry('open-inner', t(self.assembly ? 'subassembly.open' : 'ctx.openPart'), () => store.openInnerComponent(component, path), !self.file || self.missing),
+    entry('open-inner-parent', t('subassembly.openParent', { name: nameAt(above) }), () => store.openInnerComponent(component, above)),
+    SEPARATOR,
+    ...path.map((_, i) => {
+      const up = path.slice(0, path.length - 1 - i);
+      return entry('select-sub-assembly', t('subassembly.select', { name: nameAt(up) }), () => (up.length ? assembly!.selectInner(component, up) : assembly!.select(component)));
+    }),
+  ];
+}
+
 export function assemblyMenu(s: UiState, component: Id | null, feature?: Id): MenuEntry[] {
   if (component === null) return tidy([command(s, 'insert-component'), command(s, 'mate'), ...(s.asm?.doc.components.some(c => c.hidden) ? [entry('show-hidden-components', t('tree.showHiddenComponents'), () => store.assembly?.showHiddenComponents())] : []), SEPARATOR, ...viewItems(s)]);
   const c = s.asm?.doc.components.find((x) => x.id === component);

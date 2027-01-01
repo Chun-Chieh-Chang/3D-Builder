@@ -9,7 +9,7 @@ import { DATUM_ITEMS, PART_STAGE_LABEL } from '../strings';
 import { Icon } from './Icon';
 import { ContextMenu } from './ContextMenu';
 import { treeFilterMatches, treeNeedle } from './treeFilter';
-import { assemblyMenu, componentFeatureMenu, withGrid } from '../contextMenus';
+import { assemblyMenu, componentFeatureMenu, innerComponentMenu, withGrid } from '../contextMenus';
 import { MenuEntries } from './GraphicsMenu';
 
 type Menu = { x: number; y: number } & ({ component: Component } | { mate: Mate } | { pattern: ComponentPattern });
@@ -68,6 +68,17 @@ export function ComponentMenu({ x, y, component, feature, onClose }: { x: number
   );
 }
 
+/** The menu of a component inside a sub-assembly (ADR 0047), the same in the tree and in the graphics area; nothing while another command is open. */
+export function InnerComponentMenu({ x, y, component, path, onClose }: { x: number; y: number; component: Id; path: Id[]; onClose: () => void }) {
+  const items = innerComponentMenu(component, path);
+  if (!items.length) return null;
+  return (
+    <ContextMenu x={x} y={y} onPointerDown={(e) => e.stopPropagation()} data-inner-menu={[component, ...path].join('/')}>
+      <MenuEntries items={items} onClose={onClose} />
+    </ContextMenu>
+  );
+}
+
 /**
  * FeatureManager of an assembly (D1.1, C15.2, C15.12): default planes and origin, the components in
  * insertion order with their state from the solved mates, then the mates folder: each mate by name
@@ -77,6 +88,7 @@ export function AssemblyTree() {
   const asm = useStore((s) => s.asm)!;
   const name = useDocumentName();
   const [featureMenu, setFeatureMenu] = useState<{ x: number; y: number; component: Id; feature: Id } | null>(null);
+  const [innerMenu, setInnerMenu] = useState<{ x: number; y: number; component: Id; path: Id[] } | null>(null);
   const featureRow = useRef<HTMLLIElement>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [matesOpen, setMatesOpen] = useState(true);
@@ -89,6 +101,13 @@ export function AssemblyTree() {
     return () => cancelAnimationFrame(frame);
   }, [asm.featurePick]);
 
+  const innerRow = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!asm.innerPick) return;
+    const frame = requestAnimationFrame(() => innerRow.current?.scrollIntoView({ block: 'nearest' }));
+    return () => cancelAnimationFrame(frame);
+  }, [asm.innerPick]);
+
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
@@ -97,6 +116,12 @@ export function AssemblyTree() {
   }, [menu]);
 
   useEffect(() => {if(!featureMenu)return;const close=()=>setFeatureMenu(null);window.addEventListener('pointerdown',close);return()=>window.removeEventListener('pointerdown',close);},[featureMenu]);
+  useEffect(() => {
+    if (!innerMenu) return;
+    const close = () => setInnerMenu(null);
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [innerMenu]);
   const a = store.assembly;
   const act = (fn: () => void) => () => {
     setMenu(null);
@@ -195,6 +220,7 @@ export function AssemblyTree() {
       {featureMenu && <ContextMenu x={featureMenu.x} y={featureMenu.y} className="assembly-feature-menu">
         <MenuEntries items={componentFeatureMenu(featureMenu.component, featureMenu.feature)} onClose={() => setFeatureMenu(null)} />
       </ContextMenu>}
+      {innerMenu && <InnerComponentMenu {...innerMenu} onClose={() => setInnerMenu(null)} />}
       {returnTo && (
         <button className="return-bar" data-action="returnBack" onClick={() => store.returnToAssembly()} title={t(returnTo.kind === 'drawing' ? 'tree.returnDrawingTip' : 'tree.returnTip')}>
           <Icon name="assembly" />
@@ -290,7 +316,20 @@ export function AssemblyTree() {
               {sub &&
                 opened.has(c.id) &&
                 a?.subComponents(c.id).map((s) => (
-                  <li key={s.path.join('/')} className={`tree-row sub-component ${s.missing ? 'error' : ''}`} style={{ paddingLeft: 16 + 14 * s.depth }} title={t('subassembly.insideTip')}>
+                  <li
+                    key={s.path.join('/')}
+                    ref={asm.innerPick?.component === c.id && asm.innerPick.path.join('/') === s.path.join('/') ? innerRow : undefined}
+                    data-inner-component={[c.id, ...s.path].join('/')}
+                    className={`tree-row sub-component ${asm.innerPick?.component === c.id && asm.innerPick.path.join('/') === s.path.join('/') ? 'selected' : ''} ${s.missing ? 'error' : ''}`}
+                    style={{ paddingLeft: 16 + 14 * s.depth }}
+                    title={t('subassembly.insideTip')}
+                    onClick={() => a.selectInner(c.id, s.path)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      a.selectInner(c.id, s.path);
+                      setInnerMenu({ x: e.clientX, y: e.clientY, component: c.id, path: s.path });
+                    }}
+                  >
                     <Icon name={s.assembly ? 'assembly' : 'part'} />
                     <span className="name">{s.name}</span>
                     {s.missing && <Icon name="error" className="status-error" />}

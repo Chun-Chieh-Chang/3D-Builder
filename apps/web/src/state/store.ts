@@ -5002,6 +5002,21 @@ class AppStore {
     else this.guard('open-component-part');
   }
 
+  /**
+   * 「開啟零件」 or 「開啟次組合件」 on a component inside a sub-assembly (ADR 0047); an empty path is the sub-assembly itself. It opens as the open document, with
+   * the way back to this assembly: a part is not edited in place here, because its place is decided in the sub-assembly's file, not in this one.
+   */
+  openInnerComponent(component: Id, path: readonly Id[]): void {
+    const a = this.assembly;
+    if (!a) return;
+    const file = path.length === 0 ? a.componentPath(component) : a.subComponents(component).find((s) => s.path.join('/') === path.join('/'))?.file;
+    if (!file || a.getState().files.get(file)?.status === 'missing') return this.notify(t('file.partMissing'), 'error');
+    this.partComponentToOpen = null;
+    this.partFeatureToOpen = null;
+    this.partToOpen = file;
+    this.guard('open-part');
+  }
+
   private contextCache: { edit: UiState['editingPart']; doc: unknown; files: unknown; solution: unknown; parts: ContextPart[] } | null = null;
 
   /** The other parts round the one being edited in its assembly, in its coordinates (ADR 0324); none when no part is. Kept while nothing it depends on changes: hovering asks for it. */
@@ -5221,10 +5236,10 @@ class AppStore {
           return;
         }
         if (file.kind !== 'part') throw new Error(t('file.notPart', { name: fileName }));
-        if (kind === 'assembly') {
+        if (kind === 'assembly' && componentToEdit) {
           // The part is edited in place (ADR 0274 §4): the assembly stays the open document and stays on the screen; it is
           // not rebuilt while the part is edited, only once, when the edit is finished.
-          this.set({ editingPart: { componentId: componentToEdit ?? '', path, featureId: featureToEdit ?? null } });
+          this.set({ editingPart: { componentId: componentToEdit, path, featureId: featureToEdit ?? null } });
           this.load(file.doc, file.format === '3dbx' ? handle : null, fileName, file.blobs, this.state.untitled, true);
           if (featureToEdit) this.pendingFeatureEdit = { id: featureToEdit, serial: this.state.documentSerial };
           this.notify(t('assembly.partEditStarted', { name: fileName }));
