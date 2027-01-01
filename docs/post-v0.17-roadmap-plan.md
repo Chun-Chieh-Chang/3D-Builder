@@ -175,10 +175,22 @@
 
 `v0.22.0` 之後只有修正，集中在 `v0.22.1`（2026-12-30 已公開）：另存快速鍵、固定零組件的位置、欄位內存檔、檔案對話框後的快速鍵、字型權限詢問的時機。內容見[版本履歷](desktop-release-history.md)。
 
+`v0.22.1` 之後的改動已在 `main`，**還沒有發布新版本**（2027-01-01）：
+
+- 干涉檢查的答案會核對（[ADR 0333](adr/0333-interference-answers-are-checked.md)）；工程圖表格的欄寬依文字決定。
+- 內建 ISO 80369-7 接頭（[ADR 0334](adr/0334-iso-80369-7-connectors.md)）；取消零件範本（[ADR 0337](adr/0337-remove-part-templates.md)）。
+- 組合件自選零件顏色（[ADR 0335](adr/0335-chosen-part-colors-in-an-assembly.md)）；隱藏側邊欄與上方選單（[ADR 0336](adr/0336-hide-the-sidebar-and-the-top-menu.md)）。
+- 次組合件內的零件可以點選、隱藏與抑制（[ADR 0338](adr/0338-hide-or-suppress-inside-a-sub-assembly.md)）。
+- 比照 SolidWorks 的三批組合件功能，全部完成：選取與隔離（[ADR 0339](adr/0339-gather-and-isolate-components.md)）、改變結構（[ADR 0340](adr/0340-change-the-structure-of-an-assembly.md)）、機械結合與彈性次組合件（[ADR 0341](adr/0341-mechanical-mates.md)、[ADR 0342](adr/0342-flexible-sub-assemblies.md)）。
+
 還沒開工的項目：
 
 | 項目 | 等什麼 |
 |---|---|
+| 齒條、螺釘、鉸鏈、狹槽、萬向接頭結合的畫面操作測試 | 不用等，可以直接做：目前只有計算測試，瀏覽器腳本只做了齒輪 |
+| 發布新版本 | 等使用者決定；發布前先確認每晚排程的完整單元測試包含 PR #87 且通過 |
+| 凸輪從動件結合 | 沒有排程：需要另一種方程式（ADR 0341） |
+| SpeedPak、皮帶、智慧型扣件 | 先不做（第三批規劃時的範圍） |
 | 外部參照以真實組合件試用，影片在使用者的播放器看一次 | 不另外安排（使用者 2026-12-30）：平常用到再回報 |
 | 開工程圖時的字型權限提示 | 已修正（2026-12-30，`v0.22.1`）：匯出需要中文字型的 PDF 時才問，見 [DEV_LOG](../DEV_LOG.md) |
 | MCP 組合件其餘限制（P17-D1） | 等真實組合件的試用結果再決定（使用者 2026-12-30） |
