@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t } from '@3db/i18n';
 import { dirName } from '@3db/model';
-import { standardLengths, standardSizes, STANDARD_KINDS, STANDARD_NUMBER, type StandardKind } from '@3db/library';
+import { standardLengths, standardSizes, STANDARD_KINDS, STANDARD_NUMBER, isLuerId, luerLabel, luerUse, type StandardKind } from '@3db/library';
 import { partNameOf } from '@3db/io';
 import { store, useStore } from '../state/store';
 import { Icon } from './Icon';
@@ -37,11 +37,12 @@ function StandardParts() {
         <select value={size} onChange={(e) => setSize(e.target.value)}>
           {sizes.map((s) => (
             <option key={s} value={s}>
-              {kind === 'dowelPin' ? `Ø${s}` : s}
+              {kind === 'dowelPin' ? `Ø${s}` : isLuerId(s) ? luerLabel(s) : s}
             </option>
           ))}
         </select>
       </label>
+      {isLuerId(size) && <p className="hint">{luerUse(size)}</p>}
       {lengths.length > 0 && (
         <label className="pm-row">
           <span>{t('library.length')}</span>

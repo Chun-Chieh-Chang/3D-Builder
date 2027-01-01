@@ -75,7 +75,7 @@ const PART: DocMenu = {
         g('pattern', ['linear-pattern', 'circular-pattern', 'curve-pattern', 'mirror']),
         g('reference', ['ref-plane', 'ref-axis', 'ref-point', 'coord-sys', 'projected-curve', 'helix']),
         g('bodies', ['combine', 'split', 'move-copy-body', 'delete-keep-body', 'delete-face', 'move-face', 'section-clearance', 'design-mating']),
-        g('mechanical', ['hole', 'thread', 'thread-entrance', 'cosmetic-thread', 'knurl', 'gear', 'rack']),
+        g('mechanical', ['hole', 'thread', 'thread-entrance', 'cosmetic-thread', 'knurl', 'gear', 'rack', 'luer-connector']),
         g('plastic', ['screw-boss', 'snap-hook', 'snap-catch', 'vent', 'lip-groove']),
       ],
     },

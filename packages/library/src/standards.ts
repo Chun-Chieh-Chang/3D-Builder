@@ -1,4 +1,5 @@
 import { t } from '@3db/i18n';
+import { isLuerId, LUER_IDS, luerPartDoc } from './luer';
 import { applyCommand, BOM_PART_NO_NAMES, createEmptyPart, type Feature, type PartDoc, type SketchFeature } from '@3db/model';
 
 /**
@@ -12,18 +13,18 @@ import { applyCommand, BOM_PART_NO_NAMES, createEmptyPart, type Feature, type Pa
  * Reference values: check them against the standard of your company before relying on them.
  */
 
-export type StandardKind = 'socketScrew' | 'setScrew' | 'dowelPin' | 'washer';
-export const STANDARD_KINDS: readonly StandardKind[] = ['socketScrew', 'setScrew', 'dowelPin', 'washer'];
+export type StandardKind = 'socketScrew' | 'setScrew' | 'dowelPin' | 'washer' | 'luer';
+export const STANDARD_KINDS: readonly StandardKind[] = ['socketScrew', 'setScrew', 'dowelPin', 'washer', 'luer'];
 
 export interface StandardSpec {
   kind: StandardKind;
-  /** The size: "M6" for a screw or a washer, the nominal diameter ("6") for a dowel pin. */
+  /** The size: "M6" for a screw or a washer, the nominal diameter ("6") for a dowel pin, the figure ("B.3") for a Luer connector (ADR 0334). */
   size: string;
   /** Screws and dowel pins: the length (mm). */
   length?: number;
 }
 
-export const STANDARD_NUMBER: Record<StandardKind, string> = { socketScrew: 'ISO 4762', setScrew: 'ISO 4029', dowelPin: 'ISO 8734', washer: 'ISO 7089' };
+export const STANDARD_NUMBER: Record<StandardKind, string> = { socketScrew: 'ISO 4762', setScrew: 'ISO 4029', dowelPin: 'ISO 8734', washer: 'ISO 7089', luer: 'ISO 80369-7' };
 
 /** ISO 4762: thread diameter, head diameter (largest), head height, hex socket across flats, socket depth (least), mm. */
 export const SOCKET_SCREWS: Readonly<Record<string, { d: number; dk: number; k: number; s: number; t: number }>> = {
@@ -71,9 +72,9 @@ const SCREW_LENGTHS = [6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80]
 const PIN_LENGTHS = [6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 35, 40, 45, 50, 55, 60, 70, 80];
 
 /** The sizes of a kind, in order. */
-export const standardSizes = (kind: StandardKind): string[] => Object.keys(kind === 'socketScrew' ? SOCKET_SCREWS : kind === 'setScrew' ? SET_SCREWS : kind === 'washer' ? WASHERS : DOWEL_PINS);
+export const standardSizes = (kind: StandardKind): string[] => kind === 'luer' ? [...LUER_IDS] : Object.keys(kind === 'socketScrew' ? SOCKET_SCREWS : kind === 'setScrew' ? SET_SCREWS : kind === 'washer' ? WASHERS : DOWEL_PINS);
 
-/** The lengths a kind comes in (empty for a washer, which has none). */
+/** The lengths a kind comes in (empty for a washer and a Luer connector, which have none). */
 export const standardLengths = (kind: StandardKind): number[] => (kind === 'socketScrew' ? SCREW_LENGTHS : kind === 'setScrew' ? [8, 10, 12, 16, 20, 25, 30, 35, 40] : kind === 'dowelPin' ? PIN_LENGTHS : []);
 
 /** 「ISO 4762 M6x20」, 「ISO 8734 6m6x20」, 「ISO 7089 M6」: what the part is called, its file name and its part number. */
@@ -226,6 +227,7 @@ function washer(spec: StandardSpec): { vars: [string, number][]; features: Featu
 
 /** Why a spec cannot be made, or null when it can. */
 export function standardProblem(spec: StandardSpec): string | null {
+  if (spec.kind === 'luer') return isLuerId(spec.size) ? null : t('library.badSize', { kind: t('library.kind.luer'), size: spec.size });
   const table = spec.kind === 'socketScrew' ? SOCKET_SCREWS : spec.kind === 'setScrew' ? SET_SCREWS : spec.kind === 'washer' ? WASHERS : DOWEL_PINS;
   if (!table[spec.size]) return t('library.badSize', { kind: t(`library.kind.${spec.kind}`), size: spec.size });
   if (spec.kind !== 'washer' && !(typeof spec.length === 'number' && spec.length > 0 && Number.isFinite(spec.length))) return t('library.badLength', { length: String(spec.length) });
@@ -240,6 +242,8 @@ export function standardProblem(spec: StandardSpec): string | null {
 export function standardPartDoc(spec: StandardSpec): PartDoc {
   const problem = standardProblem(spec);
   if (problem) throw new Error(problem);
+  // a connector is made of what its product is, so no material is chosen for it
+  if (isLuerId(spec.size) && spec.kind === 'luer') return applyCommand(luerPartDoc(spec.size), { type: 'setProperty', name: BOM_PART_NO_NAMES[0]!, value: standardName(spec) });
   const made = spec.kind === 'socketScrew' ? screw(spec) : spec.kind === 'setScrew' ? setScrew(spec) : spec.kind === 'dowelPin' ? pinPart(spec) : washer(spec);
   let doc = createEmptyPart();
   for (const [name, value] of made.vars) doc = variable(doc, name, value);
