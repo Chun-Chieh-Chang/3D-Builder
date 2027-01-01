@@ -670,7 +670,9 @@ export function installShortcuts(): () => void {
         if (e.key === 'Escape') return void a?.cancelInsert();
         if (e.key === 'Enter') return void a?.place(null);
       } else if (e.key === 'Escape' && (selected || s.asm.innerPicks.length > 0 || s.asm.picks.length > 0)) {
-        return void a?.select(null); // nothing chosen any more, as SolidWorks clears the selection
+        return void a?.select(null); // nothing chosen any more (a second Esc ends 「隔離」), as SolidWorks clears the selection
+      } else if (e.key === 'Escape' && s.asm.isolated) {
+        return void a?.exitIsolate();
       } else if (e.key === 'Delete' && selected && explosionSteps(s.asm.doc).some((x) => x.id === selected)) {
         return void a?.deleteExplodeSteps([selected]);
       } else if (e.key === 'Delete' && selected && s.asm.doc.patterns?.some((p) => p.id === selected)) {

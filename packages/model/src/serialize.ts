@@ -410,7 +410,7 @@ export function parseAssembly(text: string): AssemblyDoc {
   }
   if (raw.innerStates !== undefined) {
     const flag = (v: unknown) => v === undefined || typeof v === 'boolean';
-    const ok = (s: Json | null) => innerPathOk(s?.path) && flag(s!.hidden) && flag(s!.suppressed);
+    const ok = (s: Json | null) => innerPathOk(s?.path) && flag(s!.hidden) && flag(s!.suppressed) && flag(s!.transparent);
     if (!Array.isArray(raw.innerStates) || !(raw.innerStates as (Json | null)[]).every(ok)) throw new FormatError(t('format.badInnerStates'));
   }
   const ids = [...(raw.files as Json[]), ...(raw.components as Json[]), ...(raw.mates as Json[]), ...((raw.patterns as Json[] | undefined) ?? []), ...((raw.motions as Json[] | undefined) ?? []), ...((raw.explosions as { id: string; steps?: Json[] }[] | undefined) ?? []).flatMap((v) => [v as Json, ...(v.steps ?? [])])].map((x) => x.id as string);

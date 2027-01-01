@@ -20,7 +20,8 @@ import { MeasurePanel } from './MeasurePanel';
 import { ViewCube, ViewOptions } from './Viewport';
 import { ComponentMenu, InnerComponentMenu } from './AssemblyTree';
 import { GraphicsMenu } from './GraphicsMenu';
-import { assemblyMenu, triadMenu, withGrid, type MenuEntry } from '../contextMenus';
+import { assemblyMenu, triadMenu, withGrid, selectOther, type MenuEntry } from '../contextMenus';
+import { IsolateBar } from './IsolateBar';
 import type { TriadHandle } from '@3db/assembly';
 
 
@@ -99,7 +100,7 @@ export function AssemblyViewport() {
   const [hover, setHover] = useState<{ component: string; part?: string } | null>(null);
   const [hoverElement, setHoverElement] = useState<InstanceElement | null>(null);
   /** The component's context menu (right click on it in the graphics area); with no component under the pointer, the assembly's own (ADR 0176). */
-  const [menu, setMenu] = useState<{ x: number; y: number; id: string; feature?: string; inner?: string[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string; feature?: string; inner?: string[]; more?: MenuEntry[] } | null>(null);
   const [spaceMenu, setSpaceMenu] = useState<{ x: number; y: number; items: MenuEntry[]; what?: string } | null>(null);
   const closeSpaceMenu = useCallback(() => setSpaceMenu(null), []);
   useEffect(() => {
@@ -140,7 +141,7 @@ export function AssemblyViewport() {
         if (key && feature) store.assembly?.selectComponentFeature(key, feature, true);
         else store.assembly?.selectComponentFromView(key, additive);
       },
-      onBoxSelect: (box, additive) => store.assembly?.selectBox(box.components, box.parts, additive),
+      onBoxSelect: (box, additive, invert) => store.assembly?.selectBox(box.components, box.parts, additive, invert),
       onComponentContextMenu: (key, x, y, face, part) => {
         if (locked) return; // the assembly is locked while a part of it is edited in place (ADR 0274 §4.2)
         setSpaceMenu(null);
@@ -150,12 +151,13 @@ export function AssemblyViewport() {
           if (rect) setSpaceMenu({ x: x - rect.left, y: y - rect.top, items: withGrid(assemblyMenu(store.getState(), null), 'modelGrid') });
           return;
         }
+        const more = selectOther(viewer.componentsAt(x, y));
         // a part inside a sub-assembly has its own menu, as in the tree; a sub-assembly that is selected already keeps the menu of the whole
         const inner = part && !store.getState().asm?.selectedComponents.includes(key) ? store.assembly?.leaves().find((l) => l.id === part) : undefined;
         if (inner) {
           // one of several chosen keeps them all: the menu is theirs
           if (!isChosen(store.assembly!.selection(), { component: inner.top, path: inner.path })) store.assembly?.selectInner(inner.top, inner.path);
-          return setMenu({ x, y, id: key, inner: inner.path });
+          return setMenu({ x, y, id: key, inner: inner.path, more });
         }
         // the menu is the answer to a right click: the pick is the tree's kind, so the PropertyManager is not brought forward for it
         const chosen = store.assembly?.selection();
@@ -163,7 +165,7 @@ export function AssemblyViewport() {
         const feature = several ? undefined : featureOf(key, face);
         if (feature) store.assembly?.selectComponentFeature(key, feature);
         else if (!store.getState().asm?.selectedComponents.includes(key)) store.assembly?.select(key);
-        setMenu({ x, y, id: key, feature });
+        setMenu({ x, y, id: key, feature, more });
       },
       onElementHover: setHoverElement,
       // a reference mesh of a part is measured on its components too (ADR 0268)
@@ -239,6 +241,8 @@ export function AssemblyViewport() {
     const chosen = partColorsIn(asm.doc, asm.folder);
     const colors = colorByPart ? partColors(leaves) : null;
     const instances: ViewInstance[] = leaves.flatMap((l) => (parts.has(l.key) && !l.hidden ? [{ key: l.id, part: l.key, matrix: poseMatrix(l.pose), owner: l.top, single: singles && l.path.length > 0 && !l.instanceOf, transparent: l.transparent, color: chosen(l.file) ?? colors?.get(l.id) }] : []));
+    const isolated = store.assembly?.isolatedLeafIds() ?? null;
+    v.setIsolation(isolated ? { keys: isolated, others: asm.isolated!.others } : null);
     v.setInstances(instances);
     // Fit once per open (or first insert), when every part that can be shown is shown.
     const loading = [...asm.files.values()].some((s) => s.status === 'loading');
@@ -250,7 +254,7 @@ export function AssemblyViewport() {
       fitted.current = { store: store.assembly, request: asm.fitRequest };
     }
     v.setGuides(store.assembly?.explodeGuides() ?? []);
-  }, [asm.doc, asm.files, asm.folder, asm.fitRequest, asm.solution, asm.drag, motionPoses, asm.pattern, asm.explodeT, asm.explodeLines, parts, colorByPart, singles]);
+  }, [asm.doc, asm.files, asm.folder, asm.fitRequest, asm.solution, asm.drag, motionPoses, asm.pattern, asm.explodeT, asm.explodeLines, asm.isolated, parts, colorByPart, singles]);
 
   // What is shown as chosen: the mate being defined, else the mate or component selected in the tree, or the datums picked there.
   const selectedMate = asm.selected ? asm.doc.mates.find((m) => m.id === asm.selected) : undefined;
@@ -409,8 +413,8 @@ export function AssemblyViewport() {
       <ViewCube />
       <ViewOptions assembly />
       {spaceMenu && <GraphicsMenu x={spaceMenu.x} y={spaceMenu.y} items={spaceMenu.items} what={spaceMenu.what ?? 'assembly-empty'} onClose={closeSpaceMenu} />}
-      {menu?.inner && <InnerComponentMenu x={menu.x} y={menu.y} component={menu.id} path={menu.inner} onClose={() => setMenu(null)} />}
-      {menu && !menu.inner && asm.doc.components.some((c) => c.id === menu.id) && <ComponentMenu x={menu.x} y={menu.y} component={asm.doc.components.find((c) => c.id === menu.id)!} feature={menu.feature} onClose={() => setMenu(null)} />}
+      {menu?.inner && <InnerComponentMenu key={`${menu.x},${menu.y}`} x={menu.x} y={menu.y} component={menu.id} path={menu.inner} more={menu.more} onClose={() => setMenu(null)} />}
+      {menu && !menu.inner && asm.doc.components.some((c) => c.id === menu.id) && <ComponentMenu key={`${menu.x},${menu.y}`} x={menu.x} y={menu.y} component={asm.doc.components.find((c) => c.id === menu.id)!} feature={menu.feature} more={menu.more} onClose={() => setMenu(null)} />}
       <div className="heads-up">
         {ACTIONS.filter((a) => a.group === 'view').map((a) => (
           <button key={a.id} onClick={a.run} disabled={!a.enabled(store.getState())} title={shortcutOf(a) ? `${a.label} (${shortcutOf(a)})` : a.label}>
@@ -419,6 +423,7 @@ export function AssemblyViewport() {
         ))}
       </div>
       {mating && <MateFlyout />}
+      {asm.isolated && <IsolateBar count={asm.isolated.components.length + asm.isolated.inner.length} others={asm.isolated.others} />}
       {!bootMs && <div className="boot-overlay">{bootError ? t('boot.failed', { why: bootError }) : t('boot.loading')}</div>}
       <LoadProgress />
       {asm.motion?.video && <FilmProgress done={asm.motion.video.done} total={asm.motion.video.total} />}

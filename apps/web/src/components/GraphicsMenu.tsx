@@ -58,11 +58,13 @@ export function GraphicsMenu({ x, y, items, what, onClose }: { x: number; y: num
   );
 }
 
-/** The same lines in a tree's menu (`ContextMenu`, a list): the tree and the graphics area run the same commands (ADR 0176). */
+/** The same lines in a tree's menu (`ContextMenu`, a list): the tree and the graphics area run the same commands (ADR 0176). A submenu opens its lines in the menu's place, as in `GraphicsMenu`. */
 export function MenuEntries({ items, onClose }: { items: MenuEntry[]; onClose: () => void }) {
+  const [opened, setOpened] = useState<string | null>(null);
+  const sub = items.find((x) => x.kind === 'submenu' && x.id === opened);
   return (
     <>
-      {items.map((item, i) =>
+      {(sub?.kind === 'submenu' ? sub.items : items).map((item, i) =>
         item.kind === 'separator' ? (
           <li key={i} className="separator" />
         ) : item.kind === 'command' ? (
@@ -83,7 +85,12 @@ export function MenuEntries({ items, onClose }: { items: MenuEntry[]; onClose: (
           >
             {item.checked ? '✔ ' : ''}{item.label}
           </li>
-        ) : null,
+        ) : (
+          <li key={i} data-action={item.id} className="has-submenu" aria-haspopup="menu" onClick={() => setOpened(item.id)}>
+            {item.label}
+            <span className="submenu-arrow" aria-hidden="true">▸</span>
+          </li>
+        ),
       )}
     </>
   );

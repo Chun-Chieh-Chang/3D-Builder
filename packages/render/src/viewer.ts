@@ -229,6 +229,8 @@ export interface ViewMarker {
 }
 
 interface Instance {
+  /** Its own key (`ViewInstance.key`); empty for a ghost. */
+  key: string;
   part: string;
   /** The component it belongs to (see `ViewInstance.owner`). */
   owner: string;
@@ -701,7 +703,8 @@ export interface ViewerEvents {
   /** Left click on a face (or -1 on empty space). */
   onFaceClick?: (face: number, additive: boolean) => void;
   onFaceDoubleClick?: (face: number) => void;
-  onBoxSelect?: (selection: BoxSelection, additive: boolean) => void;
+  /** A box dragged over the model; `invert`: with Ctrl alone, which turns over what the box took (Shift only adds). */
+  onBoxSelect?: (selection: BoxSelection, additive: boolean, invert: boolean) => void;
   /**
    * Left click on a reference plane that is shown (D4.6): its key, which is a default plane name
    * ("plane:front") or the id of the reference plane feature (ADR 0127).
@@ -938,7 +941,7 @@ export class Viewer {
   private toolHandler: ((e: ToolPointerEvent) => void) | null = null;
   private boxEnabled = true;
   private smartGesture: { owner: string; move:(e:PointerEvent)=>void; up:(e:PointerEvent)=>void; key:(e:KeyboardEvent)=>void } | null = null;
-  private boxPress: { from: [number, number]; to: [number, number]; pointer: number; additive: boolean } | null = null;
+  private boxPress: { from: [number, number]; to: [number, number]; pointer: number; additive: boolean; invert: boolean } | null = null;
   private readonly boxFrame = document.createElement('div');
   /** Part meshes that instances show, by key: built once, shared by every instance of the part. */
   private partGeometry = new Map<string, PartGeometry>();
@@ -958,6 +961,8 @@ export class Viewer {
   private readonly pickEdgeMaterial = new THREE.LineBasicMaterial();
   /** The components looked at, and what the others look like meanwhile (ADR 0180); null: all as they are. */
   private focus: { keys: Set<string>; others: FocusOthers } | null = null;
+  /** The instances isolated, by their own keys, and what the others look like meanwhile (ADR 0339); null: none. The focus goes before it while there is one. */
+  private isolation: { keys: Set<string>; others: FocusOthers } | null = null;
   private pickInstances = false;
   private hoveredInstance: string | null = null;
   /** The one part of it under the pointer, when that is picked on its own. */
@@ -1262,6 +1267,7 @@ export class Viewer {
         this.instances.set(i.key, inst);
         this.scene.add(inst.group);
       }
+      inst.key = i.key;
       inst.owner = i.owner ?? i.key;
       inst.single = !!i.single;
       inst.userTransparent = !!i.transparent;
@@ -1280,7 +1286,7 @@ export class Viewer {
 
   /** What the focus makes of a component: looked at, one of the others (as `others` says), or (null) nothing, with no focus. */
   private focusRole(inst: Instance): 'looked' | FocusOthers | null {
-    if (!this.focus) return null;
+    if (!this.focus) return this.isolation && !this.isolation.keys.has(inst.key) ? this.isolation.others : null;
     return this.focus.keys.has(inst.owner) ? 'looked' : this.focus.others;
   }
 
@@ -1354,7 +1360,7 @@ export class Viewer {
           group.add(m);
           return m;
         });
-    return { part, owner: '', single: false, userTransparent: false, color: null, group, body, edges, edgePick, marks, references };
+    return { key: '', part, owner: '', single: false, userTransparent: false, color: null, group, body, edges, edgePick, marks, references };
   }
 
   private removeInstance(key: string): void {
@@ -1776,6 +1782,21 @@ export class Viewer {
     return null;
   }
 
+  /** Every component under a screen position, nearest first, the ones behind others too (「選取其他」, ADR 0339); what the section cut away and what is not drawn are left out. */
+  componentsAt(clientX: number, clientY: number): { owner: string; part?: string }[] {
+    if (this.instances.size === 0) return [];
+    const r = this.rayAt(clientX, clientY);
+    const of = new Map<THREE.Object3D, Instance>([...this.instances.values()].map((i) => [i.body, i]));
+    const found = new Map<string, { owner: string; part?: string }>();
+    for (const hit of new THREE.Raycaster(r.origin, r.direction).intersectObjects(this.shownBodies())) {
+      const inst = of.get(hit.object);
+      if (!inst || !this.kept(hit.point)) continue;
+      const key = inst.single ? inst.key : inst.owner;
+      if (!found.has(key)) found.set(key, inst.single ? { owner: inst.owner, part: inst.key } : { owner: inst.owner });
+    }
+    return [...found.values()];
+  }
+
   /** The bodies of the components that are drawn: one the focus hides is not there to be picked (a ray does not look at `visible`). */
   private shownBodies(): THREE.Mesh[] {
     return [...this.instances.values()].flatMap((i) => (i.group.visible ? [i.body] : []));
@@ -1873,6 +1894,17 @@ export class Viewer {
    */
   setComponentFocus(focus: { keys: Iterable<string>; others: FocusOthers } | null): void {
     this.focus = focus ? { keys: new Set(focus.keys), others: focus.others } : null;
+    this.restyleInstances();
+  }
+
+  /** 「隔離」 (ADR 0339): these instances stay as they are, and the others are not drawn (nor picked), faded, or drawn as edges only. Null ends it. */
+  setIsolation(isolation: { keys: Iterable<string>; others: FocusOthers } | null): void {
+    if (!isolation && !this.isolation) return;
+    this.isolation = isolation ? { keys: new Set(isolation.keys), others: isolation.others } : null;
+    this.restyleInstances();
+  }
+
+  private restyleInstances(): void {
     for (const inst of this.instances.values()) this.styleInstance(inst);
     if (this.hoveredInstance !== null && ![...this.instances].some(([key, i]) => this.isHovered(key, i) && i.group.visible)) this.setHoveredInstance(null);
     this.updateCap();
@@ -3419,7 +3451,7 @@ export class Viewer {
       const p=this.pickOrder(e.clientX,e.clientY);
       const empty = this.pickInstances || this.pickElements ? !this.hitInstance(e.clientX,e.clientY) : p.face<0 && p.edge<0 && p.vertex<0 && !p.plane && !p.datum;
       if(empty) {
-        this.boxPress={from:[e.clientX,e.clientY],to:[e.clientX,e.clientY],pointer:e.pointerId,additive:e.ctrlKey||e.metaKey||e.shiftKey};
+        this.boxPress={from:[e.clientX,e.clientY],to:[e.clientX,e.clientY],pointer:e.pointerId,additive:e.ctrlKey||e.metaKey||e.shiftKey,invert:(e.ctrlKey||e.metaKey)&&!e.shiftKey};
         try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
         return;
       }
@@ -3487,7 +3519,7 @@ export class Viewer {
       box.to=[e.clientX,e.clientY];
       const dragged=Math.hypot(box.to[0]-box.from[0],box.to[1]-box.from[1])>=4;
       this.cancelBox();
-      if(dragged) { this.swallowClick=true; this.events.onBoxSelect?.(this.elementsInBox(box.from,box.to),box.additive); }
+      if(dragged) { this.swallowClick=true; this.events.onBoxSelect?.(this.elementsInBox(box.from,box.to),box.additive,box.invert); }
       return;
     }
     const p = this.press;

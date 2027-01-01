@@ -72,7 +72,7 @@ import {
   type SourceTree,
   type Vec3,
 } from '@3db/model';
-import { addToSelection, isChosen, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from './assemblySelection';
+import { addToSelection, invertInSelection, isChosen, rangeOf, toggleComponent, toggleInner, type AssemblySelection, type InnerPick } from './assemblySelection';
 import {
   axisOf,
   brokenMates,
@@ -298,6 +298,8 @@ export interface AssemblyState {
    * `selectedComponents` may hold whole components chosen together with them (Ctrl).
    */
   innerPicks: readonly InnerPick[];
+  /** 「隔離」 (ADR 0339): only these are shown, the others as `others` says. Session state only: the file and what is hidden in it do not change. */
+  isolated: (AssemblySelection & { others: IsolateOthers }) | null;
   /**
    * Datums picked in the FeatureManager (the assembly's, or a component's own origin and planes, as SolidWorks lists them under a
    * component): shown in the graphics area, and the elements 「結合」 starts with, in the order they were picked.
@@ -401,6 +403,10 @@ const shown = (type: MateType, v: number) => String(Math.round((type === 'angle'
 export const EXPLODE_MS = 500;
 
 /** A component inside a sub-assembly, as the FeatureManager lists it (see `subComponents`). */
+/** What 「隔離」 makes of the components that are not isolated. */
+export const ISOLATE_OTHERS = ['hidden', 'transparent', 'wireframe'] as const;
+export type IsolateOthers = (typeof ISOLATE_OTHERS)[number];
+
 export interface SubComponent {
   path: Id[];
   /** Its file, by its path in the project folder; null when the sub-assembly's file names none. */
@@ -412,6 +418,7 @@ export interface SubComponent {
   /** As it is in this assembly (ADR 0338), whether its own file or this one says so. */
   hidden: boolean;
   suppressed: boolean;
+  transparent: boolean;
 }
 
 export class AssemblyStore {
@@ -491,6 +498,7 @@ export class AssemblyStore {
       viewPick: null,
       featurePick: null,
       innerPicks: [],
+      isolated: null,
       picks: [],
       opened: new Set(),
       insert: null,
@@ -569,7 +577,10 @@ export class AssemblyStore {
     const doc = this.history.doc;
     const selected = this.state.selected;
     const viewPick = this.state.viewPick;
-    const innerPicks = this.state.innerPicks.filter((p) => this.subComponents(p.component).some((s) => s.path.join('/') === p.path.join('/')));
+    const there = (p: InnerPick) => this.subComponents(p.component).some((s) => s.path.join('/') === p.path.join('/'));
+    const innerPicks = this.state.innerPicks.filter(there);
+    const was = this.state.isolated;
+    const left = was && { ...was, components: was.components.filter((id) => doc.components.some((c) => c.id === id)), inner: was.inner.filter(there) };
     const exists = (id: Id) => id.startsWith('plane:') || doc.components.some((c) => c.id === id) || doc.mates.some((m) => m.id === id);
     this.set({
       doc,
@@ -581,6 +592,7 @@ export class AssemblyStore {
       selected: selected && !exists(selected) ? null : selected,
       selectedComponents: this.state.selectedComponents.filter(id=>exists(id)),
       innerPicks,
+      isolated: left && left.components.length + left.inner.length > 0 ? left : null,
       viewPick: viewPick && !exists(viewPick) ? null : viewPick,
       picks: this.state.picks.filter((r) => r.component === null || doc.components.some((c) => c.id === r.component && !c.suppressed)),
     });
@@ -1789,12 +1801,17 @@ export class AssemblyStore {
 
   // ------------------------------------------------------------ FeatureManager (C15.2, C15.12)
 
+  /** Where a Shift-click in the FeatureManager starts from: the component last clicked without it. */
+  private rangeFrom: InnerPick | null = null;
+
   select(id: Id | null): void {
+    this.rangeFrom = id && this.history.doc.components.some((c) => c.id === id) ? { component: id, path: [] } : null;
     this.set({ selected: id, picks: [], viewPick: null });
   }
 
   /** A component inside a sub-assembly, clicked in the FeatureManager or in the view: it alone is shown as chosen, and the tree is opened to its row. */
   selectInner(component: Id, path: Id[]): void {
+    this.rangeFrom = { component, path };
     this.set({
       selected: null, picks: [], viewPick: null, innerPicks: [{ component, path }],
       opened: this.state.opened.has(component) ? this.state.opened : new Set([...this.state.opened, component]),
@@ -1814,12 +1831,76 @@ export class AssemblyStore {
 
   /** Ctrl-click on a component inside a sub-assembly, in the FeatureManager or the view: added to what is chosen, or let go. */
   toggleInnerSelected(component: Id, path: Id[]): void {
+    this.rangeFrom = { component, path };
     this.choose(toggleInner(this.selection(), { component, path }), false);
   }
 
   /** Ctrl-click on a whole component. */
   toggleComponentSelected(id: Id, fromView = false): void {
+    this.rangeFrom = { component: id, path: [] };
     this.choose(toggleComponent(this.selection(), id), fromView);
+  }
+
+  /** Shift-click in the FeatureManager: the rows from the one last clicked to this one, in place of what is chosen or (Ctrl too) added to it. `rows`: as they are listed. */
+  selectRange(rows: readonly InnerPick[], to: InnerPick, additive: boolean): void {
+    const range = rangeOf(rows, this.rangeFrom, to);
+    this.choose(additive ? addToSelection(this.selection(), range) : range, false);
+  }
+
+  /** Every use of the same files as what is chosen, here and inside sub-assemblies (「選取相同的零組件」, ADR 0339), what is chosen already first. Suppressed and hidden ones are left out. */
+  identical(): AssemblySelection {
+    const now = this.selection();
+    const doc = this.history.doc;
+    const fileOf = (id: Id): string | undefined => {
+      const f = doc.files.find((x) => x.id === doc.components.find((c) => c.id === id)?.file);
+      return f && joinPath(this.folder, f.path);
+    };
+    const files = new Set<string | null | undefined>([...now.components.map(fileOf), ...now.inner.map((p) => this.subComponents(p.component).find((s) => s.path.join('/') === p.path.join('/'))?.file)]);
+    files.delete(undefined);
+    files.delete(null);
+    const more: AssemblySelection = { components: [], inner: [] };
+    for (const c of doc.components) {
+      if (c.hidden || c.suppressed) continue;
+      if (files.has(fileOf(c.id))) {
+        more.components.push(c.id);
+        continue;
+      }
+      const skipped: Id[][] = [];
+      for (const s of this.subComponents(c.id)) {
+        if (skipped.some((p) => p.every((id, i) => s.path[i] === id))) continue;
+        if (s.hidden || s.suppressed) skipped.push(s.path);
+        else if (files.has(s.file)) more.inner.push({ component: c.id, path: s.path });
+      }
+    }
+    return addToSelection(now, more);
+  }
+
+  selectIdentical(): void {
+    this.choose(this.identical(), false);
+  }
+
+  /** 「隔離」: shows only what is chosen. What is hidden stays so; when none of it is drawn there is nothing to show, and it says so. */
+  isolate(others: IsolateOthers = 'hidden'): void {
+    const { components, inner } = this.selection();
+    if (components.length + inner.length === 0) return;
+    const isolated = { components: [...components], inner, others };
+    if (!this.leaves().some((l) => !l.hidden && isChosen(isolated, { component: l.top, path: l.path }))) return this.host.notify(t('isolate.nothing'), 'error');
+    this.set({ isolated });
+  }
+
+  setIsolateOthers(others: IsolateOthers): void {
+    if (this.state.isolated) this.set({ isolated: { ...this.state.isolated, others } });
+  }
+
+  exitIsolate(): void {
+    if (this.state.isolated) this.set({ isolated: null });
+  }
+
+  /** The parts drawn as they are while some are isolated, by their own ids (a pattern's copies go with their whole component); null: none isolated. */
+  isolatedLeafIds(): string[] | null {
+    const s = this.state.isolated;
+    if (!s) return null;
+    return this.leaves().filter((l) => (l.instanceOf ? s.components.includes(l.top) : isChosen(s, { component: l.top, path: l.path }))).map((l) => l.id);
   }
 
   /** The parts drawn for what `innerPicks` chose, by their own ids: each part, or every part of a sub-assembly inside the sub-assembly. */
@@ -1856,9 +1937,10 @@ export class AssemblyStore {
    * What a box in the view took: whole components, and parts inside sub-assemblies by their own ids. A sub-assembly that is all in the box is chosen as one
    * component, so every command works on it, unless a part of it is hidden: then only the parts that are seen are chosen.
    */
-  selectBox(ids: readonly Id[], parts: readonly string[], additive = false): void {
+  selectBox(ids: readonly Id[], parts: readonly string[], additive = false, invert = false): void {
     const leaves = this.leaves().filter((l) => !l.instanceOf);
     const taken = leaves.filter((l) => parts.includes(l.id));
+    if (invert) return this.choose(invertInSelection(this.selection(), ids, taken, leaves), true);
     const components = ids.filter((id) => !(taken.some((l) => l.top === id) && leaves.some((l) => l.top === id && l.hidden)));
     const inner = taken.filter((l) => !components.includes(l.top)).map((l) => ({ component: l.top, path: l.path }));
     const box = { components, inner };
@@ -1912,12 +1994,12 @@ export class AssemblyStore {
    * 「隱藏」 or 「抑制」 on a component inside a sub-assembly, in this assembly only (ADR 0338). What the files say already is not repeated, so that the component
    * follows its own file again.
    */
-  setInnerState(component: Id, path: readonly Id[], state: 'hidden' | 'suppressed', value: boolean): void {
+  setInnerState(component: Id, path: readonly Id[], state: ComponentState, value: boolean): void {
     this.setStates([], [{ component, path: [...path] }], state, value);
   }
 
   /** The same on whole components and ones inside sub-assemblies together: one undo step. */
-  setStates(components: readonly Id[], inner: readonly InnerPick[], state: 'hidden' | 'suppressed', value: boolean): void {
+  setStates(components: readonly Id[], inner: readonly InnerPick[], state: ComponentState, value: boolean): void {
     const files = withInnerStates({}, this.fileTrees());
     const states = inner.flatMap(({ component, path }) => {
       let tree: SourceTree | undefined = files[component];
@@ -2719,7 +2801,7 @@ export class AssemblyStore {
         const child = childPath ? this.state.files.get(childPath) : undefined;
         const here = [...ids, c.id];
         const now = tree?.kind === 'assembly' ? (tree.doc.components.find((x) => x.id === c.id) ?? c) : c;
-        out.push({ path: here, hidden: !!now.hidden, suppressed: !!now.suppressed, file: childPath, depth: here.length, name: componentName(file?.path, c.instance), assembly: child?.status === 'ok' && !!child.assembly, missing: child?.status === 'missing' || child?.status === 'error' || !child });
+        out.push({ path: here, hidden: !!now.hidden, suppressed: !!now.suppressed, transparent: !!now.transparent, file: childPath, depth: here.length, name: componentName(file?.path, c.instance), assembly: child?.status === 'ok' && !!child.assembly, missing: child?.status === 'missing' || child?.status === 'error' || !child });
         if (childPath) walk(childPath, [...above, path], here, tree?.kind === 'assembly' ? tree.children[c.id] : undefined);
       }
     };
