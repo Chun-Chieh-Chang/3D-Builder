@@ -2,13 +2,11 @@ import { ANGLE_STEP, GRID_SPACING, SNAP_ITEMS } from '@3db/sketch/snaps';
 import { useEffect, useMemo, useState } from 'react';
 import { getLocale, LOCALES, t, type Locale } from '@3db/i18n';
 import { PICK_FILTER_LABEL } from '../strings';
-import { dimensionName, formatMass, formatQuantity, isDimension, massGrams, MATERIALS, materialById, Parameters, PART_TEMPLATES, settingsOf, DRAWING_STANDARDS, type DrawingStandard, type AppearanceTarget, type Command, type DocSettings, type SketchFeature, type ViewName } from '@3db/model';
-import type { LuerId } from '@3db/library';
+import { dimensionName, formatMass, formatQuantity, isDimension, massGrams, MATERIALS, materialById, Parameters, settingsOf, DRAWING_STANDARDS, type DrawingStandard, type NewPartDefaults, type AppearanceTarget, type Command, type DocSettings, type SketchFeature, type ViewName } from '@3db/model';
 import { ACTIONS, shortcutOf } from '../actions';
 import { conflictWith, formatEvent, overrides, resetOverrides, setOverride, subscribeShortcuts } from '../shortcuts';
-import { AUTOSAVE_SECONDS, GENERAL_TOLERANCE_MAX, VIEW_ARROW_STEP } from '../options';
+import { AUTOSAVE_SECONDS, GENERAL_TOLERANCE_MAX, MAX_DIMENSION_PRECISION, VIEW_ARROW_STEP } from '../options';
 import { store, useStore } from '../state/store';
-import { LuerPicker } from './LuerDialog';
 import { GeneralToleranceFields } from './GeneralToleranceFields';
 
 /** Runs a command; the reason it was refused (as the store worded it), or null when it went through. */
@@ -189,7 +187,7 @@ export function EquationsDialog() {
   );
 }
 
-/** 材質 (C14.1) and 文件設定 (B8.4): the material of the part and the mass it gives, the standard, the decimals and the mesh quality. */
+/** 材質 (C14.1) and 文件設定 (B8.4): the material of the part and the mass it gives, the decimals and the mesh quality. */
 function MaterialAndSettings() {
   const doc = useStore((s) => s.doc);
   const volume = useStore((s) => s.result?.mass?.volume ?? null);
@@ -235,16 +233,6 @@ function MaterialAndSettings() {
       )}
       <p className="hint">{t('material.hint')}</p>
       <h4>{t('settings.heading')}</h4>
-      <label className="pm-row">
-        <span>{t('settings.draftStandard')}</span>
-        <select value={settings.draftStandard} onChange={(e) => run({ type: 'setSettings', settings: { draftStandard: e.target.value as DocSettings['draftStandard'] } })} onKeyDown={(e) => e.stopPropagation()}>
-          {(['ISO', 'CNS', 'ANSI', 'JIS', 'GB'] as const).map((x) => (
-            <option key={x} value={x}>
-              {x}
-            </option>
-          ))}
-        </select>
-      </label>
       <label className="pm-row">
         <span>{t('settings.dimensionPrecision')}</span>
         <Field value={String(settings.dimensionPrecision)} onCommit={(v) => run({ type: 'setSettings', settings: { dimensionPrecision: Number(v) } })} />
@@ -781,40 +769,6 @@ export function StlImportDialog() {
   );
 }
 
-/** 新零件（範本） (B1.4): which kind of part to begin with. */
-export function TemplateDialog() {
-  const open = useStore((s) => s.dialog === 'template');
-  const [luer, setLuer] = useState<LuerId>('B.3');
-  if (!open) return null;
-  const close = () => store.openDialog(null);
-  return (
-    <div className="modal-backdrop" onPointerDown={close}>
-      <div className="modal" role="dialog" aria-label={t('template.title')} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && close()}>
-        <h3>{t('template.title')}</h3>
-        <p className="hint">{t('template.hint')}</p>
-        <ul className="template-list">
-          {PART_TEMPLATES.map((x) => (
-            <li key={x.id}>
-              <button onClick={() => store.newPartFromTemplate(x.id)}>
-                <strong>{t(`template.${x.id}`)}</strong>
-                <span className="muted">{t(`template.${x.id}Hint`)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="template-luer">
-          <h4>{t('luer.templateTitle')}</h4>
-          <LuerPicker value={luer} onPick={setLuer} />
-          <button onClick={() => store.newPartFromTemplate(luer)}>{t('luer.create')}</button>
-        </div>
-        <div className="modal-actions">
-          <button onClick={close}>{t('export.cancel')}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** 快速鍵 (D3.3): every action with its shortcut; a click on the field and a key combination changes it. */
 export function ShortcutsDialog() {
   const open = useStore((s) => s.dialog === 'shortcuts');
@@ -876,7 +830,7 @@ export function ShortcutsDialog() {
   );
 }
 
-/** 系統選項 (D8.1): the language, autosave, the template of a new part and what can be picked at first; kept in the browser. */
+/** 系統選項 (D8.1): the language, autosave, what a new part begins with and what can be picked at first; kept in the browser. */
 /** The switches of the sketch snaps in the options, in the order the dialog lists them. */
 const SNAP_FLAGS = ['enabled', ...SNAP_ITEMS, 'grid', 'angle'] as const;
 
@@ -887,6 +841,7 @@ export function OptionsDialog() {
   if (!open) return null;
   const close = () => store.openDialog(null);
   const language = getLocale();
+  const setNewPart = (patch: Partial<NewPartDefaults>) => store.setOptions({ newPart: { ...options.newPart, ...patch } });
   return (
     <div className="modal-backdrop" onPointerDown={close}>
       <div className="modal parameters" role="dialog" aria-label={t('options.title')} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && close()}>
@@ -939,11 +894,28 @@ export function OptionsDialog() {
             value={options.viewCubeStep}
             onChange={(e) => e.target.value !== '' && store.setOptions({ viewCubeStep: Number(e.target.value) })}
           />
-          <label>{t('options.template')}</label>
-          <select value={options.defaultTemplate} onChange={(e) => store.setOptions({ defaultTemplate: e.target.value as (typeof PART_TEMPLATES)[number]['id'] })}>
-            {PART_TEMPLATES.map((x) => (
-              <option key={x.id} value={x.id}>
-                {t(`template.${x.id}`)}
+          <label htmlFor="option-new-part-material">{t('options.newPartMaterial')}</label>
+          <select id="option-new-part-material" data-option="newPartMaterial" value={options.newPart.material ?? ''} onChange={(e) => setNewPart({ material: (e.target.value || null) as NewPartDefaults['material'] })}>
+            <option value="">{t('material.none')}</option>
+            {MATERIALS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {t('material.option', { name: t(`material.${m.id}`), density: m.density })}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="option-new-part-precision">{t('options.newPartPrecision')}</label>
+          <select id="option-new-part-precision" data-option="newPartPrecision" value={options.newPart.dimensionPrecision} onChange={(e) => setNewPart({ dimensionPrecision: Number(e.target.value) })}>
+            {Array.from({ length: MAX_DIMENSION_PRECISION + 1 }, (_, n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="option-new-part-quality">{t('options.newPartQuality')}</label>
+          <select id="option-new-part-quality" data-option="newPartQuality" value={options.newPart.meshQuality} onChange={(e) => setNewPart({ meshQuality: e.target.value as NewPartDefaults['meshQuality'] })}>
+            {(['coarse', 'normal', 'fine'] as const).map((x) => (
+              <option key={x} value={x}>
+                {t(`settings.mesh.${x}`)}
               </option>
             ))}
           </select>

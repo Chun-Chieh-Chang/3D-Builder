@@ -7,7 +7,7 @@ import { applyCommand, DocHistory, isShown, type PartDoc, type Ref } from '@3db/
 import { PlaneGcsSolver } from '@3db/sketch';
 import { Kernel } from '@3db/kernel';
 import { Regenerator } from '@3db/regen';
-import { insertLuer, LUER_IDS, luerTargetProblem, type LuerId } from '@3db/library';
+import { insertLuer, LUER_IDS, luerPartDoc, luerTargetProblem, startLuer, type LuerId } from '@3db/library';
 import { build, circle, extrude, front, rectangle, sketch, statuses } from '../phase1/builders';
 import { Gauge, type P3 } from '../support/luerMeasure';
 
@@ -30,6 +30,37 @@ function planes(doc: PartDoc): { ref: Ref; n: P3; c: P3 }[] {
   return body.topology.faces.flatMap((f, i) => (f.geometry?.type === 'plane' ? [{ ref: { kind: 'face' as const, name: body.names.faces[i]!, fingerprint: { type: 'plane', size: f.area, center: f.center as P3, dir: f.normal as P3 } }, n: f.normal as P3, c: f.center as P3 }] : []));
 }
 const insert = (doc: PartDoc, id: LuerId, target: Parameters<typeof insertLuer>[2]) => insertLuer(doc, id, target).reduce(applyCommand, doc);
+
+describe('beginning a part without a body from a connector (ADR 0337)', () => {
+  it.each(LUER_IDS)('%s: what the part has already stays, the body is that of a new part, and one undo takes it back', (id) => {
+    let doc = build(sketch('s', front, rectangle('r', 0, 0, 7, 5)));
+    doc = applyCommand(doc, { type: 'addVariable', variable: { id: 'var_luer_d', name: 'luer_d', expr: '99' } });
+    doc = applyCommand(doc, { type: 'setProperty', name: 'Standard', value: 'mine' });
+    const history = new DocHistory(doc);
+    history.applyBatch(startLuer(doc, id), 'luer');
+    const r = rebuild(history.doc);
+    expect(bad(r)).toEqual([]);
+    expect(r.bodies).toHaveLength(1);
+    const alone = rebuild(luerPartDoc(id));
+    expect(alone.bodies).toHaveLength(1);
+    const volume = kernel.massProps(alone.body!.shape).volume;
+    expect(volume).toBeGreaterThan(50);
+    expect(kernel.massProps(r.body!.shape).volume).toBeCloseTo(volume, 6);
+    expect(history.doc.features[0]).toEqual(doc.features[0]);
+    expect(history.doc.variables[0]).toEqual(doc.variables[0]);
+    expect(history.doc.properties).toEqual({ ...doc.properties, Standard: 'mine' });
+    history.undo();
+    expect(history.doc).toEqual(doc);
+  });
+
+  it('goes where the rollback bar is, and names the standard in a part that does not say', () => {
+    const doc = { ...build(sketch('s', front, rectangle('r', 0, 0, 7, 5)), extrude('e1', 's', 'boss', { type: 'blind', depth: '2' })), rollbackIndex: 1 };
+    const made = startLuer(doc, 'B.3').reduce(applyCommand, doc);
+    expect(made.features[0]!.id).toBe('s');
+    expect(made.features.at(-1)!.id).toBe('e1');
+    expect(made.properties['Standard']).toBe('ISO 80369-7:2021 B.3');
+  });
+});
 
 describe('adding a connector to a part', () => {
   it('stands on each of the six faces, square to it, and leaves the part below alone', () => {

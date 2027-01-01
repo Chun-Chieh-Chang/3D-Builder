@@ -3,7 +3,7 @@ import type { Translation } from '../index';
 /** Interface wording of the equations and file-properties dialogs (B5.2, B5.3, B8.3). */
 export const equations: Translation = {
   'action.equations': 'Equations',
-  'action.properties': 'File Properties',
+  'action.properties': 'Material and File Properties',
   'tab.tools': 'Tools',
 
   'eq.title': 'Equations',
@@ -23,7 +23,7 @@ export const equations: Translation = {
   'eq.noDimensions': '(no dimensions in the sketches yet)',
   'eq.close': 'Close',
 
-  'props.title': 'File Properties',
+  'props.title': 'Material and File Properties',
   'props.hint': 'Custom properties (vendor, part number …) are saved with the file, and a number can be read in an expression with property(\'name\').',
   'props.name': 'Property name',
   'props.value': 'Value',

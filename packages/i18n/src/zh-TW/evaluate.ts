@@ -63,7 +63,7 @@ export const evaluate = {
   'physical.noMaterial': '沒有選材質的零件，質量不在總質量裡：{names}',
   'physical.unknown': '還沒讀好的零件：{names}',
   'physical.areaNote': '表面積是各零件表面積的總和，不是組合件外殼的面積。',
-  'physical.unitNote': '質量 g、體積 mm³、表面積 mm²、質心 mm、慣性矩 g·mm²（密度用零件檔「檔案屬性」的材質）。',
+  'physical.unitNote': '質量 g、體積 mm³、表面積 mm²、質心 mm、慣性矩 g·mm²（密度用零件檔「材質與檔案屬性」的材質）。',
   'physical.noBody': '沒有可以計算的本體。',
   'physical.computing': '計算中…',
   'physical.exactFailed': '精確積分沒有成功，質心與慣性矩是快速算法的結果；有樣條曲面時可能有誤差。',

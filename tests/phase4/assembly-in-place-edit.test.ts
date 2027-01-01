@@ -63,7 +63,7 @@ describe('the part edited in place in an assembly (ADR 0274 §4)', () => {
 
   it('the commands that would replace the document are off: the part being edited is not thrown away by them', () => {
     const s = editing();
-    for (const id of ['open', 'new-part', 'new-part-template', 'new-assembly', 'new-demo', 'save-as', 'pack-and-go', 'browser-projects', 'import-step-assembly', 'generate-assembly', 'export-iges']) {
+    for (const id of ['open', 'new-part', 'new-assembly', 'new-demo', 'save-as', 'pack-and-go', 'browser-projects', 'import-step-assembly', 'generate-assembly', 'export-iges']) {
       expect(action(id).enabled(s), id).toBe(false);
     }
   });

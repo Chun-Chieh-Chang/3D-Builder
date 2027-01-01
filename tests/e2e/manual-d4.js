@@ -89,7 +89,7 @@ M.run = async () => {
   });
   await step('4 the part file 定位板 opened, 工具 → 檔案屬性: 廠商 and 料號 added and the file saved; the assembly opened again: the parts list has them', async () => {
     await openAsm('定位板.3dbx');
-    await H.action('工具', '檔案屬性');
+    await H.action('工具', '材質與檔案屬性');
     const dlg = document.querySelector('.modal');
     const add = async (name, value) => {
       const [n, v] = [...dlg.querySelectorAll('.eq-table tr:last-child input')];

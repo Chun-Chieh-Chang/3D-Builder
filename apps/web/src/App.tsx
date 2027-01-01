@@ -7,7 +7,7 @@ import { AssemblyViewport } from './components/AssemblyViewport';
 import { CommandBar } from './components/CommandBar';
 import { PartColorsDialog } from './components/PartColorsDialog';
 import { LuerDialog } from './components/LuerDialog';
-import { AppearanceDialog, AutoDrawingDialog, EquationsDialog, OptionsDialog, IgesOptionsDialog, MeshOptionsDialog, PropertiesDialog, ShortcutsDialog, StepOptionsDialog, StlImportDialog, StlOptionsDialog, TemplateDialog } from './components/ParametersDialogs';
+import { AppearanceDialog, AutoDrawingDialog, EquationsDialog, OptionsDialog, IgesOptionsDialog, MeshOptionsDialog, PropertiesDialog, ShortcutsDialog, StepOptionsDialog, StlImportDialog, StlOptionsDialog } from './components/ParametersDialogs';
 import { BrowserProjectsDialog, ProjectFileDialog } from './components/BrowserProjects';
 import { DeleteComponentsDialog, DeleteDialog, DxfImportDialog, FolderDialog, MissingFilesDialog, DetachFileDialog, ConfirmUpdatesDialog, RecoveryDialog, UnpackDialog, UnsavedDialog, WhatsWrongDialog } from './components/Dialogs';
 import { FeatureTree } from './components/FeatureTree';
@@ -193,7 +193,6 @@ export function App() {
       <AutoDrawingDialog />
       <MeshOptionsDialog />
       <StlImportDialog />
-      <TemplateDialog />
       <LuerDialog />
       <ShortcutsDialog />
       <OptionsDialog />

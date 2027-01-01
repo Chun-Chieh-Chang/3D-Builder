@@ -162,17 +162,25 @@ M.run = async () => {
     const five = store.getState().options.autosaveSeconds;
     return { off, on, ten, five, pass: off === false && on === true && ten === 10 && five === 5 };
   });
-  await step('5 「新零件」 使用的範本 鋁件: 「新零件」 makes aluminium 6061; back to 空白', async () => {
-    await S.select(optionsRow('「新零件」使用的範本'), 'aluminium');
+  await step('5 what 「新零件」 begins with: aluminium 6061, 2 decimals, fine; the part open before is not changed; back to the defaults', async () => {
+    await S.select(optionsRow('「新零件」的材質'), 'aluminium6061');
+    await S.select(optionsRow('「新零件」的尺寸小數位數'), '2');
+    await S.select(optionsRow('「新零件」的顯示與輸出品質'), 'fine');
+    const untouched = !store.getState().doc.material && !store.getState().doc.settings;
     await closeDialog();
     await newPart();
-    await H.action('工具', '檔案屬性');
+    await H.action('工具', '材質與檔案屬性');
     const mat = dialog().querySelector('.props-material select').selectedOptions[0].textContent;
+    const noStandard = !dialog().innerText.includes('製圖標準');
+    const settings = { ...store.getState().doc.settings };
     await S.modalButton('關閉');
     await openOptions();
-    await S.select(optionsRow('「新零件」使用的範本'), 'blank');
+    await S.select(optionsRow('「新零件」的材質'), '');
+    await S.select(optionsRow('「新零件」的尺寸小數位數'), '4');
+    await S.select(optionsRow('「新零件」的顯示與輸出品質'), 'normal');
     await closeDialog();
-    return { mat, pass: /鋁合金 6061/.test(mat) && store.getState().options.defaultTemplate === 'blank' };
+    const back = store.getState().options.newPart;
+    return { mat, settings, untouched, noStandard, back, pass: untouched && noStandard && /鋁合金 6061/.test(mat) && settings.dimensionPrecision === 2 && settings.meshQuality === 'fine' && back.material === null && back.dimensionPrecision === 4 && back.meshQuality === 'normal' };
   });
   return S.result('C22');
 };

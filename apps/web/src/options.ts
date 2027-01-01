@@ -1,4 +1,4 @@
-import { cleanGeneralTolerance, DEFAULT_DRAWING_STANDARD, DRAWING_STANDARDS, generalToleranceProblem, PART_TEMPLATES, type DrawingStandard, type GeneralTolerance, type PartTemplateId } from '@3db/model';
+import { cleanGeneralTolerance, DEFAULT_DRAWING_STANDARD, DRAWING_STANDARDS, generalToleranceProblem, materialById, MESH_QUALITY, NEW_PART_DEFAULTS, type DrawingStandard, type GeneralTolerance, type MaterialId, type NewPartDefaults } from '@3db/model';
 import { DEFAULT_SNAPS, parseSnapSettings, type SnapSettings } from '@3db/sketch/snaps';
 
 /**
@@ -10,8 +10,8 @@ export interface SystemOptions {
   autosave: boolean;
   /** How long after the last change the copy is made. */
   autosaveSeconds: number;
-  /** What 「新零件」 makes (B1.4). */
-  defaultTemplate: PartTemplateId;
+  /** The material and document settings 「新零件」 begins with (B1.4, ADR 0337). */
+  newPart: NewPartDefaults;
   /** The drafting standard a new drawing is made to (ADR 0260); at first the system's (`DEFAULT_DRAWING_STANDARD`). */
   drawingStandard: DrawingStandard;
   /** The general tolerance an automatic drawing writes in its title block (ADR 0288), for example `ISO 2768-m`. Blank leaves the field empty, which the drawing's self-check reports. */
@@ -57,7 +57,7 @@ export const VIEW_ARROW_STEP = { min: 1, max: 90 } as const;
 export const DEFAULT_OPTIONS: SystemOptions = {
   autosave: true,
   autosaveSeconds: 5,
-  defaultTemplate: 'blank',
+  newPart: NEW_PART_DEFAULTS,
   drawingStandard: DEFAULT_DRAWING_STANDARD,
   drawingGeneralTolerance: '',
   drawingUnspecifiedTolerance: null,
@@ -80,6 +80,27 @@ const KEY = '3db.options';
 /** A step of the view in degrees, within VIEW_ARROW_STEP; one that is not a number is the default. */
 const angle = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(VIEW_ARROW_STEP.max, Math.max(VIEW_ARROW_STEP.min, v)) : fallback);
 
+/** The most decimals a dimension is shown with, as the `setSettings` command takes them. */
+export const MAX_DIMENSION_PRECISION = 6;
+
+/** What the part templates of older builds stood for: a choice stored by one of them is carried over (ADR 0337). */
+const OLD_TEMPLATES: Readonly<Record<string, Partial<NewPartDefaults>>> = {
+  steel: { material: 'steel' },
+  aluminium: { material: 'aluminium6061' },
+  plastic: { material: 'abs', meshQuality: 'fine' },
+  cns: { material: 'steel', dimensionPrecision: 2 },
+};
+
+function parseNewPart(raw: unknown, template: unknown): NewPartDefaults {
+  if (!raw || typeof raw !== 'object') return { ...NEW_PART_DEFAULTS, ...(typeof template === 'string' && Object.hasOwn(OLD_TEMPLATES, template) ? OLD_TEMPLATES[template] : {}) };
+  const { material, dimensionPrecision: digits, meshQuality } = raw as Record<string, unknown>;
+  return {
+    material: typeof material === 'string' && materialById(material) ? (material as MaterialId) : null,
+    dimensionPrecision: typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= MAX_DIMENSION_PRECISION ? digits : NEW_PART_DEFAULTS.dimensionPrecision,
+    meshQuality: typeof meshQuality === 'string' && Object.hasOwn(MESH_QUALITY, meshQuality) ? (meshQuality as NewPartDefaults['meshQuality']) : NEW_PART_DEFAULTS.meshQuality,
+  };
+}
+
 /** What was stored, taken as far as it can be trusted: a value that is missing or not what it should be is the default. */
 export function parseOptions(raw: unknown): SystemOptions {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -89,7 +110,7 @@ export function parseOptions(raw: unknown): SystemOptions {
   return {
     autosave: typeof o.autosave === 'boolean' ? o.autosave : DEFAULT_OPTIONS.autosave,
     autosaveSeconds: Math.min(AUTOSAVE_SECONDS.max, Math.max(AUTOSAVE_SECONDS.min, Math.round(seconds))),
-    defaultTemplate: PART_TEMPLATES.some((x) => x.id === o.defaultTemplate) ? (o.defaultTemplate as PartTemplateId) : DEFAULT_OPTIONS.defaultTemplate,
+    newPart: parseNewPart(o.newPart, o.defaultTemplate),
     drawingStandard: DRAWING_STANDARDS.includes(o.drawingStandard as DrawingStandard) ? (o.drawingStandard as DrawingStandard) : DEFAULT_OPTIONS.drawingStandard,
     drawingGeneralTolerance: typeof o.drawingGeneralTolerance === 'string' ? o.drawingGeneralTolerance.slice(0, GENERAL_TOLERANCE_MAX) : DEFAULT_OPTIONS.drawingGeneralTolerance,
     // a stored table that is no longer valid is none, not a corrected one: the user is shown the empty choice rather than values they never set

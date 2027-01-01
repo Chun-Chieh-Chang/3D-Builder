@@ -1,4 +1,4 @@
-// ADR 0334: the connectors of ISO 80369-7 through the three ways in: a new part, a part that exists, and the standard parts library of an assembly.
+// ADR 0334: the connectors of ISO 80369-7 through the three ways in: an empty part, a part that has a body, and the standard parts library of an assembly.
 // await __luerConnector.run();
 const here = import.meta.url.slice(0, import.meta.url.lastIndexOf('/') + 1);
 await import(here + 'manual-support.js?' + Date.now());
@@ -17,17 +17,22 @@ const pick = async (label, value) => {
 window.__luerConnector = {
   run: async () => {
     S.steps.length = 0;
-    await S.step('1 a new part begins from the male lock connector B.3', async () => {
+    await S.step('1 an empty part begins from the male lock connector B.3, and one undo empties it', async () => {
       await S.fresh();
-      await H.action('檔案', '新零件（範本）…');
+      await H.action('特徵', 'ISO 80369-7 接頭');
       await pick('接頭', 'B.3');
-      await S.shot('template-dialog');
+      await S.shot('begin-dialog');
       await S.modalButton('用這個接頭開始');
       await H.waitFor(() => state().result && state().doc.features.some((f) => f.type === 'thread'), 20000, 'the connector');
       await H.settle();
       await S.iso();
+      await S.shot('begun');
       const names = state().doc.variables.map((v) => v.name);
-      return { pass: S.failed().length === 0 && state().result.mass.volume > 100 && names.includes('luer_d') && !S.modal(), failed: S.failed(), volume: S.volume() };
+      const failed = S.failed(), volume = state().result.mass.volume, closed = !S.modal();
+      store.undo();
+      await H.settle();
+      const empty = state().doc.features.length === 0 && state().doc.variables.length === 0 && !state().result.mesh;
+      return { pass: failed.length === 0 && volume > 100 && names.includes('luer_d') && closed && empty, failed, volume, empty };
     });
     let before, volume;
     await S.step('2 a block: with nothing selected the command says what to select', async () => {

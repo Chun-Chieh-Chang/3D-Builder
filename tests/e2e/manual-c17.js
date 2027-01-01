@@ -43,7 +43,7 @@ const stepBox = (text) => {
 M.run = async () => {
   await step('1 a 20 × 20 × 20 block; 檔案屬性 → 材質 碳鋼 (7.85): the dialog says 質量 62.80 g, the status bar has a mass', async () => {
     await S.box(20, 20, 20);
-    await H.action('工具', '檔案屬性');
+    await H.action('工具', '材質與檔案屬性');
     const select = dialog().querySelector('.props-material select');
     const option = [...select.options].find((o) => /碳鋼/.test(o.textContent));
     await S.select(select, option.value);

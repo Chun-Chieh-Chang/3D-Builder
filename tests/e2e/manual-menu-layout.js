@@ -86,7 +86,7 @@ M.part = async () => {
   must(document.activeElement?.dataset.help === 'new-part', `Enter: the first command of 檔案: ${document.activeElement?.dataset.help}`);
   key('ArrowDown');
   await H.wait(30);
-  must(document.activeElement?.dataset.help === 'new-part-template', `↓: ${document.activeElement?.dataset.help}`);
+  must(document.activeElement?.dataset.help === 'new-assembly', `↓: ${document.activeElement?.dataset.help}`);
   key('ArrowUp');
   key('ArrowLeft');
   await H.wait(30);

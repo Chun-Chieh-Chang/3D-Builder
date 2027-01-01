@@ -74,6 +74,6 @@ export const library = {
   'luer.added': '已加入接頭 {name}',
   'luer.pickHint': '先在模型上選一個平面，再按住 Ctrl 選圓邊或頂點當中心（可不選），然後重新開啟這個指令。',
   'luer.tooMany': '一次只能選一個平面，和最多一個圓邊或頂點',
-  'luer.templateTitle': '從 ISO 80369-7 接頭開始',
+  'luer.beginHint': '這個零件還沒有本體：接頭會放在原點，下面附一段可以自由修改的底座，接著往下設計。加入後每個尺寸都是變數，可以再改。',
   'luer.create': '用這個接頭開始',
 } as const;

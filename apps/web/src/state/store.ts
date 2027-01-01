@@ -4,7 +4,7 @@ import { importDwg, installDwgEngine } from '../dwg';
 import { activeSheetUnfold, normalizePath } from '@3db/model';
 import { contextPartsOf, type ContextPart, type ContextProblem } from './contextParts';
 import { initialLoftSections } from './loftSections';
-import { insertLuer, isLuerId, luerLabel, luerPartDoc, luerTargetProblem, type LuerId, type LuerTarget } from '@3db/library';
+import { insertLuer, luerLabel, luerTargetProblem, startLuer, type LuerId, type LuerTarget } from '@3db/library';
 import * as Comlink from 'comlink';
 import { DEFAULT_LOCALE, getLocale, LOCALES, setLocale, t, type Locale } from '@3db/i18n';
 import { useSyncExternalStore } from 'react';
@@ -16,8 +16,7 @@ import {
   createDemoPart,
   createEmptyAssembly,
   createEmptyPart,
-  createPartFromTemplate,
-  type PartTemplateId,
+  createNewPart,
   DATUM_PLANES,
   dirName,
   DocHistory,
@@ -467,7 +466,7 @@ export interface UiState {
  /** The live link to an AI agent's MCP server (ADR 0238): off, connecting, on (with the number of batches it applied) or why it ended. */
   ai: AiBridgeStatus;
   /** The equations or file-properties dialog (B5.2, B8.3), when open. */
-  dialog: 'equations' | 'properties' | 'appearance' | 'stepOptions' | 'igesOptions' | 'stlOptions' | 'objOptions' | 'glbOptions' | 'template' | 'shortcuts' | 'options' | 'bom' | 'physical' | 'viewOrientation' | 'browserProjects' | 'aiControl' | 'autoDrawing' | 'luer' | null;
+  dialog: 'equations' | 'properties' | 'appearance' | 'stepOptions' | 'igesOptions' | 'stlOptions' | 'objOptions' | 'glbOptions' | 'shortcuts' | 'options' | 'bom' | 'physical' | 'viewOrientation' | 'browserProjects' | 'aiControl' | 'autoDrawing' | 'luer' | null;
   /** 「自動產生工程圖」's main views to choose from, best first (ADR 0292), while its dialog is open. */
   mainViewChoices: MainViewChoice[] | null;
   /** The file the part was opened from or last saved to (F7.1); null for a part never saved. */
@@ -1691,9 +1690,6 @@ class AppStore {
     }
   }
 
-  /** The template the next 「新零件」 is made from (B1.4). */
-  private template: PartTemplateId | LuerId = 'blank';
-
   /**
    * What the picked elements are (E1 §2.2): the face, or the edges and vertices, asked of the kernel the way the 「測量」 tool asks it — the open part,
    * measured as it is. The answer is kept against the pick it belongs to (`pickKey`), so a late one for an older pick is dropped, and the whole thing
@@ -1742,13 +1738,6 @@ class AppStore {
     this.autosave.enabled = options.autosave;
     this.autosave.delayMs = options.autosaveSeconds * 1000;
     if (!options.autosave) this.autosave.cancel();
-  }
-
-  /** 「新零件（範本）」: the part is made from the template, after 「要儲存變更嗎？」 if the open one has changes. */
-  newPartFromTemplate(id: PartTemplateId | LuerId): void {
-    this.set({ dialog: null });
-    this.template = id;
-    this.guard('new-part');
   }
 
   /** The part the last rebuild was requested for: a change that only touches what is shown needs no new rebuild. */
@@ -2239,6 +2228,17 @@ class AppStore {
     return luerTargetProblem(target) ?? target;
   }
 
+  /** Whether 「ISO 80369-7 接頭」 begins the part: it is built and has no body, so there is nothing for a connector to stand on (ADR 0337). */
+  luerBegins(s: UiState = this.state): boolean {
+    return !!s.result && !s.result.mesh;
+  }
+
+  /** Begins the part, which has no body, from the connector with a base below it, as one step to undo; whether it was added. */
+  beginLuer(id: LuerId): boolean {
+    if ((this.state.active !== 'part' && !this.state.editingPart) || this.state.editing || !this.luerBegins()) return false;
+    return this.applyLuer(id, () => startLuer(this.history.doc, id));
+  }
+
   /** Adds the connector to the part on what is selected, as one step to undo; whether it was added. */
   addLuer(id: LuerId, bore: number): boolean {
     if ((this.state.active !== 'part' && !this.state.editingPart) || this.state.editing) return false;
@@ -2248,8 +2248,12 @@ class AppStore {
       this.notify(problem!, 'error');
       return false;
     }
+    return this.applyLuer(id, () => insertLuer(this.history.doc, id, { ...target, bore }));
+  }
+
+  private applyLuer(id: LuerId, commands: () => Parameters<typeof this.history.applyBatch>[0]): boolean {
     try {
-      this.history.applyBatch(insertLuer(this.history.doc, id, { ...target, bore }), t('luer.title'));
+      this.history.applyBatch(commands(), t('luer.title'));
     } catch (e) {
       this.notify(e instanceof Error ? e.message : String(e), 'error');
       return false;
@@ -4334,9 +4338,8 @@ class AppStore {
     }
   }
 
-  /** 「新零件」: an empty part with the default planes (B1.4). */
+  /** 「新零件」: an empty part with the default planes, and the material and settings the options give new parts (B1.4, ADR 0337). */
   newPart(): void {
-    this.template = this.state.options.defaultTemplate;
     this.guard('new-part');
   }
 
@@ -4401,9 +4404,7 @@ class AppStore {
       return void this.assembly!.startInsert();
     }
     if (action === 'new-demo') return this.load(createDemoPart(), null, null);
-    const template = this.template;
-    this.template = 'blank';
-    this.load(isLuerId(template) ? luerPartDoc(template) : createPartFromTemplate(template), null, null, new Map(), t('doc.untitledPart', { n: ++this.untitledCount }));
+    this.load(createNewPart(this.state.options.newPart), null, null, new Map(), t('doc.untitledPart', { n: ++this.untitledCount }));
   }
 
   private async openFile(): Promise<void> {

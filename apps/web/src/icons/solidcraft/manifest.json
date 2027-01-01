@@ -506,7 +506,6 @@
   },
   "actions": {
     "new-part": "new",
-    "new-part-template": "new",
     "new-demo": "new",
     "new-assembly": "component",
     "insert-component": "component",

@@ -1,7 +1,7 @@
 /** Interface wording of the equations and file-properties dialogs (B5.2, B5.3, B8.3). */
 export const equations = {
   'action.equations': '方程式',
-  'action.properties': '檔案屬性',
+  'action.properties': '材質與檔案屬性',
   'tab.tools': '工具',
 
   'eq.title': '方程式',
@@ -21,7 +21,7 @@ export const equations = {
   'eq.noDimensions': '（草圖裡還沒有尺寸）',
   'eq.close': '關閉',
 
-  'props.title': '檔案屬性',
+  'props.title': '材質與檔案屬性',
   'props.hint': '自訂屬性（廠商、料號…）隨檔案保存，也可以在運算式裡用 property(\'名稱\') 讀取數值。',
   'props.name': '屬性名稱',
   'props.value': '值',

@@ -1,6 +1,6 @@
 import { t } from '@3db/i18n';
 import { countersFor } from './ids';
-import { materialById, type MaterialId } from './materials';
+import { DEFAULT_SETTINGS, materialById, type MaterialId } from './materials';
 import { SCHEMA_VERSION, SKETCH_ORIGIN, type DocSettings, type PartDoc } from './schema';
 import { idsInUse } from './sketch-rules';
 
@@ -83,26 +83,23 @@ export function createDemoPart(): PartDoc {
   return doc;
 }
 
-/**
- * Part templates (B1.4): an empty part with a material and settings chosen beforehand, for the kinds of parts that are made again and again. The default
- * planes and the origin are in every part. Display units are millimetres and degrees in all (the program shows no other yet).
- */
-export const PART_TEMPLATES = [
-  { id: 'blank', material: null, settings: {} },
-  { id: 'steel', material: 'steel', settings: {} },
-  { id: 'aluminium', material: 'aluminium6061', settings: {} },
-  { id: 'plastic', material: 'abs', settings: { meshQuality: 'fine' } },
-  { id: 'cns', material: 'steel', settings: { draftStandard: 'CNS', dimensionPrecision: 2 } },
-] as const satisfies readonly { id: string; material: MaterialId | null; settings: Partial<DocSettings> }[];
+/** What a new part begins with (B1.4, ADR 0337): its material, or none, and the document settings. */
+export interface NewPartDefaults {
+  material: MaterialId | null;
+  dimensionPrecision: number;
+  meshQuality: DocSettings['meshQuality'];
+}
 
-export type PartTemplateId = (typeof PART_TEMPLATES)[number]['id'];
+export const NEW_PART_DEFAULTS: NewPartDefaults = { material: null, dimensionPrecision: DEFAULT_SETTINGS.dimensionPrecision, meshQuality: DEFAULT_SETTINGS.meshQuality };
 
-/** An empty part made from a template. */
-export function createPartFromTemplate(id: PartTemplateId): PartDoc {
+/** An empty part with the material and settings chosen for new parts. A setting that is the program's own default is not written in the part. */
+export function createNewPart(defaults: NewPartDefaults): PartDoc {
   const doc = createEmptyPart();
-  const template = PART_TEMPLATES.find((x) => x.id === id);
-  const material = template?.material ? materialById(template.material) : undefined;
+  const material = defaults.material ? materialById(defaults.material) : undefined;
   if (material) doc.material = { id: material.id, name: t(`material.${material.id}`), density: material.density };
-  if (template && Object.keys(template.settings).length > 0) doc.settings = { ...template.settings };
+  const settings: Partial<DocSettings> = {};
+  if (defaults.dimensionPrecision !== DEFAULT_SETTINGS.dimensionPrecision) settings.dimensionPrecision = defaults.dimensionPrecision;
+  if (defaults.meshQuality !== DEFAULT_SETTINGS.meshQuality) settings.meshQuality = defaults.meshQuality;
+  if (Object.keys(settings).length > 0) doc.settings = settings;
   return doc;
 }

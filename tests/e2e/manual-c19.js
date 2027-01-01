@@ -1,5 +1,5 @@
 // Manual checklist C19 (docs/manual-verification.html): the feature tree with the mouse (a drag of a sketch above a feature, a drag refused because it would put a feature before its own
-// sketch, rename, 註解與標籤, 放進新資料夾, a drag into the folder, fold, rename and dissolve the folder, the filter), 「新零件（範本）…」 and 「快速鍵…」, replayed the way a person
+// sketch, rename, 註解與標籤, 放進新資料夾, a drag into the folder, fold, rename and dissolve the folder, the filter), 「快速鍵…」, replayed the way a person
 // does it in the app's page (http://127.0.0.1:5391, 1280×720; `npm run verify:ui` does it). Not a Vitest test. The drags are DragEvents with a DataTransfer, which is what the
 // browser sends for a drag of a draggable row.
 //
@@ -138,26 +138,6 @@ M.run = async () => {
     const all = [...document.querySelectorAll('[data-feature-row] .name')].map((x) => x.textContent);
     // the filter looks at the type too: 主體 is the renamed 伸長2, still an extrusion; the sketches are gone
     return { some, all, pass: some.join() === '伸長1,主體' && all.length === state().doc.features.length };
-  });
-  await step('9 新零件（範本）…: 鋁件 gives 鋁合金 6061, 塑膠件 ABS, CNS 製圖 carbon steel with the CNS standard and 2 decimals', async () => {
-    const seen = {};
-    for (const [label, expect] of [['鋁件', /鋁合金 6061/], ['塑膠件', /ABS/], ['CNS 製圖', /碳鋼/]]) {
-      store.newPart();
-      if (store.getState().unsaved) await store.answerUnsaved('discard');
-      await H.settle();
-      await H.action('檔案', '新零件（範本）…');
-      const b = [...document.querySelectorAll('.template-list button')].find((x) => x.textContent.includes(label));
-      b.click();
-      await H.settle();
-      await H.action('工具', '檔案屬性');
-      const dlg = document.querySelector('.modal');
-      const mat = dlg.querySelector('.props-material select').selectedOptions[0].textContent;
-      const std = [...dlg.querySelectorAll('.pm-row')].find((r) => r.querySelector('span')?.textContent === '製圖標準')?.querySelector('select')?.value;
-      const dec = [...dlg.querySelectorAll('.pm-row')].find((r) => r.querySelector('span')?.textContent === '尺寸小數位數')?.querySelector('input')?.value;
-      seen[label] = { mat, std, dec, ok: expect.test(mat) };
-      await S.modalButton('關閉');
-    }
-    return { seen, pass: Object.values(seen).every((v) => v.ok) && seen['CNS 製圖'].std === 'CNS' && seen['CNS 製圖'].dec === '2' };
   });
   await step('10 快速鍵…: Ctrl+Shift+E put on 新示範件 and pressed makes the demo part; 還原預設 takes it back', async () => {
     await H.action('工具', '快速鍵…');
