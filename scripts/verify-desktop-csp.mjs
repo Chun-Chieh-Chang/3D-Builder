@@ -301,6 +301,9 @@ try {
   // the font of a drawing is then fetched as on a computer that has none the program may read; no question is left open on the screen
   await send('Browser.setPermission', { permission: { name: 'local-fonts' }, setting: 'denied', origin: 'http://tauri.localhost' });
 
+  // a target has its address before its page is there: a reload then cancels the first load and leaves about:blank (a cold start in CI)
+  await until(() => evaluate(`location.href.startsWith('http://tauri.localhost') && document.readyState === 'complete'`).catch(() => false), 'the first load of the page', 60_000);
+
   await step('start, with the policy on the page and on every script', async () => {
     await send('Page.reload', { ignoreCache: true }, pageSession); // once more from the start, now that violations are listened for
     await started();
