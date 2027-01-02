@@ -126,6 +126,22 @@ function rimPoint(place) {
   });
   throw new Error(`no place on the rim where the view takes the circle: ${seen.join('; ')}`);
 }
+/** A click on nothing: no element, and nothing to measure; what is picked already stays. */
+async function clickNothing(what) {
+  const r = store.viewer.renderer.domElement.getBoundingClientRect();
+  let at = null;
+  for (let k = 1; k < 20 && !at; k++) {
+    const p = { x: r.left + r.width * 0.3, y: r.bottom - (r.height * k) / 40 };
+    const el = store.viewer.elementsAt(p.x, p.y);
+    if (el.face < 0 && el.edge < 0 && el.vertex < 0 && !store.viewer.referenceMeshAt(p.x, p.y) && document.elementFromPoint(p.x, p.y) === store.viewer.renderer.domElement) at = p;
+  }
+  if (!at) throw new Error('no empty place in the view');
+  const before = JSON.stringify(store.getState().measure.picks);
+  await click(at);
+  await H.wait(300); // a pick would have been measured by then
+  const m = store.getState().measure;
+  H.check(JSON.stringify(m.picks) === before && !m.error, `${what}: a click on nothing changes nothing: ${JSON.stringify(m.picks)} ${m.error}`);
+}
 /** 「全部顯示」: everything in the view. */
 async function fitAll() {
   const b = [...document.querySelectorAll('button')].find((x) => /^全部顯示/.test(x.getAttribute('aria-label') ?? x.title ?? x.textContent ?? ''));
@@ -154,9 +170,19 @@ T.part = async () => {
   const id = (P) => P;
   // 1. the top of the plate, away from the hole and the outline: a mesh plane, its normal +z, its area the plate's less the 48-sided hole
   const onTop = [OX + 12, 9, 10];
+  // the mesh is not ready for the first click, which is then one on nothing
+  store.viewer.setReferenceMeshPicking(() => null);
+  await click(screen(onTop));
+  await H.wait(300);
+  H.check(store.getState().measure.picks.length === 0 && !store.getState().measure.error, `a mesh not ready yet: ${JSON.stringify(store.getState().measure.picks)} ${store.getState().measure.error}`);
+  document.querySelector('[data-measure] .primary').click();
+  await openMeasure('工具');
+  await clickNothing('nothing picked');
   await meshReady(onTop);
   await click(screen(onTop));
   let m = await settled(1);
+  await clickNothing('one picked');
+  m = await settled(1);
   H.check(!m.error, `no error: ${m.error}`);
   const e1 = m.report.elements[0];
   H.check(m.picks[0].mesh?.ref.kind === 'plane' && /網格平面/.test(m.picks[0].label), `a mesh plane: ${JSON.stringify(m.picks[0])}`);

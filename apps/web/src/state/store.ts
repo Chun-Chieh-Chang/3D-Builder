@@ -1340,7 +1340,7 @@ class AppStore {
   /** An element was clicked while measuring: a second one is measured to the first, a third starts again, the same one again takes it off. */
   measurePick(kind: MeasureKind, index: number, leaf: string | null): void {
     const m = this.state.measure;
-    if (!m) return;
+    if (!m || index < 0) return; // −1: a click on nothing, which a mesh still being worked out is too
     const word = `${t(`measure.kind.${kind}`)} ${index + 1}`;
     const found = leaf === null ? undefined : this.assembly?.leaves().find((l) => l.id === leaf);
     if (leaf !== null && !found) return;
