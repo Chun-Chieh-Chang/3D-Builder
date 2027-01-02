@@ -404,8 +404,6 @@ try {
     await click(); // the first click asks the worker what there is to pick on the mesh
     await until(() => workersSeen.has('meshPicks.worker'), 'the mesh worker', 10_000);
     await pause(1500); // its answer
-    // until the answer that click counts as one on nothing, which the panel keeps as a pick it cannot measure (so without the policy too: ADR 0344)
-    await evaluate(`document.querySelector('.measure-panel .measure-head button:first-of-type').click()`);
     await click();
     // the top of the plate, 120 by 80 less its holes: the only number of four digits there
     const area = await until(async () => /\b\d{4}(\.\d+)?\b/.exec(await evaluate(`document.querySelector('.measure-panel')?.innerText ?? ''`))?.[0], 'the area of a flat region of the mesh', 10_000);
