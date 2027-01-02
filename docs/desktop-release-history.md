@@ -9,7 +9,8 @@
 
 | 版本 | 首次建置 | 含到的提交 | 安裝檔大小 | 狀態 |
 |---|---|---|---|---|
-| 0.23.0 | 2027-01-01 | `09b2cc80` | 53,822,871 B | GitHub Release `v0.23.0`（Latest，正式公開 2027-01-01T15:49:50Z） |
+| 0.23.1 | 2027-01-02 | `0988be9e` | 53,917,920 B | GitHub Release `v0.23.1`（Latest，正式公開 2027-01-02T13:07:36Z） |
+| 0.23.0 | 2027-01-01 | `09b2cc80` | 53,822,871 B | GitHub Release `v0.23.0`（正式公開 2027-01-01T15:49:50Z） |
 | 0.22.1 | 2026-12-30 | `2b96993d` | 53,744,836 B | GitHub Release `v0.22.1`（正式公開 2026-12-30T13:41:49Z） |
 | 0.22.0 | 2026-12-30 | `2100fdaf` | 53,782,391 B | GitHub Release `v0.22.0`（正式公開 2026-12-30T08:38:00Z） |
 | 0.21.0 | 2026-12-29 | `6dd1db35` | 53,679,081 B | GitHub Release `v0.21.0`（正式公開 2026-12-29T12:32:13Z） |
@@ -64,6 +65,19 @@
 - 輸出方式：開啟有爆炸步驟的組合件，選「檔案 → 輸出互動拆解示意」，再用支援 WebGL 2 的瀏覽器開啟下載的 HTML。
 - 本機以正式 Web 建置與實際執行 NSIS 後的桌面程式，各從選單下載金樣夾具 HTML。兩份檔案共用 SHA-256 `0D956A92439C8F593155601E5F2C281DB847A11D73CB769A7C79D6C2E63DCC8E`，各 726,152 B。Chrome 斷網開啟兩份檔案，逐步位姿與 BOM 高亮測試通過，HTTP(S) 請求為 0。
 - x64 驗收安裝包為 13,129,167 B，SHA-256 `7588569A0C9A14F36CA3EB64136181F215C7EBF53A78EA532C5010175C70839E`。NSIS 以獨立目錄執行成功，驗收後還原原有安裝登錄並核對原程式雜湊。
+
+## 0.23.1（2027-01-02）
+
+- **升版提交**：`6b239561`；標籤 `v0.23.1` 指向 `0988be9e`（PR #94 的合併）。由 `0.23.0` 升第三碼，只有修正與加速；檔案格式不變。
+- **重點變更**（[ADR 0343](adr/0343-freed-memory-and-thread-views.md)，由 3D-Craft 搬回）：
+  - libcascade 升為 3.1.0，用過的幾何記憶體真的歸還。
+  - 沿螺紋方向的視圖由網格計算；線條與舊版不同。塗彩與重疊線的計算減少。
+  - 修正組合件 STEP 匯入後的面顏色、楷體下載網址、匯出提醒的時機、被切掉的介面文字。
+- **格式相容性**：零件 `104`、組合件 `12`、工程圖 `53` 都不變。
+- **發佈**：[GitHub Release v0.23.1](https://github.com/Chun-Chieh-Chang/3D-Builder/releases/tag/v0.23.1)（`Latest`，`2027-01-02T13:07:36Z`）；`3D-Builder_0.23.1_x64-setup.exe` 53,917,920 B（未簽章），SHA-256 `24b0dd68cbb871edb119a2dfadbf4beae8cd1e72af8fea9e2f8155d03d990b9d`（發佈流程核對，另由公開網址重新下載核對，一致）。
+- **CI**：[`windows-release-package` run 53300433659](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/53300433659)（含 `0.23.0 → 0.23.1` 升級、MCP 驗收、安裝內容比對、解除安裝）；[全量單元測試 run 53298166820](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/53298166820)（7975 項通過、26 項略過、0 失敗；在 `e0965eb8` 上跑，之後只改了版號）；[`main` 的 `Repository integrity` run 53300393213](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/53300393213)；[`Tag release` run 53300394628](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/53300394628)；[`Publish GitHub Release` run 53301599510](https://github.com/Chun-Chieh-Chang/3D-Builder/actions/runs/53301599510)。
+- **瀏覽器**：合併前的分支上分三組跑完整 `verify:ui`，359／359 通過。
+- **未驗**：安裝檔沒有實機試用；真實組合件、舊版 WebView2、真正的 NAS 共用資料夾。
 
 ## 0.23.0（2027-01-01）
 
