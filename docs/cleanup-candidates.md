@@ -1,6 +1,22 @@
 # 清理盤點與保留政策
 
-更新日期：2026-12-07。舊盤點已封存於[2026-10-07至10-20紀錄](archive/cleanup-through-2026-10-20.md)，其中當時的刪除限制、數量和本機路徑不作今天的清理判定。
+更新日期：2027-01-02。舊盤點已封存於[2026-10-07至10-20紀錄](archive/cleanup-through-2026-10-20.md)，其中當時的刪除限制、數量和本機路徑不作今天的清理判定。
+
+## 2027-01-02：清理低風險的本機檔案
+
+使用者看過風險分級後，只同意清除低風險一級。22 項、約 352 MB 移到資源回收筒（`out/` 由 440 MB 降到 143 MB）；Git 殘留直接刪除。全部是未追蹤的本機檔。
+
+| 項目 | 大小 | 理由 |
+|---|---|---|
+| `out/release-0.21.0`、`out/rel-0.22.0-main`、`out/rel-0.22.0-public` | 222 MB | 舊版安裝檔與發行紀錄；兩個公開安裝檔的 SHA-256 與 GitHub Release 相同，可再下載。CI 版安裝檔與測試日誌沒有其他副本 |
+| `apps/web/dist` | 54 MB | 12-27 的建置產物，舊於原始碼；建置會重產 |
+| `out/locked`、`out/main-check` | 27 MB | 換下的舊程式檔；連結全部失效的空殼 |
+| `out/` 的 `model-grid`、`panes`、`shots-inner`、`words-shots`、`verify-ui-recycle`、`live`、`ui`、`verify-pre094`，以及 `chrome-probe.mjs`、`chrome-probe2.mjs`、`min-vitest.config.mjs`、`pr64-checks.txt`、`install-0.22.0.log`、`install-0.22.0.ps1`、`release-notes-0.22.0.md`、`verify-ui-slice3.log` | 約 49 MB | 已完成工作的截圖、探針與日誌 |
+| `.git/objects` 的 81 個 `tmp_*` 與 `maintenance.lock` | 約 6 MB | 中斷的 Git 操作所留；空的鎖檔自 2026-11-12 起留存。刪除前確認沒有 Git 程序，刪除後 `git fsck --connectivity-only` 通過 |
+
+- **影響**：文件中引用 `out/verify-ui-recycle`、`out/live`、`out/ui` 的舊紀錄，其證據檔已不在原處（文字紀錄仍在）。
+- **中風險，未清**（約 145 MB）：舊進度頁與日誌、`out/ui-polish`、`scratch/leak`、`.qoder/`、AI 代理測試成績等；`out/c2-investigation` 依 [handoff](../handoff.md) 保留供比對。
+- **高風險，保留**：`out/agent`、`out/R1-16148`、`out/R1-9035` 有些檔案在 `3DB實機確認` 沒有相同副本，清除前要先搬過去；`out/review-v4`、`out/r1-v4-recovery`、`scratch/r1-review`、`scratch/r110226` 是客戶零件的審閱與還原資料；`apps/mcp/dist` 供 MCP 伺服器使用；`scratch/s15a` 供 Enersol 治具的驗證程式使用；`sync.ffs_db` 是同步紀錄；`docs/design/property-panel` 未入庫，無法從 Git 還原。
 
 ## 2026-12-07：分級清理本機暫存、建置快取與歷史文件封存
 
