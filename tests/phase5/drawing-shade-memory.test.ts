@@ -41,10 +41,10 @@ describe('shading and the heap', () => {
     };
     const shaded = run(2000, undefined, true);
     const free = freesNothing(kernel);
-    const control = run(1000, { origin: [0, 0, 10], normal: [0, 0, 1] }, false);
+    const control = run(2500, { origin: [0, 0, 10], normal: [0, 0, 1] }, false);
     free();
     expect(kernel.liveShapes).toBe(live);
     expect(control).toBeGreaterThan(0);
-    console.info(`heap growth: 2000 shaded views ${shaded.toFixed(2)} MiB, control 1000 sections ${control.toFixed(2)} MiB (from ${(initial! / MiB).toFixed(0)} MiB)`);
+    console.info(`heap growth: 2000 shaded views ${shaded.toFixed(2)} MiB, control 2500 sections ${control.toFixed(2)} MiB (from ${(initial! / MiB).toFixed(0)} MiB)`);
   }, 300_000);
 });

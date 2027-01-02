@@ -376,6 +376,11 @@ interface Delta {
    */
   tools?: { shape: ShapeId; names: ElementNames }[];
   /**
+   * With `tools`: what they took away, which then is no longer in `removed`. Worked out only when it is asked for: nothing is made from it, only the check
+   * that the instances do not run into one another may need it (ADR 0345).
+   */
+  taken?: () => Delta['removed'];
+  /**
    * When the seeds are bosses only: their tools (owned by `seedTools`). Each instance fuses them in turn, moved, rather than relying on `cut(after, before)`
    * between two nearly identical bodies where OCCT can silently drop a tangent solid (symmetric to ADR 0257 for cuts).
    */
@@ -598,6 +603,9 @@ export function holeFaces(topology: Topology, seeds: number[]): number[] {
   return [...inside];
 }
 
+/** Whether two boxes have nothing in common: what is in them cannot overlap. */
+const boxesApart = (a: { min: Vec3; max: Vec3 }, b: { min: Vec3; max: Vec3 }): boolean => [0, 1, 2].some((i) => a.max[i]! < b.min[i]! + 1e-7 || b.max[i]! < a.min[i]! + 1e-7);
+
 /** Rotates v about the unit axis k by angle t (Rodrigues). */
 function rotate(v: Vec3, k: Vec3, t: number): Vec3 {
   const c = Math.cos(t);
@@ -762,7 +770,7 @@ export class Regenerator {
     for (const b of set.list) {
       if (b.surface || b.curve) continue;
       try {
-        sum += this.kernel.massProps(b.shape).volume;
+        sum += this.kernel.massVolume(b.shape);
       } catch (e) {
         rethrowTrap(e);
         return null;
@@ -1238,19 +1246,19 @@ export class Regenerator {
     const after = next.filter((b) => !b.surface);
     if (before.length !== 1 || after.length !== 1 || before[0]!.shape === after[0]!.shape) return;
     const k = this.kernel;
-    const vBefore = k.massProps(before[0]!.shape).volume;
-    const vAfter = k.massProps(after[0]!.shape).volume;
+    const vBefore = k.massVolume(before[0]!.shape);
+    const vAfter = k.massVolume(after[0]!.shape);
     if (!(vBefore - vAfter > (sheet.mapping ? 1e-9 : 1e-6 * vBefore + 1e-9))) return;
     try {
       const r = k.boolean('cut', before[0]!.shape, after[0]!.shape);
-      if (k.massProps(r.shape).volume <= 1e-9) return void k.release(r.shape);
+      if (k.massVolume(r.shape) <= 1e-9) return void k.release(r.shape);
       this.owned.push(r.shape);
       sheet.cuts.push({ feature: feature.id, shape: r.shape });
       if (sheet.mapping) {
         const own = (shape: ShapeId) => { this.owned.push(shape); return shape; };
-        const beforePanels = sheet.mapping.panels.reduce((a,p) => a + k.massProps(p.shape).volume, 0);
+        const beforePanels = sheet.mapping.panels.reduce((a,p) => a + k.massVolume(p.shape), 0);
         const panels = sheetClipPanels(k, sheet.mapping.panels, after[0]!.shape, own);
-        const removed = beforePanels - panels.reduce((a,p) => a + k.massProps(p.shape).volume, 0);
+        const removed = beforePanels - panels.reduce((a,p) => a + k.massVolume(p.shape), 0);
         if (Math.abs(removed - (vBefore - vAfter)) > 1e-3 * (vBefore - vAfter) + 1e-6) sheet.mapping.notIncluded.push({ feature: feature.id, why: 'bend' });
         sheet.mapping.panels = panels;
       }
@@ -2873,14 +2881,14 @@ export class Regenerator {
     const part = (op: 'cut', target: ShapeId, tool: ShapeId | null, targetNames: ElementNames, toolNames: ElementNames, total: number): Delta['added'] => {
       if (tool === null) return { shape: k.copy(target), names: targetNames };
       const r = k.boolean(op, target, tool);
-      if (k.massProps(r.shape).volume <= 1e-9 * Math.max(total, 1e-12)) {
+      if (k.massVolume(r.shape) <= 1e-9 * Math.max(total, 1e-12)) {
         k.release(r.shape);
         return null;
       }
       const topology = k.topology(r.shape);
       return { shape: r.shape, names: nameElements(r.faceOrigins, topology, { featureId: pattern, input: concatNames(targetNames, toolNames) }) };
     };
-    const total = Math.max(k.massProps(after.shape).volume, before.shape === null ? 0 : k.massProps(before.shape).volume);
+    const total = Math.max(k.massVolume(after.shape), before.shape === null ? 0 : k.massVolume(before.shape));
     const tools = plan.seeds.map((id) => this.seedTools.get(id));
     const allTools = tools.every((x) => x && x.length > 0) ? tools.flatMap((x) => x!) : undefined;
     // what a cut added, or a boss took away, is empty: not worked out, since the boolean of two bodies that share nearly every face is where it fails (ADR 0257)
@@ -2892,16 +2900,14 @@ export class Regenerator {
         : part('cut', after.shape, before.shape, after.names, before.names, total);
     const cutTools = !plan.adds && plan.removes && allTools ? allTools : undefined;
     const removed =
-      before.shape === null || !plan.removes
+      before.shape === null || !plan.removes || cutTools
         ? null
-        : cutTools
-          ? this.commonWithTools(pattern, before.shape, before.names, cutTools, total)
-          : part('cut', before.shape, after.shape, before.names, after.names, total);
+        : part('cut', before.shape, after.shape, before.names, after.names, total);
     this.deltas.set(pattern, {
       added,
       removed,
       newBody: added !== null && set.list.length > before.bodies,
-      ...(cutTools ? { tools: cutTools } : {}),
+      ...(cutTools && before.shape !== null ? { tools: cutTools, taken: () => this.commonWithTools(pattern, before.shape!, before.names, cutTools, total) } : {}),
       ...(bossTools ? { bossTools } : {}),
     });
   }
@@ -2917,7 +2923,7 @@ export class Regenerator {
           continue;
         }
         const r = k.boolean('cut', tool.shape, before);
-        if (k.massProps(r.shape).volume <= 1e-9 * Math.max(total, 1e-12)) {
+        if (k.massVolume(r.shape) <= 1e-9 * Math.max(total, 1e-12)) {
           k.release(r.shape);
           continue;
         }
@@ -2941,7 +2947,7 @@ export class Regenerator {
     try {
       for (const tool of tools) {
         const r = k.boolean('common', before, tool.shape);
-        if (k.massProps(r.shape).volume <= 1e-9 * Math.max(total, 1e-12)) {
+        if (k.massVolume(r.shape) <= 1e-9 * Math.max(total, 1e-12)) {
           k.release(r.shape);
           continue;
         }
@@ -3046,7 +3052,7 @@ export class Regenerator {
     const failed = plan.seeds.find((id) => this.statuses.get(id) !== 'ok');
     if (failed) throw new FeatureError(t('pattern.seedFailed', { name: this.featureNames.get(failed) ?? failed }));
     const delta = this.deltas.get(f.id);
-    if (!delta || (!delta.added && !delta.removed)) throw new FeatureError(t('pattern.seedChangedNothing'));
+    if (!delta || (!delta.added && !delta.removed && !delta.tools)) throw new FeatureError(t('pattern.seedChangedNothing'));
     return delta;
   }
 
@@ -3133,15 +3139,21 @@ export class Regenerator {
       // a run of bosses is repeated by its tools, moved and fused in turn (avoiding tangent drop in cut(after, before));
       // overlap checks still run on `delta.added` (what the bosses actually added outside the parent body)
       const adds = delta.added && (!delta.bossTools || check.overlap) ? make(delta.added) : [];
-      // a run of cuts is repeated by its tools, moved (ADR 0257); whether the instances run into one another is still told by what the cuts took away
-      const removedCopies = delta.removed ? make(delta.removed) : [];
+      // a run of cuts is repeated by its tools, moved (ADR 0257)
       let joinedTools: ShapeId | null = null;
-      const cutTool = delta.removed && delta.tools ? (delta.tools.length === 1 ? delta.tools[0]! : { shape: (joinedTools = k.join(delta.tools.map((x) => x.shape))), names: delta.tools.slice(1).reduce((acc, x) => concatNames(acc, x.names), delta.tools[0]!.names) }) : null;
-      const cuts = cutTool ? make(cutTool) : removedCopies;
+      const cutTool = delta.tools ? (delta.tools.length === 1 ? delta.tools[0]! : { shape: (joinedTools = k.join(delta.tools.map((x) => x.shape))), names: delta.tools.slice(1).reduce((acc, x) => concatNames(acc, x.names), delta.tools[0]!.names) }) : null;
+      const cuts = cutTool ? make(cutTool) : delta.removed ? make(delta.removed) : [];
       if (joinedTools !== null) k.release(joinedTools);
       if (check.overlap) {
         this.noOverlap(delta.added?.shape ?? null, adds);
-        this.noOverlap(delta.removed?.shape ?? null, removedCopies);
+        if (!delta.tools) this.noOverlap(delta.removed?.shape ?? null, cuts);
+        // whether instances of a run of cuts run into one another is told by what the cuts took away; tools that are apart took away material that is apart
+        else if (!this.toolsApart(delta.tools.map((x) => x.shape), instances.map((p) => p.motion))) {
+          const taken = delta.taken!();
+          if (!taken) throw new FeatureError(t('pattern.seedChangedNothing'));
+          pending.add(taken.shape);
+          this.noOverlap(taken.shape, make(taken));
+        }
       }
       for (let i = 0; i < instances.length; i++) {
         const label = instances[i]!.label;
@@ -3198,19 +3210,47 @@ export class Regenerator {
     }
   }
 
+  /**
+   * Whether the cut tools of each instance, and the seed's own, share nothing with those of any other (ADR 0345). Tools are plain sweeps, so their common is several times quicker than that
+   * of what they took out of the body. False also when it cannot be told: `noOverlap` then decides as it always has.
+   */
+  private toolsApart(tools: ShapeId[], motions: Motion[]): boolean {
+    const k = this.kernel;
+    const moved: ShapeId[] = [];
+    try {
+      const groups = [tools, ...motions.map((m) => tools.map((x) => { const shape = k.transformed(x, m); moved.push(shape); return shape; }))].map((g) => g.map((shape) => ({ shape, box: k.bounds(shape) })));
+      for (let i = 0; i < groups.length; i++) {
+        for (let j = i + 1; j < groups.length; j++) {
+          for (const a of groups[i]!) {
+            for (const b of groups[j]!) {
+              if (boxesApart(a.box, b.box)) continue;
+              const r = k.common(a.shape, b.shape, 0);
+              if (r.shape !== null) k.release(r.shape);
+              if (r.volume > 0) return false;
+            }
+          }
+        }
+      }
+      return true;
+    } catch (e) {
+      rethrowTrap(e);
+      return false;
+    } finally {
+      for (const shape of moved) k.release(shape);
+    }
+  }
+
   /** The instances of one kind of delta must not run into one another or into the seed's own: the spacing is smaller than what is repeated. */
   private noOverlap(seed: ShapeId | null, tools: { label: string; shape: ShapeId }[]): void {
     const k = this.kernel;
     const all = [...(seed === null ? [] : [{ label: t('pattern.seedLabel'), shape: seed }]), ...tools.map((x) => ({ ...x, label: t('pattern.instanceName', { label: x.label }) }))].map((x) => ({ ...x, box: k.bounds(x.shape) }));
-    const eps = 1e-7;
-    const apart = (a: { min: Vec3; max: Vec3 }, b: { min: Vec3; max: Vec3 }) => [0, 1, 2].some((i) => a.max[i]! < b.min[i]! + eps || b.max[i]! < a.min[i]! + eps);
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
-        if (apart(all[i]!.box, all[j]!.box)) continue;
+        if (boxesApart(all[i]!.box, all[j]!.box)) continue;
         const r = k.boolean('common', all[i]!.shape, all[j]!.shape);
-        const shared = k.massProps(r.shape).volume;
+        const shared = k.massVolume(r.shape);
         k.release(r.shape);
-        if (shared > 1e-6 * Math.min(k.massProps(all[i]!.shape).volume, k.massProps(all[j]!.shape).volume)) throw new FeatureError(t('pattern.overlap', { a: all[i]!.label, b: all[j]!.label }));
+        if (shared > 1e-6 * Math.min(k.massVolume(all[i]!.shape), k.massVolume(all[j]!.shape))) throw new FeatureError(t('pattern.overlap', { a: all[i]!.label, b: all[j]!.label }));
       }
     }
   }
@@ -3304,8 +3344,8 @@ export class Regenerator {
       }
       const tool = toolFor(b);
       const r = k.boolean(op, b.shape, tool.shape);
-      const before = k.massProps(b.shape).volume;
-      const after = k.massProps(r.shape).volume;
+      const before = k.massVolume(b.shape);
+      const after = k.massVolume(r.shape);
       if (after <= 1e-9 * before) {
         k.release(r.shape);
         removed.push(b.id);
@@ -4276,14 +4316,14 @@ export class Regenerator {
     if (!session || session.feature !== f.unfold) throw new FeatureError(t('sheetState.noUnfold'));
     const removed = own(k.boolean('cut', session.blank, current.shape).shape);
     const extra = own(k.boolean('cut', current.shape, session.blank).shape);
-    if (k.massProps(extra).volume > 1e-7) throw new FeatureError(t('sheetState.cutOnly'));
-    const volume = k.massProps(removed).volume;
+    if (k.massVolume(extra) > 1e-7) throw new FeatureError(t('sheetState.cutOnly'));
+    const volume = k.massVolume(removed);
     let mapped = 0;
     const tools: ShapeId[] = [];
     const flatCuts: {shape:ShapeId; zone?:number}[]=[];
     for (const piece of session.pieces) {
       const portion = own(k.boolean('common', removed, piece.shape).shape);
-      const v = k.massProps(portion).volume;
+      const v = k.massVolume(portion);
       if (v <= 1e-8) continue;
       if(piece.foldedCurve)throw new FeatureError(t('sheetCurve.notUnfolded'));
       mapped += v;
@@ -4300,8 +4340,8 @@ export class Regenerator {
     }
     for (const body of list) if (!this.owned.includes(body.shape)) this.owned.push(body.shape);
     if (list.length !== 1 || !k.isValid(list[0]!.shape) || k.solidCount(list[0]!.shape) !== 1) throw new FeatureError(t('sheetMapping.invalidFlat'));
-    const expectedRemoval=tools.reduce((sum,tool)=>sum+k.massProps(tool).volume,0);
-    const actualRemoval=k.massProps(session.folded).volume-k.massProps(list[0]!.shape).volume;
+    const expectedRemoval=tools.reduce((sum,tool)=>sum+k.massVolume(tool),0);
+    const actualRemoval=k.massVolume(session.folded)-k.massVolume(list[0]!.shape);
     if(Math.abs(expectedRemoval-actualRemoval)>1e-6*Math.max(1,expectedRemoval))throw new FeatureError(t('sheetCurve.buildFailed'));
     // Each planar patch keeps its manufacturing transform; only the cut-away material changes.
     sheet.mapping.panels = sheetClipPanels(k, sheet.mapping.panels, list[0]!.shape, own);
@@ -4371,7 +4411,7 @@ export class Regenerator {
         const r = k.boolean('common', plate.shape, cutter.shape);
         k.release(cutter.shape);
         const topology = k.topology(r.shape);
-        return keep({ shape: r.shape, topology, names: nameElements(r.faceOrigins, topology, { ...ctx, input: concatNames(plate.names, cutNames) }), volume: k.massProps(r.shape).volume });
+        return keep({ shape: r.shape, topology, names: nameElements(r.faceOrigins, topology, { ...ctx, input: concatNames(plate.names, cutNames) }), volume: k.massVolume(r.shape) });
       };
       const A = piece(-reach, -BA / 2, 'a');
       const Z = piece(-BA / 2, BA / 2, 'z');
@@ -4395,7 +4435,7 @@ export class Regenerator {
       const axis = unit(cross(p, up));
       const bendOp = this.capsNamed(k.revolve(frameS, [section], { origin: center, dir: axis }, theta), 'mid.bend', 'start', 'end');
       const bendTopology = k.topology(bendOp.shape);
-      const bend = keep({ shape: bendOp.shape, topology: bendTopology, names: nameElements(bendOp.faceOrigins, bendTopology, ctx), volume: k.massProps(bendOp.shape).volume });
+      const bend = keep({ shape: bendOp.shape, topology: bendTopology, names: nameElements(bendOp.faceOrigins, bendTopology, ctx), volume: k.massVolume(bendOp.shape) });
       // the side that turns: slid up to the start of the zone, then turned about the axis of the bend (its faces keep their order, so they keep their names)
       const slide = add([0, 0, 0], p, -BA);
       const R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => rotate(e as Vec3, axis, theta));
@@ -4410,7 +4450,7 @@ export class Regenerator {
       };
       const ab = join(A, bend);
       const abb = join(ab, B2);
-      const volume = k.massProps(abb.shape).volume;
+      const volume = k.massVolume(abb.shape);
       const expected = A.volume + B.volume + bend.volume;
       if (k.solidCount(abb.shape) !== 1 || !k.isValid(abb.shape) || Math.abs(volume - expected) > 1e-3 * expected + 1e-6) throw new FeatureError(t('midBend.collides'));
       const motion: SheetRigid = { R: [R[0]![0], R[1]![0], R[2]![0], R[0]![1], R[1]![1], R[2]![1], R[0]![2], R[1]![2], R[2]![2]], t: shift };
@@ -4494,7 +4534,7 @@ export class Regenerator {
         const r = k.boolean('common', plate.shape, cutter.shape);
         k.release(cutter.shape);
         const topology = k.topology(r.shape);
-        return keep({ shape: r.shape, topology, names: nameElements(r.faceOrigins, topology, { ...ctx, input: concatNames(plate.names, cutNames) }), volume: k.massProps(r.shape).volume });
+        return keep({ shape: r.shape, topology, names: nameElements(r.faceOrigins, topology, { ...ctx, input: concatNames(plate.names, cutNames) }), volume: k.massVolume(r.shape) });
       };
       const A = piece(-reach, 0, 'a');
       const Z = piece(0, Lblank, 'z');
@@ -4545,7 +4585,7 @@ export class Regenerator {
       const jogFrame: PlaneFrame = { origin: frameOrigin, xDir: p, yDir: up, normal: axis };
       const jogOp = this.capsNamed(k.extrude(jogFrame, [jogRegion], add([0, 0, 0], axis, w)), 'jog.mid', 'start', 'end');
       const jogTopology = k.topology(jogOp.shape);
-      const jogBody = keep({ shape: jogOp.shape, topology: jogTopology, names: nameElements(jogOp.faceOrigins, jogTopology, ctx), volume: k.massProps(jogOp.shape).volume });
+      const jogBody = keep({ shape: jogOp.shape, topology: jogTopology, names: nameElements(jogOp.faceOrigins, jogTopology, ctx), volume: k.massVolume(jogOp.shape) });
 
       // Move side B: translated by (uEnd - Lblank) along p, and H along up
       const delta = add(add([0, 0, 0], p, uEnd - Lblank), up, H);
@@ -4560,7 +4600,7 @@ export class Regenerator {
       };
       const ab = join(A, jogBody);
       const abb = join(ab, B2);
-      const volume = k.massProps(abb.shape).volume;
+      const volume = k.massVolume(abb.shape);
       const expected = A.volume + B.volume + jogBody.volume;
       if (k.solidCount(abb.shape) !== 1 || !k.isValid(abb.shape) || Math.abs(volume - expected) > 1e-3 * expected + 1e-6) throw new FeatureError(t('jog.collides'));
       const own = (shape: ShapeId) => { this.owned.push(shape); return shape; };
@@ -4917,10 +4957,10 @@ export class Regenerator {
       bendTool = b.tool;
       flangeTool = g.tool;
       named = { bend: b.names, flange: g.names };
-      toolVolume = this.kernel.massProps(bendTool.shape).volume + this.kernel.massProps(flangeTool.shape).volume;
+      toolVolume = this.kernel.massVolume(bendTool.shape) + this.kernel.massVolume(flangeTool.shape);
     }
 
-    const volume = (list: readonly BodyState[]) => list.reduce((a, b) => a + (b.surface ? 0 : this.kernel.massProps(b.shape).volume), 0);
+    const volume = (list: readonly BodyState[]) => list.reduce((a, b) => a + (b.surface ? 0 : this.kernel.massVolume(b.shape)), 0);
     const near = (a: number, b: number, scale: number) => Math.abs(a - b) <= 1e-3 * scale + 1e-6;
     let list: readonly BodyState[] = set.list;
     const before = volume(list);
@@ -5383,7 +5423,7 @@ export class Regenerator {
       }
       const r = k.thicken(from, f.both ? Math.abs(thickness) : thickness);
       const topology = k.topology(r.shape);
-      this.info = t('surface.thickenInfo', { max: r.gap.max.toFixed(3), thickness: String(Math.abs(thickness)), volume: k.massProps(r.shape).volume.toFixed(1) });
+      this.info = t('surface.thickenInfo', { max: r.gap.max.toFixed(3), thickness: String(Math.abs(thickness)), volume: k.massVolume(r.shape).toFixed(1) });
       const state: BodyState = { id: f.keepSurface ? f.id : b.id, shape: r.shape, topology, names: nameElements(r.faceOrigins, topology, { featureId: f.id, role: 'thicken', input: names }), by: f.id };
       if (f.keepSurface) return [...set.list, state];
       return set.list.map((x) => (x === b ? state : x));

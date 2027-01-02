@@ -60,7 +60,7 @@ const CASES: Case[] = [
   },
   {
     what: 'thicken a cylindrical face',
-    turns: 60,
+    turns: 150, // 60 until ADR 0345: a turn keeps less now that nothing is worked out twice
     minControl: 20,
     maxNow: 20,
     setup: async (k) => {

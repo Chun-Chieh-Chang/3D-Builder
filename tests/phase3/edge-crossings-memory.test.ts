@@ -41,11 +41,11 @@ describe('curve evaluation and the heap', () => {
     expect(found).toBe(2000 * 12); // the 9 places of y = 0, the 3 shared turn ends counted by both turns
     const beforeControl = heap()!;
     const free = freesNothing(kernel);
-    for (let n = 0; n < 1000; n++) kernel.sectionView(plate, { origin: [0, 0, 10], normal: [0, 0, 1] }, [0, 1, 0]);
+    for (let n = 0; n < 2500; n++) kernel.sectionView(plate, { origin: [0, 0, 10], normal: [0, 0, 1] }, [0, 1, 0]);
     free();
     const control = (heap()! - beforeControl) / MiB;
     expect(kernel.liveShapes).toBe(live);
     expect(control).toBeGreaterThan(0);
-    console.info(`heap growth: 2000 rounds of crossings + nearest ${curves.toFixed(2)} MiB, control 1000 sections ${control.toFixed(2)} MiB (from ${(initial! / MiB).toFixed(0)} MiB)`);
+    console.info(`heap growth: 2000 rounds of crossings + nearest ${curves.toFixed(2)} MiB, control 2500 sections ${control.toFixed(2)} MiB (from ${(initial! / MiB).toFixed(0)} MiB)`);
   }, 600_000);
 });

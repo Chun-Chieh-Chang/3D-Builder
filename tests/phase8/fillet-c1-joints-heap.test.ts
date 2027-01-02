@@ -43,11 +43,11 @@ describe('fillet on a body cut at its joints and the heap', () => {
     const box = run(plate, [0], 2, 'none');
     const beforeControl = heap();
     const free = freesNothing(kernel);
-    for (let n = 0; n < 1000; n++) kernel.sectionView(plate, { origin: [0, 0, 10], normal: [0, 0, 1] }, [0, 1, 0]);
+    for (let n = 0; n < 2500; n++) kernel.sectionView(plate, { origin: [0, 0, 10], normal: [0, 0, 1] }, [0, 1, 0]);
     free();
     const control = (heap() - beforeControl) / MiB;
     expect(kernel.liveShapes).toBe(live);
-    console.info(`heap growth over ${ROUNDS}: cut fillets ${cut.toFixed(1)} MiB, box fillets ${box.toFixed(1)} MiB, control 1000 sections ${control.toFixed(1)} MiB (from ${(initial / MiB).toFixed(0)} MiB)`);
+    console.info(`heap growth over ${ROUNDS}: cut fillets ${cut.toFixed(1)} MiB, box fillets ${box.toFixed(1)} MiB, control 2500 sections ${control.toFixed(1)} MiB (from ${(initial / MiB).toFixed(0)} MiB)`);
     expect(control).toBeGreaterThan(0);
   }, 1_200_000);
 });
