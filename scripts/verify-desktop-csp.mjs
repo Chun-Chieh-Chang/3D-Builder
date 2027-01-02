@@ -103,6 +103,11 @@ const send = (method, params = {}, sessionId, ms = 120_000) =>
 const MARK = '3db-csp-violation';
 /** Reports each violation where it happens; run in the page and in every worker before their own scripts. */
 const LISTEN = `addEventListener('securitypolicyviolation', (e) => console.debug('${MARK}', JSON.stringify({ directive: e.effectiveDirective, blocked: e.blockedURI, source: e.sourceFile, line: e.lineNumber, sample: e.sample })))`;
+/**
+ * The program's file input is in no document, and a dialog that the protocol answers holds no reference to it as a real one does: without one of
+ * ours the browser may collect it before it is answered.
+ */
+const KEEP_INPUTS = `(() => { const click = HTMLInputElement.prototype.click; const kept = (window.__keptInputs = []); HTMLInputElement.prototype.click = function () { if (this.type === 'file') kept.push(this); return click.call(this); }; })()`;
 
 const nameOf = (url) => /\/([^/]*?)-[^/-]*\.m?js$/.exec(url)?.[1] ?? url;
 async function attached({ sessionId, targetInfo, waitingForDebugger }) {
@@ -142,7 +147,6 @@ function received(m) {
     case 'Runtime.exceptionThrown':
       return void errors.push(`${where}: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`);
     case 'Page.fileChooserOpened':
-      // the program's input is in no document: only a reference taken at once keeps it from being collected before it is answered
       return void send('DOM.resolveNode', { backendNodeId: m.params.backendNodeId }, m.sessionId).then((r) => choosers.push(r.object.objectId), (e) => errors.push(`file input: ${e.message}`));
     case 'Page.javascriptDialogOpening':
       return void send('Page.handleJavaScriptDialog', { accept: true }, m.sessionId).catch(() => {});
@@ -297,7 +301,7 @@ try {
   await send('Page.enable', {}, pageSession);
   // the size of the window as it opens on an ordinary screen: on the small one in CI, tabs of the commands go into a menu
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, pageSession);
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: LISTEN }, pageSession);
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `${LISTEN};${KEEP_INPUTS}` }, pageSession);
   await send('Page.setInterceptFileChooserDialog', { enabled: true }, pageSession);
   await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
   // the font of a drawing is then fetched as on a computer that has none the program may read; no question is left open on the screen
