@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { axisAngle, IDENTITY_ROTATION, type Pose, type Vec3 } from '@3db/model';
 import { solve, type MateGeometry, type MateResult, type MateSpec, type MateType, type SolverBody } from '../src';
+import { shuffled } from '../../../tests/support/shuffle';
 
 const at = (position: Vec3, rotation = IDENTITY_ROTATION): Pose => ({ position, rotation: [...rotation] });
 const plane = (origin: Vec3, normal: Vec3): MateGeometry => ({ kind: 'plane', origin, normal });
@@ -30,7 +31,7 @@ describe('200 random assemblies with a contradiction', () => {
       const steps = names.map(() => between(1, 40));
       const chain = names.map((id, i) => mate(`step${i}`, 'distance', [i ? names[i - 1]! : 'jig', X], [id, X], { value: steps[i]!, align: 'aligned' }));
       const beside = names.filter(() => random() < 0.6).map((id) => mate(`side-${id}`, 'coincident', ['jig', Y], [id, Y], { align: 'aligned' }));
-      const mates = [...chain, ...beside].sort(() => random() - 0.5);
+      const mates = shuffled([...chain, ...beside], random);
       const total = steps.reduce((s, v) => s + v, 0);
       const off = between(0.01, 60);
       const last = mate('last', 'distance', ['jig', X], [names.at(-1)!, X], { value: total + off, align: 'aligned' });

@@ -73,7 +73,14 @@
 ### 3.4 隨機參數壓力測試 (Mandatory Fuzzing Stress Test)
 - 任何參數化核心特徵，必須包含 Fuzzing 隨機測試（至少 100~200 組隨機維度組態），確保極端與退化幾何下 0 崩潰、0 記憶體暴增。
 
-### 3.5 底層布林運算之 B-spline 記憶體洩漏（已知限制，以量測為證）
+### 3.5 OCCT 運算留下的記憶體（以量測為證）
+- **更正（2027-01-02，[ADR 0343](docs/adr/0343-freed-memory-and-thread-views.md)）：成長不是 OCCT 內部的洩漏，是 libcascade 3.0.2 的 `delete()` 對大多數類別沒有作用。** 已改用 3.1.0。**本節以下的成長數字與「不在本專案的資源所有權」的結論都是修正前的紀錄，不得當成現況引用**；要引用先重量。
+- **硬性約束（刪除）**：
+  1. OCCT 物件一律交給 `arena.own`；`ex.Current()`、`x.Oriented()`、`oc.TopoDS.Face()`、`curve.Value()` 每次都回傳新物件，巢狀呼叫的內層也要。忘了刪會真的成長，用 `tests/support/undeleted.ts` 找出是哪一行。
+  2. 還有別的物件在用的不得先刪，刪掉的不得再用。
+  3. 複製與移動用 `Kernel` 的 `copied`／`movedCopy`，沿曲線取點用 `Kernel.along`，量距離用 `Kernel.apart`（結果在下一次呼叫前讀完），不要新建對應的 OCCT 物件。
+  4. 記憶體測試的對照用 `tests/support/heapControl.ts`，不要拿產品自己的運算當對照。「對照組為 0，所以問題在函式庫內部」不成立。
+  5. 升級 libcascade 前後都要跑 `packages/kernel/test/kept-heap.test.ts`。
 - **量測事實（2026-10-11，壓花 C4.9 開發期間隔離量測）**：`BRepAlgoAPI_Common` / `BRepAlgoAPI_Cut` 只要**任一個運算元帶有 B-spline 面**（例如螺旋掃出實體），每次呼叫即永久佔用 Emscripten Heap：
 
   | 隔離實驗（各 100 次，每次獨立 Arena 並 `dispose`） | 每次洩漏 |

@@ -6,6 +6,7 @@ import { escapeStepText, stepBytesAsAscii } from './stepText';
 
 /** The code page a STEP file's raw non-ASCII bytes are read in when they are not UTF-8 (the file does not say): that of the user's language. */
 const LEGACY_ENCODING: Record<Locale, string> = { 'zh-TW': 'big5', en: 'windows-1252' };
+
 import { inheritBodySurface, sameSurface } from './sameSurface';
 import { planSectionPath } from './sectionPath';
 import { chainEnds, loopPoints, sweepCurveVolumeFloor, sweepVolumeFloor } from './sweepFloor';
@@ -15,13 +16,15 @@ const SWEEP_CURVE_SAMPLES = 200;
 import { chainBoundary, signedLoopArea, type Seg } from './section-loops';
 import { certifyOffset, type Seg2 } from './section-envelope';
 import { outerContoursFromLines } from './outline';
+import { lyingOn } from './overlap';
+import { alongThread, joinPieces, ontoEdges, type SheetEdge } from './threadView';
 import { approximateSection } from './section-approximation';
-import { chainCurve, deviation, exactify, setRoundDeadline, supportOf, type Support } from './exactRound';
+import { chainCurve, deviation, exactify, inArena, setRoundDeadline, supportOf, type Support } from './exactRound';
 import { arcSections, distancesToEdge, rollingBall, sharpCurve } from './roundRecognition';
 import { surfaceDeviation, type Deviation } from './surfaceDeviation';
 import { coaxialRails, stripSurfaces } from './coaxialStrip';
 import { cavityShell, discoverCavitySeals } from './cavity';
-import { Arena, loadOcct, ShapeIndex, type LoadOptions, type OC } from './occt';
+import { Arena, letGo, loadOcct, ShapeIndex, type LoadOptions, type OC } from './occt';
 import {
   KernelError,
   isTrap,
@@ -357,29 +360,12 @@ function smoothNormals(positions: number[], indices: number[], faceRanges: numbe
   return n;
 }
 
-/** The distance from a point to a polyline (x, y, x, y …). */
-function distanceToPolyline(x: number, y: number, line: readonly number[]): number {
-  let best = Infinity;
-  for (let i = 0; i + 3 < line.length; i += 2) {
-    const ax = line[i]!;
-    const ay = line[i + 1]!;
-    const dx = line[i + 2]! - ax;
-    const dy = line[i + 3]! - ay;
-    const len2 = dx * dx + dy * dy;
-    const s = len2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
-    best = Math.min(best, Math.hypot(x - (ax + s * dx), y - (ay + s * dy)));
-  }
-  return best;
-}
-
-/** Whether a polyline lies wholly on others (within `eps`): its points, and the middle of each of its pieces, are on one of them. */
-function lyingOn(line: readonly number[], others: readonly (readonly number[])[], eps: number): boolean {
-  const samples: [number, number][] = [];
-  for (let i = 0; i < line.length; i += 2) {
-    samples.push([line[i]!, line[i + 1]!]);
-    if (i + 3 < line.length) samples.push([(line[i]! + line[i + 2]!) / 2, (line[i + 1]! + line[i + 3]!) / 2]);
-  }
-  return samples.every(([x, y]) => others.some((o) => distanceToPolyline(x, y, o) <= eps));
+/** The lines of a view before the hidden ones that lie on seen ones are left out. */
+interface ViewPieces {
+  visible: number[][];
+  hidden: number[][];
+  tangent: number[][];
+  tangentHidden: number[][];
 }
 
 /**
@@ -488,10 +474,18 @@ export class Kernel {
   release(id: ShapeId): void {
     for (const s of this.supports.get(id)?.values() ?? []) s.release();
     this.supports.delete(id);
-    this.shapes.get(id)?.delete();
+    this.drop(this.shapes.get(id));
     this.shapes.delete(id);
     this.meshedTo.delete(id);
+    this.madeFrom.delete(id);
+    this.drop(this.viewMeshes.get(id)?.shape);
+    this.viewMeshes.delete(id);
   }
+
+  /** What a shape was made from by `transformed` or `join`: a view is of moved copies, and the mesh of the part they are copies of will do for each (`meshedForView`). */
+  private madeFrom = new Map<ShapeId, { of: ShapeId; m: readonly number[] } | { all: readonly ShapeId[] }>();
+  /** For the parts of views along a thread, a copy with the mesh those are drawn from, kept until the part is released. Not the part itself: what it is shown and written with stays as it is. */
+  private viewMeshes = new Map<ShapeId, { shape: TopoDS_Shape; tolerance: number }>();
 
   /** The supports `rollingBall` set up on the faces of each shape, kept until the shape is released. */
   private supports = new Map<ShapeId, Map<number, Support>>();
@@ -920,7 +914,7 @@ export class Kernel {
    * inside the profile are the body (fused when more than one). A positive `angle` narrows along `vector`. Volumes equal DraftAngle's to 1e-15 on
    * outlines it can do too (concave corners and holes included). Origins: a wall from its profile edge, the start face the start cap, the far face the
    * end cap. Where a wall leaning into its wire closes it before the far end (a hole, an arc shrinking to its apex, a curve bending tighter than it
-   * moves), it is refused before anything is cut (AGENTS §2.2). The Boolean of B-spline walls holds Emscripten heap per call, as §3.5 records.
+   * moves), it is refused before anything is cut (AGENTS §2.2). The Boolean of B-spline walls would keep 4 MiB of heap per call; `emptyCells` drops them.
    */
   private draftWires(profile: TopoDS_Shape, sources: Map<TopoDS_Shape, string>, vector: Vec3, angle: number, arena: Arena): { shape: TopoDS_Shape; origins: FaceOrigin[][] } {
     const oc = this.oc;
@@ -935,6 +929,7 @@ export class Kernel {
     };
     // indexes hold shapes the arena does not own: disposed at the end, after the last comparison against them
     const indexes: ShapeIndex[] = [];
+    let cells: InstanceType<OC['BOPAlgo_MakerVolume']> | null = null;
     const indexOf = (shape: TopoDS_Shape, type: string) => {
       const i = ShapeIndex.of(oc, shape, type, arena);
       indexes.push(i);
@@ -1115,7 +1110,7 @@ export class Kernel {
         const surface = arena.own(oc.GeomFill.Surface(longer, far));
         return arena.own(arena.own(new oc.BRepBuilderAPI_MakeFace(surface, 1e-7)).Face());
       };
-      const mv = arena.own(new oc.BOPAlgo_MakerVolume());
+      const mv = (cells = arena.own(new oc.BOPAlgo_MakerVolume()));
       const origin = new Map<TopoDS_Shape, FaceOrigin>();
       const tag = (sheet: TopoDS_Shape, o: FaceOrigin | null) => {
         if (o) for (const f of indexOf(sheet, T.FACE).keys) origin.set(f, o);
@@ -1241,6 +1236,21 @@ export class Kernel {
       return { shape: body.shape.Oriented(body.shape.Orientation()), origins: body.origins };
     } finally {
       for (const i of indexes) i.dispose();
+      if (cells) this.emptyCells(cells, arena);
+    }
+  }
+
+  /**
+   * Lets go of the intersections a `BOPAlgo_MakerVolume` keeps, 4 MiB for each drafted spline outline: its `Clear` leaves them, and performing again, on nothing, drops them
+   * (ADR 0343 §1). What was taken from it before stays.
+   */
+  private emptyCells(cells: InstanceType<OC['BOPAlgo_MakerVolume']>, arena: Arena): void {
+    try {
+      cells.Clear();
+      cells.Perform(arena.own(new this.oc.Message_ProgressRange()));
+    } catch (e) {
+      rethrowTrap(e);
+      // only the heap is at stake: the body, or the reason there is none, is what the caller gets
     }
   }
 
@@ -1881,17 +1891,9 @@ export class Kernel {
         trsf.SetRotation(axis1, phase + (2 * Math.PI * k) / starts);
         const rename = (o: FaceOrigin): FaceOrigin => (o.rel === 'generated' && o.kind === 'profileEdge' ? { ...o, source: o.source.replace(/@helix:(-?\d+)$/, `@helix${k + 1}:$1`) } : o);
         for (const b of base) {
-          const mk = arena.own(new oc.BRepBuilderAPI_Transform(b.shape, trsf, true, false));
-          const shape = arena.own(mk.Shape());
-          const before = ShapeIndex.of(oc, b.shape, T.FACE, arena);
+          const shape = arena.own(this.movedCopy(b.shape, trsf, arena));
           const after = ShapeIndex.of(oc, shape, T.FACE, arena);
-          const origins: FaceOrigin[][] = after.keys.map(() => []);
-          before.keys.forEach((f, i) => {
-            const image = arena.own(mk.ModifiedShape(f));
-            const j = after.indexOf(image);
-            if (j >= 0) origins[j]!.push(...b.origins[i]!.map(rename));
-          });
-          before.dispose();
+          const origins: FaceOrigin[][] = after.keys.map((_, i) => b.origins[i]!.map(rename)); // the faces keep their order
           after.dispose();
           pieces.push({ shape, origins });
         }
@@ -2076,17 +2078,9 @@ export class Kernel {
         o.rel === 'generated' && o.kind === 'profileEdge'
           ? { ...o, source: straight ? `${o.source}@groove${k}` : o.source.replace(/@helix:(-?\d+)$/, `@knurl${p.tag}${k}:$1`) }
           : o;
-      const mk = arena.own(new oc.BRepBuilderAPI_Transform(base.shape, turn, true, false));
-      const shape = arena.own(mk.Shape());
-      const before = ShapeIndex.of(oc, base.shape, T.FACE, arena);
+      const shape = arena.own(this.movedCopy(base.shape, turn, arena));
       const after = ShapeIndex.of(oc, shape, T.FACE, arena);
-      const origins: FaceOrigin[][] = after.keys.map(() => []);
-      before.keys.forEach((f, i) => {
-        const image = arena.own(mk.ModifiedShape(f));
-        const j = after.indexOf(image);
-        if (j >= 0) origins[j]!.push(...base.origins[i]!.map(rename));
-      });
-      before.dispose();
+      const origins: FaceOrigin[][] = after.keys.map((_, i) => base.origins[i]!.map(rename)); // the faces keep their order
       after.dispose();
       copies.push({ shape, origins });
     }
@@ -2465,17 +2459,60 @@ export class Kernel {
   join(ids: ShapeId[]): ShapeId {
     const arena = new Arena();
     try {
-      return this.put(this.compound(ids.map((id) => this.get(id)), arena));
+      const joined = this.put(this.compound(ids.map((id) => this.get(id)), arena));
+      this.madeFrom.set(joined, { all: [...ids] });
+      return joined;
     } finally {
       arena.dispose();
     }
+  }
+
+  /** Deletes a shape and lets go of what it holds. */
+  private drop(shape: TopoDS_Shape | undefined): void {
+    if (!shape) return;
+    letGo(shape);
+    shape.delete();
+  }
+
+  /** What `modified` hands to OCCT and uses again: a record that is emptied after each use, a list of messages that stays empty, and an empty shape. */
+  private modifying: { context: InstanceType<OC['ShapeProcess_ShapeContext']>; messages: InstanceType<OC['ShapeExtend_MsgRegistrator']>; nothing: InstanceType<OC['TopoDS_Compound']> } | null = null;
+
+  /**
+   * The shape with `modification` applied: what BRepBuilderAPI_Copy and BRepBuilderAPI_Transform do, with the same modifications and the same answer. Those
+   * two keep the shape they made for good, whatever is deleted (up to 0.4 MiB each time, ADR 0343 §1); here OCCT makes what does the work and frees it itself.
+   */
+  private modified(shape: TopoDS_Shape, modification: InstanceType<OC['BRepTools_Modification']>, arena: Arena): TopoDS_Shape {
+    const oc = this.oc;
+    if (!this.modifying) {
+      const nothing = new oc.TopoDS_Compound();
+      arena.own(new oc.BRep_Builder()).MakeCompound(nothing);
+      this.modifying = { context: new oc.ShapeProcess_ShapeContext(nothing, '', ''), messages: new oc.ShapeExtend_MsgRegistrator(), nothing };
+    }
+    const { context, messages, nothing } = this.modifying;
+    const map = arena.own(new oc.NCollection_DataMap_TopoDS_Shape_TopoDS_Shape_TopTools_ShapeMapHasher());
+    try {
+      return oc.ShapeProcess_OperLibrary.ApplyModifier(shape, context, modification, map, messages, false);
+    } finally {
+      map.Clear(true);
+      context.Init(nothing);
+    }
+  }
+
+  /** A copy of the shape, with its geometry (or sharing it) and without its mesh. */
+  private copied(shape: TopoDS_Shape, arena: Arena, geometry = true): TopoDS_Shape {
+    return this.modified(shape, arena.own(new this.oc.BRepTools_CopyModification(geometry, false)), arena);
+  }
+
+  /** A copy of the shape with its geometry, moved. A turn or a slide keeps its faces, edges and vertices in the order they had. */
+  private movedCopy(shape: TopoDS_Shape, trsf: InstanceType<OC['gp_Trsf']>, arena: Arena): TopoDS_Shape {
+    return this.modified(shape, arena.own(new this.oc.BRepTools_TrsfModification(trsf)), arena);
   }
 
   /** A copy that shares nothing with the original: two bodies made from one imported file must not share faces. */
   clone(id: ShapeId): ShapeId {
     const arena = new Arena();
     try {
-      return this.put(arena.own(new this.oc.BRepBuilderAPI_Copy(this.get(id), true, false)).Shape());
+      return this.put(this.copied(this.get(id), arena));
     } finally {
       arena.dispose();
     }
@@ -2529,7 +2566,9 @@ export class Kernel {
       } catch (e) {
         throw new KernelError(t('kernel.badMotionWhy', { why: this.errorText(e) }));
       }
-      return this.put(arena.own(new oc.BRepBuilderAPI_Transform(this.get(id), trsf, true, false)).Shape());
+      const moved = this.put(this.movedCopy(this.get(id), trsf, arena));
+      this.madeFrom.set(moved, { of: id, m: [...m] });
+      return moved;
     } finally {
       arena.dispose();
     }
@@ -2601,9 +2640,11 @@ export class Kernel {
       if (fromCut && fromCut.tolerance < this.maxTolerance(final)) {
         this.lastFilletCut = 'cut';
         this.exactRoundLog = fromCut.log as typeof this.exactRoundLog;
+        for (const s of new Set([made.out, final])) s.delete();
         return { shape: this.put(fromCut.shape), faceOrigins: fromCut.faceOrigins };
       }
       if (fromCut) { this.lastFilletCut = 'uncut tighter'; fromCut.shape.delete(); }
+      if (final !== made.out) made.out.delete();
       return { shape: this.put(final), faceOrigins };
     } finally {
       cut?.faces.dispose();
@@ -2904,8 +2945,8 @@ export class Kernel {
       }
       return false;
     });
-    const freeform = beside.some((f) => { const ty = arena.own(new oc.BRepAdaptor_Surface(oc.TopoDS.Face(f), false)).GetType(); return !ANALYTIC.some((a) => a === ty); }) ||
-      filletEdges.some((e) => { const ty = arena.own(new oc.BRepAdaptor_Curve(oc.TopoDS.Edge(e))).GetType(); return ty !== C.GeomAbs_Line && ty !== C.GeomAbs_Circle; });
+    const freeform = beside.some((f) => { const ty = arena.own(new oc.BRepAdaptor_Surface(arena.own(oc.TopoDS.Face(f)), false)).GetType(); return !ANALYTIC.some((a) => a === ty); }) ||
+      filletEdges.some((e) => { const ty = arena.own(new oc.BRepAdaptor_Curve(arena.own(oc.TopoDS.Edge(e)))).GetType(); return ty !== C.GeomAbs_Line && ty !== C.GeomAbs_Circle; });
     if (!freeform) return null;
     const C2 = oc.GeomAbs_Shape.GeomAbs_C2;
     const div = arena.own(new oc.ShapeUpgrade_ShapeDivideContinuity());
@@ -2928,7 +2969,7 @@ export class Kernel {
     // The analytic faces the cut changed BRepCheck'd (not the body, nor its B-spline pieces: BRepCheck of a new body or piece kept it alive, 93 MiB
     // over 300 cut fillets; none when the same body was checked 300 times, 2026-11-25). A cup's cylinder cut along a window's drafted spline came out
     // invalid every time (window-rounds fuzz 20: 40 of 48 such faces, in every one of its 24 fillets), and the fillet on it failed — after up to 24 s.
-    if (cf.keys.some((f) => faces.indexOf(f) < 0 && ANALYTIC.some((a) => a === arena.own(new oc.BRepAdaptor_Surface(oc.TopoDS.Face(f), false)).GetType()) && !this.valid(f))) return drop();
+    if (cf.keys.some((f) => faces.indexOf(f) < 0 && ANALYTIC.some((a) => a === arena.own(new oc.BRepAdaptor_Surface(arena.own(oc.TopoDS.Face(f)), false)).GetType()) && !this.valid(f))) return drop();
     const history = arena.own(ctx.History());
     // where each shape of the uncut body went: the pieces the cut made of it, or itself where it was left alone
     const images = (s: TopoDS_Shape): TopoDS_Shape[] => { if (history.IsRemoved(s)) return []; const m = this.list(history.Modified(s)); for (const x of m) arena.own(x); return m.length > 0 ? m : [s]; };
@@ -2956,24 +2997,27 @@ export class Kernel {
   private exactRounds(original: TopoDS_Shape, out: TopoDS_Shape, mk: any, r: number, arena: Arena): TopoDS_Shape {
     const oc = this.oc as any;
     const FACE = oc.TopAbs_ShapeEnum.TopAbs_FACE, EDGE = oc.TopAbs_ShapeEnum.TopAbs_EDGE;
-    const facesOf = (s: TopoDS_Shape): any[] => { const fs: any[] = []; for (const ex = arena.own(new oc.TopExp_Explorer(s, FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) fs.push(oc.TopoDS.Face(ex.Current())); return fs; };
+    const facesOf = (s: TopoDS_Shape): any[] => { const fs: any[] = []; for (const ex = arena.own(new oc.TopExp_Explorer(s, FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) fs.push(arena.own(oc.TopoDS.Face(arena.own(ex.Current())))); return fs; };
     const T2 = oc.GeomAbs_SurfaceType; const ANALYTIC = [T2.GeomAbs_Plane, T2.GeomAbs_Cylinder, T2.GeomAbs_Cone, T2.GeomAbs_Sphere, T2.GeomAbs_Torus];
     const analytic = (f: any) => { const t2 = arena.own(new oc.BRepAdaptor_Surface(f, false)).GetType(); return ANALYTIC.some((x) => x === t2); };
     let current = out;
+    // the bodies made on the way, tried or built on: all but the one handed back go with the arena
+    const bodies: TopoDS_Shape[] = [];
+    const mine = <S extends TopoDS_Shape>(s: S): S => { bodies.push(s); return s; };
     const outFaces = facesOf(out);
     const log: { contour: number; outcome: string; detail?: string }[] = (this.exactRoundLog = []);
     for (let c = 1; c <= mk.NbContours(); c++) {
       const note = (outcome: string, detail?: string) => log.push({ contour: c, outcome, ...(detail ? { detail } : {}) });
       setRoundDeadline(performance.now() + EXACT_ROUND_MS);
       try {
-        const chain: any[] = []; for (let j = 1; j <= mk.NbEdges(c); j++) chain.push(mk.Edge(c, j));
+        const chain: any[] = []; for (let j = 1; j <= mk.NbEdges(c); j++) chain.push(arena.own(mk.Edge(c, j)));
         // the round faces of this contour, as indices of the body's faces
-        const roundIdx = [...new Set(chain.flatMap((e) => this.list(mk.Generated(e)).map((g) => outFaces.findIndex((f) => f.IsSame(g))).filter((i) => i >= 0)))];
+        const roundIdx = [...new Set(chain.flatMap((e) => this.list(mk.Generated(e)).map((g) => arena.own(g)).map((g) => outFaces.findIndex((f) => f.IsSame(g))).filter((i) => i >= 0)))];
         if (roundIdx.length === 0 || roundIdx.every((i) => analytic(outFaces[i]))) { note('analytic'); continue; }
-        const adj = (e: any) => facesOf(original).filter((f) => { for (const ex = arena.own(new oc.TopExp_Explorer(f, EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) if (ex.Current().IsSame(e)) return true; return false; });
+        const adj = (e: any) => facesOf(original).filter((f) => { for (const ex = arena.own(new oc.TopExp_Explorer(f, EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) if (arena.own(ex.Current()).IsSame(e)) return true; return false; });
         const same = (a: any[], b: any[]) => a.length === 2 && b.length === 2 && a.every((f) => b.some((g) => g.IsSame(f)));
         // the chain in stretches that roll on the same two faces: a wall can turn smoothly from one face to the next under the round (C2.11)
-        const whole = chain.length > 1 ? chainCurve(oc, chain) : null;
+        const whole = chain.length > 1 ? inArena(arena, () => chainCurve(oc, chain)) : null;
         const ordered: any[] = whole ? whole.order.map((o: any) => o.e) : chain;
         const stretches: { edges: any[]; lo: number; hi: number; pair: any[] }[] = [];
         ordered.forEach((e, k) => { const pr = adj(e); const lo = whole ? whole.cum[k] : 0, hi = whole ? whole.cum[k + 1] : 0; const last = stretches[stretches.length - 1]; if (last && same(last.pair, pr)) { last.edges.push(e); last.hi = hi; } else stretches.push({ edges: [e], lo, hi, pair: pr }); });
@@ -2984,15 +3028,15 @@ export class Kernel {
         type Plan = { roundIdx: number[]; supIdx: number[]; sharp: any; sgn: number; devOcct: number; area: number };
         const plans: Plan[] = []; let refused = false;
         // which round faces roll on which stretch: OCCT's history names several edges for one face, so it is read off the faces each touches
-        const edgesOf = (f: any) => { const es: any[] = []; for (const ex = arena.own(new oc.TopExp_Explorer(f, EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) es.push(ex.Current()); return es; };
+        const edgesOf = (f: any) => { const es: any[] = []; for (const ex = arena.own(new oc.TopExp_Explorer(f, EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) es.push(arena.own(ex.Current())); return es; };
         const touching = new Map(roundIdx.map((q) => { const es = edgesOf(outFaces[q]); return [q, outFaces.map((_, k) => k).filter((k) => k !== q && edgesOf(outFaces[k]).some((x) => es.some((y) => y.IsSame(x))))]; }));
         for (const st of stretches) {
-          const supIdx = st.pair.map((f) => { if (mk.IsDeleted(f)) return -1; const m = this.list(mk.Modified(f)); const img = m.length === 1 ? m[0] : m.length === 0 ? f : null; return img ? outFaces.findIndex((g) => g.IsSame(img)) : -1; });
+          const supIdx = st.pair.map((f) => { if (mk.IsDeleted(f)) return -1; const m = this.list(mk.Modified(f)).map((g) => arena.own(g)); const img = m.length === 1 ? m[0] : m.length === 0 ? f : null; return img ? outFaces.findIndex((g) => g.IsSame(img)) : -1; });
           const rIdx = stretches.length === 1 ? roundIdx : roundIdx.filter((q) => supIdx.every((k) => touching.get(q)!.includes(k)));
           if (supIdx.some((q) => q < 0) || rIdx.length === 0) { note('support not kept'); refused = true; break; }
           // a stretch's own edges, run on past its ends along their own curves (not onto the next stretch's edges: the curvature changes there, and the sections
           // would bunch where it does)
-          const sharp = stretches.length > 1 ? chainCurve(oc, st.edges) : whole ?? arena.own(new oc.BRepAdaptor_Curve(oc.TopoDS.Edge(chain[0])));
+          const sharp = stretches.length > 1 ? inArena(arena, () => chainCurve(oc, st.edges)) : whole ?? arena.own(new oc.BRepAdaptor_Curve(arena.own(oc.TopoDS.Edge(chain[0]))));
           const supF = supIdx.map((q) => now[q]); const rounds = rIdx.map((q) => now[q]);
           const sup = supF.map((f) => {
             const support = supportOf(oc, f);
@@ -3002,6 +3046,7 @@ export class Kernel {
           // which side of the supports the ball is on, read off OCCT's round (within 1e-3 of the ball)
           let sgn = 1;
           { const ad = arena.own(new oc.BRepAdaptor_Surface(rounds[0], true)); const d = ad.EvalD1((ad.FirstUParameter() + ad.LastUParameter()) / 2, (ad.FirstVParameter() + ad.LastVParameter()) / 2);
+            for (const o of [d.Point, d.D1U, d.D1V]) arena.own(o);
             const p = [d.Point.X(), d.Point.Y(), d.Point.Z()]; const du = [d.D1U.X(), d.D1U.Y(), d.D1U.Z()], dv = [d.D1V.X(), d.D1V.Y(), d.D1V.Z()];
             const n = [du[1]! * dv[2]! - du[2]! * dv[1]!, du[2]! * dv[0]! - du[0]! * dv[2]!, du[0]! * dv[1]! - du[1]! * dv[0]!]; const ln = Math.hypot(n[0]!, n[1]!, n[2]!);
             let best = Infinity, center: number[] = p;
@@ -3025,15 +3070,15 @@ export class Kernel {
         for (const seamSwap of [true, false]) {
           // exactify edits the vertices and edges it shares with the rest of the body in place: each try works on its own copy, so a refused one leaves
           // `current` (and OCCT's body) as they were. The stretches of one chain go in turn on the same copy, and stand or fall together.
-          let work = arena.own(new oc.BRepBuilderAPI_Copy(current, true, false)).Shape();
+          let work = mine(arena.own(new oc.BRepBuilderAPI_Copy(current, true, false)).Shape());
           let res: any = null; const infos: any[] = [];
           try {
             for (const pl of todo) {
               const wf = facesOf(work); if (wf.length !== now.length) throw new Error('face count');
               const wRounds = pl.roundIdx.map((q) => wf[q]), wSup = pl.supIdx.map((q) => wf[q]);
               const others = allRounds.filter((q) => !pl.roundIdx.includes(q)).map((q) => wf[q]);
-              res = exactify(oc, work, wRounds.length > 1 ? wRounds : wRounds[0], wSup, pl.sharp, r, pl.sgn, seamSwap, original, others);
-              work = res.shape; infos.push(res.info);
+              res = inArena(arena, () => exactify(oc, work, wRounds.length > 1 ? wRounds : wRounds[0], wSup, pl.sharp, r, pl.sgn, seamSwap, original, others));
+              work = mine(res.shape); infos.push(res.info);
             }
           } catch (e) { rethrowTrap(e); note('threw', this.errorText(e)); break; }
           res.info = Object.fromEntries(['clamped', 'vertexTol', 'endGap', 'pcurveRemade', 'pjointGap', 'endCorners'].map((k) => [k, infos.flatMap((x) => x[k] ?? [])]));
@@ -3052,6 +3097,7 @@ export class Kernel {
         setRoundDeadline(Infinity);
       }
     }
+    for (const s of bodies) if (s !== current) arena.own(s);
     return current;
   }
 
@@ -3066,7 +3112,7 @@ export class Kernel {
     // the two ends of the edge, each with the parameter its own vertex has on the edge
     const ends: { p: Vec3; u: number }[] = [];
     for (const ex = arena.own(new oc.TopExp_Explorer(edge, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) {
-      const v = arena.own(oc.TopoDS.Vertex(ex.Current()));
+      const v = arena.own(oc.TopoDS.Vertex(arena.own(ex.Current())));
       ends.push({ p: this.xyz(arena.own(oc.BRep_Tool.Pnt(v))), u: oc.BRep_Tool.Parameter(v, e) });
     }
     // the fraction the caller wrote runs from the smaller-coordinate end; a closed edge has none, so it runs with its own parameter
@@ -3355,7 +3401,7 @@ export class Kernel {
         builder.Add(compound, edge);
       }
       const vertex = arena.own(arena.own(new oc.BRepBuilderAPI_MakeVertex(this.pnt(arena, point))).Vertex());
-      const distance = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (a: TopoDS_Shape, b: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(vertex, compound));
+      const distance = this.apart(vertex, compound);
       if (!distance.IsDone() || !(distance.Value() > 0) || !Number.isFinite(distance.Value())) throw new KernelError(t('entrance.pick'));
       return distance.Value();
     } finally { edges.dispose(); arena.dispose(); }
@@ -4687,7 +4733,7 @@ export class Kernel {
     let kind: 'analytic' | 'knotted' = 'analytic';
     const ex = arena.own(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
     for (; ex.More(); ex.Next()) {
-      const face = arena.own(oc.TopoDS.Face(ex.Current()));
+      const face = arena.own(oc.TopoDS.Face(arena.own(ex.Current())));
       const ad = arena.own(new oc.BRepAdaptor_Surface(face, true));
       const type = String(ad.GetType()).replace('GeomAbs_', '').toLowerCase();
       if (type === 'surfaceofextrusion' || type === 'surfaceofrevolution') return 'swept';
@@ -4822,6 +4868,23 @@ export class Kernel {
   }
 
   /**
+   * The volume alone by span-wise Gauss-Kronrod to 1e-9, for comparing two solids to 1e-6 whatever surfaces they have (ADR 0343 §3). Measured on pairs of
+   * the same solid from every kind of part recognition reads, at most 3e-7 apart; `massProps` is up to 8.4e-6 apart on crossing holes and its `eps`
+   * rule at 1e-10 up to 3.6e-4 on spline walls. What does not converge has `massProps`' volume.
+   */
+  volume(id: ShapeId): number {
+    const arena = new Arena();
+    try {
+      const p = arena.own(new this.oc.GProp_GProps());
+      this.oc.BRepGProp.VolumePropertiesGK(this.get(id), p, 1e-9, false, true, false, false, false);
+      const v = p.Mass();
+      return Number.isFinite(v) ? v : this.massProps(id).volume;
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  /**
    * The figures of `massProps` with the centre and inertia integrated (ADR 0241): 1e-3 mm and 1.5e-4 of the truth at worst on a sketch's closed-spline extrusions (ADR 0244), at any distance from the origin, seconds on a real
    * part with spline faces. Planes and quadrics have their right figures already, and get them unchanged. The area is still the fixed rule's.
    */
@@ -4856,13 +4919,78 @@ export class Kernel {
     }
   }
 
-  /** The shortest distance between two shapes, exactly, whatever they are (a point and a face, a hole and a pin) (E1.1). */
-  distance(a: ShapeId, b: ShapeId): Distance {
+  private sampler: InstanceType<OC['GCPnts_TangentialDeflection']> | null = null;
+  private walker: InstanceType<OC['TopExp_Explorer']> | null = null;
+  private reader: InstanceType<OC['BRepAdaptor_Curve']> | null = null;
+
+  /**
+   * Points along a curve, no farther apart than the angle and the chord allow. One object works them all out, because each one deleted leaves its points in the heap (ADR 0343 §1).
+   * All eight arguments: `Initialize` with three never returns on some curves, and with six the binding takes the angle and the chord for the first and last parameter. The last
+   * three are the ones OCCT takes when they are not given.
+   */
+  private along(curve: InstanceType<OC['BRepAdaptor_Curve']>, angular: number, chord: number): Vec3[] {
+    const s = (this.sampler ??= new this.oc.GCPnts_TangentialDeflection());
+    s.Initialize(curve, curve.FirstParameter(), curve.LastParameter(), angular, chord, 2, 1e-9, 1e-7);
+    return Array.from({ length: s.NbPoints() }, (_, i): Vec3 => {
+      const p = s.Value(i + 1);
+      const out: Vec3 = [p.X(), p.Y(), p.Z()];
+      p.delete();
+      return out;
+    });
+  }
+
+  /** The edges of flat lines (z left out), each as x, y, x, y …. One explorer and one curve read them all: each one deleted would keep what it read. */
+  private edgeLines(lines: TopoDS_Shape, angular: number, chord: number): number[][] {
     const oc = this.oc;
+    const out: number[][] = [];
+    if (lines.IsNull()) return out;
+    const E = oc.TopAbs_ShapeEnum;
+    if (this.walker) this.walker.Init(lines, E.TopAbs_EDGE, E.TopAbs_SHAPE);
+    else this.walker = new oc.TopExp_Explorer(lines, E.TopAbs_EDGE, E.TopAbs_SHAPE);
     const arena = new Arena();
     try {
-      // the binding's declarations ask for every optional argument; the two shapes are all that is needed
-      const d = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (a: TopoDS_Shape, b: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(this.get(a), this.get(b)));
+      for (const ex = this.walker; ex.More(); ex.Next()) {
+        const edge = arena.own(oc.TopoDS.Edge(arena.own(ex.Current())));
+        if (oc.BRep_Tool.Degenerated(edge)) continue;
+        if (this.reader) this.reader.Initialize(edge);
+        else this.reader = new oc.BRepAdaptor_Curve(edge);
+        const flat = this.along(this.reader, angular, chord).flatMap((p) => [p[0], p[1]]);
+        if (flat.length >= 4) out.push(flat);
+      }
+      return out;
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  private extrema: InstanceType<OC['BRepExtrema_DistShapeShape']> | null = null;
+
+  /**
+   * The nearest points of two shapes. One object works out every distance, because each one deleted leaves some 9 KiB in the heap and has nothing to clear it with (ADR 0343 §1): read
+   * the answer before the next call, and do not delete it. It holds the last two shapes until then.
+   */
+  private apart(a: TopoDS_Shape, b: TopoDS_Shape): InstanceType<OC['BRepExtrema_DistShapeShape']> {
+    const d = (this.extrema ??= new this.oc.BRepExtrema_DistShapeShape());
+    const range = new this.oc.Message_ProgressRange();
+    try {
+      d.LoadS1(a);
+      d.LoadS2(b);
+      d.Perform(range);
+      return d;
+    } catch (e) {
+      // what a failed calculation leaves in it is not used again
+      this.extrema = null;
+      throw e;
+    } finally {
+      range.delete();
+    }
+  }
+
+  /** The shortest distance between two shapes, exactly, whatever they are (a point and a face, a hole and a pin) (E1.1). */
+  distance(a: ShapeId, b: ShapeId): Distance {
+    const arena = new Arena();
+    try {
+      const d = this.apart(this.get(a), this.get(b));
       if (!d.IsDone() || d.NbSolution() < 1) throw new KernelError(t('measure.noDistance'));
       return { distance: d.Value(), pointA: this.xyz(arena.own(d.PointOnShape1(1))), pointB: this.xyz(arena.own(d.PointOnShape2(1))) };
     } finally {
@@ -5795,7 +5923,7 @@ export class Kernel {
       const inside = (shape: ReturnType<typeof face>, p: P2) =>
         arena.own(new oc.BRepClass_FaceClassifier(shape, this.pnt(arena, [...p, 0]), 1e-7)).State() === oc.TopAbs_State.TopAbs_IN;
       const distance = (a: TopoDS_Shape, b: TopoDS_Shape) => {
-        const extrema = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (x: TopoDS_Shape, y: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(a, b));
+        const extrema = this.apart(a, b);
         if (!extrema.IsDone()) throw new KernelError(t('sectionClearance.distance'));
         return extrema.Value();
       };
@@ -5903,7 +6031,7 @@ export class Kernel {
         let anchor = center;
         if (classifier.State() !== oc.TopAbs_State.TopAbs_IN) {
           const vertex = arena.own(arena.own(new oc.BRepBuilderAPI_MakeVertex(point)).Vertex());
-          const d = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (a: TopoDS_Shape, b: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(vertex, piece));
+          const d = this.apart(vertex, piece);
           if (!d.IsDone() || d.NbSolution() < 1) throw new KernelError(t('measure.noDistance'));
           anchor = this.xyz(arena.own(d.PointOnShape2(1)));
         }
@@ -6070,8 +6198,8 @@ export class Kernel {
     const arena = new Arena();
     try {
       let max = 0;
-      for (const ex = arena.own(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) max = Math.max(max, oc.BRep_Tool.Tolerance(arena.own(oc.TopoDS.Edge(ex.Current()))));
-      for (const ex = arena.own(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) max = Math.max(max, oc.BRep_Tool.Tolerance(arena.own(oc.TopoDS.Vertex(ex.Current()))));
+      for (const ex = arena.own(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) max = Math.max(max, oc.BRep_Tool.Tolerance(arena.own(oc.TopoDS.Edge(arena.own(ex.Current())))));
+      for (const ex = arena.own(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_VERTEX, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) max = Math.max(max, oc.BRep_Tool.Tolerance(arena.own(oc.TopoDS.Vertex(arena.own(ex.Current())))));
       return max;
     } finally {
       arena.dispose();
@@ -6100,6 +6228,15 @@ export class Kernel {
     });
   }
 
+  /** How far the mesh of a shape may be from it when nothing else is asked (mm): a share of its size. */
+  private meshTolerance(shape: TopoDS_Shape, arena: Arena, relative = 5e-4): number {
+    const box = arena.own(new this.oc.Bnd_Box());
+    this.oc.BRepBndLib.Add(shape, box, false);
+    const a = this.xyz(arena.own(box.CornerMin()));
+    const b = this.xyz(arena.own(box.CornerMax()));
+    return Math.min(1, Math.max(0.002, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * relative));
+  }
+
   /**
    * A shape keeps the finest mesh it has had: BRepMesh refines one, never coarsens it. Refining is the trouble: asked for a finer mesh than it has, BRepMesh works from the coarse one, and on
    * a wavy spline face that took 54 s and 3312 MiB against 2.3 s and 265 MiB from nothing (ADR 0242). So a finer mesh starts over, and so does a first one on faces that came with a mesh of
@@ -6112,14 +6249,7 @@ export class Kernel {
     const faces = ShapeIndex.of(oc, shape, T.FACE, arena);
     const edges = ShapeIndex.of(oc, shape, T.EDGE, arena);
     try {
-      let tolerance = options.tolerance;
-      if (tolerance === undefined) {
-        const box = arena.own(new oc.Bnd_Box());
-        oc.BRepBndLib.Add(shape, box, false);
-        const a = this.xyz(arena.own(box.CornerMin()));
-        const b = this.xyz(arena.own(box.CornerMax()));
-        tolerance = Math.min(1, Math.max(0.002, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (options.relative ?? 5e-4)));
-      }
+      const tolerance = options.tolerance ?? this.meshTolerance(shape, arena, options.relative);
       const angular = options.angular ?? 0.25;
       const finest = this.meshedTo.get(id);
       if (finest === undefined ? this.anyFaceMeshed(faces.keys, arena) : tolerance < finest) oc.BRepTools.Clean(shape, true);
@@ -6186,13 +6316,8 @@ export class Kernel {
             if (1 - Math.abs(dot3(cDir, g0.axis)) <= 1e-6) return;
           }
         }
-        // Exactly three arguments: with six, arity-based dispatch picks the (first, last parameter) overload.
-        const pts = arena.own(new oc.GCPnts_TangentialDeflection(curve, angular, tolerance));
         const start = edgePoints.length / 3;
-        for (let i = 1; i <= pts.NbPoints(); i++) {
-          const p = arena.own(pts.Value(i));
-          edgePoints.push(p.X(), p.Y(), p.Z());
-        }
+        for (const p of this.along(curve, angular, tolerance)) edgePoints.push(p[0], p[1], p[2]);
         edgeRanges.push(start, edgePoints.length / 3 - start, ei);
       });
 
@@ -6236,40 +6361,35 @@ export class Kernel {
       const size = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       const tolerance = options.tolerance ?? Math.min(0.05, Math.max(1e-3, size * 1e-3));
       const angular = options.angular ?? 0.1;
-      const algo = arena.own(new oc.HLRBRep_Algo());
-      algo.Add(shape, 0);
       const axes = arena.own(new oc.gp_Ax2(arena.own(new oc.gp_Pnt(0, 0, 0)), arena.own(new oc.gp_Dir(-d[0], -d[1], -d[2])), arena.own(new oc.gp_Dir(rx[0], rx[1], rx[2]))));
-      algo.Projector(arena.own(new oc.HLRAlgo_Projector(axes)));
-      algo.Update();
-      algo.Hide();
-      const lines = arena.own(new oc.HLRBRep_HLRToShape(algo));
-      const polylines = (compound: TopoDS_Shape | null | undefined): number[][] => {
-        const out: number[][] = [];
-        if (!compound || compound.IsNull()) return out;
-        arena.own(compound);
-        for (const ex = arena.own(new oc.TopExp_Explorer(compound, T.EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) {
-          const edge = arena.own(oc.TopoDS.Edge(ex.Current()));
-          if (oc.BRep_Tool.Degenerated(edge)) continue;
-          const curve = arena.own(new oc.BRepAdaptor_Curve(edge));
-          const pts = arena.own(new oc.GCPnts_TangentialDeflection(curve, angular, tolerance));
-          const flat: number[] = [];
-          for (let i = 1; i <= pts.NbPoints(); i++) {
-            const p = arena.own(pts.Value(i));
-            flat.push(p.X(), p.Y());
-          }
-          if (flat.length >= 4) out.push(flat);
-        }
-        return out;
+      const projector = arena.own(new oc.HLRAlgo_Projector(axes));
+      const polylines = (compound: TopoDS_Shape | null | undefined): number[][] => (compound ? this.edgeLines(arena.own(compound), angular, tolerance) : []);
+      const exact = (): ViewPieces => {
+        const algo = arena.own(new oc.HLRBRep_Algo());
+        algo.Add(shape, 0);
+        algo.Projector(projector);
+        algo.Update();
+        algo.Hide();
+        const lines = arena.own(new oc.HLRBRep_HLRToShape(algo));
+        return {
+          visible: [...polylines(lines.VCompound()), ...polylines(lines.OutLineVCompound())],
+          hidden: [...polylines(lines.HCompound()), ...polylines(lines.OutLineHCompound())],
+          tangent: polylines(lines.Rg1LineVCompound()),
+          tangentHidden: polylines(lines.Rg1LineHCompound()),
+        };
       };
-      const visible = [...polylines(lines.VCompound()), ...polylines(lines.OutLineVCompound())];
+      // along a screw thread the exact way takes minutes and errs (ADR 0343 §2). The outline is for recognition, which measures it: always exact
+      const pieces = (options.outline ? null : this.threadPieces(id, d, rx, projector, tolerance, angular, arena)) ?? exact();
+      const visible = pieces.visible;
       // a hidden edge that lies wholly on a visible one (the back of the box under its front) is not drawn twice: the visible line is the one to see
-      const hidden = [...polylines(lines.HCompound()), ...polylines(lines.OutLineHCompound())].filter((h) => !lyingOn(h, visible, Math.max(2 * tolerance, 1e-4)));
+      const onVisible = lyingOn(visible, Math.max(2 * tolerance, 1e-4));
+      const hidden = pieces.hidden.filter((h) => !onVisible(h));
       // the tangent edges (B2.3): the smooth lines where two faces meet (a fillet meeting a face), apart from the lines above so that a view can leave
       // them out (showTangentEdges). The seen ones and the hidden ones apart (ADR 0146 §7): the hidden ones lie behind the material and are drawn only
       // where hidden lines are (dashed), never as lines on the faces in front of them; one that lies wholly on a seen line is not drawn twice
-      const tangent = polylines(lines.Rg1LineVCompound());
-      const seenLines = [...visible, ...tangent];
-      const tangentHidden = polylines(lines.Rg1LineHCompound()).filter((h) => !lyingOn(h, seenLines, Math.max(2 * tolerance, 1e-4)));
+      const tangent = pieces.tangent;
+      const onSeen = lyingOn([...visible, ...tangent], Math.max(2 * tolerance, 1e-4));
+      const tangentHidden = pieces.tangentHidden.filter((h) => !onSeen(h));
       let min: [number, number] | null = null;
       let max: [number, number] | null = null;
       for (const line of visible) {
@@ -6315,6 +6435,149 @@ export class Kernel {
       throw new KernelError(t('kernel.projectFailed', { why: this.errorText(e) }));
     } finally {
       arena.dispose();
+    }
+  }
+
+  /**
+   * The lines of a view along a screw thread, from hidden-line removal on the mesh (`HLRBRep_PolyAlgo`), or null when the view is not one, or a face has no mesh: the exact way
+   * then. The mesh's edges have their points on the shape's; what the removal cuts into short pieces is joined again and drawn with the edges' own points.
+   */
+  private threadPieces(id: ShapeId, d: Vec3, rx: Vec3, projector: InstanceType<OC['HLRAlgo_Projector']>, tolerance: number, angular: number, arena: Arena): ViewPieces | null {
+    const oc = this.oc;
+    const shape = this.get(id);
+    const ry: Vec3 = [rx[1] * d[2] - rx[2] * d[1], rx[2] * d[0] - rx[0] * d[2], rx[0] * d[1] - rx[1] * d[0]];
+    const edges = ShapeIndex.of(oc, shape, T.EDGE, arena);
+    try {
+      const kind = oc.GeomAbs_CurveType;
+      const curves = edges.keys.flatMap((e) => {
+        const edge = arena.own(oc.TopoDS.Edge(e));
+        return oc.BRep_Tool.Degenerated(edge) ? [] : [arena.own(new oc.BRepAdaptor_Curve(edge))];
+      });
+      /** The curve's points as the view has them: x, y and the depth. */
+      const seen = (curve: (typeof curves)[number], angle: number, chord: number): number[] => {
+        const out: number[] = [];
+        for (const p of this.along(curve, angle, chord)) out.push(dot3(p, rx), dot3(p, ry), dot3(p, d));
+        return out;
+      };
+      const splines = curves.filter((c) => c.GetType() === kind.GeomAbs_BSplineCurve || c.GetType() === kind.GeomAbs_BezierCurve);
+      if (!alongThread(splines.map((c) => ({ points: seen(c, 0.1, 1e-3) })))) return null;
+
+      const meshed = this.meshedForView(id, tolerance, arena);
+      if (!meshed) return null;
+      const lines = arena.own(new oc.HLRBRep_PolyHLRToShape());
+      const algo = new oc.HLRBRep_PolyAlgo();
+      try {
+        algo.Load(meshed);
+        algo.Projector(projector);
+        algo.Update();
+        lines.Update(algo);
+      } finally {
+        algo.delete();
+      }
+
+      const flat = (points: readonly number[]) => points.filter((_, i) => i % 3 !== 2);
+      const known = curves.flatMap((c): SheetEdge[] => {
+        const points = flat(seen(c, angular, tolerance));
+        if (points.length < 4 || points.every((v, i) => Math.abs(v - points[i % 2]!) < 1e-4)) return [];
+        if (c.GetType() !== kind.GeomAbs_Circle) return [{ points }];
+        const circle = arena.own(c.Circle());
+        const axis = this.xyz(arena.own(arena.own(circle.Axis()).Direction()));
+        const o = this.xyz(arena.own(circle.Location()));
+        return [Math.abs(dot3(axis, d)) > 1 - 1e-12 ? { points, circle: { x: dot3(o, rx), y: dot3(o, ry), r: circle.Radius() } } : { points }];
+      });
+      const vertices = ShapeIndex.of(oc, shape, T.VERTEX, arena);
+      const corners = vertices.keys.map((v): [number, number] => {
+        const p = this.xyz(arena.own(oc.BRep_Tool.Pnt(arena.own(oc.TopoDS.Vertex(v)))));
+        return [dot3(p, rx), dot3(p, ry)];
+      });
+      vertices.dispose();
+      const onto = ontoEdges(known, 1.5 * tolerance);
+      const at = arena.own(new oc.gp_Pnt());
+      let curve: (typeof curves)[number] | null = null;
+      const whole = (...compounds: (TopoDS_Shape | null | undefined)[]): number[][] => {
+        const pieces: number[][] = [];
+        for (const compound of compounds) {
+          if (!compound) continue;
+          if (compound.IsNull()) {
+            compound.delete();
+            continue;
+          }
+          // tens of thousands of straight pieces, each let go at once. `delete` alone leaves what a shape holds in the heap with this build of OCCT (its count of holders does not
+          // go down): `Nullify` lets go of it. One curve reads every edge, because a curve keeps its edge the same way.
+          const it = new oc.TopoDS_Iterator(compound, false, false);
+          for (; it.More(); it.Next()) {
+            const current = it.Value();
+            const edge = oc.TopoDS.Edge(current);
+            if (curve) curve.Initialize(edge);
+            else curve = arena.own(new oc.BRepAdaptor_Curve(edge));
+            curve.D0(curve.FirstParameter(), at);
+            const x = at.X();
+            const y = at.Y();
+            curve.D0(curve.LastParameter(), at);
+            pieces.push([x, y, at.X(), at.Y()]);
+            edge.Nullify();
+            edge.delete();
+            current.Nullify();
+            current.delete();
+          }
+          it.delete();
+          compound.Nullify();
+          compound.delete();
+        }
+        return onto(joinPieces(pieces, corners));
+      };
+      const view = {
+        visible: whole(lines.VCompound(), lines.OutLineVCompound()),
+        hidden: whole(lines.HCompound(), lines.OutLineHCompound()),
+        tangent: whole(lines.Rg1LineVCompound()),
+        tangentHidden: whole(lines.Rg1LineHCompound()),
+      };
+      // deleted, it would keep the whole calculation: an empty one takes its place
+      lines.Update(arena.own(new oc.HLRBRep_PolyAlgo()));
+      return view;
+    } finally {
+      edges.dispose();
+    }
+  }
+
+  /**
+   * The shape with the mesh a view along a thread is drawn from, or null when OCCT can make none for a face of it. The mesh is made once for the part the shape is a copy of
+   * and used wherever that part is put: meshing a thread takes seconds, and what OCCT keeps of it is tens of MiB.
+   */
+  private meshedForView(id: ShapeId, tolerance: number, arena: Arena): TopoDS_Shape | null {
+    const oc = this.oc;
+    const from = this.madeFrom.get(id);
+    if (from && 'all' in from && from.all.every((part) => this.shapes.has(part))) {
+      const parts = from.all.map((part) => this.meshedForView(part, tolerance, arena));
+      return parts.some((p) => !p) ? null : arena.own(this.compound(parts as TopoDS_Shape[], arena));
+    }
+    if (from && 'of' in from && this.shapes.has(from.of)) {
+      const source = this.meshedForView(from.of, tolerance, arena);
+      if (!source) return null;
+      const trsf = arena.own(new oc.gp_Trsf());
+      (trsf as unknown as { SetValues(...a: number[]): void }).SetValues(...from.m);
+      return arena.own(arena.own(new oc.BRepBuilderAPI_Transform(source, trsf, false, true)).Shape());
+    }
+    const shape = this.get(id);
+    const fine = Math.min(tolerance, this.meshTolerance(shape, arena));
+    let kept = this.viewMeshes.get(id);
+    if (!kept || fine < kept.tolerance) {
+      this.drop(kept?.shape);
+      const copy = this.copied(shape, arena, false);
+      kept = { shape: copy, tolerance: fine };
+      this.viewMeshes.set(id, kept);
+      arena.own(new oc.BRepMesh_IncrementalMesh(copy, fine, false, 0.1, false));
+    }
+    const faces = ShapeIndex.of(oc, kept.shape, T.FACE, arena);
+    try {
+      const all = faces.keys.every((f) => {
+        const tri = oc.BRep_Tool.Triangulation(arena.own(oc.TopoDS.Face(f)), arena.own(new oc.TopLoc_Location()), 0);
+        if (tri) arena.own(tri);
+        return !!tri;
+      });
+      return all ? kept.shape : null;
+    } finally {
+      faces.dispose();
     }
   }
 
@@ -6487,12 +6750,8 @@ export class Kernel {
         const edge = this.subShape(cut.shape, 'edge', ei);
         made.push(edge);
         const curve = arena.own(new oc.BRepAdaptor_Curve(arena.own(oc.TopoDS.Edge(this.get(edge)))));
-        const pts = arena.own(new oc.GCPnts_TangentialDeflection(curve, angular, tolerance));
         const flat: number[] = [];
-        for (let i = 1; i <= pts.NbPoints(); i++) {
-          const p = arena.own(pts.Value(i));
-          flat.push(p.X() * R3[0] + p.Y() * R3[1] + p.Z() * R3[2], p.X() * U[0] + p.Y() * U[1] + p.Z() * U[2]);
-        }
+        for (const p of this.along(curve, angular, tolerance)) flat.push(p[0] * R3[0] + p[1] * R3[1] + p[2] * R3[2], p[0] * U[0] + p[1] * U[1] + p[2] * U[2]);
         if (flat.length >= 4) outlines.push(flat);
       });
       return { ...seen, cut: outlines };
@@ -6618,12 +6877,8 @@ export class Kernel {
           const edge = this.subShape(cap.shape, 'edge', ei);
           made.push(edge);
           const curve = arena.own(new oc.BRepAdaptor_Curve(arena.own(oc.TopoDS.Edge(this.get(edge)))));
-          const pts = arena.own(new oc.GCPnts_TangentialDeflection(curve, angular, tolerance));
           const flat: number[] = [];
-          for (let i = 1; i <= pts.NbPoints(); i++) {
-            const p = arena.own(pts.Value(i));
-            flat.push(p.X() * R3[0] + p.Y() * R3[1] + p.Z() * R3[2], p.X() * U[0] + p.Y() * U[1] + p.Z() * U[2]);
-          }
+          for (const p of this.along(curve, angular, tolerance)) flat.push(p[0] * R3[0] + p[1] * R3[1] + p[2] * R3[2], p[0] * U[0] + p[1] * U[1] + p[2] * U[2]);
           if (flat.length >= 4) outlines.push(flat);
         });
       }
@@ -6760,12 +7015,8 @@ export class Kernel {
         const edge = this.subShape(kept.shape, 'edge', ei);
         made.push(edge);
         const curve = arena.own(new oc.BRepAdaptor_Curve(arena.own(oc.TopoDS.Edge(this.get(edge)))));
-        const pts = arena.own(new oc.GCPnts_TangentialDeflection(curve, angular, tolerance));
         const flat: number[] = [];
-        for (let i = 1; i <= pts.NbPoints(); i++) {
-          const p = arena.own(pts.Value(i));
-          flat.push(p.X() * R3[0] + p.Y() * R3[1] + p.Z() * R3[2], p.X() * U[0] + p.Y() * U[1] + p.Z() * U[2]);
-        }
+        for (const p of this.along(curve, angular, tolerance)) flat.push(p[0] * R3[0] + p[1] * R3[1] + p[2] * R3[2], p[0] * U[0] + p[1] * U[1] + p[2] * U[2]);
         if (flat.length >= 4) outlines.push(flat);
       });
       return { ...seen, cut: outlines };
@@ -6808,7 +7059,7 @@ export class Kernel {
       for (let i = 0; i < n; i += step) {
         const p: Vec3 = [mesh.positions[3 * i]!, mesh.positions[3 * i + 1]!, mesh.positions[3 * i + 2]!];
         const vertex = arena.own(arena.own(new oc.BRepBuilderAPI_MakeVertex(this.pnt(arena, p))).Vertex());
-        const d = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (a: TopoDS_Shape, b: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(vertex, ref));
+        const d = this.apart(vertex, ref);
         if (!d.IsDone() || d.NbSolution() < 1) continue;
         const dist = d.Value();
         min = Math.min(min, dist);
@@ -6974,8 +7225,7 @@ export class Kernel {
       }
       if (!mk.IsDone()) throw new KernelError(t('surface.offsetFailed', { why: t('surface.notDone') }));
       // copied with its geometry (see offsetFaces)
-      const copier = arena.own(new oc.BRepBuilderAPI_Copy(arena.own(mk.Shape()), true, false));
-      let out = arena.own(copier.Shape());
+      let out = arena.own(this.copied(arena.own(mk.Shape()), arena));
       if (String(out.ShapeType()) === 'TopAbs_SHELL') out = arena.own(arena.own(new oc.BRepBuilderAPI_MakeSolid(oc.TopoDS.Shell(out))).Solid());
       if (!this.valid(out)) throw new KernelError(t('surface.offsetFailed', { why: t('surface.invalid') }));
       const id = this.put(out.Oriented(out.Orientation()));
@@ -7249,7 +7499,7 @@ export class Kernel {
           if (origins[j]!.length > 0) return;
           const i = mids.findIndex((mid) => {
             const vertex = arena.own(arena.own(new oc.BRepBuilderAPI_MakeVertex(this.pnt(arena, mid))).Vertex());
-            const d = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (a: TopoDS_Shape, b: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(vertex, face));
+            const d = this.apart(vertex, face);
             return d.IsDone() && d.NbSolution() > 0 && d.Value() < 1e-5;
           });
           if (i >= 0) origins[j]!.push({ rel: 'generated', kind: 'edge', index: i });
@@ -7492,7 +7742,7 @@ export class Kernel {
           }
           const boundary = ShapeIndex.of(oc, grown, T.EDGE, arena);
           try {
-            const d = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (a: TopoDS_Shape, b: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(mid, this.compound(boundary.keys, arena)));
+            const d = this.apart(mid, this.compound(boundary.keys, arena));
             if (d.IsDone() && d.NbSolution() > 0 && d.Value() > far) {
               far = d.Value();
               best = k;
@@ -7561,7 +7811,7 @@ export class Kernel {
   private ruledFace(first:TopoDS_Shape,second:TopoDS_Shape,arena:Arena):TopoDS_Shape {
     const oc=this.oc,a=arena.own(oc.TopoDS.Edge(first)),b=arena.own(oc.TopoDS.Edge(second));
     const distance=(a:TopoDS_Shape,b:TopoDS_Shape)=>{
-      const d=arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new(a:TopoDS_Shape,b:TopoDS_Shape)=>InstanceType<OC['BRepExtrema_DistShapeShape']>)(a,b));
+      const d=this.apart(a,b);
       if(!d.IsDone())throw new KernelError(t('surfaceTools.invalid'));return d.Value();
     };
     if(distance(a,b)<1e-7)throw new KernelError(t('surfaceTools.crossing'));
@@ -7595,7 +7845,7 @@ export class Kernel {
         const a=this.xyz(arena.own(curve.Value(curve.FirstParameter()))),b=this.xyz(arena.own(curve.Value(curve.LastParameter()))),tangent=sub3(b,a);
         if(Math.abs(dot3(tangent,n))>1e-9*Math.hypot(...tangent))throw new KernelError(t('surfaceTools.planarEdge'));
         const v=scale3(cross3(tangent,n),distance/Math.hypot(...tangent)),transform=arena.own(new oc.gp_Trsf());transform.SetTranslation(arena.own(new oc.gp_Vec(...v)));
-        offset=arena.own(arena.own(new oc.BRepBuilderAPI_Transform(edge,transform,true)).Shape());
+        offset=arena.own(this.movedCopy(edge,transform,arena));
       } else if(kind==='circle') {
         const circle=arena.own(curve.Circle()),axis=arena.own(circle.Axis()),direction=this.xyz(arena.own(axis.Direction())),along=dot3(direction,n);
         if(Math.abs(along)<1-1e-9)throw new KernelError(t('surfaceTools.planarEdge'));
@@ -7716,8 +7966,7 @@ export class Kernel {
         const n = frame.normal.map(v=>v/Math.hypot(...frame.normal)) as Vec3;
         const transform = arena.own(new oc.gp_Trsf());
         transform.SetTranslation(arena.own(new oc.gp_Vec(-span*n[0],-span*n[1],-span*n[2])));
-        const moved = arena.own(new oc.BRepBuilderAPI_Transform(wire, transform, true));
-        const start = arena.own(moved.Shape());
+        const start = arena.own(this.movedCopy(wire, transform, arena));
         const prism = arena.own(new oc.BRepPrimAPI_MakePrism(start, arena.own(new oc.gp_Vec(2*span*n[0],2*span*n[1],2*span*n[2])), false, true));
         return arena.own(prism.Shape());
       };
@@ -7948,7 +8197,7 @@ export class Kernel {
         const vertex = arena.own(arena.own(new oc.BRepBuilderAPI_MakeVertex(this.pnt(arena, flat))).Vertex());
         let best = { index: -1, distance: Infinity };
         for (const c of candidates) {
-          const d = arena.own(new (oc.BRepExtrema_DistShapeShape as unknown as new (a: TopoDS_Shape, b: TopoDS_Shape) => InstanceType<OC['BRepExtrema_DistShapeShape']>)(vertex, c.edge));
+          const d = this.apart(vertex, c.edge);
           if (d.IsDone() && d.NbSolution() > 0 && d.Value() < best.distance) best = { index: c.index, distance: d.Value() };
         }
         return { kind: 'side', edge: best.index, inner: best.distance > offset + width / 2 };
@@ -8202,6 +8451,21 @@ export class Kernel {
       const label = shapeTool.AddShape(written.shape, false, true);
       oc.TDataStd_Name.Set(label, arena.own(new oc.TCollection_ExtendedString(productName, true)));
       this.colorFaces(doc, label, id, options.faceColors ?? [], arena, written.piecesOf);
+      if (options.seamColors) {
+        const { given, written: out } = options.seamColors;
+        const before = ShapeIndex.of(oc, this.get(id), T.FACE, arena);
+        const after = ShapeIndex.of(oc, written.shape, T.FACE, arena);
+        out.length = 0;
+        out.push(...after.keys.map(() => null));
+        before.keys.forEach((face, i) => {
+          const color = given[i];
+          if (!color) return;
+          for (const piece of written.piecesOf(face)) {
+            const at = after.indexOf(piece);
+            if (at >= 0) out[at] = color;
+          }
+        });
+      }
       w.SetNameMode(true);
       w.SetColorMode(true);
       let ok: boolean;
@@ -8369,7 +8633,7 @@ export class Kernel {
       // what ShapeUpgrade_ShapeDivideClosed does, for these faces only: each face cut in one context, which also cuts the edges the neighbours share
       let any = false;
       for (const ex = arena.own(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)); ex.More(); ex.Next()) {
-        const face = arena.own(oc.TopoDS.Face(ex.Current()));
+        const face = arena.own(oc.TopoDS.Face(arena.own(ex.Current())));
         if (!closedBothWays.has(String(arena.own(new oc.BRepAdaptor_Surface(face, true)).GetType()))) continue;
         const divide = arena.own(new oc.ShapeUpgrade_ClosedFaceDivide(face));
         divide.SetNbSplitPoints(1);
@@ -8595,10 +8859,10 @@ export class Kernel {
           proto.shape = id;
           const faces = ShapeIndex.of(oc, shape, T.FACE, arena);
           const colors: (string | null)[] = faces.keys.map(() => null);
-          const subs = new oc.NCollection_Sequence_TDF_Label();
+          const subs = arena.own(new oc.NCollection_Sequence_TDF_Label());
           oc.XCAFDoc_ShapeTool.GetSubShapes(label, subs);
           for (let i = 1; i <= subs.Length(); i++) {
-            const sub = oc.XCAFDoc_ShapeTool.GetShape(subs.Value(i));
+            const sub = arena.own(oc.XCAFDoc_ShapeTool.GetShape(arena.own(subs.Value(i))));
             const hex = colorOf(sub);
             if (!hex) continue;
             // a colored face, or a shell or solid whose faces all take the color

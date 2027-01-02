@@ -10,6 +10,7 @@ import { Kernel } from '@3db/kernel';
 import { dimensionRefs, viewVectors, type Dimension, type DrawingRef, type ViewFeature, type ViewName } from '@3db/model';
 import { elementFacts, Regenerator, viewFeatures } from '@3db/regen';
 import { PlaneGcsSolver } from '@3db/sketch';
+import { shuffled } from '../support/shuffle';
 
 const put = (drafts: readonly DimensionDraft[], view: string): Dimension[] => drafts.map((d, i) => ({ ...d, id: `${view}-${i}`, view }) as Dimension);
 const ref = (name: string): DrawingRef & { kind: 'face' } => ({ kind: 'face', name });
@@ -175,7 +176,7 @@ describe('on hand-made views', () => {
           says.set(id, [`${part} ${h}`]);
           return size(id, on, h);
         }
-        const [a, ...rest] = [...names].sort(() => rnd() - 0.5);
+        const [a, ...rest] = shuffled(names, rnd);
         const span = (b: string) => `${part} ${[a, b].sort().join('-')}`;
         if (kind < 0.8) {
           says.set(id, [span(rest[0]!)]);
