@@ -7,8 +7,8 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 104／12／53 |
-| ADR 文件 | 341 |
-| 瀏覽器檔案／可執行腳本／呼叫 | 284／279／358 |
+| ADR 文件 | 342 |
+| 瀏覽器檔案／可執行腳本／呼叫 | 285／280／359 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
 
@@ -225,7 +225,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 | jpeg-js | 0.4.4 | BSD-3-Clause | production |
 | json-schema-traverse | 1.0.0 | MIT | production |
 | json-schema-typed | 8.0.2 | BSD-2-Clause | production |
-| libcascade | 3.0.2 | LGPL-2.1-only WITH Open-CASCADE-Exception-1.0 | production |
+| libcascade | 3.1.0 | LGPL-2.1-only WITH Open-CASCADE-Exception-1.0 | production |
 | lightningcss | 1.33.0 | MPL-2.0 | development |
 | lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | development／optional |
 | lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | development／optional |
@@ -717,6 +717,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0340：改變組合件的結構（比照 SolidWorks 第二批）](<adr/0340-change-the-structure-of-an-assembly.md>)
 - [ADR 0341：機械結合（齒輪、齒條及小齒輪、螺釘、鉸鏈、狹槽、萬向接頭）](<adr/0341-mechanical-mates.md>)
 - [ADR 0342：彈性次組合件](<adr/0342-flexible-sub-assemblies.md>)
+- [ADR 0343：記憶體真的歸還、沿螺紋的視圖改用網格，以及同批的修正](<adr/0343-freed-memory-and-thread-views.md>)
 
 ### 歷史驗證
 
@@ -827,7 +828,6 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 
 ## 資源盤點
 
-逐位元相同的檔案群組：2。相同內容只是候選，不能據此刪除不同平台圖示、測試探針或授權原稿。
+逐位元相同的檔案群組：1。相同內容只是候選，不能據此刪除不同平台圖示、測試探針或授權原稿。
 
 - `apps/desktop/src-tauri/icons/icon.ico`、`apps/web/public/favicon.ico`
-- `packages/kernel/src/exactRound.ts`、`spikes/exact-round-rebuild/exactRound.fixed`

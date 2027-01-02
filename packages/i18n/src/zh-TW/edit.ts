@@ -141,7 +141,7 @@ export const edit = {
   'worker.crashed': '幾何核心中斷，已換新並重新計算：{why}',
   'worker.crashedAgain': '幾何核心連續中斷，已換新但不再自動重算：{why}。畫面上是上一次的結果；可以復原最後一個動作，或抑制這個特徵後再試',
   'worker.abandoned': '上一次重新計算太久，已停止並重新載入幾何核心',
-  'worker.heapRecycled': '幾何核心的記憶體已累積 {mb} MB（螺牙與壓花的布林運算會留下記憶體，底層不會歸還），已重建核心並重新計算，避免之後當掉',
+  'worker.heapRecycled': '幾何核心的記憶體已累積 {mb} MB，已重建核心並重新計算，避免之後當掉',
 
   'pm.import.report': '診斷報告',
   'pm.import.contents': '檔案內容：{solids} 個實體、{faces} 個面',
