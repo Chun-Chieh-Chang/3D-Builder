@@ -468,7 +468,22 @@ export class Kernel {
   /** A second handle to the same shape: releasing either leaves the other intact. */
   copy(id: ShapeId): ShapeId {
     const s = this.get(id);
-    return this.put(s.Oriented(s.Orientation()));
+    const made = this.put(s.Oriented(s.Orientation()));
+    const known = this.known.get(id);
+    if (known) this.known.set(made, known); // the same shape: what is learned of either is known of both
+    return made;
+  }
+
+  /**
+   * What has been worked out about each shape (ADR 0344): a shape does not change while it is held (a mesh on it is not read here), and a rebuild asks for the topology and the volume of
+   * the same one two to four times. Goes with the shape. Given out as it is, not copied: whoever gets it does not write in it.
+   */
+  private known = new Map<ShapeId, { topology?: Topology; volume?: Omit<MassProps, 'area'>; area?: number }>();
+  private knownOf(id: ShapeId) {
+    this.get(id); // a released shape is an error, as for any other question
+    let k = this.known.get(id);
+    if (!k) this.known.set(id, (k = {}));
+    return k;
   }
 
   release(id: ShapeId): void {
@@ -476,6 +491,7 @@ export class Kernel {
     this.supports.delete(id);
     this.drop(this.shapes.get(id));
     this.shapes.delete(id);
+    this.known.delete(id);
     this.meshedTo.delete(id);
     this.madeFrom.delete(id);
     this.drop(this.viewMeshes.get(id)?.shape);
@@ -1329,6 +1345,7 @@ export class Kernel {
       for (const p of pieces) if (p !== chosen) this.release(p.shape);
       const piece = this.get(chosen.shape);
       this.shapes.delete(chosen.shape); // the shape is the caller's now
+      this.known.delete(chosen.shape);
       return { shape: piece, origins: chosen.faceOrigins };
     } finally {
       toolFaces.dispose();
@@ -1431,13 +1448,13 @@ export class Kernel {
       const whole = this.sweptCompound(parts, arena);
       if (!this.valid(whole.shape)) throw new KernelError(t('feature.sweepInvalid'));
       const id = this.put(whole.shape.Oriented(whole.shape.Orientation()));
-      if (!(this.massProps(id).volume > 1e-9)) {
+      if (!(this.massVolume(id) > 1e-9)) {
         this.release(id);
         throw new KernelError(t('feature.sweepInvalid'));
       }
       // a solid that is "valid" and yet folded over itself holds far less than the profile times the path
       const { floor } = sweepVolumeFloor(frame, regions, pathFrame, path);
-      const volume = this.massProps(id).volume;
+      const volume = this.massVolume(id);
       if (volume < floor) {
         this.release(id);
         throw new KernelError(t('feature.sweepOverlap', { volume: volume.toFixed(1), floor: floor.toFixed(1) }));
@@ -1514,7 +1531,7 @@ export class Kernel {
       const whole = this.sweptCompound(parts, arena);
       if (!this.valid(whole.shape)) throw new KernelError(t('feature.sweepInvalid'));
       const id = this.put(whole.shape.Oriented(whole.shape.Orientation()));
-      const volume = this.massProps(id).volume;
+      const volume = this.massVolume(id);
       // what the motion sweeps: the flux of the profile through it. In the frame that turns with the profile (X out from the axis, Y = Z×X) the profile's
       // area A, normal n and centroid c = O + rc·X + t·Y stay put, but rc changes by ±dr per radian. Per radian the rotation carries h·A·(n·Y·rc − n·X·t),
       // the rise A·dz·(n·Z) and the change of radius A·dr·(n·X); a run from the far end turns, rises and grows the other way (s = −1)
@@ -1629,7 +1646,7 @@ export class Kernel {
       const whole = this.sweptCompound(parts, arena);
       if (!this.valid(whole.shape)) throw new KernelError(t('feature.sweepInvalid'));
       const id = this.put(whole.shape.Oriented(whole.shape.Orientation()));
-      const volume = this.massProps(id).volume;
+      const volume = this.massVolume(id);
       const { floor } = sweepCurveVolumeFloor(frame, regions, points);
       if (!(volume > 1e-9) || volume < floor) {
         this.release(id);
@@ -1950,7 +1967,7 @@ export class Kernel {
       fb.dispose();
       if (!this.valid(out)) throw new KernelError(t('feature.threadInvalid'));
       const id = this.put(out.Oriented(out.Orientation()));
-      if (!(this.massProps(id).volume > 1e-9)) {
+      if (!(this.massVolume(id) > 1e-9)) {
         this.release(id);
         throw new KernelError(t('feature.threadInvalid'));
       }
@@ -2032,7 +2049,7 @@ export class Kernel {
       const whole = this.compoundPieces(sets, arena);
       if (!this.valid(whole.shape)) throw new KernelError(t('feature.knurlInvalid'));
       const id = this.put(whole.shape.Oriented(whole.shape.Orientation()));
-      if (!(this.massProps(id).volume > 1e-9)) {
+      if (!(this.massVolume(id) > 1e-9)) {
         this.release(id);
         throw new KernelError(t('feature.knurlInvalid'));
       }
@@ -2205,7 +2222,7 @@ export class Kernel {
       }
       if (!this.valid(out)) throw new KernelError(t('feature.loftInvalid'));
       const id = this.put(out.Oriented(out.Orientation()));
-      if (!(this.massProps(id).volume > 1e-9)) {
+      if (!(this.massVolume(id) > 1e-9)) {
         this.release(id);
         throw new KernelError(t('feature.loftInvalid'));
       }
@@ -2426,8 +2443,8 @@ export class Kernel {
         const res1: OpResult = { shape: id1, faceOrigins: unified1.origins };
         const res2: OpResult = { shape: id2, faceOrigins: unified2.origins };
 
-        const vol1 = this.massProps(id1).volume;
-        const vol2 = this.massProps(id2).volume;
+        const vol1 = this.massVolume(id1);
+        const vol2 = this.massVolume(id2);
         if (vol1 <= 1e-9 || vol2 <= 1e-9) {
           this.release(id1);
           this.release(id2);
@@ -3227,8 +3244,8 @@ export class Kernel {
       this.release(tool.shape);
     }
     // the volume that went has to be the strip over the half cylinder, along the face: a face that is not a rectangle between the sides, or sides lower than r, are not
-    const before = this.massProps(target).volume;
-    const after = this.massProps(result.shape).volume;
+    const before = this.massVolume(target);
+    const after = this.massVolume(result.shape);
     const expected = (w * r - (Math.PI * r * r) / 2) * (center.area / w);
     if (!(Math.abs(before - after - expected) <= 1e-6 * Math.max(1, expected))) {
       this.release(result.shape);
@@ -3838,7 +3855,7 @@ export class Kernel {
           if (topo.faces.length === 3 && farCapIndex !== undefined) {
             if (!this.valid(slab)) throw new KernelError(t('edit.moveInvalid'));
             const result = this.put(slab.Oriented(slab.Orientation()));
-            if (!(this.massProps(result).volume > 1e-12)) {
+            if (!(this.massVolume(result) > 1e-12)) {
               this.release(result);
               throw new KernelError(t('edit.moveInvalid'));
             }
@@ -3911,13 +3928,13 @@ export class Kernel {
           return out;
         });
         const result = this.put(unified.shape);
-        const after = this.massProps(result).volume;
+        const after = this.massVolume(result);
         // Pushed into the material by more than the body is thick there, the sweep comes out of the far side:
         // what is taken away is then less than the face's area times the distance. Never hand that over as done.
         // Asked before the empty result below: pushed through the whole body, the cut leaves nothing, and this is why.
         if (square && distance < 0) {
           // volumes of a body of thousands of faces are good to about 1e-6 of the whole, so only a clear shortfall counts
-          const before = this.massProps(target).volume;
+          const before = this.massVolume(target);
           const taken = before - after;
           if (taken < info.area * -distance * (1 - 1e-3) - 1e-6 * before) {
             this.release(result);
@@ -3998,7 +4015,12 @@ export class Kernel {
 
   // ------------------------------------------------------------------ queries
 
+  /** The faces, edges and vertices of a shape. Worked out once for each shape and shared: do not write in it. */
   topology(id: ShapeId): Topology {
+    return (this.knownOf(id).topology ??= this.readTopology(id));
+  }
+
+  private readTopology(id: ShapeId): Topology {
     const oc = this.oc;
     const arena = new Arena();
     const shape = this.get(id);
@@ -4848,20 +4870,41 @@ export class Kernel {
   }
 
   massProps(id: ShapeId, options: { eps?: number; adaptive?: boolean } = {}): MassProps {
+    const usual = options.eps === undefined && (options.adaptive ?? true);
+    const known = usual ? this.knownOf(id) : {};
+    const v = (known.volume ??= this.volumeProps(id, options.eps, usual));
+    const arena = new Arena();
+    try {
+      if (known.area === undefined) {
+        const s = arena.own(new this.oc.GProp_GProps());
+        this.oc.BRepGProp.SurfaceProperties(this.get(id), s, false, false);
+        known.area = s.Mass();
+      }
+      return { volume: v.volume, area: known.area, center: [...v.center], inertia: [...v.inertia] };
+    } finally {
+      arena.dispose();
+    }
+  }
+
+  /** The volume of `massProps`, the same number, without integrating the area: what a rebuild asks after every boolean (ADR 0344). */
+  massVolume(id: ShapeId): number {
+    return (this.knownOf(id).volume ??= this.volumeProps(id, undefined, true)).volume;
+  }
+
+  private volumeProps(id: ShapeId, asked: number | undefined, byKind: boolean): Omit<MassProps, 'area'> {
     const oc = this.oc;
     const arena = new Arena();
     try {
       const shape = this.get(id);
-      const kind = options.eps === undefined && (options.adaptive ?? true) ? this.integralFor(shape, arena) : 'analytic';
-      const eps = options.eps ?? (kind === 'knotted' ? 1e-6 : undefined);
+      const kind = byKind ? this.integralFor(shape, arena) : 'analytic';
+      const eps = asked ?? (kind === 'knotted' ? 1e-6 : undefined);
       const v = arena.own(new oc.GProp_GProps());
       if (eps !== undefined) oc.BRepGProp.VolumeProperties(shape, v, eps, false, false);
       else oc.BRepGProp.VolumeProperties(shape, v, false, false, false);
-      const s = arena.own(new oc.GProp_GProps());
-      oc.BRepGProp.SurfaceProperties(shape, s, false, false);
       const swept = kind === 'swept' ? this.sweptVolume(shape, arena) : NaN;
       // a rebuild must not fail on a figure: what does not converge keeps the fixed rule's volume, which is what the part had before; massPropsExact says so instead
-      return this.massPropsOf(v, s.Mass(), Number.isFinite(swept) ? swept : v.Mass(), arena);
+      const { area: _, ...rest } = this.massPropsOf(v, 0, Number.isFinite(swept) ? swept : v.Mass(), arena);
+      return rest;
     } finally {
       arena.dispose();
     }
@@ -4878,7 +4921,7 @@ export class Kernel {
       const p = arena.own(new this.oc.GProp_GProps());
       this.oc.BRepGProp.VolumePropertiesGK(this.get(id), p, 1e-9, false, true, false, false, false);
       const v = p.Mass();
-      return Number.isFinite(v) ? v : this.massProps(id).volume;
+      return Number.isFinite(v) ? v : this.massVolume(id);
     } finally {
       arena.dispose();
     }
@@ -6596,7 +6639,7 @@ export class Kernel {
     const r0=map.radiusAtZero+map.radialSlope*low,r1=map.radiusAtZero+map.radialSlope*high;
     if (!(high-low>1e-8)||!(Math.min(r0,r1)>1e-7)) throw new KernelError(t('sheetCurve.badMap'));
     const caps=topology.faces.flatMap((f,i)=>f.normal&&dot(f.normal,map.flatNormal)>1-1e-8&&Math.abs(depth(f.center)-high)<1e-6?[i]:[]);
-    const area=caps.reduce((s,i)=>s+topology.faces[i]!.area,0),volume=this.massProps(id).volume;
+    const area=caps.reduce((s,i)=>s+topology.faces[i]!.area,0),volume=this.massVolume(id);
     if (!caps.length||Math.abs(area*(high-low)-volume)>1e-6*Math.max(1,volume)) throw new KernelError(t('sheetCurve.normalCut'));
     for (const f of topology.faces) {
       if (f.geometry?.type==='plane' && f.normal && Math.abs(dot(f.normal,map.flatNormal))>1e-8 && Math.abs(dot(f.normal,map.flatNormal))<1-1e-8) throw new KernelError(t('sheetCurve.normalCut'));
@@ -6680,7 +6723,7 @@ export class Kernel {
       }
       const compound=arena.own(new oc.TopoDS_Compound());const builder=arena.own(new oc.BRep_Builder());builder.MakeCompound(compound);for(const solid of solids)builder.Add(compound,solid);
       const shape=this.put(compound.Oriented(compound.Orientation()));
-      const expected=volume*(r0+r1)/(2*map.neutralRadius),actual=this.massProps(shape).volume;
+      const expected=volume*(r0+r1)/(2*map.neutralRadius),actual=this.massVolume(shape);
       if(!this.isValid(shape)||Math.abs(actual-expected)>1e-5*Math.max(1,expected)){this.release(shape);throw new KernelError(t('sheetCurve.buildFailed'));}
       return {shape,faceOrigins:this.topology(shape).faces.map((_,index)=>[{rel:'imported' as const,index}])};
     } catch(e){if(e instanceof KernelError)throw e;throw new KernelError(t('sheetCurve.buildFailed')+': '+this.errorText(e));}
@@ -7232,7 +7275,7 @@ export class Kernel {
       const gap = this.gapReport(id, target, Math.abs(distance));
       const tolerance = options.tolerance ?? SURFACE_TOLERANCE;
       const wrong = gapError(gap, Math.abs(distance), options.join === 'intersection');
-      if (wrong > tolerance || (distance > 0 && this.massProps(id).volume <= this.massProps(target).volume)) {
+      if (wrong > tolerance || (distance > 0 && this.massVolume(id) <= this.massVolume(target))) {
         this.release(id);
         throw new KernelError(t('surface.gapTooBig', { distance: Math.abs(distance), worst: round3(wrong), tolerance }));
       }
@@ -7288,7 +7331,7 @@ export class Kernel {
             const fix = arena.own(new oc.ShapeFix_Solid());
             const solid = arena.own(fix.SolidFromShell(arena.own(oc.TopoDS.Shell(shells.keys[0]!))));
             const id = this.put(solid.Oriented(solid.Orientation()));
-            if (this.isValid(id) && this.massProps(id).volume > 0) return { shape: id, freeEdges, multipleEdges, solid: true, faceOrigins: originsOf(id) };
+            if (this.isValid(id) && this.massVolume(id) > 0) return { shape: id, freeEdges, multipleEdges, solid: true, faceOrigins: originsOf(id) };
             this.release(id);
           }
         } finally {
@@ -7447,20 +7490,20 @@ export class Kernel {
       // copied with its geometry, as an offset is: what the builder made may refer to what it holds
       const copier = arena.own(new oc.BRepBuilderAPI_Copy(arena.own(mk.Shape()), true, false));
       let id = this.put(copier.Shape());
-      if (this.massProps(id).volume < 0) {
+      if (this.massVolume(id) < 0) {
         const turned = this.get(id).Reversed();
         this.release(id);
         id = this.put(turned);
       }
       const check = this.check(id);
-      if (!check.valid || check.solids !== 1 || this.massProps(id).volume <= 0) {
+      if (!check.valid || check.solids !== 1 || this.massVolume(id) <= 0) {
         this.release(id);
         throw new KernelError(t('surface.thickenFailed', { why: t('surface.invalid') }));
       }
       // OCCT's simple thickening does not intersect the offsets at an edge where two faces meet at an angle: the result passes the checks above and its volume is a number, but the
       // faces at that edge do not close the solid (measured: an L of two planes gives a volume that the mesh of the same solid does not agree with). The solid is measured twice,
       // by its faces and by its mesh, and what disagrees is refused.
-      const byFaces = this.massProps(id).volume;
+      const byFaces = this.massVolume(id);
       const byMesh = this.meshVolume(id);
       if (Math.abs(byMesh - byFaces) > 0.005 * Math.abs(byFaces) + 1e-6) {
         this.release(id);
@@ -8179,7 +8222,7 @@ export class Kernel {
       if (this.solidCount(tool) !== 1) throw new KernelError(t('lip.offsetFailed', { distance: offset + width }));
       // the ring must lie on the face (with its holes): what the ring and the face have in common, grown the same height, is all of the ring
       const common = this.boolean('common', tool, this.put(prism(face)));
-      const shared = this.massProps(common.shape).volume;
+      const shared = this.massVolume(common.shape);
       this.release(common.shape);
       if (!(shared >= area * height * (1 - 1e-6))) throw new KernelError(t('lip.notOnFace'));
 

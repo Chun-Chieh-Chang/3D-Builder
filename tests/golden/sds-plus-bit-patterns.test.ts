@@ -6,7 +6,7 @@
  * same material and takes away the same volume.
  */
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyCommand, type Feature, type PartDoc } from '@3db/model';
 import { readPartFile } from '@3db/io';
 import { PlaneGcsSolver } from '@3db/sketch';
@@ -52,6 +52,23 @@ describe('a pattern of cuts on a body whose cuts share its faces (ADR 0257)', ()
     expect(pattern.message).toContain(t('pattern.deltaFailed', { why: '' }));
     // the rest of the part is built as without the pattern
     expect(r.features.filter((f) => f.id !== 'paCh' && f.status !== 'ok')).toEqual([]);
+  });
+});
+
+describe('what the rebuild of the bit does not work out (ADR 0344)', () => {
+  it('the flutes and the grooves are apart, told by their tools: what they took out of the body, 1.5 s of the 4.3 s the rebuild took, is not made', async () => {
+    const inside = regen as unknown as { commonWithTools(...a: unknown[]): unknown; toolsApart(...a: unknown[]): boolean };
+    const taken = vi.spyOn(inside, 'commonWithTools');
+    const apart = vi.spyOn(inside, 'toolsApart');
+    try {
+      const r = regen.rebuild(await open());
+      expect(r.features.filter((f) => f.status !== 'ok')).toEqual([]);
+      expect(apart.mock.results.map((x) => x.value)).toEqual([true, true]);
+      expect(taken).not.toHaveBeenCalled();
+    } finally {
+      taken.mockRestore();
+      apart.mockRestore();
+    }
   });
 });
 
