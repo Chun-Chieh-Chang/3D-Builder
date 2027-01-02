@@ -1,5 +1,10 @@
 # 3D-Builder 開發日誌 (DEV_LOG.md)
 
+## 2027-01-02 — v0.23.1 公開
+
+- 內容、雜湊與 CI 見[版本履歷](docs/desktop-release-history.md)。打包流程的升級基準改為 `0.23.1`。
+- 發版前跑了完整的單元測試（7975 項通過、26 項略過）與完整的 `verify:ui`（359／359）。
+
 ## 2027-01-02 — 從 3D-Craft 搬回改善：記憶體、沿螺紋的視圖、塗彩與四個修正
 
 - **內容與量測**：見 [ADR 0343](docs/adr/0343-freed-memory-and-thread-views.md)。
