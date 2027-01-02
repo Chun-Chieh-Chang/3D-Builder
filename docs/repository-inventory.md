@@ -7,7 +7,7 @@
 | 項目 | 程式來源值 |
 |---|---|
 | 零件／組合件／工程圖 Schema | 104／12／53 |
-| ADR 文件 | 343 |
+| ADR 文件 | 344 |
 | 瀏覽器檔案／可執行腳本／呼叫 | 285／280／359 |
 | 實機清單項目 | 101 |
 | 本地 wiki/ | 不存在；未假定另有遠端 wiki |
@@ -719,6 +719,7 @@ Cargo.lock：417個package條目（含本專案）。Rust授權未由lockfile提
 - [ADR 0342：彈性次組合件](<adr/0342-flexible-sub-assemblies.md>)
 - [ADR 0343：記憶體真的歸還、沿螺紋的視圖改用網格，以及同批的修正](<adr/0343-freed-memory-and-thread-views.md>)
 - [ADR 0344：桌面版的內容安全政策（CSP）](<adr/0344-desktop-content-security-policy.md>)
+- [ADR 0345：重建時同一件事只算一次，陣列的重疊檢查先看工具](<adr/0345-rebuild-works-things-out-once.md>)
 
 ### 歷史驗證
 
