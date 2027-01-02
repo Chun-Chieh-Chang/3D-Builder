@@ -295,6 +295,8 @@ try {
   pageSession = (await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId;
   sessions.set(pageSession, { where: 'page', type: 'page' });
   await send('Page.enable', {}, pageSession);
+  // the size of the window as it opens on an ordinary screen: on the small one in CI, tabs of the commands go into a menu
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, pageSession);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: LISTEN }, pageSession);
   await send('Page.setInterceptFileChooserDialog', { enabled: true }, pageSession);
   await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
