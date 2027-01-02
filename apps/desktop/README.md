@@ -22,6 +22,7 @@ npm run build -w @3db/desktop    # 安裝檔：apps/desktop/src-tauri/target/rel
 
 - `tauri.conf.json` 的 `bundle.useLocalToolsDir: true`：Tauri 把 NSIS 工具放在 `src-tauri/target/.tauri`，而不是 `%LOCALAPPDATA%\tauri`。**在 Claude 桌面版的工作階段裡建置時，`%LOCALAPPDATA%` 被重新導向到它的套件資料夾，Tauri 要改資料夾名稱時會失敗（「系統無法將檔案移到不同的磁碟機」）；用本機工具資料夾就繞過去了**。一般的終端機兩種都可以。
 - 安裝模式是 `currentUser`（不需要系統管理員），語言繁中與英文。
+- **內容安全政策**：頁面的在 `tauri.conf.json`，Worker 的在 `src/worker_csp.rs`，只在打包後的程式生效（`npm run dev` 沒有）。新增外部來源時要一起改，並以 `scripts/verify-desktop-csp.mjs` 驗證打包的程式；見 [ADR 0344](../../docs/adr/0344-desktop-content-security-policy.md)。
 - `capabilities/default.json` 只開 `core:default`：視窗不向外殼要求任何額外權限。
 - 解除安裝會刪掉程式、登錄項目與捷徑；**WebView2 的使用者資料**（自動儲存的還原副本、記住的專案資料夾）在 `%LOCALAPPDATA%\app.3dbuilder.desktop`，預設保留。
 

@@ -111,6 +111,28 @@ jobs:
           $ErrorActionPreference = 'Stop'
           node scripts/verify-installed-mcp-payload.mjs (Join-Path $env:LOCALAPPDATA '3D-Builder') 'apps/desktop/src-tauri/resources/mcp' out/mcp-acceptance/payload.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # the policy (ADR 0344) exists in the packaged program only, so the installed one is driven through what it could break
+      - name: Drive the installed program under its content security policy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installDir = Join-Path $env:LOCALAPPDATA '3D-Builder'
+          # the runner is elevated, and WebView2 then ignores the environment variable the script opens the debugging port with: only the machine's policy counts
+          $policy = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $policy -Force | Out-Null
+          New-ItemProperty $policy -Name 'desktop.exe' -Value '--remote-debugging-port=9351' | Out-Null
+          node scripts/verify-desktop-csp.mjs (Join-Path $installDir 'desktop.exe') (Join-Path $installDir '3d-builder-mcp.exe') (Join-Path $env:RUNNER_TEMP 'desktop-csp') out/desktop-csp/report.json
+          $code = $LASTEXITCODE
+          Remove-Item $policy -Force
+          if ($code -ne 0) { exit $code }
+      - name: Keep what the program showed and said
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-csp
+          path: out/desktop-csp/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Uninstall and check the installation is gone
         shell: pwsh
         run: |

@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "3D-Builder",
         "width": 1440,
         "height": 900,
@@ -21,7 +22,16 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'none'",
+        "script-src": "'self'",
+        "worker-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self' data:",
+        "connect-src": "'self' http://ipc.localhost ws://127.0.0.1:* https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/ https://cdn.jsdelivr.net/gh/lxgw/LxgwWenKaiTC@1.530/fonts/TTF/",
+        "base-uri": "'none'",
+        "form-action": "'none'"
+      }
     }
   },
   "bundle": {

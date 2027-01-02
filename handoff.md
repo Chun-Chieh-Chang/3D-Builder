@@ -13,6 +13,13 @@
 - **還沒驗證**：`v0.23.1` 的安裝檔實機安裝、5 個真實組合件、舊版 WebView2、NAS。使用者平常用到再回報。
 - **完整 `verify:ui`**：在隔離的 worktree 跑，期間不改原始碼，同時跑的組數以記憶體為準；環境變數 `VERIFY_UI_ORIGIN`、`VERIFY_UI_DEBUG_PORT`、`VERIFY_UI_SAMPLES_PORT` 分開。頁面在瀏覽器裡停住時，先保留現場與日誌，不要只重跑。
 
+## 2027-01-02 — 桌面版的內容安全政策（ADR 0344，分支 `claude/desktop-csp-855696`）
+
+- **結果**：打包後的桌面版只接受程式自己的檔案、兩個字型資料夾與本機的 AI 控制，其他來源都會被擋；網頁版不變。詳見 [ADR 0344](docs/adr/0344-desktop-content-security-policy.md)。還沒有隨新版本發布。
+- **接手注意**：桌面版要用到新的外部網址、`blob:`、頁內樣式，或新增載入 OCCT 的 Worker 時，必須同時改政策，否則只有打包後的程式會壞。`tests/phase5/desktop-csp.test.ts` 會提醒；實際驗證用 `scripts/verify-desktop-csp.mjs`，「Windows release package」流程也會跑。
+- **還沒驗證**：「另存新檔」對話框、真實網路資料夾、DWG 轉換、運動影片、舊版 WebView2。
+- **順帶發現，未修**：零件畫面測量時點到空白處，面板會一直顯示「找不到要測量的元素」，要按「清除」。
+
 ## 2027-01-02 — 重建變快（ADR 0345，分支 `claude/sds-rebuild-speed-64423b`）
 
 - **結果**：`sds-plus-bit` 重建由 4.4 秒降到 1.8 秒，幾何、名稱、體積與改前完全相同。詳見 [ADR 0345](docs/adr/0345-rebuild-works-things-out-once.md)。還沒有發布。
@@ -23,7 +30,7 @@
 - **結果**：libcascade 升到 3.1.0，記憶體不再隨螺紋、布林、視圖成長；沿螺紋的視圖由 21.7 秒降到 2.6 秒（四個視圖）；另有四個小修正。詳見 [ADR 0343](docs/adr/0343-freed-memory-and-thread-views.md)。
 - **接手注意**：`delete()` 現在真的會釋放，新程式依 `AGENTS.md` §3.5 處理 OCCT 物件。
 - **使用者要知道的**：沿螺紋方向看的視圖線條與舊版不同，標註在這類線條上的圖要檢查一次；STEP 面顏色的修正要重新匯入才會生效。
-- **沒有做，可以接手的**：桌面版的內容安全政策（CSP），需要以安裝檔驗證，做法可參考 3D-Craft 的 ADR 1007。`sds-plus-bit` 的重建時間已由 ADR 0345 處理。
+- **後續，都已完成**：桌面版的內容安全政策見 ADR 0344；`sds-plus-bit` 的重建時間見 ADR 0345。
 - **3D-Craft 已停止開發**，版本庫保留供查閱；決定與證據見它的[決策報告](https://github.com/Chun-Chieh-Chang/3D-Craft/blob/main/docs/design/rust-rewrite-decision.md)。
 
 ## 2027-01-01 — 五種機械結合的畫面操作測試，與拖曳修正（分支 `claude/mechanical-mates-e2e`）
