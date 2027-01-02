@@ -1,5 +1,5 @@
 /**
- * ADR 0344: whether the instances of a pattern of cuts run into one another is told by their tools where those are apart, and by what the cuts took away, as
+ * ADR 0345: whether the instances of a pattern of cuts run into one another is told by their tools where those are apart, and by what the cuts took away, as
  * before, where they are not. The answer has to be the one the check of what was taken away gives, and the one the distances between the holes give.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -20,7 +20,7 @@ beforeAll(async () => {
   solver = await PlaneGcsSolver.create();
 });
 
-/** The rebuild, with how often what the cuts took away was worked out; `old` decides by that alone, as before ADR 0344. */
+/** The rebuild, with how often what the cuts took away was worked out; `old` decides by that alone, as before ADR 0345. */
 function rebuild(doc: PartDoc, old = false): { r: RebuildResult; taken: number; volume: number } {
   const regen = new Regenerator(kernel, solver, new Map());
   const inside = regen as unknown as Inside;
@@ -44,7 +44,7 @@ const plate = (holes: { x: number; y: number; r: number }[], spacing: number, co
     linear(holes.map((_, i) => `c${i}`), spacing, count),
   );
 
-describe('whether the instances of a pattern of cuts run into one another (ADR 0344)', () => {
+describe('whether the instances of a pattern of cuts run into one another (ADR 0345)', () => {
   it('tools whose boxes meet but which are apart settle it, and what the cuts took away is not worked out', () => {
     // the copy of the first hole is (3, 3.2) from the second one: 4.39 between centres of radius 2, while their boxes meet
     const doc = plate([{ x: 6, y: 6, r: 2 }, { x: 13, y: 9.2, r: 2 }], 10, 3);

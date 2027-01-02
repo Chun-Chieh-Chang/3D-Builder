@@ -377,7 +377,7 @@ interface Delta {
   tools?: { shape: ShapeId; names: ElementNames }[];
   /**
    * With `tools`: what they took away, which then is no longer in `removed`. Worked out only when it is asked for: nothing is made from it, only the check
-   * that the instances do not run into one another may need it (ADR 0344).
+   * that the instances do not run into one another may need it (ADR 0345).
    */
   taken?: () => Delta['removed'];
   /**
@@ -3211,7 +3211,7 @@ export class Regenerator {
   }
 
   /**
-   * Whether the cut tools of each instance, and the seed's own, share nothing with those of any other (ADR 0344). Tools are plain sweeps, so their common is several times quicker than that
+   * Whether the cut tools of each instance, and the seed's own, share nothing with those of any other (ADR 0345). Tools are plain sweeps, so their common is several times quicker than that
    * of what they took out of the body. False also when it cannot be told: `noOverlap` then decides as it always has.
    */
   private toolsApart(tools: ShapeId[], motions: Motion[]): boolean {

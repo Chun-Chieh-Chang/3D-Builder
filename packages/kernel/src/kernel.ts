@@ -475,7 +475,7 @@ export class Kernel {
   }
 
   /**
-   * What has been worked out about each shape (ADR 0344): a shape does not change while it is held (a mesh on it is not read here), and a rebuild asks for the topology and the volume of
+   * What has been worked out about each shape (ADR 0345): a shape does not change while it is held (a mesh on it is not read here), and a rebuild asks for the topology and the volume of
    * the same one two to four times. Goes with the shape. Given out as it is, not copied: whoever gets it does not write in it.
    */
   private known = new Map<ShapeId, { topology?: Topology; volume?: Omit<MassProps, 'area'>; area?: number }>();
@@ -4886,7 +4886,7 @@ export class Kernel {
     }
   }
 
-  /** The volume of `massProps`, the same number, without integrating the area: what a rebuild asks after every boolean (ADR 0344). */
+  /** The volume of `massProps`, the same number, without integrating the area: what a rebuild asks after every boolean (ADR 0345). */
   massVolume(id: ShapeId): number {
     return (this.knownOf(id).volume ??= this.volumeProps(id, undefined, true)).volume;
   }

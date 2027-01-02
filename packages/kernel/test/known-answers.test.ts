@@ -1,4 +1,4 @@
-/** ADR 0344: what is worked out about a shape is worked out once, goes with the shape, and is what working it out again would give. */
+/** ADR 0345: what is worked out about a shape is worked out once, goes with the shape, and is what working it out again would give. */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Kernel, KernelError, type Frame, type Region, type ShapeId } from '@3db/kernel';
 

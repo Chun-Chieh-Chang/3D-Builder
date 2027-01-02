@@ -55,7 +55,7 @@ describe('a pattern of cuts on a body whose cuts share its faces (ADR 0257)', ()
   });
 });
 
-describe('what the rebuild of the bit does not work out (ADR 0344)', () => {
+describe('what the rebuild of the bit does not work out (ADR 0345)', () => {
   it('the flutes and the grooves are apart, told by their tools: what they took out of the body, 1.5 s of the 4.3 s the rebuild took, is not made', async () => {
     const inside = regen as unknown as { commonWithTools(...a: unknown[]): unknown; toolsApart(...a: unknown[]): boolean };
     const taken = vi.spyOn(inside, 'commonWithTools');
