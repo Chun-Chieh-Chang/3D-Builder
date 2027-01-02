@@ -5,6 +5,7 @@
 mod folder;
 mod focus;
 mod roots;
+mod worker_csp;
 
 use serde::Serialize;
 use std::io::Write;
@@ -92,9 +93,12 @@ fn mcp_launcher_info() -> McpLauncherInfo {
 
 fn main() {
     tauri::Builder::default()
-        .setup(|_app| {
+        .setup(|app| {
+            // not created from the configuration by Tauri itself (`"create": false`): only the builder takes the hook for the workers' policy
+            let main = app.config().app.windows.iter().find(|w| w.label == "main").ok_or("no main window in the configuration")?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), main)?.on_web_resource_request(worker_csp::add).build()?;
             #[cfg(windows)]
-            folder::install(_app)?;
+            folder::install(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
